@@ -1,6 +1,16 @@
+import type { ComponentProps } from "react";
 import type { GalleryEntry } from "../../gallery/entry.ts";
 import { StatusLabel } from "../status-label/StatusLabel.tsx";
 import { Timeline, type TimelineProps } from "./Timeline.tsx";
+
+/** Stands in for the router's link, which the web app passes. */
+function GalleryLink({ href, children, ...props }: ComponentProps<"a">) {
+  return (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  );
+}
 
 type State = NonNullable<TimelineProps["rows"][number]["bars"][number]["state"]>;
 
@@ -45,8 +55,18 @@ export const timelineGallery: GalleryEntry = {
             today="2027-01-14"
             rows={[
               {
-                ...row("Complete a 10-mile run", "in-progress", "2027-01-04", "2027-02-14"),
+                id: "Complete a 10-mile run",
                 name: <a href="#complete-a-10-mile-run">Complete a 10-mile run</a>,
+                status: <StatusLabel status="in-progress" />,
+                bars: [
+                  {
+                    label: "Complete a 10-mile run",
+                    state: "in-progress",
+                    start: "2027-01-04",
+                    end: "2027-02-14",
+                    link: <GalleryLink href="#complete-a-10-mile-run" />,
+                  },
+                ],
               },
               row("Finish lessons 1 to 20", "overdue", "2027-01-02", "2027-01-10"),
               row("Buy race shoes", "finished", "2027-01-04", "2027-01-10"),
