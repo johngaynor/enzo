@@ -1,9 +1,11 @@
-import type {
-  ApiError,
-  DeliverableDetail,
-  DeliverableWithState,
-  GoalDetail,
-  GoalWithStatus,
+import {
+  type ApiError,
+  type DailySnapshot,
+  type DeliverableDetail,
+  type DeliverableWithState,
+  freezesAt,
+  type GoalDetail,
+  type GoalWithStatus,
 } from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -212,6 +214,18 @@ describe("the Goals screen", () => {
         [["Run a 15 km race", "/deliverables/33"], "15 to 21 Mar", "Upcoming"],
       ],
       [[["Chapter 2 draft", "/deliverables/12"], "18 to 28 Feb", "Overdue"]],
+    ]);
+    const boxes = all("list-row", grid()).map((row) => {
+      const [before] = all("list-row-before", row);
+      const name = texts("list-row-title", row)[0] ?? "";
+      const checkbox = before && within(before).getByRole("checkbox", { name });
+      return [name, checkbox?.getAttribute("aria-checked")];
+    });
+    expect(boxes).toEqual([
+      ["Taper and race day", "false"],
+      ["Buy race shoes", "true"],
+      ["Run a 15 km race", "false"],
+      ["Chapter 2 draft", "false"],
     ]);
     const muted = all("list-row-title", grid()).filter((title) =>
       title.classList.contains("text-muted-foreground"),
@@ -1433,5 +1447,294 @@ describe("a change that got no answer", () => {
       { title: "Run a half marathon again" },
       { title: marathon.title },
     ]);
+  });
+});
+
+const shoes = deliverable({
+  id: 25,
+  goalId: 5,
+  title: "Buy race shoes",
+  startDate: "2027-02-01",
+  dueDate: "2027-03-07",
+  state: "overdue",
+});
+const taper = deliverable({
+  id: 30,
+  goalId: 5,
+  title: "Taper and race day",
+  startDate: "2027-03-08",
+  dueDate: "2027-03-28",
+});
+const finished = (own: DeliverableWithState): DeliverableWithState => ({
+  ...own,
+  state: "finished",
+  finishedOn: "2027-03-10",
+});
+
+/** The box of the deliverable with this title. */
+const box = (name: string) => screen.getByRole("checkbox", { name });
+
+/** Whether a deliverable's box is checked, and whether it can be pressed. */
+const boxState = (name: string) => ({
+  checked: box(name).getAttribute("aria-checked") === "true",
+  disabled: box(name).getAttribute("aria-disabled") === "true",
+});
+
+/** What a goal's card says of its progress and pace, then the state of each of its deliverables. */
+const progressOf = (title: string) => {
+  const card = cardOf(title);
+  return [...texts("progress-bar-count", card), ...statuses(card)];
+};
+
+/** Opens the Goals screen with the marathon and its deliverables on it, beside another active goal. */
+async function openWithBoxes(deliverables: DeliverableWithState[], own: Partial<GoalWithStatus>) {
+  const app = await openGoals([{ ...marathon, ...own }, book], deliverables);
+  const user = userEvent.setup();
+  const { answers } = app.server;
+  return {
+    ...app,
+    user,
+    press: (title: string) => user.click(box(title)),
+    /** Has the server take a write, and give these lists from then on. */
+    take: (
+      write: string,
+      after: { goal: Partial<GoalWithStatus>; deliverables: DeliverableWithState[] },
+    ) => {
+      answers[`POST /api/deliverables/${write}`] = () => {
+        answers["/api/goals"] = [{ ...marathon, ...after.goal }, book];
+        answers["/api/deliverables"] = after.deliverables;
+        const id = Number.parseInt(write, 10);
+        return deliverableDetail(after.deliverables.find((one) => one.id === id) ?? shoes);
+      };
+    },
+    writes: () =>
+      app.server.requests
+        .filter(({ method }) => method !== "GET")
+        .map(({ method, path, body }) => [`${method} ${path}`, body]),
+  };
+}
+
+const offPace = { progress: { finished: 0, total: 2 }, pace: "off_pace" as const };
+const onPace = { progress: { finished: 1, total: 2 }, pace: "on_pace" as const };
+
+describe("finishing a deliverable and reopening it", () => {
+  it("waits for the answer, then shows what the server gives, both ways", async () => {
+    const { server, press, take, writes } = await openWithBoxes([shoes, taper], offPace);
+    take("25/finish", { goal: onPace, deliverables: [finished(shoes), taper] });
+    take("25/reopen", { goal: offPace, deliverables: [shoes, taper] });
+    const answer = server.answers["POST /api/deliverables/25/finish"] as () => unknown;
+    let release = () => {};
+    server.answers["POST /api/deliverables/25/finish"] = () =>
+      new Promise((resolve) => {
+        release = () => resolve(answer());
+      });
+
+    await press(shoes.title);
+    await waitFor(() => expect(boxState(shoes.title)).toEqual({ checked: false, disabled: true }));
+    expect(boxState(taper.title)).toEqual({ checked: false, disabled: false });
+    expect(progressOf(marathon.title)).toEqual(["0 of 2", "Off pace", "Overdue", "In progress"]);
+    expect(all("toast")).toEqual([]);
+
+    release();
+    await waitFor(() => expect(boxState(shoes.title)).toEqual({ checked: true, disabled: false }));
+    expect(progressOf(marathon.title)).toEqual([
+      "1 of 2",
+      "On pace",
+      "Finished 10 Mar",
+      "In progress",
+    ]);
+    expect(await screen.findByText("Buy race shoes finished.")).toBeTruthy();
+
+    await press(shoes.title);
+    await waitFor(() => expect(boxState(shoes.title)).toEqual({ checked: false, disabled: false }));
+    expect(progressOf(marathon.title)).toEqual(["0 of 2", "Off pace", "Overdue", "In progress"]);
+    expect(writes()).toEqual([
+      ["POST /api/deliverables/25/finish", undefined],
+      ["POST /api/deliverables/25/reopen", undefined],
+    ]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("moves an achieved goal to its group, and brings it back from the toast", async () => {
+    const before = { progress: { finished: 0, total: 1 }, pace: "off_pace" as const };
+    const { user, press, take, writes } = await openWithBoxes([shoes], before);
+    take("25/finish", {
+      goal: { status: "achieved", achievedOn: "2027-03-10", progress: { finished: 1, total: 1 } },
+      deliverables: [finished(shoes)],
+    });
+    take("25/reopen", { goal: before, deliverables: [shoes] });
+
+    await press(shoes.title);
+    await waitFor(() => expect(links(grid())).toEqual([[book.title, "/goals/7"]]));
+    expect(links(cardOf("Achieved"))).toEqual([[marathon.title, "/goals/5"]]);
+    await waitFor(() => expect(all("toast")).toHaveLength(1));
+    const [toast] = all("toast");
+    expect(toast?.querySelector("p")?.textContent).toBe("Buy race shoes finished.");
+
+    await user.click(button("Reopen deliverable"));
+    await waitFor(() => expect(groupsAfter(grid())).toEqual([]));
+    expect(within(cardOf(marathon.title)).getByRole("checkbox", { name: shoes.title })).toBe(
+      box(shoes.title),
+    );
+    await waitFor(() => expect(boxState(shoes.title)).toEqual({ checked: false, disabled: false }));
+    expect(all("toast")).toEqual([]);
+    expect(writes().map(([write]) => write)).toEqual([
+      "POST /api/deliverables/25/finish",
+      "POST /api/deliverables/25/reopen",
+    ]);
+  });
+
+  it("keeps today's snapshot up to date, also when the toast is pressed on that screen", async () => {
+    const { server, router, user, press, take } = await openWithBoxes([shoes, taper], offPace);
+    take("25/finish", { goal: onPace, deliverables: [finished(shoes), taper] });
+    take("25/reopen", { goal: offPace, deliverables: [shoes, taper] });
+    server.answers["/api/snapshots/daily/2027-03-10"] = (): DailySnapshot => {
+      const deliverables = server.answers["/api/deliverables"] as DeliverableWithState[];
+      const done = deliverables.filter(({ finishedOn }) => finishedOn === "2027-03-10");
+      return {
+        kind: "daily",
+        periodStart: "2027-03-10",
+        isFrozen: false,
+        freezesAt: freezesAt("2027-03-10").toISOString(),
+        content: {
+          counts: {
+            planned: 0,
+            done: 0,
+            carriedOver: 0,
+            movedByHand: 0,
+            deliverablesFinished: done.length,
+          },
+          tasks: [],
+          deliverablesFinished: done.map(({ id, title, dueDate }) => ({
+            id,
+            title,
+            dueDate,
+            goal: { id: marathon.id, title: marathon.title },
+          })),
+        },
+      };
+    };
+    const finishedInSnapshot = async () =>
+      within(await screen.findByRole("article")).queryByText(shoes.title) !== null;
+
+    // Seen once before the finish, so that an answer from then is still fresh.
+    await act(() => router.navigate({ to: "/snapshots" }));
+    expect(await finishedInSnapshot()).toBe(false);
+    await act(() => router.navigate({ to: "/goals" }));
+    await screen.findByRole("heading", { level: 1, name: "Goals" });
+    await press(shoes.title);
+    await screen.findByRole("button", { name: "Reopen deliverable" });
+
+    await act(() => router.navigate({ to: "/snapshots" }));
+    await waitFor(async () => expect(await finishedInSnapshot()).toBe(true));
+    await user.click(button("Reopen deliverable"));
+    await waitFor(async () => expect(await finishedInSnapshot()).toBe(false));
+  });
+
+  const gone: ApiError = {
+    error: "There is no deliverable with that number.",
+    code: "not_found",
+  };
+
+  it.each([
+    { name: "a finish", start: shoes, by: "box", write: "finish", left: [shoes, taper] },
+    {
+      name: "a reopen",
+      start: finished(shoes),
+      by: "box",
+      write: "reopen",
+      left: [finished(shoes), taper],
+    },
+    {
+      name: "a reopen from the toast",
+      start: shoes,
+      by: "toast",
+      write: "reopen",
+      left: [finished(shoes), taper],
+    },
+    {
+      name: "a finish of one that is gone",
+      start: shoes,
+      by: "box",
+      write: "finish",
+      left: [taper],
+      body: gone,
+      status: 404,
+    },
+  ])("says above the goals why the server refused $name", async (row) => {
+    const { body = refusal, status = 500 } = row;
+    const { user, server, press, take } = await openWithBoxes([row.start, taper], onPace);
+    if (row.by === "toast") {
+      take("25/finish", { goal: onPace, deliverables: [finished(shoes), taper] });
+      await press(shoes.title);
+      await screen.findByRole("button", { name: "Reopen deliverable" });
+    }
+    server.answers[`POST /api/deliverables/25/${row.write}`] = () => {
+      server.answers["/api/deliverables"] = row.left;
+      return Response.json(body, { status });
+    };
+
+    await (row.by === "toast" ? user.click(button("Reopen deliverable")) : press(row.start.title));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(body.error);
+    expect(alert.compareDocumentPosition(grid()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(all("toast")).toEqual([]);
+    const [left] = row.left;
+    expect(screen.getAllByRole("checkbox")).toHaveLength(row.left.length);
+    expect(left && boxState(left.title)).toEqual({
+      checked: left?.state === "finished",
+      disabled: false,
+    });
+
+    take("30/finish", { goal: onPace, deliverables: [finished(taper)] });
+    await press(taper.title);
+    await waitFor(() => expect(boxState(taper.title)).toEqual({ checked: true, disabled: false }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says why for each of two that were refused at once", async () => {
+    const { server, press } = await openWithBoxes([shoes, taper], offPace);
+    const refuse: (() => void)[] = [];
+    const refuseWith = (body: ApiError, status: number) => () =>
+      new Promise((resolve) => {
+        refuse.push(() => resolve(Response.json(body, { status })));
+      });
+    server.answers["POST /api/deliverables/25/finish"] = refuseWith(refusal, 500);
+    server.answers["POST /api/deliverables/30/finish"] = refuseWith(gone, 404);
+
+    await press(shoes.title);
+    await press(taper.title);
+    await waitFor(() => expect(refuse).toHaveLength(2));
+    expect([boxState(shoes.title).disabled, boxState(taper.title).disabled]).toEqual([true, true]);
+    for (const answer of refuse) {
+      answer();
+    }
+
+    await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+    const said = screen.getAllByRole("alert").map(({ textContent }) => textContent);
+    expect(said.sort()).toEqual([refusal.error, gone.error].sort());
+  });
+
+  it.each([
+    {
+      write: "finish",
+      start: shoes,
+      says: "The server didn't answer, so the deliverable may already be finished. Check the list before you finish it again.",
+    },
+    {
+      write: "reopen",
+      start: finished(shoes),
+      says: "The server didn't answer, so the deliverable may already be reopened. Check the list before you reopen it again.",
+    },
+  ])("says once the server is back that a $write got no answer", async (row) => {
+    const { user, server, press } = await openWithBoxes([row.start, taper], onPace);
+    server.answers[`POST /api/deliverables/25/${row.write}`] = new TypeError("Failed to fetch");
+
+    await press(row.start.title);
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    await user.click(button("Try again"));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(row.says);
   });
 });
