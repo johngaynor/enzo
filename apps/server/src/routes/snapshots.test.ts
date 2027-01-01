@@ -1408,3 +1408,185 @@ describe("a frozen week", () => {
     await app.close();
   });
 });
+
+describe("a frozen month", () => {
+  const FIRST_DAY = "2027-03-01";
+  const LAST_DAY = "2027-03-31";
+  const APRIL_1 = "2027-04-01";
+  const LAST_MINUTE = new Date(2027, 3, 1, 11, 59);
+  const FREEZES_AT = new Date(2027, 3, 1, 12, 0);
+
+  /** The app with a clock that can be set, and what reads the snapshots that are saved. */
+  async function appWithClock(start: Date) {
+    let moment = start;
+    const { app, db } = await buildTestApp({ now: () => moment });
+    const saved = () => db.select().from(snapshots).all();
+    const savedMonths = () => saved().filter(({ kind }) => kind === "monthly");
+    const setClock = (to: Date) => {
+      moment = to;
+    };
+    return { app, db, saved, savedMonths, setClock };
+  }
+
+  /** The app in the last minute before March freezes, with work and goals in March. */
+  async function appWithLastMonth() {
+    const { db, ...rest } = await appWithClock(LAST_MINUTE);
+    db.insert(goals)
+      .values([
+        { id: 1, title: "Run a marathon", targetDate: "2027-09-01" },
+        { id: 2, title: "Speak Spanish", targetDate: "2027-12-01" },
+        {
+          id: 3,
+          title: "Learn the cello",
+          targetDate: "2027-10-01",
+          droppedAt: new Date(2027, 2, 20, 9, 0).toISOString(),
+        },
+      ])
+      .run();
+    const common = { goalId: 1, startDate: FIRST_DAY };
+    db.insert(deliverables)
+      .values([
+        { id: 1, title: "A 10 km run", ...common, dueDate: YESTERDAY, finishedOn: LAST_DAY },
+        { id: 2, title: "A half marathon", ...common, dueDate: "2027-04-20" },
+      ])
+      .run();
+    db.insert(tasks)
+      .values([
+        { id: 1, title, day: FIRST_DAY, position: 0, doneOn: FIRST_DAY, deliverableId: 1 },
+        { id: 2, title: "Stretch", day: LAST_DAY, position: 0 },
+        { id: 3, title: "Learn ten words", day: APRIL_1, position: 0, doneOn: APRIL_1 },
+      ])
+      .run();
+    return rest;
+  }
+
+  it.each([
+    ["at noon", FREEZES_AT],
+    ["days late", new Date(2027, 3, 5, 9, 0)],
+  ])("is given as it was saved, though no job ran: %s", async (_what, now) => {
+    const { app, savedMonths, setClock } = await appWithLastMonth();
+    const live = await readMonthly(app, LAST_DAY);
+    expect(live).toMatchObject({
+      isFrozen: false,
+      content: {
+        counts: { due: 1, delivered: 1 },
+        deliverablesDue: [{ id: 1, title: "A 10 km run", finishedOn: LAST_DAY }],
+        goals: [
+          { id: 1, status: "active", progress: { finished: 1, total: 2 }, pace: "on_pace" },
+          { id: 3, status: "dropped" },
+          { id: 2, status: "active" },
+        ],
+      },
+    });
+    expect(savedMonths()).toEqual([]);
+    setClock(now);
+
+    for (const day of [FIRST_DAY, LAST_DAY]) {
+      expect(await readMonthly(app, day)).toEqual({ ...live, isFrozen: true });
+    }
+    expect(savedMonths()).toEqual([
+      expect.objectContaining({
+        periodStart: FIRST_DAY,
+        frozenAt: FREEZES_AT.toISOString(),
+        content: live.content,
+      }),
+    ]);
+    await app.close();
+  });
+
+  it.each<[string, "POST" | "PATCH" | "DELETE", string, object?]>([
+    ["renaming a task", "PATCH", "tasks/1", { title: "Run 6 km" }],
+    ["moving a task to another day", "PATCH", "tasks/2", { day: "2027-04-03" }],
+    ["completing a task", "POST", "tasks/2/complete"],
+    // One done in the month can't be reopened any more.
+    ["reopening a task", "POST", "tasks/3/reopen"],
+    ["deleting a task", "DELETE", "tasks/1"],
+    ["renaming a deliverable", "PATCH", "deliverables/1", { title: "A 12 km run" }],
+    ["moving a deliverable to another goal", "PATCH", "deliverables/1", { goalId: 2 }],
+    ["moving a deliverable's due date", "PATCH", "deliverables/1", { dueDate: "2027-04-25" }],
+    ["finishing a deliverable", "POST", "deliverables/2/finish"],
+    ["reopening a deliverable", "POST", "deliverables/1/reopen"],
+    ["deleting a deliverable", "DELETE", "deliverables/1"],
+    ["renaming a goal", "PATCH", "goals/1", { title: "Run two marathons" }],
+    ["moving a goal's target date", "PATCH", "goals/1", { targetDate: "2027-10-01" }],
+    ["dropping a goal", "POST", "goals/1/drop"],
+    ["restoring a goal", "POST", "goals/3/restore"],
+    ["deleting a goal", "DELETE", "goals/1"],
+  ])(
+    "is saved before a change from noon, though no job ran, and stays as it was: %s",
+    async (_what, method, path, payload) => {
+      const { app, savedMonths, setClock } = await appWithLastMonth();
+      const live = await readMonthly(app, LAST_DAY);
+      setClock(FREEZES_AT);
+
+      const response = await app.inject({ method, url: `/api/${path}`, payload });
+      expect(Math.floor(response.statusCode / 100)).toBe(2);
+
+      expect(savedMonths()).toEqual([expect.objectContaining({ content: live.content })]);
+      expect(await readMonthly(app, LAST_DAY)).toEqual({ ...live, isFrozen: true });
+      await app.close();
+    },
+  );
+
+  it.each(["POST", "PUT", "PATCH", "DELETE"] as const)(
+    "has no route that changes or deletes it: %s",
+    async (method) => {
+      const { app, saved, savedMonths, setClock } = await appWithLastMonth();
+      setClock(FREEZES_AT);
+      await readMonthly(app, LAST_DAY);
+      expect(savedMonths()).toHaveLength(1);
+      const before = saved();
+
+      const url = `/api/snapshots/monthly/${LAST_DAY}`;
+      const payload = method === "DELETE" ? undefined : { content: {} };
+      const response = await app.inject({ method, url, payload });
+
+      expect(response.statusCode).toBe(404);
+      expect(saved()).toEqual(before);
+      await app.close();
+    },
+  );
+
+  it("is known from the clock: a month that is open again is live, though it was saved", async () => {
+    const { app, savedMonths, setClock } = await appWithLastMonth();
+    setClock(FREEZES_AT);
+    await readMonthly(app, LAST_DAY);
+    expect(savedMonths()).toHaveLength(1);
+
+    setClock(LAST_MINUTE);
+    const renamed = await app.inject({
+      method: "PATCH",
+      url: "/api/deliverables/1",
+      payload: { title: "A 12 km run" },
+    });
+    expect(renamed.statusCode).toBe(200);
+    expect(await readMonthly(app, LAST_DAY)).toMatchObject({
+      isFrozen: false,
+      content: { deliverablesDue: [{ id: 1, title: "A 12 km run" }] },
+    });
+    await app.close();
+  });
+
+  it("has none when it is before the first saved day, also with goals and unfinished deliverables", async () => {
+    const { app, db, savedMonths, setClock } = await appWithClock(new Date(2027, 2, 1, 11, 59));
+    db.insert(goals).values({ id: 1, title: "Run a marathon", targetDate: "2027-09-01" }).run();
+    db.insert(deliverables)
+      .values({ goalId: 1, title: "A 10 km run", startDate: "2027-02-01", dueDate: "2027-02-20" })
+      .run();
+    db.insert(tasks).values({ title, day: YESTERDAY, position: 0, doneOn: YESTERDAY }).run();
+    const february = { method: "GET", url: "/api/snapshots/monthly/2027-02-28" } as const;
+    expect(await readMonthly(app, "2027-02-28")).toMatchObject({
+      isFrozen: false,
+      content: { counts: { due: 1, delivered: 0 } },
+    });
+
+    setClock(new Date(2027, 2, 1, 12, 0));
+    expect((await app.inject(february)).statusCode).toBe(404);
+
+    setClock(FREEZES_AT);
+    expect(await readMonthly(app, LAST_DAY)).toMatchObject({ isFrozen: true });
+    expect((await app.inject(february)).statusCode).toBe(404);
+    expect(savedMonths()).toEqual([expect.objectContaining({ periodStart: FIRST_DAY })]);
+    await app.close();
+  });
+});

@@ -16,7 +16,7 @@ import { z } from "zod";
 import type { Db } from "../db/open.ts";
 import {
   findDailySnapshot,
-  findWeeklySnapshot,
+  findPeriodSnapshot,
   listSnapshotStarts,
   readDailyContent,
   readMonthlyContent,
@@ -67,8 +67,9 @@ const DayParams = z.object({ day: DaySchema });
  * GET /monthly/:day takes any day of a month. It gives this month so far, and last
  * month until it freezes at noon on the 1st: the deliverables due in it, the due dates
  * moved in it, and how each goal stands that hadn't ended before it, judged as its last
- * day ended. All are from live data, which leaves out a deleted one. A month that is
- * frozen has none, since months aren't saved yet.
+ * day ended. All are from live data, which leaves out a deleted one. From then on it gives
+ * the month as it was saved, whatever was changed or deleted since. A month before the
+ * first one saved has none.
  *
  * GET /quarterly/:day takes any day of a quarter. It gives how each goal stands in this
  * quarter so far, and how each stood as last quarter ended until that freezes at noon on
@@ -126,7 +127,7 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
       runCatchUp(db, moment);
       const { week, isFrozen } = weekAsOf(request.params.day, moment);
       const content = isFrozen
-        ? findWeeklySnapshot(db, week.firstDay)
+        ? findPeriodSnapshot(db, "weekly", week.firstDay)
         : readWeeklyContent(db, week, moment);
       if (!content) {
         throw noSuchWeeklySnapshot();
@@ -148,7 +149,10 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
       const moment = now();
       runCatchUp(db, moment);
       const { month, isFrozen } = monthAsOf(request.params.day, moment);
-      if (isFrozen) {
+      const content = isFrozen
+        ? findPeriodSnapshot(db, "monthly", month.firstDay)
+        : readMonthlyContent(db, month, moment);
+      if (!content) {
         throw noSuchMonthlySnapshot();
       }
       return {
@@ -156,7 +160,7 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
         periodStart: month.firstDay,
         isFrozen,
         freezesAt: periodFreezesAt(month).toISOString(),
-        content: readMonthlyContent(db, month, moment),
+        content,
       };
     },
   );
