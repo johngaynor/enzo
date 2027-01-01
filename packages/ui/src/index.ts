@@ -10,6 +10,7 @@ export {
   ListRow,
   type ListRowProps,
 } from "./components/list-row/ListRow.tsx";
+export { Menu, type MenuItem, type MenuProps } from "./components/menu/Menu.tsx";
 export { PageHeader, type PageHeaderProps } from "./components/page-header/PageHeader.tsx";
 export {
   PageLayout,

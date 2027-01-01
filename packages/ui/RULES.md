@@ -48,7 +48,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 
 - Spacing is Tailwind's 4px scale.
 - `rounded-lg` for buttons, inputs, menus and navigation items, `rounded-sm` for checkboxes, badges and chart bars, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
-- `rounded-md` is for a choice inside Tabs or a select's list. `shadow-ring` is the thin edge of the picked one in Tabs.
+- `rounded-md` is for a choice inside Tabs or a select's list, and an item in a menu. `shadow-ring` is the thin edge of the picked one in Tabs.
 - Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`.
 
 ## Components
@@ -204,6 +204,17 @@ Asks for one day, such as the target date of a goal. It shows the day, and opens
 - **The picked day is `primary`,** and today has a small `brand` mark under it.
 - A pick takes effect at once and closes the month.
 - It fills the width of what it sits in. A `className` goes around the label and the field together.
+
+### Menu
+
+Holds the actions of a row behind one small button at its end.
+
+- **Use it for two or more actions** on one thing, such as a task. One action alone is a button.
+- **`label`** names the button after its row, such as "Open the menu for Run 6 miles". Only a screen reader hears it.
+- **An item is a verb with its object,** such as "Edit task", with an icon from Lucide. Its `onSelect` runs once, and the menu closes.
+- **The `destructive` item is the last one,** and there is at most one. It brings its own bin icon, and a hairline parts it from the items above.
+- **A destructive item opens a confirmation and never deletes at once.**
+- It goes in the `after` of a `ListRow`, and its list opens inwards from the end of the row.
 
 ### Tabs
 
