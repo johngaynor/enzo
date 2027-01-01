@@ -1,8 +1,6 @@
 # Design system rules
 
-When to use each component. Hive's agents follow this file, so keep it beside the code and change it in the same pull request as the component.
-
-The look isn't chosen yet, so this file is a stub. `Button` is a placeholder with no styling.
+When to use each token and component. Hive's agents follow this file, so keep it beside the code and change it in the same pull request as the component. `CLAUDE.md` beside it says how to build one.
 
 ## Standing rules
 
@@ -11,3 +9,57 @@ The look isn't chosen yet, so this file is a stub. `Button` is a placeholder wit
 - Colour, type, spacing, radius and shadow come from the tokens in `src/tokens/`, never from a value typed into a component.
 - Components take plain values. They know nothing about goals, deliverables, tasks or the server.
 - Every control works by keyboard and shows a visible focus.
+
+## What Enzo looks like
+
+A calm console: warm graphite greys, compact rows, ink for data, and one racing red mark that only ever means "you are here". Enzo shows facts. It never scores a day, celebrates or nudges.
+
+## Words
+
+- Plain, specific and calm: "Chapter 3 draft moved from 12 Jan to 19 Jan." No exclamation marks, emoji or praise.
+- Sentence case everywhere, including buttons, labels and tabs. Nothing is in all caps.
+- A button is a verb with its object: "Add task", "Freeze snapshot", "Delete goal".
+- Counts read "4 of 7" in sentences and headline figures, and "4/7" in charts and tables.
+- Dates put the day first: "Thu 14 Jan", "by 1 June", "4 to 10 Jan". Times use the 24-hour clock.
+- A slip is a signed fact in the normal text colour: "+7 days".
+- An empty value is an en dash, with the reason where there is one.
+
+## Colour
+
+- **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot.
+- **Text has two levels:** `foreground` for names, values and headings, and `muted-foreground` for labels, dates, context and finished work. Nothing lighter.
+- **`primary` is ink, not the accent.** It fills the one primary button on a screen and a checked box.
+- **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status.
+- **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
+- **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off track is amber, never red.
+- **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person.
+- **Data is ink.** One series is `mark` on `mark-muted`. `baseline-band` is your own usual range, `tick` draws scales, and `needle` is the one position mark on a chart. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
+- **`border` is a decorative hairline.** `input` is the edge of a control.
+
+## Type
+
+- One family, Inter. `font-mono` is for timestamps and identifiers only.
+- Numbers are tabular everywhere, which the base styles set.
+- `text-ui` is the working size: 13px in compact and 14px in comfortable. `text-xs` (12px) is the floor.
+- One page title per screen (`text-2xl font-semibold`), with card headings at `text-lg font-semibold`.
+- Weights are 400, 500 and 600 only.
+
+## Space and shape
+
+- Spacing is Tailwind's 4px scale.
+- `rounded-lg` for buttons, inputs and navigation items, `rounded-sm` for checkboxes, badges and chart bars, and `rounded-xl` for cards and dialogs. `rounded-full` is for state dots and rings only.
+- Cards have a `border` hairline. Only menus, dialogs and sheets take `shadow-overlay`.
+
+## Components
+
+### Button
+
+Starts an action.
+
+- **One `primary` per screen,** for the thing the screen is for, such as "Add task". A screen may have none.
+- **`secondary` is the default,** for every other action.
+- **`outline`** sits beside a `secondary` button when the two need telling apart. **`ghost`** is for quiet actions inside a row or a toolbar, and for "Cancel".
+- **`destructive`** is for deleting. It shows its label in the `destructive` colour and has no fill. It opens a confirmation and never deletes at once.
+- **`size="icon"`** is a square button holding one icon, and needs an `aria-label`.
+- The label is a verb with its object. A button never holds a value, a date or a count.
+- To go somewhere, use a link. A button does something.
