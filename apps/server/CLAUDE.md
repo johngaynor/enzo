@@ -32,6 +32,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/domain/backups.ts` | Which night a backup is for, when a night begins, how many copies are kept, and the names of the files.                             |
 | `src/jobs/index.ts`     | `createJobs`, which takes the backup folder and returns the list of jobs. Add each new job to it.                                   |
 | `src/jobs/backup.ts`    | `runBackup`, the nightly copy of the database. Copy its shape for a job that must be `async`.                                       |
+| `src/jobs/carryOver.ts` | `runCarryOver`, which moves unfinished tasks on to today, a day at a time. A route that answers with tasks calls it first.          |
 | `src/jobs/scheduler.ts` | The `Job` type, `runJobs` and `startScheduler`.                                                                                     |
 | `src/routes/health.ts`  | The smallest real route. Copy its shape for a new route file.                                                                       |
 | `src/agent/agent.ts`    | `installAgent` and `removeAgent`, given `launchctl`, `fetch` and the clock. `agentFile.ts` beside it fills in `enzo.plist`.         |
@@ -84,7 +85,7 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 - **Path and query values arrive as text.** Use `z.coerce.number()` and the like in `params` and `querystring`. Bodies are JSON and need no coercion.
 - **Handlers are short and `async`, and return the value.** To change the status, call `reply.code(201)` and then return the value. For a 204, call `reply.code(204)` and return nothing. Don't mix `return` and `reply.send()` in one handler. No rule about goals or days is written in a handler: it goes in `domain`, or in `shared` when the web app needs it too.
 - **All API routes sit under `/api`,** named for the thing: `GET /api/tasks`, `POST /api/tasks`, `PATCH /api/tasks/:id`, `DELETE /api/tasks/:id`. An action that isn't a plain edit gets a verb under the thing, such as `POST /api/tasks/:id/complete`. Each operation is complete by itself and isn't shaped for one screen, because version 2 will call the same ones.
-- **A `GET` never changes anything.** A page on another site can make a browser send one.
+- **A `GET` never changes anything.** A page on another site can make a browser send one. The one exception is that it may run the carry-over catch-up, `runCarryOver`, which does only what the clock makes due anyway.
 - **No route can change or delete a snapshot.** Don't add one.
 - **Routes that need the time call the `now` they were given,** once per request, and pass the value down.
 
