@@ -1,6 +1,7 @@
 import {
   DeliverableDetailSchema,
   DeliverableWithStateSchema,
+  type EditDeliverable,
   type NewDeliverable,
 } from "@enzo/shared";
 import {
@@ -13,6 +14,7 @@ import {
 import { z } from "zod";
 import { goalQueries } from "./goals.ts";
 import { getJson, sendJson } from "./http.ts";
+import { taskQueries } from "./tasks.ts";
 
 export const deliverableQueries = {
   all: () => ["deliverables"] as const,
@@ -47,6 +49,19 @@ export function useCreateDeliverable() {
   });
 }
 
+/** Changes the fields of a deliverable that it is given. It stays pending until what the screen shows is up to date. */
+export function useEditDeliverable() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...fields }: EditDeliverable & { id: number }) =>
+      sendJson(`/api/deliverables/${id}`, DeliverableDetailSchema, {
+        method: "PATCH",
+        body: fields,
+      }),
+    onSettled: () => refreshGoalsAndDeliverables(queryClient),
+  });
+}
+
 /** Marks the writes that finish or reopen a deliverable, so that the ones under way can be found. */
 const finishOrReopenKey = [...deliverableQueries.all(), "finish-or-reopen"] as const;
 
@@ -75,5 +90,21 @@ export function useDeliverablesBeingWritten(): unknown[] {
   return useMutationState({
     filters: { mutationKey: finishOrReopenKey, status: "pending" },
     select: (mutation) => mutation.state.variables,
+  });
+}
+
+/**
+ * Deletes the deliverable with this id. It asks again for the tasks too, since its own
+ * then have none. It stays pending until all of that is up to date.
+ */
+export function useDeleteDeliverable() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => sendJson(`/api/deliverables/${id}`, z.void(), { method: "DELETE" }),
+    onSettled: () =>
+      Promise.all([
+        refreshGoalsAndDeliverables(queryClient),
+        queryClient.invalidateQueries({ queryKey: taskQueries.all() }),
+      ]),
   });
 }

@@ -4,12 +4,19 @@ import {
   DaySchema,
   freezesAt,
   isDayOpen,
+  periodFreezesAt,
+  WeeklySnapshotSchema,
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import type { Db } from "../db/open.ts";
-import { findDailySnapshot, listDailySnapshotDays, readDailyContent } from "../db/snapshots.ts";
-import { noSuchSnapshot, refuseDayToCome } from "../domain/snapshots.ts";
+import {
+  findDailySnapshot,
+  listDailySnapshotDays,
+  readDailyContent,
+  readWeeklyContent,
+} from "../db/snapshots.ts";
+import { noSuchSnapshot, openWeekOf, refuseDayToCome } from "../domain/snapshots.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 
 export type SnapshotRouteOptions = {
@@ -28,6 +35,12 @@ const DayParams = z.object({ day: DaySchema });
  * GET /daily/:day gives today so far, and yesterday until it freezes at noon,
  * both worked out from live data. From then on it gives the day as it was saved,
  * whatever was changed or deleted since. A day before the first one saved has none.
+ *
+ * GET /weekly/:day takes any day of a week. It gives this week so far, and last
+ * week until it freezes at noon on Monday, from what the daily snapshot of each day
+ * shows. A day that is frozen and has none counts 0. Its deliverables have their
+ * titles as they are now, and one deleted since is still there. Any other week has
+ * none yet.
  */
 export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async (app, options) => {
   const { db, now } = options;
@@ -57,6 +70,23 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
         isFrozen,
         freezesAt: freezesAt(day).toISOString(),
         content,
+      };
+    },
+  );
+
+  app.get(
+    "/weekly/:day",
+    { schema: { params: DayParams, response: { 200: WeeklySnapshotSchema } } },
+    async (request) => {
+      const moment = now();
+      runCatchUp(db, moment);
+      const week = openWeekOf(request.params.day, moment);
+      return {
+        kind: "weekly" as const,
+        periodStart: week.firstDay,
+        isFrozen: false,
+        freezesAt: periodFreezesAt(week).toISOString(),
+        content: readWeeklyContent(db, week, moment),
       };
     },
   );

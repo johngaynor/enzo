@@ -1,6 +1,6 @@
-import type { Task, TaskMove } from "@enzo/shared";
+import type { DailySnapshotContent, Task, TaskMove } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
-import { dailyContent } from "./snapshots.ts";
+import { dailyContent, weeklyContent } from "./snapshots.ts";
 
 const DAY_BEFORE = "2027-03-09";
 const DAY = "2027-03-10";
@@ -152,5 +152,133 @@ describe("dailyContent", () => {
       movedByHand: 4,
       deliverablesFinished: 1,
     });
+  });
+});
+
+describe("weeklyContent", () => {
+  it("gives the planned and done counts of each day and their sums, with 0 for a day with no content", () => {
+    const open = { task: TASK, moves: [] };
+    const done = { task: { ...TASK, id: 2, doneOn: DAY }, moves: [] };
+
+    expect(
+      weeklyContent(
+        [
+          { day: DAY_BEFORE, content: undefined },
+          { day: DAY, content: dailyContent(DAY, [open, done], [], []) },
+          {
+            day: NEXT_DAY,
+            content: dailyContent(
+              NEXT_DAY,
+              [{ task: { ...TASK, day: NEXT_DAY, doneOn: NEXT_DAY }, moves: [CARRIED] }],
+              [],
+              [],
+            ),
+          },
+        ],
+        [],
+      ),
+    ).toEqual({
+      counts: { planned: 3, done: 2, deliverablesFinished: 0 },
+      days: [
+        { day: DAY_BEFORE, planned: 0, done: 0 },
+        { day: DAY, planned: 2, done: 1 },
+        { day: NEXT_DAY, planned: 1, done: 1 },
+      ],
+      deliverablesFinished: [],
+      deliverablesMovedForward: [],
+    });
+  });
+
+  type Titled = { id: number; title: string };
+  type State = DailySnapshotContent["tasks"][number]["state"];
+
+  /** A day with a task for each state and deliverable given, and these deliverables finished. */
+  function dayWith(
+    day: string,
+    tasks: [State, Titled | null][],
+    finished: Titled[],
+  ): { day: string; content: DailySnapshotContent } {
+    const goal = { id: 1, title: "Run a marathon" };
+    return {
+      day,
+      content: {
+        counts: {
+          planned: tasks.length,
+          done: tasks.filter(([state]) => state === "done").length,
+          carriedOver: tasks.filter(([state]) => state === "carried_over").length,
+          movedByHand: tasks.filter(([state]) => state === "moved_by_hand").length,
+          deliverablesFinished: finished.length,
+        },
+        tasks: tasks.map(([state, deliverable], index) => ({
+          id: index + 1,
+          title: TASK.title,
+          deliverable,
+          state,
+          toDay: null,
+        })),
+        deliverablesFinished: finished.map((titled) => ({ ...titled, dueDate: LATER, goal })),
+      },
+    };
+  }
+
+  it("lists the deliverables finished for each day, and those moved forward once each as they come up", () => {
+    const run = { id: 1, title: "A 10 km run" };
+    const shoes = { id: 2, title: "New shoes" };
+    const course = { id: 3, title: "Finish the first course" };
+    const half = { id: 4, title: "A half marathon" };
+    const plan = { id: 5, title: "A training plan" };
+    const week = [
+      dayWith(
+        DAY_BEFORE,
+        [
+          ["open", half],
+          ["done", run],
+        ],
+        [course, shoes],
+      ),
+      dayWith(
+        DAY,
+        [
+          ["carried_over", half],
+          ["done", null],
+          ["done", run],
+          ["done", plan],
+        ],
+        [plan],
+      ),
+      dayWith(NEXT_DAY, [["moved_by_hand", half]], [course]),
+    ];
+
+    const content = weeklyContent(week, [run, shoes, course, half, plan]);
+    expect(content.counts).toEqual({ planned: 7, done: 4, deliverablesFinished: 4 });
+    expect(content.deliverablesFinished).toEqual([
+      { ...course, finishedOn: DAY_BEFORE },
+      { ...shoes, finishedOn: DAY_BEFORE },
+      { ...plan, finishedOn: DAY },
+      { ...course, finishedOn: NEXT_DAY },
+    ]);
+    expect(content.deliverablesMovedForward).toEqual([
+      { ...run, tasksDone: 2 },
+      { ...course, tasksDone: 0 },
+      { ...shoes, tasksDone: 0 },
+      { ...plan, tasksDone: 1 },
+    ]);
+  });
+
+  it("gives a deleted deliverable the title of the latest day that names it, done or not", () => {
+    const week = [
+      dayWith(DAY_BEFORE, [["done", { id: 1, title: "A 10 km run" }]], [{ id: 2, title: "Shoes" }]),
+      dayWith(DAY, [["open", { id: 1, title: "A 12 km run" }]], [{ id: 2, title: "New shoes" }]),
+    ];
+
+    const content = weeklyContent(week, []);
+    expect(content.deliverablesFinished).toEqual([
+      { id: 2, title: "New shoes", finishedOn: DAY_BEFORE },
+      { id: 2, title: "New shoes", finishedOn: DAY },
+    ]);
+    expect(content.deliverablesMovedForward).toEqual([
+      { id: 1, title: "A 12 km run", tasksDone: 1 },
+      { id: 2, title: "New shoes", tasksDone: 0 },
+    ]);
   });
 });
