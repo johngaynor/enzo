@@ -240,3 +240,10 @@ export const MonthlySnapshotMonthsSchema = z.object({
   months: z.array(DaySchema),
 });
 export type MonthlySnapshotMonths = z.infer<typeof MonthlySnapshotMonthsSchema>;
+
+/** What GET /api/snapshots/quarterly answers. */
+export const QuarterlySnapshotQuartersSchema = z.object({
+  /** The first day of every quarter that has a frozen snapshot, newest first. */
+  quarters: z.array(DaySchema),
+});
+export type QuarterlySnapshotQuarters = z.infer<typeof QuarterlySnapshotQuartersSchema>;
