@@ -94,7 +94,7 @@ Groups a screen's content under a heading.
 
 - **`title`** is a short name in sentence case, such as "Tasks". Leave it out only when the page title already names the content.
 - **A `title` that is a link** is a plain link element with no class. The card gives it an underline on hover and the focus ring.
-- **`caption`** is a count or a date, such as "2 of 6 done". It is never an action.
+- **`caption`** is a count, a date or a `FrozenMark`, such as "2 of 6 done". It is never an action.
 - **`status`** is a `StatusLabel`, which stands after the caption. Leave it out when the thing has no status.
 - **Text and other loose content go in a `CardBody`,** which has the card's padding.
 - **A `CardNote`** is a muted paragraph in a `CardBody`, for the thing's context in John's own words, such as a goal's why.
@@ -180,6 +180,18 @@ Shows how many of a set are finished, such as the deliverables of a goal.
 - **`label`** says what is counted, such as "Deliverables finished". Only a screen reader hears it.
 - **It is data, so it is ink,** and takes no state colour. A status beside it says whether the goal is on pace.
 - Over the total the bar stays full, and the count still gives the real numbers: "7 of 5".
+
+### Frozen record
+
+Shows a record that freezes, such as a snapshot, and says whether it can still change. Once it is frozen it sits on `surface-frozen`, and until then on `card`.
+
+- **Use it only for a record that freezes.** For everything else, use a card.
+- **`frozenAt` and `freezesAt`** are text from the caller, a day and a 24-hour time such as "Mon 11 Jan, 12:00". Leave out `freezesAt` when the screen says it elsewhere.
+- **`heading`** is shown as it is, so it brings its own text style and heading element.
+- **Each child is one section,** with its own padding and hairline, so it needs no `CardBody`.
+- Never put a `FrozenRecord` in a card.
+- **`FrozenMark` stands alone** in a card's `caption` where the card isn't the record itself, as for yesterday.
+- The mark is words with an icon, never colour alone. It is not a control.
 
 ### Timeline
 

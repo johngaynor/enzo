@@ -21,6 +21,12 @@ export { Dialog, type DialogProps } from "./components/dialog/Dialog.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
 export { Figure, type FigureProps } from "./components/figure/Figure.tsx";
 export {
+  FrozenMark,
+  type FrozenMarkProps,
+  FrozenRecord,
+  type FrozenRecordProps,
+} from "./components/frozen-record/FrozenRecord.tsx";
+export {
   FullPageMessage,
   type FullPageMessageProps,
 } from "./components/full-page-message/FullPageMessage.tsx";
