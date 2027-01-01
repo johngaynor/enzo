@@ -1,6 +1,7 @@
 import {
   type Day,
   DayListSchema,
+  type DayTask,
   type EditTask,
   type NewTask,
   type ReorderTasks,
@@ -8,6 +9,7 @@ import {
   TaskWithHistorySchema,
 } from "@enzo/shared";
 import {
+  type DataTag,
   hashKey,
   type QueryClient,
   type QueryKey,
@@ -94,11 +96,21 @@ export type TaskWriteOptions<Input, Saved = TaskWithHistory> = {
   onSaved?: (saved: Saved, input: Input) => void;
 };
 
-/** One list that a write shows in, and that list with the write in it. */
+/** One list that a write shows in, and that list with the write in it. Make one with `listChange`. */
 type ListChange = {
   queryKey: QueryKey;
-  change: (tasks: TaskWithHistory[]) => TaskWithHistory[];
+  /** Takes what the query holds, in whatever shape that is, and gives it back in the same one. */
+  change: (list: unknown) => unknown;
 };
+
+/** A change to the list under a key, in the shape that its own query holds. */
+function listChange<List>(
+  queryKey: DataTag<QueryKey, List, Error>,
+  change: (list: List) => List,
+): ListChange {
+  // The cache holds a `List` under this key, which the key's own type says.
+  return { queryKey, change: change as ListChange["change"] };
+}
 
 type TaskWrite<Input, Saved> = TaskWriteOptions<Input, Saved> & {
   send: (input: Input) => Promise<Saved>;
@@ -109,7 +121,7 @@ type TaskWrite<Input, Saved> = TaskWriteOptions<Input, Saved> & {
 /** A list that shows a write which the server hasn't answered yet. */
 type WaitingChange = ListChange & {
   /** The list without this write, and without any later one. */
-  before: TaskWithHistory[] | undefined;
+  before: unknown;
 };
 
 /** A write that waits for an answer, as each list that it shows in. */
@@ -119,16 +131,16 @@ type Waiting = WaitingChange[];
 const waitingIn = new WeakMap<QueryClient, Waiting[]>();
 
 /** A list once a failed write is taken out of it, with each later one still in it. */
-function withoutWrite(failed: WaitingChange, later: Waiting[]): TaskWithHistory[] | undefined {
-  let tasks = failed.before;
+function withoutWrite(failed: WaitingChange, later: Waiting[]): unknown {
+  let list = failed.before;
   for (const write of later.flat()) {
     if (hashKey(write.queryKey) === hashKey(failed.queryKey)) {
       // It began with the failed write on the screen, which was never saved.
-      write.before = tasks;
-      tasks = tasks && write.change(tasks);
+      write.before = list;
+      list = list && write.change(list);
     }
   }
-  return tasks;
+  return list;
 }
 
 /**
@@ -153,7 +165,7 @@ function useTaskWrite<Input, Saved = TaskWithHistory>({
       await Promise.all(lists.map(({ queryKey }) => queryClient.cancelQueries({ queryKey })));
       const write: Waiting = lists.map((list) => ({
         ...list,
-        before: queryClient.getQueryData<TaskWithHistory[]>(list.queryKey),
+        before: queryClient.getQueryData(list.queryKey),
       }));
       waiting.push(write);
       for (const { queryKey, before, change } of write) {
@@ -180,12 +192,23 @@ function useTaskWrite<Input, Saved = TaskWithHistory>({
   });
 }
 
+/** The key of a day's list, or of the unplanned tasks for `null`. */
+const listKey = (day: Day | null) =>
+  (day === null ? taskQueries.unplanned() : taskQueries.day(day)).queryKey;
+
+/** A list that loses a task. */
+const without = (task: TaskWithHistory) => (tasks: TaskWithHistory[]) =>
+  tasks.filter((other) => other.id !== task.id);
+
 /** A task to check off or reopen. */
 export type TaskCheckOff = {
   task: TaskWithHistory;
-  /** The day whose list it is on, or `null` on the unplanned list. */
+  /**
+   * The day whose list it is pressed on, or `null` on the unplanned list. One
+   * before `today` is the list of `seenOn`, and the task may be on another by now.
+   */
   day: Day | null;
-  /** The day that an unplanned task counts for when it is checked off. */
+  /** The day it is now, which an unplanned task counts for when it is checked off. */
   today: Day;
 };
 
@@ -203,26 +226,40 @@ function useCheckOff(
         body: day === null ? undefined : { day },
       }),
     changes: (input) => {
-      const { task, day } = input;
-      return [
-        {
-          queryKey: listKey(day),
-          change: (tasks) =>
-            tasks.map((other) =>
-              other.id === task.id ? { ...other, doneOn: doneOn(input) } : other,
-            ),
-        },
-      ];
+      const { task, day, today } = input;
+      const countsFor = doneOn(input);
+      if (day === null || day >= today) {
+        return [
+          listChange(listKey(day), (tasks) =>
+            tasks.map((other) => (other.id === task.id ? { ...other, doneOn: countsFor } : other)),
+          ),
+        ];
+      }
+      const state: DayTask["state"] = countsFor === null ? "open" : "done";
+      const seen = listChange(taskQueries.seenOn(day).queryKey, (list) => ({
+        ...list,
+        tasks: list.tasks.map((other) =>
+          other.id === task.id ? { ...other, doneOn: countsFor, state } : other,
+        ),
+      }));
+      // Checked off for a day that is over, it goes back there from the list it is on now.
+      // Where a reopened one goes is the server's to decide.
+      return countsFor === null || task.day === day
+        ? [seen]
+        : [seen, listChange(listKey(task.day), without(task))];
     },
   });
 }
 
-/** Checks a task off. Its list shows it at once. */
+/**
+ * Checks a task off. Its list shows it at once. On the list of a day that is
+ * over, the task counts for that day, and the list it is on now loses it.
+ */
 export function useCompleteTask(options: TaskWriteOptions<TaskCheckOff> = {}) {
   return useCheckOff("complete", ({ day, today }) => day ?? today, options);
 }
 
-/** Opens a task that was checked off. Its list shows it at once. */
+/** Opens a task that was checked off. The list it is pressed on shows it at once. */
 export function useReopenTask(options: TaskWriteOptions<TaskCheckOff> = {}) {
   return useCheckOff("reopen", () => null, options);
 }
@@ -240,22 +277,13 @@ export function useReorderTasks(options: TaskWriteOptions<ReorderTasks, TaskWith
       // The list may have changed since the order was made. A task that isn't in it goes last.
       const place = ({ id }: TaskWithHistory) =>
         taskIds.includes(id) ? taskIds.indexOf(id) : taskIds.length;
-      return [
-        {
-          queryKey: taskQueries.day(day).queryKey,
-          change: (tasks) => tasks.toSorted((a, b) => place(a) - place(b)),
-        },
-      ];
+      return [listChange(listKey(day), (tasks) => tasks.toSorted((a, b) => place(a) - place(b)))];
     },
   });
 }
 
 /** A task, and the day to put it on, or `null` to leave it unplanned. */
 export type TaskToMove = { task: TaskWithHistory; day: Day | null };
-
-/** The key of a day's list, or of the unplanned tasks for `null`. */
-const listKey = (day: Day | null): QueryKey =>
-  (day === null ? taskQueries.unplanned() : taskQueries.day(day)).queryKey;
 
 /** Puts a task last on another day, or last among the unplanned ones. Both lists show it at once. */
 export function useMoveTask(options: TaskWriteOptions<TaskToMove> = {}) {
@@ -267,14 +295,10 @@ export function useMoveTask(options: TaskWriteOptions<TaskToMove> = {}) {
       if (day === task.day) {
         return [];
       }
-      const without = (tasks: TaskWithHistory[]) => tasks.filter((other) => other.id !== task.id);
       return [
-        { queryKey: listKey(task.day), change: without },
-        {
-          queryKey: listKey(day),
-          // It is there already when an earlier try was saved and only its answer was lost.
-          change: (tasks) => [...without(tasks), { ...task, day }],
-        },
+        listChange(listKey(task.day), without(task)),
+        // It is there already when an earlier try was saved and only its answer was lost.
+        listChange(listKey(day), (tasks) => [...without(task)(tasks), { ...task, day }]),
       ];
     },
   });

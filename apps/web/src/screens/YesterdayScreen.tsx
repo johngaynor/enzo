@@ -7,15 +7,18 @@ import {
   EmptyState,
   List,
   ListRow,
+  Note,
   PageHeader,
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
-import { taskQueries } from "../api/tasks.ts";
+import { taskQueries, useCompleteTask, useReopenTask } from "../api/tasks.ts";
 import { weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
+import { CardFailures } from "./CardFailures.tsx";
+import { writeFailed } from "./writeFailed.ts";
 
 /** Where a task on yesterday's list is now, or nothing when it is on no other. */
 function whereNow({ state, day }: DayTask, yesterday: Day, today: Day): string | undefined {
@@ -31,7 +34,7 @@ function whereNow({ state, day }: DayTask, yesterday: Day, today: Day): string |
   return day === today ? "Also on today's list" : `Also on the list for ${weekdayDay(day, today)}`;
 }
 
-/** Yesterday's tasks as that day sees them, to read, until the server says that the day is frozen. */
+/** Yesterday's tasks as that day sees them, to check off, until the server says that the day is frozen. */
 export function YesterdayScreen() {
   const { now } = useNow();
   const today = dayOf(now);
@@ -50,8 +53,20 @@ export function YesterdayScreen() {
     }
   }, [isOpen, yesterday, now, refetch]);
 
+  // Why each write since the last press failed. Several can wait, and each may be refused.
+  const [failures, setFailures] = useState<string[]>([]);
+  const addFailure = (line: string) =>
+    setFailures((others) => (others.includes(line) ? others : [...others, line]));
+  const complete = useCompleteTask({
+    onFailed: (error, { task }) => addFailure(writeFailed(error, task.title, "checked off")),
+  });
+  const reopen = useReopenTask({
+    onFailed: (error, { task }) => addFailure(writeFailed(error, task.title, "reopened")),
+  });
+
   let content = (
     <Card title="Tasks" caption={`${done} of ${tasks.length} done`}>
+      <CardFailures lines={failures} />
       <List>
         {tasks.map((task) => (
           <ListRow
@@ -64,7 +79,17 @@ export function YesterdayScreen() {
               .filter(Boolean)
               .join(" · ")}
             finished={task.state === "done"}
-            before={<Checkbox label={task.title} checked={task.state === "done"} disabled />}
+            before={
+              <Checkbox
+                label={task.title}
+                checked={task.state === "done"}
+                disabled={task.state === "moved"}
+                onCheckedChange={(checked) => {
+                  setFailures([]);
+                  (checked ? complete : reopen).mutate({ task, day: yesterday, today });
+                }}
+              />
+            }
           />
         ))}
       </List>
@@ -73,6 +98,7 @@ export function YesterdayScreen() {
   if (!isOpen) {
     content = (
       <Card>
+        <CardFailures lines={failures} />
         <EmptyState
           action={
             <Link
@@ -91,6 +117,7 @@ export function YesterdayScreen() {
   } else if (tasks.length === 0) {
     content = (
       <Card>
+        <CardFailures lines={failures} />
         <EmptyState>No tasks planned for yesterday.</EmptyState>
       </Card>
     );
@@ -114,6 +141,11 @@ export function YesterdayScreen() {
           </Link>
         }
       />
+      {isOpen && tasks.length > 0 ? (
+        <Note>
+          {`Yesterday stays open until 12:00 today, then it is frozen. A task checked off here counts for ${weekdayDay(yesterday, today)} and leaves today's list.`}
+        </Note>
+      ) : null}
       {content}
     </>
   );

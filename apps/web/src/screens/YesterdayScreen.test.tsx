@@ -1,7 +1,8 @@
-import type { DayList, DayTask, DeliverableWithState } from "@enzo/shared";
-import { act, screen, within } from "@testing-library/react";
+import type { ApiError, DayList, DayTask, DeliverableWithState } from "@enzo/shared";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type RenderAppOptions, renderApp } from "../test/renderApp.tsx";
+import { type RenderAppOptions, renderApp, type StubRequest } from "../test/renderApp.tsx";
 
 const TODAY = "2027-03-10";
 const YESTERDAY = "2027-03-09";
@@ -58,6 +59,29 @@ const all = (slot: string, part: ParentNode = document) => [
 const texts = (slot: string, part?: ParentNode) =>
   all(slot, part).map((element) => element.textContent);
 
+/** Each row: its title, whether its box is checked, whether the title is muted and the box disabled. */
+const rows = () =>
+  all("list-row").map((row) => {
+    const [title] = all("list-row-title", row);
+    const box = within(row).getByRole("checkbox", { name: title?.textContent ?? "" });
+    return {
+      title: title?.textContent,
+      checked: box.getAttribute("aria-checked") === "true",
+      muted: title?.classList.contains("text-muted-foreground"),
+      disabled: box.getAttribute("aria-disabled") === "true",
+    };
+  });
+
+/** One note, above the one card. */
+function expectNote() {
+  expect(texts("note")).toEqual([
+    "Yesterday stays open until 12:00 today, then it is frozen. A task checked off here counts for Tue 9 Mar and leaves today's list.",
+  ]);
+  const [note] = all("note");
+  const [card] = all("card");
+  expect(card && note?.compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
 /** The way back to Today over the one title, and the link to Today beside it. */
 function expectHeader() {
   const title = screen.getByRole("heading", { level: 1 });
@@ -72,9 +96,10 @@ function expectHeader() {
 
 const frozenText = "Yesterday is frozen. Nothing here can be changed.";
 
-/** One card that says that yesterday is frozen, and nothing of its tasks. */
-function expectFrozen() {
-  expect(texts("card")).toEqual([`${frozenText}Open daily snapshot`]);
+/** One card that says that yesterday is frozen, under this failure line if any, and nothing of its tasks. */
+function expectFrozen(line = "") {
+  expect(texts("card")).toEqual([`${line}${frozenText}Open daily snapshot`]);
+  expect(all("note")).toEqual([]);
   expect(screen.getByRole("link", { name: "Open daily snapshot" }).getAttribute("href")).toBe(
     `/snapshots?kind=daily&period=${YESTERDAY}`,
   );
@@ -87,7 +112,7 @@ afterEach(() => {
 });
 
 describe("the Yesterday screen", () => {
-  it("lists the day's tasks in the order the API gives, to read, with only the done ones checked", async () => {
+  it("lists the day's tasks in the order the API gives, with the done ones checked and a moved one disabled", async () => {
     const { asked } = await openYesterday(
       list([
         task({ id: 8, title: "Run 5 miles", state: "done", doneOn: YESTERDAY, position: 4 }),
@@ -104,23 +129,15 @@ describe("the Yesterday screen", () => {
     expectHeader();
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Tasks");
     expect(texts("card-caption")).toEqual(["3 of 6 done"]);
-    const rows = all("list-row").map((row) => {
-      const [title] = all("list-row-title", row);
-      const box = within(row).getByRole("checkbox", { name: title?.textContent ?? "" });
-      return [
-        title?.textContent,
-        box.getAttribute("aria-checked"),
-        title?.classList.contains("text-muted-foreground"),
-        box.getAttribute("aria-disabled"),
-      ];
-    });
-    expect(rows).toEqual([
-      ["Run 5 miles", "true", true, "true"],
-      ["Spanish lesson 14", "false", false, "true"],
-      ["Call the dentist", "false", false, "true"],
-      ["Write 700 words", "true", true, "true"],
-      ["Pay the electricity bill", "false", false, "true"],
-      ["Book the physio", "true", true, "true"],
+    const open = { checked: false, muted: false, disabled: false };
+    const done = { checked: true, muted: true, disabled: false };
+    expect(rows()).toEqual([
+      { title: "Run 5 miles", ...done },
+      { title: "Spanish lesson 14", ...open },
+      { title: "Call the dentist", ...open, disabled: true },
+      { title: "Write 700 words", ...done },
+      { title: "Pay the electricity bill", ...open },
+      { title: "Book the physio", ...done },
     ]);
   });
 
@@ -173,6 +190,7 @@ describe("the Yesterday screen", () => {
 
     expect(texts("card")).toEqual(["No tasks planned for yesterday."]);
     expect(texts("empty-state")).toEqual(["No tasks planned for yesterday."]);
+    expect(all("note")).toEqual([]);
     expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
   });
 
@@ -190,6 +208,7 @@ describe("the Yesterday screen", () => {
     if (row.isOpen) {
       expect(texts("list-row-title")).toEqual(["Run 5 miles"]);
       expect(screen.queryByText(frozenText)).toBeNull();
+      expectNote();
     } else {
       expectFrozen();
     }
@@ -209,6 +228,7 @@ describe("the Yesterday screen", () => {
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(asked()).toBe(2);
     expect(texts("list-row-title")).toEqual(["Run 5 miles"]);
+    expectNote();
 
     server.answers[path] = list([run], false);
     clock = at(12, 1);
@@ -220,5 +240,143 @@ describe("the Yesterday screen", () => {
     clock = at(12, 2);
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(asked()).toBe(3);
+  });
+});
+
+const never = () => new Promise<never>(() => {});
+
+/** An answer that the server holds back until the test releases it. */
+function held() {
+  let release: (answer: unknown) => void = () => {};
+  const promise = new Promise<unknown>((resolve) => {
+    release = resolve;
+  });
+  return { answer: () => promise, release };
+}
+
+const frozen = () =>
+  Response.json({ error: "That day is frozen.", code: "day_frozen" } satisfies ApiError, {
+    status: 409,
+  });
+
+const press = (title: string) =>
+  userEvent.setup().click(screen.getByRole("checkbox", { name: title }));
+
+describe("checking a task off on Yesterday", () => {
+  const ran = task({ id: 8, title: "Run 5 miles", state: "done", doneOn: YESTERDAY });
+  const dentist = task({ id: 1, title: "Call the dentist", day: TODAY, carryOverCount: 1 });
+  const moved = task({ id: 9, title: "Order a lamp", state: "moved", day: TODAY, doneOn: TODAY });
+  const line = "Call the dentist couldn't be checked off. That day is frozen.";
+
+  /** Checks the whole Tasks card: these titles are done, the others open, and the moved one disabled. */
+  function expectDone(...done: string[]) {
+    expect(rows()).toEqual(
+      [ran, dentist, moved].map(({ title, state }) => ({
+        title,
+        checked: done.includes(title),
+        muted: done.includes(title),
+        disabled: state === "moved",
+      })),
+    );
+    expect(texts("card-caption")).toEqual([`${done.length} of 3 done`]);
+  }
+
+  it.each([
+    { title: "Call the dentist", sent: "/api/tasks/1/complete", done: [ran.title, dentist.title] },
+    { title: "Run 5 miles", sent: "/api/tasks/8/reopen", done: [] },
+  ])("shows a press on $title at once, and sends it for yesterday", async (row) => {
+    const { server } = await openYesterday(list([ran, dentist, moved]));
+    server.answers[`POST ${row.sent}`] = never;
+    expectDone(ran.title);
+
+    await press(row.title);
+
+    await waitFor(() => expectDone(...row.done));
+    expect(server.requests.filter(({ method }) => method === "POST")).toEqual([
+      { method: "POST", path: row.sent, search: "", body: { day: YESTERDAY } },
+    ]);
+  });
+
+  it.each([
+    {
+      name: "loses a task of today's that was saved",
+      day: TODAY,
+      refused: false,
+      titles: ["Order a lamp", "Read 20 pages"],
+    },
+    {
+      name: "loses an unplanned one that was saved",
+      day: null,
+      refused: false,
+      titles: ["Order a lamp", "Read 20 pages"],
+    },
+    {
+      name: "keeps one that was refused",
+      day: TODAY,
+      refused: true,
+      titles: ["Order a lamp", "Call the dentist", "Read 20 pages"],
+    },
+  ])("$name, on Today that was open just before", async ({ day, refused, titles }) => {
+    const checked = { ...dentist, day };
+    const read = task({ id: 4, title: "Read 20 pages", day: null });
+    const unplanned = day === null ? [checked, read] : [read];
+    const today = day === null ? [moved] : [moved, checked];
+    const { server } = renderApp({
+      path: "/",
+      now: at(9, 0),
+      answers: {
+        "/api/tasks": ({ search }: StubRequest) =>
+          search === "?unplanned=true" ? unplanned : today,
+        "/api/deliverables": [],
+        [path]: list([checked]),
+        "POST /api/tasks/1/complete": refused
+          ? frozen()
+          : { ...checked, day: YESTERDAY, doneOn: YESTERDAY },
+      },
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("link", { name: "Open yesterday" }));
+    await screen.findByRole("heading", { level: 1, name: "Yesterday" });
+    // With no new list from the server, only the cache can have lost it.
+    server.answers["/api/tasks"] = never;
+    if (!refused) {
+      server.answers[path] = list([
+        { ...checked, day: YESTERDAY, doneOn: YESTERDAY, state: "done" },
+      ]);
+    }
+
+    await press("Call the dentist");
+    await waitFor(() =>
+      expect(server.requests.filter((request) => request.path === path)).toHaveLength(2),
+    );
+    await user.click(screen.getByRole("link", { name: "Go to today" }));
+
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    expect(texts("list-row-title")).toEqual(titles);
+  });
+
+  it("puts a refused one back, says why and reads the list again, which may be frozen by then", async () => {
+    const { server, asked } = await openYesterday(list([ran, dentist, moved]));
+    const refusal = held();
+    const reread = held();
+    server.answers["POST /api/tasks/1/complete"] = refusal.answer;
+    await press("Call the dentist");
+    await waitFor(() => expectDone(ran.title, dentist.title));
+
+    server.answers[path] = reread.answer;
+    refusal.release(frozen());
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(line);
+    const [card] = all("card");
+    const [listed] = all("list");
+    expect(card?.contains(alert)).toBe(true);
+    expect(listed && alert.compareDocumentPosition(listed)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await waitFor(() => expectDone(ran.title));
+    await waitFor(() => expect(asked()).toBe(2));
+
+    reread.release(list([ran, dentist, moved], false));
+    await screen.findByText(frozenText);
+    expectFrozen(line);
   });
 });

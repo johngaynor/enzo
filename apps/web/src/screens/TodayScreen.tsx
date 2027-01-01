@@ -14,7 +14,6 @@ import {
   CalendarCheck,
   CalendarOff,
   Card,
-  CardBody,
   Checkbox,
   ChevronLeft,
   Confirmation,
@@ -49,6 +48,7 @@ import {
 } from "../api/tasks.ts";
 import { weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
+import { CardFailures } from "./CardFailures.tsx";
 import { EditTaskDialog } from "./EditTaskDialog.tsx";
 import { MoveTaskDialog } from "./MoveTaskDialog.tsx";
 import { failureLine, writeFailed } from "./writeFailed.ts";
@@ -89,17 +89,6 @@ const cardOf = (day: Day | null): CardName => (day === null ? "unplanned" : "tas
  */
 type TaskDialog = { open: boolean; opening: number; task?: TaskWithHistory };
 
-/** Why the writes made in a card failed, above its list or its empty state. */
-function CardFailures({ failures }: { failures: Failure[] }) {
-  return failures.length > 0 ? (
-    <CardBody>
-      {failures.map(({ line }) => (
-        <ErrorMessage key={line}>{line}</ErrorMessage>
-      ))}
-    </CardBody>
-  ) : null;
-}
-
 /**
  * Today's tasks in John's order, to add to, check off, reorder, edit or move, then
  * the ones with no day, to plan, and until noon the way to yesterday's.
@@ -124,7 +113,8 @@ export function TodayScreen() {
         ? others
         : [...others, { card, line }],
     );
-  const failuresIn = (card: CardName) => failures.filter((failure) => failure.card === card);
+  const failuresIn = (card: CardName) =>
+    failures.filter((failure) => failure.card === card).map(({ line }) => line);
 
   const complete = useCompleteTask({
     onFailed: (error, { task, day }) =>
@@ -311,8 +301,8 @@ export function TodayScreen() {
         }
         caption={yesterdayIsOpen && "Open until 12:00"}
       />
-      {failuresWithNoCard.map(({ card, line }) => (
-        <ErrorMessage key={`${card} ${line}`}>{line}</ErrorMessage>
+      {failuresWithNoCard.map((line) => (
+        <ErrorMessage key={line}>{line}</ErrorMessage>
       ))}
       {editing.task ? (
         <EditTaskDialog
@@ -372,7 +362,7 @@ export function TodayScreen() {
       ) : null}
       {total > 0 ? (
         <Card title="Tasks" caption={`${done} of ${total} done`}>
-          <CardFailures failures={failuresIn("tasks")} />
+          <CardFailures lines={failuresIn("tasks")} />
           <SortableList
             items={tasks.map((task) => ({
               id: task.id,
@@ -394,7 +384,7 @@ export function TodayScreen() {
         </Card>
       ) : (
         <Card>
-          <CardFailures failures={failuresIn("tasks")} />
+          <CardFailures lines={failuresIn("tasks")} />
           <EmptyState
             action={
               <Link to="/goals" className={buttonVariants()}>
@@ -411,7 +401,7 @@ export function TodayScreen() {
           title="Unplanned"
           caption={open > 0 && `${open} ${open === 1 ? "task" : "tasks"} with no day`}
         >
-          <CardFailures failures={failuresIn("unplanned")} />
+          <CardFailures lines={failuresIn("unplanned")} />
           <List>
             {unplanned.map((task) => (
               <ListRow
