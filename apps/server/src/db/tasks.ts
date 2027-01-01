@@ -23,13 +23,18 @@ export function addTask(db: Queryable, task: NewTask): Task {
   return db.insert(tasks).values({ title, day, deliverableId, position }).returning().get();
 }
 
-/** The tasks that fit a condition on `tasks`, by position and then id. */
+/**
+ * The tasks that fit a condition on `tasks`: those with a day first, by day, and
+ * then the unplanned ones. Within a day, and among the unplanned ones, they go by
+ * position and then id.
+ */
 function selectWithMoves(db: Queryable, condition: SQL): TaskAndMoves[] {
   const found: TaskAndMoves[] = db
     .select()
     .from(tasks)
     .where(condition)
-    .orderBy(asc(tasks.position), asc(tasks.id))
+    // SQLite sorts an empty day before every other, so whether it is empty goes first.
+    .orderBy(asc(isNull(tasks.day)), asc(tasks.day), asc(tasks.position), asc(tasks.id))
     .all()
     .map((task) => ({ task, moves: [] }));
   const byId = new Map(found.map((each) => [each.task.id, each]));
@@ -52,4 +57,9 @@ export function findTask(db: Queryable, id: number): TaskAndMoves | undefined {
 /** Every task of a day, done ones too, or every unplanned one for `null`, by position and then id. */
 export function listTasks(db: Queryable, day: Day | null): TaskAndMoves[] {
   return selectWithMoves(db, inList(day));
+}
+
+/** Every task of a deliverable, done ones too: those with a day first, and then the unplanned ones. */
+export function listDeliverableTasks(db: Queryable, deliverableId: number): TaskAndMoves[] {
+  return selectWithMoves(db, eq(tasks.deliverableId, deliverableId));
 }

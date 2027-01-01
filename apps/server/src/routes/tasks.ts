@@ -1,5 +1,6 @@
 import {
   DaySchema,
+  IdSchema,
   NewTaskSchema,
   type TaskWithHistory,
   TaskWithHistorySchema,
@@ -8,7 +9,7 @@ import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { findDeliverable } from "../db/deliverables.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
-import { addTask, findTask, listTasks } from "../db/tasks.ts";
+import { addTask, findTask, listDeliverableTasks, listTasks } from "../db/tasks.ts";
 import { NotFoundError } from "../domain/errors.ts";
 import { withHistory } from "../domain/tasks.ts";
 
@@ -16,13 +17,21 @@ export type TaskRouteOptions = {
   db: Db;
 };
 
-/** Which list is asked for: one day's, or the unplanned tasks. */
+/** Which list is asked for: one day's, one deliverable's, or the unplanned tasks. */
 const TaskListQuery = z
-  .object({ day: DaySchema.optional(), unplanned: z.literal("true").optional() })
-  .refine((query) => (query.day === undefined) !== (query.unplanned === undefined), {
-    path: ["day"],
-    message: "Ask for one day or for the unplanned tasks",
-  });
+  .object({
+    day: DaySchema.optional(),
+    deliverableId: z.coerce.number().pipe(IdSchema).optional(),
+    unplanned: z.literal("true").optional(),
+  })
+  .refine(
+    ({ day, deliverableId, unplanned }) =>
+      [day, deliverableId, unplanned].filter((filter) => filter !== undefined).length === 1,
+    {
+      path: ["day"],
+      message: "Ask for one day, for one deliverable or for the unplanned tasks",
+    },
+  );
 
 function refuseMissingDeliverable(db: Queryable, id: number): void {
   if (!findDeliverable(db, id)) {
@@ -40,9 +49,9 @@ function readTask(db: Queryable, id: number): TaskWithHistory {
 }
 
 /**
- * /api/tasks: create a task, and list those of one day or the unplanned ones. A
- * task is always given with how many times it was carried over and the day it
- * was last moved from by hand.
+ * /api/tasks: create a task, and list those of one day, those of one deliverable
+ * or the unplanned ones. A task is always given with how many times it was
+ * carried over and the day it was last moved from by hand.
  */
 export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, options) => {
   const { db } = options;
@@ -65,7 +74,13 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
   app.get(
     "/",
     { schema: { querystring: TaskListQuery, response: { 200: z.array(TaskWithHistorySchema) } } },
-    async (request) =>
-      listTasks(db, request.query.day ?? null).map(({ task, moves }) => withHistory(task, moves)),
+    async (request) => {
+      const { day, deliverableId } = request.query;
+      const found =
+        deliverableId === undefined
+          ? listTasks(db, day ?? null)
+          : listDeliverableTasks(db, deliverableId);
+      return found.map(({ task, moves }) => withHistory(task, moves));
+    },
   );
 };

@@ -22,6 +22,7 @@ import {
 } from "../db/deliverables.ts";
 import { findGoal, saveGoalAchievedOn } from "../db/goals.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
+import { listDeliverableTasks } from "../db/tasks.ts";
 import {
   dayFinished,
   dueDateChange,
@@ -30,6 +31,7 @@ import {
 } from "../domain/deliverables.ts";
 import { NotFoundError } from "../domain/errors.ts";
 import { dayAchieved } from "../domain/goals.ts";
+import { withHistory } from "../domain/tasks.ts";
 
 export type DeliverableRouteOptions = {
   db: Db;
@@ -64,7 +66,8 @@ function deliverableOrRefuse(db: Queryable, id: number): DeliverableAndTarget {
 function readDeliverable(db: Queryable, id: number, now: Date): DeliverableDetail {
   const { deliverable, goalTargetDate } = deliverableOrRefuse(db, id);
   const dateChanges = listDeliverableDateChanges(db, id);
-  return { ...withState(deliverable, goalTargetDate, now), dateChanges };
+  const tasks = listDeliverableTasks(db, id).map(({ task, moves }) => withHistory(task, moves));
+  return { ...withState(deliverable, goalTargetDate, now), dateChanges, tasks };
 }
 
 /** Brings a goal's achieved day in line with its deliverables, after a change to them. */
@@ -77,9 +80,9 @@ function updateGoalAchieved(tx: Queryable, goalId: number, now: Date): void {
 /**
  * /api/deliverables: create a deliverable, list them, read one, edit it, finish
  * it, reopen it and delete it. A deliverable is always given with its state, and
- * one that is answered alone also has its due date changes. Creating, finishing,
- * reopening and deleting one also save whether its goal is achieved, and moving
- * one does so for both goals.
+ * one that is answered alone also has its due date changes and its tasks.
+ * Creating, finishing, reopening and deleting one also save whether its goal is
+ * achieved, and moving one does so for both goals.
  */
 export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> = async (
   app,
