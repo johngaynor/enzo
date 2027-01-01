@@ -48,3 +48,16 @@ export function listGoalDateChanges(db: Queryable, goalId: number): GoalDateChan
     .orderBy(asc(goalDateChanges.changedAt), asc(goalDateChanges.id))
     .all();
 }
+
+/** Saves the moment a goal was dropped, or `null` for a goal that isn't. */
+export function saveGoalDroppedAt(db: Queryable, id: number, droppedAt: string | null): void {
+  db.update(goals).set({ droppedAt }).where(eq(goals.id, id)).run();
+}
+
+/**
+ * Deletes a goal, and says whether there was one. The foreign keys delete its
+ * deliverables with it, and leave their tasks with no deliverable.
+ */
+export function deleteGoal(db: Queryable, id: number): boolean {
+  return db.delete(goals).where(eq(goals.id, id)).run().changes > 0;
+}

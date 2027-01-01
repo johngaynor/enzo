@@ -26,6 +26,7 @@ runMigrations(db);
 const app = await buildApp({
   db,
   now,
+  backupDir: config.backupDir,
   webRoot,
   allowedHosts: config.allowedHosts,
   logger: { level: config.logLevel },

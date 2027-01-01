@@ -32,3 +32,8 @@ export function targetDateChange(
   }
   return { oldDate: goal.targetDate, newDate: edit.targetDate, changedAt: now.toISOString() };
 }
+
+/** The moment to record when a goal is dropped at `now`. One dropped already keeps its first. */
+export function momentDropped(goal: Pick<Goal, "droppedAt">, now: Date): string {
+  return goal.droppedAt ?? now.toISOString();
+}
