@@ -31,6 +31,7 @@ import { snapshotQueries } from "../api/snapshots.ts";
 import { dayAndTime, firstTimelineDay, periodName, periodShown, weekdayDay } from "../days.ts";
 import { useNewDay } from "../useNewDay.ts";
 import { useNow } from "../useNow.ts";
+import { MonthlyRecord } from "./MonthlyRecord.tsx";
 import { WeeklyRecord } from "./WeeklyRecord.tsx";
 
 const route = getRouteApi("/snapshots");
@@ -224,10 +225,15 @@ function PeriodView({ shown, now }: { shown: Period; now: Date }) {
   if (!snapshot) {
     return <NoSnapshot of={name} />;
   }
-  // No tab shows a month or a quarter yet.
-  return snapshot.kind === "weekly" ? (
-    <WeeklyRecord snapshot={snapshot} name={name} today={today} />
-  ) : null;
+  switch (snapshot.kind) {
+    case "weekly":
+      return <WeeklyRecord snapshot={snapshot} name={name} today={today} />;
+    case "monthly":
+      return <MonthlyRecord snapshot={snapshot} name={name} today={today} />;
+    case "quarterly":
+      // No tab shows a quarter yet.
+      return null;
+  }
 }
 
 /**
@@ -250,7 +256,7 @@ export function SnapshotsScreen() {
     const day = period ?? today;
     stepper = <DayStepper day={day} today={today} />;
     view = <DailyView day={day} now={now} />;
-  } else if (kind === "weekly") {
+  } else if (kind === "weekly" || kind === "monthly") {
     const shown = periodShown(kind, period, today);
     stepper = <PeriodStepper shown={shown} today={today} />;
     view = <PeriodView shown={shown} now={now} />;
