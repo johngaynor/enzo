@@ -48,6 +48,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 
 - Spacing is Tailwind's 4px scale.
 - `rounded-lg` for buttons, inputs and navigation items, `rounded-sm` for checkboxes, badges and chart bars, and `rounded-xl` for cards and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-md` is for a choice inside Tabs, and `shadow-ring` is the thin edge of the picked one.
 - Cards have a `border` hairline. Only menus, dialogs and sheets take `shadow-overlay`.
 
 ## Components
@@ -160,3 +161,13 @@ Asks for one line of text, such as the title of a task.
 - **`hint`** says what John needs to know before he types.
 - **`error`** says what is wrong and how to put it right, in one plain sentence with a full stop: "Enter a title." It shows under the hint and doesn't replace it. The screen decides when there is one.
 - It fills the width of what it sits in. A `className` goes around the label, field, hint and error together.
+
+### Tabs
+
+Switches between two to four views or looks that all show at once, such as Dark and Light. One is always picked.
+
+- **`label`** names the set, such as "Period". Only a screen reader hears it.
+- **Each choice is one word** in sentence case, such as "Weekly".
+- **`onValueChange`** gets the new value. A screen that keeps its view in the address changes it there.
+- It shows no panel of its own. The screen shows what the picked choice stands for.
+- To start an action, use a button. To go to another screen, use the navigation.
