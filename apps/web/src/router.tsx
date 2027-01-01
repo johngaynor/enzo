@@ -42,4 +42,8 @@ declare module "@tanstack/react-router" {
   interface Register {
     router: ReturnType<typeof createAppRouter>;
   }
+  interface StaticDataRouteOption {
+    /** The item of the navigation that the route's screen belongs to, which `RootLayout` marks. */
+    navigationItem?: "today" | "goals" | "timeline" | "snapshots" | "settings";
+  }
 }
