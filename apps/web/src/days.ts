@@ -1,9 +1,11 @@
 import {
   type Day,
   dayOf,
+  localDate,
   monthNames,
   type Period,
   type PeriodKind,
+  parts,
   periodOf,
   quarterNumber,
   shortDay,
@@ -32,6 +34,15 @@ export function timeOf(moment: Date): string {
   const hours = String(moment.getHours()).padStart(2, "0");
   const minutes = String(moment.getMinutes()).padStart(2, "0");
   return `${hours}:${minutes}`;
+}
+
+/** The moment of a local time such as "13:05" on a day, as `timeOf` writes it. */
+export function momentAt(day: Day, time: string): Date {
+  const [year, month, date] = parts(day);
+  const moment = localDate(year, month - 1, date);
+  // Set on the clock, and not added to midnight, since a day can have 23 or 25 hours.
+  moment.setHours(Number(time.slice(0, 2)), Number(time.slice(3, 5)));
+  return moment;
 }
 
 /** A moment's day and time, "Wed 13 Jan, 12:00", with the year only when it isn't today's. */

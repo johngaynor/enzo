@@ -46,7 +46,7 @@ function clock() {
     hasLabel: card.querySelector('[data-slot="status-label"]') !== null,
     value,
     label,
-    buttons: within(screen.getByRole("main"))
+    buttons: within(card)
       .getAllByRole("button")
       .map(({ textContent }) => textContent),
   };
@@ -408,5 +408,256 @@ describe("the Work screen", () => {
     await userEvent.click(button());
     await waitFor(() => expect(button().disabled).toBe(true));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+type User = ReturnType<typeof userEvent.setup>;
+
+/** What is filled in, with a day as the picker shows it. What is left out stays as it is. */
+type Filled = { startDay?: string; startTime?: string; endDay?: string; endTime?: string };
+
+const named = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+const timeField = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+const addDialog = () => screen.queryByRole("dialog", { name: "Add session" });
+const toasts = () =>
+  [...document.querySelectorAll('[data-slot="toast"] p')].map(({ textContent }) => textContent);
+
+/** The button that shows the day of a date picker, whichever day that is. */
+const dayField = (label: string) =>
+  screen.getByRole<HTMLButtonElement>("button", { name: new RegExp(`^${label}, `) });
+
+/** What the four fields hold. */
+const shown = () => ({
+  startDay: dayField("Start day").textContent,
+  startTime: timeField("Start time").value,
+  endDay: dayField("End day").textContent,
+  endTime: timeField("End time").value,
+});
+
+const afresh = { startDay: "Thu 14 Jan", startTime: "", endDay: "Thu 14 Jan", endTime: "" };
+
+async function pickDay(user: User, label: string, day: string) {
+  await user.click(dayField(label));
+  await user.click(await screen.findByRole("button", { name: day }));
+  await screen.findByRole("button", { name: `${label}, ${day}` });
+}
+
+async function fill(user: User, { startDay, startTime, endDay, endTime }: Filled) {
+  if (startDay) {
+    await pickDay(user, "Start day", startDay);
+  }
+  if (startTime) {
+    await user.type(timeField("Start time"), startTime);
+  }
+  if (endDay) {
+    await pickDay(user, "End day", endDay);
+  }
+  if (endTime) {
+    await user.type(timeField("End time"), endTime);
+  }
+}
+
+/** Opens Work on Thu 14 Jan, 14:42, with one session, and then the dialog that adds another. */
+async function openAddSession() {
+  const app = await openWork([morning]);
+  const user = userEvent.setup();
+  const open = async () => {
+    await user.click(named("Add session"));
+    return screen.findByRole("dialog", { name: "Add session" });
+  };
+  const posts = () => app.server.requests.filter(({ method }) => method === "POST");
+  return { ...app, user, open, dialog: await open(), posts };
+}
+
+describe("adding a session", () => {
+  it("waits for the answer, then shows it in the list and in today's total", async () => {
+    const { user, server, dialog, posts } = await openAddSession();
+    const added = session(2, at(6, 0), at(6, 30));
+    let answer = () => {};
+    server.answers[`POST ${path}`] = () =>
+      new Promise((resolve) => {
+        answer = () => {
+          server.answers[path] = [added, morning];
+          resolve(Response.json(added, { status: 201 }));
+        };
+      });
+
+    const labels = [...dialog.querySelectorAll('[data-slot="field-label"]')];
+    expect(labels.map(({ textContent }) => textContent)).toEqual([
+      "Start day",
+      "Start time",
+      "End day",
+      "End time",
+    ]);
+    expect(shown()).toEqual(afresh);
+
+    await fill(user, { startTime: "06:00", endTime: "06:30" });
+    await user.click(named("Add session"));
+
+    await waitFor(() => expect(named("Add session").disabled).toBe(true));
+    // What is changed now would be lost when the answer closes the dialog.
+    for (const control of [
+      dayField("Start day"),
+      timeField("Start time"),
+      dayField("End day"),
+      timeField("End time"),
+      named("Cancel"),
+    ]) {
+      expect(control.disabled).toBe(true);
+    }
+
+    answer();
+    await waitFor(() => expect(addDialog()).toBeNull());
+    expect(sessionsCard()).toEqual({
+      caption: "2 sessions",
+      empty: null,
+      rows: [
+        { title: "06:00 to 06:30", detail: null, after: [lengthOf("0h 30m")] },
+        { title: "08:02 to 11:37", detail: null, after: [lengthOf("3h 35m")] },
+      ],
+    });
+    expect(clock()).toMatchObject({ value: "4h 05m", label: "worked today, in 2 sessions" });
+    expect(posts().map(({ path, body }) => [path, body])).toEqual([
+      [path, { startedAt: added.startedAt, endedAt: added.endedAt }],
+    ]);
+    expect(toasts()).toEqual([]);
+  });
+
+  it("moves the end day with the start day while the two are the same", async () => {
+    const { user } = await openAddSession();
+
+    await pickDay(user, "Start day", "Tue 12 Jan");
+    expect(shown()).toMatchObject({ startDay: "Tue 12 Jan", endDay: "Tue 12 Jan" });
+
+    await pickDay(user, "End day", "Wed 13 Jan");
+    await pickDay(user, "Start day", "Mon 11 Jan");
+    expect(shown()).toMatchObject({ startDay: "Mon 11 Jan", endDay: "Wed 13 Jan" });
+  });
+
+  const noStart = ["Start time", "Enter a start time."];
+  const noEnd = ["End time", "Enter an end time."];
+  const endFirst = ["End time", "A session can't end before it starts."];
+
+  it.each<{ name: string; filled: Filled; errors: string[][] }>([
+    { name: "no times", filled: {}, errors: [noStart, noEnd] },
+    { name: "no start time", filled: { endTime: "06:30" }, errors: [noStart] },
+    { name: "no end time", filled: { startTime: "06:00" }, errors: [noEnd] },
+    {
+      name: "an end earlier that day",
+      filled: { startTime: "06:30", endTime: "06:00" },
+      errors: [endFirst],
+    },
+    {
+      name: "an end on the day before",
+      filled: { startTime: "06:00", endDay: "Wed 13 Jan", endTime: "06:30" },
+      errors: [endFirst],
+    },
+  ])("says what is wrong and sends nothing, with $name", async ({ filled, errors }) => {
+    const { user, dialog, posts } = await openAddSession();
+    const errorsShown = () =>
+      [...dialog.querySelectorAll('[data-slot="field-error"]')].map((error) => [
+        error.closest('[data-slot="field"]')?.querySelector("label")?.textContent,
+        error.textContent,
+      ]);
+    await fill(user, filled);
+    expect(errorsShown()).toEqual([]);
+
+    await user.click(named("Add session"));
+
+    await waitFor(() => expect(errorsShown()).toEqual(errors));
+    expect(posts()).toEqual([]);
+    expect(addDialog()).not.toBeNull();
+  });
+
+  it.each<{ refusal: ApiError; endTime: string }>([
+    {
+      refusal: { error: "This session overlaps another one.", code: "session_overlap" },
+      endTime: "09:00",
+    },
+    {
+      refusal: { error: "A session can't be in the future.", code: "session_in_future" },
+      endTime: "23:00",
+    },
+  ])("keeps what was typed when the server says: $refusal.error", async ({ refusal, endTime }) => {
+    const { user, server, open, dialog } = await openAddSession();
+    server.answers[`POST ${path}`] = Response.json(refusal, { status: 409 });
+    const filled = { startDay: "Wed 13 Jan", startTime: "22:00", endDay: "Thu 14 Jan", endTime };
+    await fill(user, filled);
+    await user.click(named("Add session"));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(refusal.error);
+    expect(shown()).toEqual(filled);
+
+    await user.click(named("Cancel"));
+    await waitFor(() => expect(addDialog()).toBeNull());
+    await open();
+    expect(shown()).toEqual(afresh);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("makes way for the unreachable screen, and is back with what was typed", async () => {
+    const { user, server } = await openAddSession();
+    server.answers[`POST ${path}`] = new TypeError("Failed to fetch");
+    await fill(user, { startTime: "06:00", endTime: "06:30" });
+    await user.click(named("Add session"));
+
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    await waitFor(() => expect(addDialog()).toBeNull());
+
+    await user.click(named("Try again"));
+    const dialog = await screen.findByRole("dialog", { name: "Add session" });
+    expect(shown()).toEqual({ ...afresh, startTime: "06:00", endTime: "06:30" });
+    expect(within(dialog).getByRole("alert").textContent).toBe(
+      "The server didn't answer, so this session may already be saved. Check the list before you add it again.",
+    );
+  });
+
+  it.each<{ name: string; filled: Filled; added: WorkSession; listed: boolean; says: string[] }>([
+    {
+      name: "one day before today",
+      filled: { startDay: "Wed 13 Jan", startTime: "09:00", endTime: "10:00" },
+      added: session(2, at(9, 0, 0, 13), at(10, 0, 0, 13)),
+      listed: false,
+      says: ["Session added on Wed 13 Jan."],
+    },
+    {
+      name: "two days before today",
+      filled: {
+        startDay: "Tue 12 Jan",
+        startTime: "22:00",
+        endDay: "Wed 13 Jan",
+        endTime: "01:30",
+      },
+      added: session(2, at(22, 0, 0, 12), at(1, 30, 0, 13)),
+      listed: false,
+      says: ["Session added on Tue 12 Jan."],
+    },
+    {
+      name: "yesterday and today",
+      filled: {
+        startDay: "Wed 13 Jan",
+        startTime: "22:00",
+        endDay: "Thu 14 Jan",
+        endTime: "01:30",
+      },
+      added: session(2, at(22, 0, 0, 13), at(1, 30)),
+      listed: true,
+      says: [],
+    },
+  ])("says where a session went that isn't in the list, on $name", async (row) => {
+    const { user, server, posts } = await openAddSession();
+    server.answers[`POST ${path}`] = () => {
+      server.answers[path] = row.listed ? [row.added, morning] : [morning];
+      return Response.json(row.added, { status: 201 });
+    };
+    await fill(user, row.filled);
+    await user.click(named("Add session"));
+
+    await waitFor(() => expect(addDialog()).toBeNull());
+    await waitFor(() => expect(toasts()).toEqual(row.says));
+    expect(sessionsCard().rows).toHaveLength(row.listed ? 2 : 1);
+    expect(posts().map(({ body }) => body)).toEqual([
+      { startedAt: row.added.startedAt, endedAt: row.added.endedAt },
+    ]);
   });
 });
