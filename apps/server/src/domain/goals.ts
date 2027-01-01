@@ -1,7 +1,9 @@
 import {
   type DeliverableWithState,
   dayOf,
+  type EditGoal,
   type Goal,
+  type GoalDateChange,
   type GoalPace,
   type GoalProgress,
   type GoalStatus,
@@ -20,6 +22,18 @@ export function goalStatus(
   }
   // Days written as YYYY-MM-DD sort as text.
   return dayOf(now) > goal.targetDate ? "missed" : "active";
+}
+
+/** What an edit made at `now` adds to a goal's history, or nothing when its target date stays the same. */
+export function targetDateChange(
+  goal: Pick<Goal, "targetDate">,
+  edit: EditGoal,
+  now: Date,
+): Pick<GoalDateChange, "oldDate" | "newDate" | "changedAt"> | undefined {
+  if (edit.targetDate === undefined || edit.targetDate === goal.targetDate) {
+    return undefined;
+  }
+  return { oldDate: goal.targetDate, newDate: edit.targetDate, changedAt: now.toISOString() };
 }
 
 /** How many of a goal's deliverables are finished. Nothing else counts as progress. */
