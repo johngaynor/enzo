@@ -53,6 +53,8 @@ The error shape, its codes and the health shape are in `packages/shared/src/api.
 | `ENZO_ALLOWED_HOSTS` | none                         | More host names the server answers to, with commas between and no ports, such as the Mac Studio's private network name. Without it, a phone that opens that name gets a 403.                                                                                   |
 | `ENZO_LOG_LEVEL`     | `info`                       | How much the server logs.                                                                                                                                                                                                                                      |
 
+The launchd agent's server gets them from the agent file. `just agent-install` writes each one that is set in the shell there, keeps the others that the installed file has, and drops one that is set to empty. `ENZO_DATA_DIR` is the exception: the agent's is always `~/.enzo`. A new setting that the agent should take goes into `KEPT_SETTINGS` in `src/agent/agentFile.ts`.
+
 ## Folders
 
 ```text

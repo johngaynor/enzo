@@ -1,13 +1,10 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { isIPv4 } from "node:net";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { type Config, readConfig } from "../config.ts";
-import { normalizeHostName } from "../hostCheck.ts";
-import { AGENT_LABEL, agentFile, agentPaths } from "./agentFile.ts";
-
-// The server's defaults. The agent sets neither ENZO_HOST nor ENZO_PORT.
-const PORT = 4317;
-const ADDRESS = `http://127.0.0.1:${PORT}`;
+import { LOCAL_HOSTS, normalizeHostName } from "../hostCheck.ts";
+import { AGENT_LABEL, agentFile, agentPaths, KEPT_SETTINGS } from "./agentFile.ts";
 
 const ASK_EVERY_MS = 500;
 const GIVE_UP_AFTER_MS = 30_000;
@@ -15,7 +12,7 @@ const ONE_REQUEST_MS = 2_000;
 /** How long a check waits. It asks only once. */
 const CHECK_REQUEST_MS = 3_000;
 
-/** The part of an installed agent file that a check needs. launchd takes only text as values. */
+/** The part of an installed agent file that is read back. launchd takes only text as values. */
 const InstalledFileSchema = z.object({
   EnvironmentVariables: z.record(z.string(), z.string()).default({}),
 });
@@ -41,15 +38,16 @@ export type InstallOptions = AgentOptions & {
   repoDir: string;
   /** The full path of `node`. */
   nodePath: string;
-  isPortTaken: (port: number) => Promise<boolean>;
+  /** The shell's environment. Only the ones of KEPT_SETTINGS are read from it. */
+  env: Record<string, string | undefined>;
+  /** Runs `plutil`. A code other than 0 is a result, not an error. */
+  plutil: (args: string[]) => Promise<CommandResult>;
+  isPortTaken: (host: string, port: number) => Promise<boolean>;
   fetch: (url: string, init: { signal: AbortSignal }) => Promise<{ status: number }>;
 };
 
 export type CheckOptions = Pick<AgentOptions, "home" | "uid" | "platform" | "launchctl"> &
-  Pick<InstallOptions, "fetch"> & {
-    /** Runs `plutil`. A code other than 0 is a result, not an error. */
-    plutil: (args: string[]) => Promise<CommandResult>;
-  };
+  Pick<InstallOptions, "plutil" | "fetch">;
 
 /** One line for John, and the code that the command ends with. */
 export type AgentResult = { code: 0 | 1; message: string };
@@ -58,29 +56,53 @@ export type AgentResult = { code: 0 | 1; message: string };
 export async function installAgent(options: InstallOptions): Promise<AgentResult> {
   const { home, uid, platform, repoDir, nodePath, launchctl } = options;
   if (platform !== "darwin") return notMacOS();
+
+  // All of this comes before anything is changed, the running agent included.
+  const paths = agentPaths(home);
+  const installed = existsSync(paths.agentFile)
+    ? await readVariables(paths.agentFile, options)
+    : {};
+  if (!installed) {
+    return failed(
+      `${paths.agentFile} can't be read, so nothing was changed. Run just agent-remove, then just agent-install with the settings you want.`,
+    );
+  }
+  const settings = chooseSettings(options.env, installed);
+  let config: Config;
+  try {
+    config = readConfig({ ...settings, ENZO_DATA_DIR: paths.dataDir }, home);
+  } catch (error) {
+    return failed(error instanceof Error ? error.message : String(error));
+  }
   if (!existsSync(join(repoDir, "apps", "web", "dist", "index.html"))) {
     return failed("Run just build first.");
   }
 
   if (await isLoaded(options)) {
+    // The old agent has its own address until it is gone. Another one can be checked
+    // now, so that one that is taken leaves the old agent running.
+    const defaults = readConfig({}, home);
+    const oldHost = installed.ENZO_HOST?.trim() || defaults.host;
+    const oldPort = Number(installed.ENZO_PORT?.trim() || defaults.port);
+    const isNewAddress = config.port !== oldPort || !mayBeSameHost(config.host, oldHost);
+    if (isNewAddress && (await options.isPortTaken(config.host, config.port))) {
+      return portTaken(config.port);
+    }
     // Starting the new one before the old one is gone can fail. A bootout that
     // failed shows here too, as an agent that is still loaded.
     await launchctl(["bootout", target(uid)]);
     if (!(await waitUntilGone(options))) {
       return failed(
-        "The old agent is still running after 30 seconds, so nothing was replaced. Run just agent-install again.",
+        "The old agent is still running after 30 seconds, so nothing was replaced. Run just agent-install again, with the same settings.",
       );
     }
   }
-  if (await options.isPortTaken(PORT)) {
-    return failed(`Something else uses port ${PORT}. Stop it, then run just agent-install again.`);
-  }
+  if (await options.isPortTaken(config.host, config.port)) return portTaken(config.port);
 
-  const paths = agentPaths(home);
   // launchd opens the log in the data folder before the server could make it.
   mkdirSync(paths.dataDir, { recursive: true });
   mkdirSync(dirname(paths.agentFile), { recursive: true });
-  writeFileSync(paths.agentFile, agentFile({ home, repoDir, nodePath }));
+  writeFileSync(paths.agentFile, agentFile({ home, repoDir, nodePath, settings }));
 
   const started = await launchctl(["bootstrap", `gui/${uid}`, paths.agentFile]);
   if (started.code !== 0) {
@@ -88,12 +110,57 @@ export async function installAgent(options: InstallOptions): Promise<AgentResult
       `launchctl couldn't start Enzo. Run just agent-install again. It said: ${inOneLine(started)}`,
     );
   }
-  if (!(await waitUntil(() => answers(options.fetch, ADDRESS, ONE_REQUEST_MS), options))) {
+  // Asked at the address it listens on, since the Mac may not know the private name yet.
+  const address = listeningAddress(config);
+  if (!(await waitUntil(() => answers(options.fetch, address, ONE_REQUEST_MS), options))) {
     return failed(
       `Enzo is installed but didn't answer within 30 seconds. Look in ${paths.logFile}.`,
     );
   }
-  return running(ADDRESS, paths.logFile);
+  // A private name leads to the private address, so it is no use when only this Mac can connect.
+  const name = config.host === "127.0.0.1" ? undefined : config.extraHosts[0];
+  return running(name ? `http://${name}:${config.port}` : address, paths.logFile);
+}
+
+/**
+ * What the agent file is to hold: each setting from the shell, or else from the
+ * installed file. One that the shell sets to empty goes back to its default.
+ */
+function chooseSettings(
+  env: Record<string, string | undefined>,
+  installed: Record<string, string>,
+): Record<string, string> {
+  const chosen: Record<string, string> = {};
+  for (const name of KEPT_SETTINGS) {
+    const value = (env[name] ?? installed[name])?.trim();
+    if (value) chosen[name] = value;
+  }
+  return chosen;
+}
+
+/**
+ * Whether a server that listens on one of these hosts may answer at the other.
+ * So for two ways to say "this computer", and for any other name, since it may
+ * lead to either address.
+ */
+function mayBeSameHost(one: string, other: string): boolean {
+  const [first, second] = [plainHost(one), plainHost(other)];
+  const isLocal = (host: string) => LOCAL_HOSTS.some((local) => local === host);
+  if (first === second || (isLocal(first) && isLocal(second))) return true;
+  const isKnown = (host: string) => isLocal(host) || isOneAddress(host);
+  return !isKnown(first) || !isKnown(second);
+}
+
+/** A host as a URL has it, where an IPv6 address has brackets and only one spelling. */
+function plainHost(host: string): string {
+  const name = normalizeHostName(host) ?? host;
+  const url = `http://${name}`;
+  return URL.canParse(url) ? new URL(url).hostname : name;
+}
+
+/** Whether a host from `plainHost` is an address, and not a name or an IPv4 address in IPv6 form. */
+function isOneAddress(host: string): boolean {
+  return isIPv4(host) || (host.startsWith("[") && !host.startsWith("[::ffff:"));
 }
 
 /** Stops the agent and deletes its file, whichever of the two is there. Leaves the data. */
@@ -131,7 +198,7 @@ export async function checkAgent(options: CheckOptions): Promise<AgentResult> {
   const variables = await readVariables(paths.agentFile, options);
   if (!variables) {
     return failed(
-      `Enzo is installed, but its agent file can't be read: ${paths.agentFile}. Run just agent-install to replace it.`,
+      `Enzo is installed, but its agent file can't be read: ${paths.agentFile}. Run just agent-remove, then just agent-install with the settings you want.`,
     );
   }
   let config: Config;
@@ -147,8 +214,7 @@ export async function checkAgent(options: CheckOptions): Promise<AgentResult> {
     return failed(`Enzo is installed but isn't running. Look in ${paths.logFile}.`);
   }
 
-  // Puts the brackets round an IPv6 address that a URL needs.
-  const address = `http://${normalizeHostName(config.host)}:${config.port}`;
+  const address = listeningAddress(config);
   if (!(await answers(fetch, address, CHECK_REQUEST_MS))) {
     return failed(`Enzo is running but doesn't answer at ${address}. Look in ${paths.logFile}.`);
   }
@@ -158,7 +224,7 @@ export async function checkAgent(options: CheckOptions): Promise<AgentResult> {
 /** The settings in the agent file. Undefined when the file can't be read. */
 async function readVariables(
   agentFile: string,
-  { plutil }: CheckOptions,
+  { plutil }: Pick<InstallOptions, "plutil">,
 ): Promise<Record<string, string> | undefined> {
   // Without `-o -`, plutil would write the JSON over the file.
   const { code, output } = await plutil(["-convert", "json", "-o", "-", agentFile]);
@@ -170,12 +236,23 @@ async function readVariables(
   }
 }
 
+/** Where the server answers, with the brackets round an IPv6 address that a URL needs. */
+function listeningAddress({ host, port }: Config): string {
+  return `http://${normalizeHostName(host)}:${port}`;
+}
+
 function running(address: string, logFile: string): AgentResult {
   return { code: 0, message: `Enzo is running at ${address}. Its log is ${logFile}.` };
 }
 
 function failed(message: string): AgentResult {
   return { code: 1, message };
+}
+
+function portTaken(port: number): AgentResult {
+  return failed(
+    `Something else uses port ${port}. Stop it, then run just agent-install again, with the same settings.`,
+  );
 }
 
 function notMacOS(): AgentResult {
