@@ -30,6 +30,9 @@ const shownIn = (html: string) => ({
   muted: classesOf(html, "date-picker-value").includes("text-muted-foreground"),
 });
 
+/** The sentence under the field that says what is wrong, or nothing when there is none. */
+const errorIn = (html: string) => html.match(/data-slot="field-error".*?<\/svg>([^<]*)<\/p>/)?.[1];
+
 describe("DatePicker", () => {
   it.each([
     { value: "2027-01-14", text: "Thu 14 Jan", muted: false },
@@ -49,6 +52,19 @@ describe("DatePicker", () => {
     expect(html).toContain(">Target date</label>");
     expect(attr(html, "date-picker", "id")).toBeTruthy();
     expect(attr(html, "field-label", "for")).toBe(attr(html, "date-picker", "id"));
+  });
+
+  it.each([
+    { error: "Pick a target date.", shown: "Pick a target date.", invalid: "true" },
+    { error: undefined, shown: undefined, invalid: undefined },
+  ])("with the error '$error' shows it under the field, which it describes", (row) => {
+    const html = render({ value: "", error: row.error });
+    expect(errorIn(html)).toBe(row.shown);
+    expect(attr(html, "date-picker", "aria-invalid")).toBe(row.invalid);
+    expect(attr(html, "date-picker", "aria-describedby")).toBe(attr(html, "field-error", "id"));
+    expect(html.indexOf('data-slot="field-error"') > html.indexOf('data-slot="date-picker"')).toBe(
+      row.error !== undefined,
+    );
   });
 
   it("can be disabled", () => {
@@ -80,13 +96,14 @@ describe("DatePicker", () => {
     const states = examples.map((example) => {
       const html = renderToStaticMarkup(example.render());
       const disabled = attr(html, "date-picker", "disabled") === "";
-      return [example.label, shownIn(html).text, disabled];
+      return [example.label, shownIn(html).text, disabled, errorIn(html)];
     });
     expect(states).toEqual([
-      ["A day picked", "Thu 14 Jan", false],
-      ["A day in another year", "Fri 14 Jan 2028", false],
-      ["No day picked", "Pick a day", false],
-      ["Disabled", "Thu 14 Jan", true],
+      ["A day picked", "Thu 14 Jan", false, undefined],
+      ["A day in another year", "Fri 14 Jan 2028", false, undefined],
+      ["No day picked", "Pick a day", false, undefined],
+      ["With an error", "Pick a day", false, "Pick a target date."],
+      ["Disabled", "Thu 14 Jan", true, undefined],
     ]);
   });
 });

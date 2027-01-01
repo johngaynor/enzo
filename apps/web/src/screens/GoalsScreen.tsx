@@ -1,5 +1,6 @@
 import { type Day, dayOf, type GoalPace, type GoalWithStatus } from "@enzo/shared";
 import {
+  Button,
   Card,
   CardBody,
   CardGrid,
@@ -8,13 +9,16 @@ import {
   List,
   ListRow,
   PageHeader,
+  Plus,
   ProgressBar,
   StatusLabel,
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { goalQueries } from "../api/goals.ts";
+import { useState } from "react";
+import { goalQueries, useCreateGoal } from "../api/goals.ts";
 import { quarterOf, shortDay } from "../days.ts";
+import { GoalDialog } from "./GoalDialog.tsx";
 
 const route = getRouteApi("/goals/");
 
@@ -58,16 +62,53 @@ function ActiveGoal({ goal, today }: { goal: GoalWithStatus; today: Day }) {
   );
 }
 
+/** The dialog that adds a goal. It stays open until the server has saved it. */
+function AddGoal({ open, onClose, today }: { open: boolean; onClose: () => void; today: Day }) {
+  const create = useCreateGoal();
+  return (
+    <GoalDialog
+      open={open}
+      title="Add goal"
+      submitLabel="Add goal"
+      today={today}
+      pending={create.isPending}
+      error={create.error?.message}
+      onSave={(goal) => create.mutate(goal, { onSuccess: onClose })}
+      onClose={onClose}
+    />
+  );
+}
+
 /** Every goal: the active ones as cards, then the ones that are over, in a card for each status. */
 export function GoalsScreen() {
   const { data: goals } = useSuspenseQuery(goalQueries.list());
   const now = route.useRouteContext({ select: (context) => context.now })();
   const today = dayOf(now);
   const active = goals.filter((goal) => goal.status === "active");
+  // `opening` counts the times the dialog was opened, so that each starts empty.
+  const [adding, setAdding] = useState({ open: false, opening: 0 });
 
   return (
     <>
-      <PageHeader title="Goals" eyebrow={quarterOf(now)} />
+      <PageHeader
+        title="Goals"
+        eyebrow={quarterOf(now)}
+        actions={
+          <Button
+            variant="primary"
+            onClick={() => setAdding(({ opening }) => ({ open: true, opening: opening + 1 }))}
+          >
+            <Plus />
+            Add goal
+          </Button>
+        }
+      />
+      <AddGoal
+        key={adding.opening}
+        open={adding.open}
+        onClose={() => setAdding(({ opening }) => ({ open: false, opening }))}
+        today={today}
+      />
       {active.length > 0 ? (
         <CardGrid>
           {active.map((goal) => (
