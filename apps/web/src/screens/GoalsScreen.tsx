@@ -22,7 +22,13 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useReachable } from "../api/connection.ts";
-import { goalQueries, useCreateGoal, useDropGoal, useEditGoal } from "../api/goals.ts";
+import {
+  goalQueries,
+  useCreateGoal,
+  useDeleteGoal,
+  useDropGoal,
+  useEditGoal,
+} from "../api/goals.ts";
 import { UnreachableError } from "../api/http.ts";
 import { quarterOf, shortDay } from "../days.ts";
 import { GoalDialog } from "./GoalDialog.tsx";
@@ -49,29 +55,48 @@ function GoalLink({ goal }: { goal: GoalWithStatus }) {
   );
 }
 
-type ActiveGoalProps = {
+type GoalMenuProps = {
   goal: GoalWithStatus;
-  today: Day;
   onEdit: () => void;
-  onDrop: () => void;
+  /** Left out for a goal that is over, which is in the records already. */
+  onDrop?: () => void;
+  onDelete: () => void;
 };
 
-function ActiveGoal({ goal, today, onEdit, onDrop }: ActiveGoalProps) {
+function GoalMenu({ goal, onEdit, onDrop, onDelete }: GoalMenuProps) {
+  return (
+    <Menu
+      label={`Open the menu for ${goal.title}`}
+      items={[
+        { label: "Edit goal", icon: <Pencil />, onSelect: onEdit },
+        ...(onDrop ? [{ label: "Drop goal", icon: <Ban />, onSelect: onDrop }] : []),
+        { label: "Delete goal", destructive: true, onSelect: onDelete },
+      ]}
+    />
+  );
+}
+
+/** What a delete of this goal takes with it, and what stays. */
+function whatGoes({ title, progress: { total } }: GoalWithStatus): string {
+  if (total === 0) {
+    return `${title} will be deleted.`;
+  }
+  return total === 1
+    ? `${title} and its 1 deliverable will be deleted. Its tasks stay as standalone tasks.`
+    : `${title} and its ${total} deliverables will be deleted. Their tasks stay as standalone tasks.`;
+}
+
+type ActiveGoalProps = GoalMenuProps & { today: Day };
+
+function ActiveGoal({ today, ...menu }: ActiveGoalProps) {
+  const { goal } = menu;
   const { why, progress, pace } = goal;
   return (
     <Card
       title={<GoalLink goal={goal} />}
       caption={`by ${shortDay(goal.targetDate, today)}`}
       status={pace && <StatusLabel status={paces[pace]} />}
-      actions={
-        <Menu
-          label={`Open the menu for ${goal.title}`}
-          items={[
-            { label: "Edit goal", icon: <Pencil />, onSelect: onEdit },
-            { label: "Drop goal", icon: <Ban />, onSelect: onDrop },
-          ]}
-        />
-      }
+      actions={<GoalMenu {...menu} />}
     >
       <CardBody>
         {why ? <CardNote>{why}</CardNote> : null}
@@ -178,17 +203,45 @@ export function GoalsScreen() {
   const [adding, setAdding] = useState({ open: false, opening: 0 });
   const [editing, setEditing] = useState<Picked & { opening: number }>({ open: false, opening: 0 });
   const [dropping, setDropping] = useState<Picked>({ open: false });
+  const [deleting, setDeleting] = useState<Picked>({ open: false });
   const reachable = useReachable();
   const drop = useDropGoal();
-  // Why a drop failed, until the next write. It isn't read from `drop`, which
-  // forgets a drop that still waits when another goal is dropped.
-  const [dropError, setDropError] = useState<Error>();
-  const clearDropError = () => setDropError(undefined);
+  const remove = useDeleteGoal();
+  // Why a drop or a delete failed, until the next write. It isn't read from `drop` or
+  // `remove`, which forget one that still waits when another goal is dropped or deleted.
+  const [failure, setFailure] = useState<string>();
+  const clearFailure = () => setFailure(undefined);
 
   const dropGoal = (goal: GoalWithStatus) => {
-    clearDropError();
-    drop.mutateAsync(goal.id).catch(setDropError);
+    clearFailure();
+    drop
+      .mutateAsync(goal.id)
+      .catch((error: Error) =>
+        setFailure(
+          whyFailed(
+            error,
+            "The server didn't answer, so the goal may already be dropped. Check the list before you drop it again.",
+          ),
+        ),
+      );
   };
+
+  const deleteGoal = (goal: GoalWithStatus) => {
+    clearFailure();
+    remove
+      .mutateAsync(goal.id)
+      .catch((error: Error) =>
+        setFailure(
+          whyFailed(
+            error,
+            "The server didn't answer, so the goal may already be deleted. Check the list before you delete it again.",
+          ),
+        ),
+      );
+  };
+
+  const editGoal = (goal: GoalWithStatus) =>
+    setEditing(({ opening }) => ({ goal, open: true, opening: opening + 1 }));
 
   return (
     <>
@@ -205,18 +258,11 @@ export function GoalsScreen() {
           </Button>
         }
       />
-      {dropError ? (
-        <ErrorMessage>
-          {whyFailed(
-            dropError,
-            "The server didn't answer, so the goal may already be dropped. Check the list before you drop it again.",
-          )}
-        </ErrorMessage>
-      ) : null}
+      {failure ? <ErrorMessage>{failure}</ErrorMessage> : null}
       <AddGoal
         key={adding.opening}
         open={adding.open}
-        onSend={clearDropError}
+        onSend={clearFailure}
         onClose={() => setAdding(({ opening }) => ({ open: false, opening }))}
         today={today}
       />
@@ -225,7 +271,7 @@ export function GoalsScreen() {
           key={`edit ${editing.opening}`}
           goal={editing.goal}
           open={editing.open}
-          onSend={clearDropError}
+          onSend={clearFailure}
           onClose={() => setEditing((now) => ({ ...now, open: false }))}
           today={today}
         />
@@ -243,6 +289,25 @@ export function GoalsScreen() {
           {`${dropping.goal.title} leaves the active list and stays in the records as dropped.`}
         </Confirmation>
       ) : null}
+      {deleting.goal ? (
+        <Confirmation
+          open={deleting.open && reachable}
+          onOpenChange={(open) => setDeleting((now) => ({ ...now, open }))}
+          title="Delete this goal?"
+          confirmLabel="Delete goal"
+          onConfirm={() => deleting.goal && deleteGoal(deleting.goal)}
+          alternative={
+            deleting.goal.status === "active"
+              ? { label: "Drop goal", onSelect: () => deleting.goal && dropGoal(deleting.goal) }
+              : undefined
+          }
+        >
+          <p>{whatGoes(deleting.goal)}</p>
+          {deleting.goal.status === "active" ? (
+            <p>To keep the goal in the records, drop it instead.</p>
+          ) : null}
+        </Confirmation>
+      ) : null}
       {active.length > 0 ? (
         <CardGrid>
           {active.map((goal) => (
@@ -250,10 +315,9 @@ export function GoalsScreen() {
               key={goal.id}
               goal={goal}
               today={today}
-              onEdit={() =>
-                setEditing(({ opening }) => ({ goal, open: true, opening: opening + 1 }))
-              }
+              onEdit={() => editGoal(goal)}
               onDrop={() => setDropping({ goal, open: true })}
+              onDelete={() => setDeleting({ goal, open: true })}
             />
           ))}
         </CardGrid>
@@ -272,7 +336,16 @@ export function GoalsScreen() {
                   key={goal.id}
                   title={<GoalLink goal={goal} />}
                   detail={`by ${shortDay(goal.targetDate, today)} · ${goal.progress.finished} of ${goal.progress.total}`}
-                  after={<StatusLabel status={status} />}
+                  after={
+                    <>
+                      <StatusLabel status={status} />
+                      <GoalMenu
+                        goal={goal}
+                        onEdit={() => editGoal(goal)}
+                        onDelete={() => setDeleting({ goal, open: true })}
+                      />
+                    </>
+                  }
                 />
               ))}
             </List>
