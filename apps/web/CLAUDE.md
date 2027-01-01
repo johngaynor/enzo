@@ -72,12 +72,12 @@ export const goalQueries = {
   list: () =>
     queryOptions({
       queryKey: [...goalQueries.all(), "list"],
-      queryFn: ({ signal }) => getJson("/api/goals", GoalList, signal),
+      queryFn: ({ signal }) => getJson("/api/goals", z.array(GoalSchema), signal),
     }),
-  detail: (goalId: string) =>
+  detail: (goalId: number) =>
     queryOptions({
       queryKey: [...goalQueries.all(), "detail", goalId],
-      queryFn: ({ signal }) => getJson(`/api/goals/${goalId}`, Goal, signal),
+      queryFn: ({ signal }) => getJson(`/api/goals/${goalId}`, GoalSchema, signal),
     }),
 };
 ```
@@ -85,6 +85,16 @@ export const goalQueries = {
 ```tsx
 // routes/goals.$goalId.tsx
 export const Route = createFileRoute("/goals/$goalId")({
+  params: {
+    parse: ({ goalId }) => {
+      const id = IdSchema.safeParse(Number(goalId));
+      if (!id.success) {
+        throw notFound();
+      }
+      return { goalId: id.data };
+    },
+    stringify: ({ goalId }) => ({ goalId: String(goalId) }),
+  },
   loader: async ({ context, params }) => {
     await orNotFound(
       context.queryClient.query({
@@ -97,6 +107,7 @@ export const Route = createFileRoute("/goals/$goalId")({
 });
 ```
 
+- **An id is a number, and an address holds text.** A route with an id in its path turns one into the other with `params`, as above, so loaders, screens and links all use the number. An address whose id isn't one shows the not found screen.
 - **Every response is parsed with its Zod schema from `@enzo/shared`** inside the fetch helper, `getJson` or `sendJson` in `api/http.ts`. A failed answer throws `HttpError`. The web app never trusts a shape it hasn't checked, and never declares its own copy of one.
 - **The loader makes sure the data is there. The component reads it with `useSuspenseQuery`** and the same options. The loader returns nothing, so there is one source of the data.
 - **Use `queryClient.query(...)` in loaders.** `ensureQueryData`, `fetchQuery` and `prefetchQuery` are deprecated in Query 5.
@@ -126,7 +137,8 @@ The fetch helper throws one of two errors, and the foundation already handles bo
 export function useCreateGoal() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: NewGoal) => sendJson("/api/goals", Goal, { method: "POST", body: input }),
+    mutationFn: (input: NewGoal) =>
+      sendJson("/api/goals", GoalSchema, { method: "POST", body: input }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: goalQueries.all() }),
   });
 }
