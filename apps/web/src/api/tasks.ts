@@ -4,7 +4,14 @@ import {
   type TaskWithHistory,
   TaskWithHistorySchema,
 } from "@enzo/shared";
-import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  hashKey,
+  type QueryClient,
+  type QueryKey,
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { z } from "zod";
 import { deliverableQueries } from "./deliverables.ts";
 import { goalQueries } from "./goals.ts";
@@ -19,6 +26,13 @@ export const taskQueries = {
       queryFn: ({ signal }) =>
         getJson(`/api/tasks?day=${day}`, z.array(TaskWithHistorySchema), signal),
     }),
+  /** The tasks with no day, with every one that was ever checked off there. */
+  unplanned: () =>
+    queryOptions({
+      queryKey: [...taskQueries.all(), "unplanned"],
+      queryFn: ({ signal }) =>
+        getJson("/api/tasks?unplanned=true", z.array(TaskWithHistorySchema), signal),
+    }),
 };
 
 export type TaskWriteOptions<Input> = {
@@ -29,41 +43,48 @@ export type TaskWriteOptions<Input> = {
   onFailed?: (error: Error, input: Input) => void;
 };
 
-type TaskWrite<Input> = TaskWriteOptions<Input> & {
-  send: (input: Input) => Promise<unknown>;
-  /** The day's list with the write in it. */
-  change: (tasks: TaskWithHistory[], input: Input) => TaskWithHistory[];
-};
-
-/** A write that the day's list shows and the server hasn't answered yet. */
-type Waiting = {
-  day: Day;
-  /** The list without this write, and without any later one. */
-  before: TaskWithHistory[] | undefined;
+/** One list that a write shows in, and that list with the write in it. */
+type ListChange = {
+  queryKey: QueryKey;
   change: (tasks: TaskWithHistory[]) => TaskWithHistory[];
 };
+
+type TaskWrite<Input> = TaskWriteOptions<Input> & {
+  send: (input: Input) => Promise<unknown>;
+  /** Each list that the write shows in, once. */
+  changes: (input: Input) => ListChange[];
+};
+
+/** A list that shows a write which the server hasn't answered yet. */
+type WaitingChange = ListChange & {
+  /** The list without this write, and without any later one. */
+  before: TaskWithHistory[] | undefined;
+};
+
+/** A write that waits for an answer, as each list that it shows in. */
+type Waiting = WaitingChange[];
 
 /** The writes that wait for an answer, first to last, for each cache that they show in. */
 const waitingIn = new WeakMap<QueryClient, Waiting[]>();
 
-/** The list of the write's day once it is taken back, with each later one still in it. */
-function withoutWrite(write: Waiting, waiting: Waiting[]): TaskWithHistory[] | undefined {
-  let tasks = write.before;
-  for (const later of waiting.slice(waiting.indexOf(write) + 1)) {
-    if (later.day === write.day) {
+/** A list once a failed write is taken out of it, with each later one still in it. */
+function withoutWrite(failed: WaitingChange, later: Waiting[]): TaskWithHistory[] | undefined {
+  let tasks = failed.before;
+  for (const write of later.flat()) {
+    if (hashKey(write.queryKey) === hashKey(failed.queryKey)) {
       // It began with the failed write on the screen, which was never saved.
-      later.before = tasks;
-      tasks = tasks && later.change(tasks);
+      write.before = tasks;
+      tasks = tasks && write.change(tasks);
     }
   }
   return tasks;
 }
 
 /**
- * A write that the day's list shows at once, and takes back if it fails. The
- * server gets such writes one at a time, in the order they were made.
+ * A write that one or more lists of tasks show at once, and take back if it
+ * fails. The server gets such writes one at a time, in the order they were made.
  */
-function useTaskWrite<Input extends { day: Day }>({ send, change, onFailed }: TaskWrite<Input>) {
+function useTaskWrite<Input>({ send, changes, onFailed }: TaskWrite<Input>) {
   const queryClient = useQueryClient();
   const waiting = waitingIn.get(queryClient) ?? [];
   waitingIn.set(queryClient, waiting);
@@ -72,21 +93,24 @@ function useTaskWrite<Input extends { day: Day }>({ send, change, onFailed }: Ta
     scope: { id: "tasks" },
     mutationFn: send,
     onMutate: async (input) => {
-      const { queryKey } = taskQueries.day(input.day);
-      await queryClient.cancelQueries({ queryKey });
-      const write: Waiting = {
-        day: input.day,
-        before: queryClient.getQueryData(queryKey),
-        change: (tasks) => change(tasks, input),
-      };
+      const lists = changes(input);
+      await Promise.all(lists.map(({ queryKey }) => queryClient.cancelQueries({ queryKey })));
+      const write: Waiting = lists.map((list) => ({
+        ...list,
+        before: queryClient.getQueryData<TaskWithHistory[]>(list.queryKey),
+      }));
       waiting.push(write);
-      queryClient.setQueryData(queryKey, (tasks) => tasks && write.change(tasks));
+      for (const { queryKey, before, change } of write) {
+        queryClient.setQueryData(queryKey, before && change(before));
+      }
       return write;
     },
     onError: (error, input, write) => {
       if (write) {
-        const { queryKey } = taskQueries.day(input.day);
-        queryClient.setQueryData(queryKey, withoutWrite(write, waiting));
+        const later = waiting.slice(waiting.indexOf(write) + 1);
+        for (const list of write) {
+          queryClient.setQueryData(list.queryKey, withoutWrite(list, later));
+        }
       }
       onFailed?.(error, input);
     },
@@ -107,33 +131,51 @@ function useTaskWrite<Input extends { day: Day }>({ send, change, onFailed }: Ta
   });
 }
 
-/** A task to check off or reopen, and the day whose list it is on. */
-export type TaskOnDay = { task: TaskWithHistory; day: Day };
+/** A task to check off or reopen. */
+export type TaskCheckOff = {
+  task: TaskWithHistory;
+  /** The day whose list it is on, or `null` on the unplanned list. */
+  day: Day | null;
+  /** The day that an unplanned task counts for when it is checked off. */
+  today: Day;
+};
 
 function useCheckOff(
   action: "complete" | "reopen",
-  doneOn: (day: Day) => Day | null,
-  options: TaskWriteOptions<TaskOnDay>,
+  doneOn: (input: TaskCheckOff) => Day | null,
+  options: TaskWriteOptions<TaskCheckOff>,
 ) {
-  return useTaskWrite<TaskOnDay>({
+  return useTaskWrite<TaskCheckOff>({
     ...options,
     send: ({ task, day }) =>
       sendJson(`/api/tasks/${task.id}/${action}`, TaskWithHistorySchema, {
         method: "POST",
-        body: { day },
+        // The server refuses a day whose list doesn't have the task, and an unplanned one is on none.
+        body: day === null ? undefined : { day },
       }),
-    change: (tasks, { task, day }) =>
-      tasks.map((other) => (other.id === task.id ? { ...other, doneOn: doneOn(day) } : other)),
+    changes: (input) => {
+      const { task, day } = input;
+      const { queryKey } = day === null ? taskQueries.unplanned() : taskQueries.day(day);
+      return [
+        {
+          queryKey,
+          change: (tasks) =>
+            tasks.map((other) =>
+              other.id === task.id ? { ...other, doneOn: doneOn(input) } : other,
+            ),
+        },
+      ];
+    },
   });
 }
 
-/** Checks a task off. The day's list shows it at once. */
-export function useCompleteTask(options: TaskWriteOptions<TaskOnDay> = {}) {
-  return useCheckOff("complete", (day) => day, options);
+/** Checks a task off. Its list shows it at once. */
+export function useCompleteTask(options: TaskWriteOptions<TaskCheckOff> = {}) {
+  return useCheckOff("complete", ({ day, today }) => day ?? today, options);
 }
 
-/** Opens a task that was checked off. The day's list shows it at once. */
-export function useReopenTask(options: TaskWriteOptions<TaskOnDay> = {}) {
+/** Opens a task that was checked off. Its list shows it at once. */
+export function useReopenTask(options: TaskWriteOptions<TaskCheckOff> = {}) {
   return useCheckOff("reopen", () => null, options);
 }
 
@@ -146,11 +188,38 @@ export function useReorderTasks(options: TaskWriteOptions<ReorderTasks> = {}) {
         method: "POST",
         body: input,
       }),
-    change: (tasks, { taskIds }) => {
+    changes: ({ day, taskIds }) => {
       // The list may have changed since the order was made. A task that isn't in it goes last.
       const place = ({ id }: TaskWithHistory) =>
         taskIds.includes(id) ? taskIds.indexOf(id) : taskIds.length;
-      return tasks.toSorted((a, b) => place(a) - place(b));
+      return [
+        {
+          queryKey: taskQueries.day(day).queryKey,
+          change: (tasks) => tasks.toSorted((a, b) => place(a) - place(b)),
+        },
+      ];
     },
+  });
+}
+
+/** An unplanned task, and the day to put it on. */
+export type TaskToMove = { task: TaskWithHistory; day: Day };
+
+/** Puts an unplanned task last on a day. Both lists show it at once. */
+export function useMoveTask(options: TaskWriteOptions<TaskToMove> = {}) {
+  return useTaskWrite<TaskToMove>({
+    ...options,
+    send: ({ task, day }) =>
+      sendJson(`/api/tasks/${task.id}`, TaskWithHistorySchema, { method: "PATCH", body: { day } }),
+    changes: ({ task, day }) => [
+      {
+        queryKey: taskQueries.unplanned().queryKey,
+        change: (tasks) => tasks.filter((other) => other.id !== task.id),
+      },
+      {
+        queryKey: taskQueries.day(day).queryKey,
+        change: (tasks) => [...tasks, { ...task, day }],
+      },
+    ],
   });
 }

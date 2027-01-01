@@ -36,11 +36,21 @@ const longRun: DeliverableWithState = {
 /** A time on Wed 10 Mar, on the app's clock. */
 const at = (hours: number, minutes: number) => new Date(2027, 2, 10, hours, minutes);
 
-async function openToday(tasks: unknown, now?: RenderAppOptions["now"]) {
+/** Answers GET /api/tasks with a day's tasks, or with the unplanned ones when those are asked for. */
+const taskLists = (tasks: unknown, unplanned: unknown) => (request: StubRequest) => {
+  const list = request.search === "?unplanned=true" ? unplanned : tasks;
+  return typeof list === "function" ? list(request) : list;
+};
+
+async function openToday(
+  tasks: unknown,
+  now?: RenderAppOptions["now"],
+  unplanned: TaskWithHistory[] = [],
+) {
   const app = renderApp({
     path: "/",
     now,
-    answers: { "/api/tasks": tasks, "/api/deliverables": [longRun] },
+    answers: { "/api/tasks": taskLists(tasks, unplanned), "/api/deliverables": [longRun] },
   });
   await screen.findByRole("heading", { level: 1, name: "Today" });
   return app;
@@ -53,17 +63,18 @@ const all = (slot: string, part: ParentNode = document) => [
 const texts = (slot: string, part?: ParentNode) =>
   all(slot, part).map((element) => element.textContent);
 
-function tasksCard(): HTMLElement {
-  const card = screen.getByRole("heading", { level: 2, name: "Tasks" }).closest("section");
+function cardCalled(name: string): HTMLElement {
+  const card = screen.getByRole("heading", { level: 2, name }).closest("section");
   if (!card) {
-    throw new Error("no Tasks card on the page");
+    throw new Error(`no ${name} card on the page`);
   }
   return card;
 }
+const tasksCard = () => cardCalled("Tasks");
 
-/** Each row of the Tasks card: its title, whether its box is checked and whether the title is muted. */
-const rows = () =>
-  all("list-row", tasksCard()).map((row) => {
+/** Each row of a card: its title, whether its box is checked and whether the title is muted. */
+const rows = (card = tasksCard()) =>
+  all("list-row", card).map((row) => {
     const [title] = all("list-row-title", row);
     const box = within(row).getByRole("checkbox", { name: title?.textContent ?? "" });
     return {
@@ -101,7 +112,10 @@ describe("the Today screen", () => {
       { title: "Review next week's plan", checked: "true", muted: true },
     ]);
     const asked = server.requests.filter((request) => request.path === "/api/tasks");
-    expect(asked.map((request) => request.search)).toEqual(["?day=2027-03-10"]);
+    expect(asked.map((request) => request.search).sort()).toEqual([
+      "?day=2027-03-10",
+      "?unplanned=true",
+    ]);
   });
 
   it("says under a title what the task belongs to and how it got here", async () => {
@@ -148,6 +162,7 @@ describe("the Today screen", () => {
     expect(screen.getAllByRole("main")).toHaveLength(1);
     expect(server.requests.map((request) => request.path).sort()).toEqual([
       "/api/deliverables",
+      "/api/tasks",
       "/api/tasks",
     ]);
   });
@@ -281,10 +296,11 @@ describe("checking a task off on Today", () => {
     await waitFor(() => expect(posts()).toHaveLength(2));
     expect(posts()[1]).toEqual({ ...sent, path: "/api/tasks/1/reopen" });
     expectDone("Run 6 miles");
-    expect([reads("/api/tasks"), reads("/api/deliverables")]).toEqual([1, 1]);
+    // Each read of the tasks asks for today's and for the unplanned ones.
+    expect([reads("/api/tasks"), reads("/api/deliverables")]).toEqual([2, 1]);
 
     reopen.release(dentist);
-    await waitFor(() => expect([reads("/api/tasks"), reads("/api/deliverables")]).toEqual([2, 2]));
+    await waitFor(() => expect([reads("/api/tasks"), reads("/api/deliverables")]).toEqual([4, 2]));
     expectDone("Run 6 miles");
     expect(queryClient.getQueryState(goalQueries.list().queryKey)?.isInvalidated).toBe(true);
     expect(screen.queryByRole("alert")).toBeNull();
@@ -398,7 +414,7 @@ describe("putting today's tasks in order", () => {
   it("moves a task by keyboard, and sends the day's ids once it is dropped", async () => {
     const { server, posts } = await openThree();
     server.answers["POST /api/tasks/reorder"] = [lamp, run, dentist];
-    server.answers["/api/tasks"] = [lamp, run, dentist];
+    server.answers["/api/tasks"] = taskLists([lamp, run, dentist], []);
     const user = userEvent.setup();
     for (const row of all("list-row", tasksCard())) {
       const [title] = texts("list-row-title", row);
@@ -480,5 +496,212 @@ describe("putting today's tasks in order", () => {
       "The server didn't answer when you changed the order. The list shows whether it was saved.",
     );
     await waitFor(() => expect(shown()).toEqual(before));
+  });
+});
+
+const massage = task({
+  id: 21,
+  title: "Book a sports massage",
+  day: null,
+  deliverableId: longRun.id,
+  movedFrom: "2027-01-12",
+});
+const partner = task({ id: 22, title: "Find a Spanish conversation partner", day: null });
+const passport = task({ id: 23, title: "Renew the passport", day: null });
+
+const unplannedCard = () => cardCalled("Unplanned");
+const unplannedHeading = () => screen.queryByRole("heading", { level: 2, name: "Unplanned" });
+const titles = (card: HTMLElement) => texts("list-row-title", card);
+const planButton = (title: string) =>
+  screen.queryByRole("button", { name: `Plan for today: ${title}` });
+
+/** Opens Today with these tasks and these unplanned ones. */
+async function openUnplanned(tasks: TaskWithHistory[], unplanned: TaskWithHistory[]) {
+  const app = await openToday(tasks, undefined, unplanned);
+  const user = userEvent.setup();
+  return {
+    ...app,
+    plan: (title: string) =>
+      user.click(screen.getByRole("button", { name: `Plan for today: ${title}` })),
+    press: (title: string) => user.click(screen.getByRole("checkbox", { name: title })),
+    writes: () => app.server.requests.filter(({ method }) => method !== "GET"),
+  };
+}
+
+describe("the unplanned tasks on Today", () => {
+  it.each([
+    {
+      name: "three under the Tasks card",
+      tasks: [dentist],
+      unplanned: [massage, partner, passport],
+      caption: "3 tasks with no day",
+      details: [["Complete a 10-mile run · Moved here from Tue 12 Jan"], [], []],
+    },
+    {
+      name: "one under the empty state",
+      tasks: [],
+      unplanned: [passport],
+      caption: "1 task with no day",
+      details: [[]],
+    },
+  ])("lists $name", async ({ tasks, unplanned, caption, details }) => {
+    await openUnplanned(tasks, unplanned);
+
+    const cards = all("card");
+    expect(cards).toHaveLength(2);
+    expect(cards[1]).toBe(unplannedCard());
+    expect(texts("empty-state", cards[0])).toHaveLength(tasks.length === 0 ? 1 : 0);
+    expect(texts("card-caption", unplannedCard())).toEqual([caption]);
+    expect(titles(unplannedCard())).toEqual(unplanned.map(({ title }) => title));
+    expect(all("list-row", unplannedCard()).map((row) => texts("list-row-detail", row))).toEqual(
+      details,
+    );
+  });
+
+  it("shows no card when the only ones were done on an earlier day", async () => {
+    await openUnplanned([dentist], [{ ...passport, doneOn: "2027-03-09" }]);
+
+    expect(titles(tasksCard())).toEqual(["Call the dentist"]);
+    expect(unplannedHeading()).toBeNull();
+  });
+
+  it("plans one for today before the server answers, last in the list", async () => {
+    const { server, plan, writes } = await openUnplanned([run, dentist], [partner, passport]);
+    const moved = held();
+    server.answers["PATCH /api/tasks/22"] = moved.answer;
+    const reads = () =>
+      server.requests.filter(({ path }) => path === "/api/tasks").map(({ search }) => search);
+
+    await plan("Find a Spanish conversation partner");
+
+    const planned = ["Run 6 miles", "Call the dentist", "Find a Spanish conversation partner"];
+    await waitFor(() => expect(titles(tasksCard())).toEqual(planned));
+    expect(titles(unplannedCard())).toEqual(["Renew the passport"]);
+    expect(texts("card-caption")).toEqual(["1 of 3 done", "1 task with no day"]);
+    expect(writes()).toEqual([
+      { method: "PATCH", path: "/api/tasks/22", search: "", body: { day: "2027-03-10" } },
+    ]);
+    expect(reads()).toHaveLength(2);
+
+    const saved = { ...partner, day: "2027-03-10", position: 2 };
+    server.answers["/api/tasks"] = taskLists([run, dentist, saved], [passport]);
+    moved.release(saved);
+
+    await waitFor(() =>
+      expect(reads().slice(2).sort()).toEqual(["?day=2027-03-10", "?unplanned=true"]),
+    );
+    expect(titles(tasksCard())).toEqual(planned);
+    expect(titles(unplannedCard())).toEqual(["Renew the passport"]);
+    expect(alerts()).toEqual([]);
+  });
+
+  it("puts back only the refused one of two, and says why in the Unplanned card", async () => {
+    const { server, plan } = await openUnplanned([dentist], [passport, massage, partner]);
+    const refused = held();
+    server.answers["PATCH /api/tasks/23"] = refused.answer;
+    server.answers["PATCH /api/tasks/21"] = never;
+
+    await plan("Renew the passport");
+    await plan("Book a sports massage");
+    await waitFor(() =>
+      expect(titles(tasksCard())).toEqual([
+        "Call the dentist",
+        "Renew the passport",
+        "Book a sports massage",
+      ]),
+    );
+    expect(titles(unplannedCard())).toEqual(["Find a Spanish conversation partner"]);
+    // With no new lists from the server, only the screen itself can put it back.
+    server.answers["/api/tasks"] = never;
+    refused.release(frozen());
+
+    const alert = await within(unplannedCard()).findByRole("alert");
+    expect(alert.textContent).toBe("Renew the passport couldn't be moved. That day is frozen.");
+    expect(alerts()).toHaveLength(1);
+    const [list] = all("list", unplannedCard());
+    expect(list && alert.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await waitFor(() =>
+      expect(titles(unplannedCard())).toEqual([
+        "Renew the passport",
+        "Find a Spanish conversation partner",
+      ]),
+    );
+    expect(titles(tasksCard())).toEqual(["Call the dentist", "Book a sports massage"]);
+  });
+
+  it("still says why one couldn't be planned when its card is gone", async () => {
+    const { server, plan } = await openUnplanned([], [passport]);
+    const refused = held();
+    server.answers["PATCH /api/tasks/23"] = refused.answer;
+
+    await plan("Renew the passport");
+    await waitFor(() => expect(titles(tasksCard())).toEqual(["Renew the passport"]));
+    expect(unplannedHeading()).toBeNull();
+
+    server.answers["/api/tasks"] = [];
+    const gone: ApiError = { error: "There is no task with that number.", code: "not_found" };
+    refused.release(Response.json(gone, { status: 404 }));
+
+    await screen.findByText("No tasks planned for today.");
+    await waitFor(() => expect(unplannedHeading()).toBeNull());
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe(
+      "Renew the passport couldn't be moved. There is no task with that number.",
+    );
+    const [card] = all("card");
+    expect(all("card")).toHaveLength(1);
+    expect(card && alert.compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("checks one off and reopens it in place, and counts only the open ones", async () => {
+    const { server, press, writes } = await openUnplanned(
+      [],
+      [passport, { ...massage, doneOn: "2027-03-10" }, { ...partner, doneOn: "2027-03-09" }],
+    );
+    const complete = held();
+    server.answers["POST /api/tasks/23/complete"] = complete.answer;
+    server.answers["POST /api/tasks/23/reopen"] = never;
+    const expectPassport = (done: boolean) => {
+      expect(rows(unplannedCard())).toEqual([
+        { title: "Renew the passport", checked: String(done), muted: done },
+        { title: "Book a sports massage", checked: "true", muted: true },
+      ]);
+      expect(planButton("Renew the passport") === null).toBe(done);
+      expect(planButton("Book a sports massage")).toBeNull();
+      expect(texts("card-caption", unplannedCard())).toEqual(done ? [] : ["1 task with no day"]);
+    };
+    expectPassport(false);
+
+    await press("Renew the passport");
+    await waitFor(() => expectPassport(true));
+    await press("Renew the passport");
+    await waitFor(() => expectPassport(false));
+
+    complete.release({ ...passport, doneOn: "2027-03-10" });
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    const sent = { method: "POST", search: "", body: undefined };
+    expect(writes()).toEqual([
+      { ...sent, path: "/api/tasks/23/complete" },
+      { ...sent, path: "/api/tasks/23/reopen" },
+    ]);
+    expectPassport(false);
+  });
+
+  it("says in the Unplanned card why one of them couldn't be checked off", async () => {
+    const { server, press } = await openUnplanned([dentist], [passport]);
+    server.answers["POST /api/tasks/23/complete"] = frozen();
+
+    await press("Renew the passport");
+
+    const alert = await within(unplannedCard()).findByRole("alert");
+    expect(alert.textContent).toBe(
+      "Renew the passport couldn't be checked off. That day is frozen.",
+    );
+    expect(alerts()).toHaveLength(1);
+    await waitFor(() =>
+      expect(rows(unplannedCard())).toEqual([
+        { title: "Renew the passport", checked: "false", muted: false },
+      ]),
+    );
   });
 });

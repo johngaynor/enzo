@@ -705,11 +705,11 @@ function cardOf(title: string): HTMLElement {
 
 const menuOf = (title: string) => `Open the menu for ${title}`;
 
-/** Opens the Goals screen, with a way to pick from a goal's menu and to see what was written. */
-async function openWithMenus(goals: GoalWithStatus[]) {
-  const app = await openGoals(goals);
+/** Opens the Goals screen, with ways to pick from a goal's or a deliverable's menu and to see what was written. */
+async function openWithMenus(goals: GoalWithStatus[], deliverables: DeliverableWithState[] = []) {
+  const app = await openGoals(goals, deliverables);
   const user = userEvent.setup();
-  // Another screen has read a day's tasks, which deleting a goal makes out of date.
+  // Another screen has read a day's tasks, which deleting a goal or a deliverable makes out of date.
   const tasksKey = taskQueries.day("2027-03-10").queryKey;
   app.queryClient.setQueryData(tasksKey, []);
   const pick = async (title: string, item: string) => {
@@ -719,6 +719,15 @@ async function openWithMenus(goals: GoalWithStatus[]) {
   return {
     ...app,
     user,
+    pick,
+    editDeliverable: async (title: string) => {
+      await pick(title, "Edit deliverable");
+      return screen.findByRole("dialog", { name: "Edit deliverable" });
+    },
+    askToDeleteDeliverable: async (title: string) => {
+      await pick(title, "Delete deliverable");
+      return screen.findByRole("alertdialog", { name: "Delete this deliverable?" });
+    },
     edit: async (title: string) => {
       await pick(title, "Edit goal");
       return screen.findByRole("dialog", { name: "Edit goal" });
@@ -1070,36 +1079,333 @@ describe("a question about a goal", () => {
   });
 });
 
-describe("a change to a goal that got no answer", () => {
+const race = deliverable({
+  id: 33,
+  goalId: 5,
+  title: "Run a 15 km race",
+  startDate: "2027-03-15",
+  dueDate: "2027-03-21",
+  notes: "Sign up first.",
+  state: "upcoming",
+});
+const tenMiles = deliverable({
+  id: 21,
+  goalId: 5,
+  title: "Complete a 10-mile run",
+  startDate: "2027-03-01",
+  dueDate: "2027-03-14",
+});
+const deliverableDetail = (own: DeliverableWithState): DeliverableDetail => ({
+  ...own,
+  dateChanges: [],
+  tasks: [],
+});
+
+/** Changes a day that is picked already to another of the same month. */
+async function changeDay(user: User, label: string, from: string, to: string) {
+  await user.click(button(`${label}, ${from}`));
+  await user.click(await screen.findByRole("button", { name: to }));
+  await screen.findByRole("button", { name: `${label}, ${to}` });
+}
+
+describe("a deliverable's menu", () => {
+  it("ends each row, after the state, with Edit deliverable and Delete deliverable", async () => {
+    const finished = { state: "finished", finishedOn: "2027-03-09" } as const;
+    const { user } = await openWithMenus([marathon], [{ ...tenMiles, ...finished }, race]);
+
+    const ends = all("list-row-after", grid()).map((end) =>
+      [...end.children].map((part) => part.getAttribute("aria-label") ?? part.textContent),
+    );
+    expect(ends).toEqual([
+      ["Finished 9 Mar", "Open the menu for Complete a 10-mile run"],
+      ["Upcoming", "Open the menu for Run a 15 km race"],
+    ]);
+    await user.click(button("Open the menu for Run a 15 km race"));
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => [item.textContent, item.querySelectorAll("svg").length])).toEqual([
+      ["Edit deliverable", 1],
+      ["Delete deliverable", 1],
+    ]);
+  });
+});
+
+describe("editing a deliverable", () => {
+  const counted = (own: GoalWithStatus, total: number) => ({
+    ...own,
+    progress: { finished: 3, total },
+  });
+
   it.each([
     {
+      name: "a new due date",
+      change: (user: User) => changeDay(user, "Due date", "Sun 21 Mar", "Sun 28 Mar"),
+      sent: { dueDate: "2027-03-28" },
+      totals: [5, 5],
+      rows: [[["Run a 15 km race", "15 to 28 Mar"]], []],
+    },
+    {
+      name: "a new title and start date",
+      change: async (user: User) => {
+        await user.clear(field("Title"));
+        await user.type(field("Title"), "Run a 12 km race");
+        await changeDay(user, "Start date", "Mon 15 Mar", "Tue 16 Mar");
+      },
+      sent: { title: "Run a 12 km race", startDate: "2027-03-16" },
+      totals: [5, 5],
+      rows: [[["Run a 12 km race", "16 to 21 Mar"]], []],
+    },
+    {
+      name: "emptied notes",
+      change: (user: User) => user.clear(field("Notes (optional)")),
+      sent: { notes: null },
+      totals: [5, 5],
+      rows: [[["Run a 15 km race", "15 to 21 Mar"]], []],
+    },
+    {
+      name: "another goal",
+      change: async (user: User) => {
+        expect(await openGoalPicker(user)).toEqual([marathon.title, spanish.title]);
+        await user.keyboard("{ArrowDown}");
+        const other = screen.getByRole("option", { name: spanish.title });
+        await waitFor(() => expect(document.activeElement).toBe(other));
+        await user.keyboard("{Enter}");
+        await waitFor(() => expect(goalPicker().textContent).toBe(spanish.title));
+      },
+      sent: { goalId: 9 },
+      totals: [4, 6],
+      rows: [[], [["Run a 15 km race", "15 to 21 Mar"]]],
+    },
+  ])("starts from how it is, saves and shows the change, with $name", async (row) => {
+    const { user, server, editDeliverable, writes } = await openWithMenus(
+      [marathon, spanish],
+      [race],
+    );
+    const edited = { ...race, ...row.sent };
+    const [ofMarathon = 0, ofSpanish = 0] = row.totals;
+    server.answers["PATCH /api/deliverables/33"] = () => {
+      server.answers["/api/goals"] = [counted(marathon, ofMarathon), counted(spanish, ofSpanish)];
+      server.answers["/api/deliverables"] = [edited];
+      return deliverableDetail(edited);
+    };
+
+    await editDeliverable(race.title);
+    expect(field("Title")).toHaveProperty("value", race.title);
+    expect(goalPicker().textContent).toBe(marathon.title);
+    expect(button("Start date, Mon 15 Mar")).toBeTruthy();
+    expect(button("Due date, Sun 21 Mar")).toBeTruthy();
+    expect(field("Notes (optional)")).toHaveProperty("value", race.notes);
+    await row.change(user);
+    await user.click(button("Save deliverable"));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Only what was changed, since the list may be older than what the server has.
+    expect(writes()).toEqual([["PATCH /api/deliverables/33", row.sent]]);
+    const cards = [cardOf(marathon.title), cardOf(spanish.title)];
+    expect(
+      cards.map((card) =>
+        all("list-row", card).map((shown) => [
+          ...texts("list-row-title", shown),
+          ...texts("list-row-detail", shown),
+        ]),
+      ),
+    ).toEqual(row.rows);
+    expect(cards.flatMap((card) => texts("progress-bar-count", card))).toEqual(
+      row.totals.map((total) => `3 of ${total}`),
+    );
+
+    await editDeliverable(edited.title);
+    expect(field("Notes (optional)")).toHaveProperty("value", edited.notes ?? "");
+  });
+
+  it("checks the fields, and keeps what was typed when the server refuses", async () => {
+    const { user, server, editDeliverable, writes } = await openWithMenus([marathon], [race]);
+    server.answers["PATCH /api/deliverables/33"] = Response.json(refusal, { status: 500 });
+    const dialog = await editDeliverable(race.title);
+
+    await user.clear(field("Title"));
+    await changeDay(user, "Due date", "Sun 21 Mar", "Sun 14 Mar");
+    await user.click(button("Save deliverable"));
+    await waitFor(() =>
+      expect(texts("field-error", dialog)).toEqual([
+        "Enter a title.",
+        "The due date can't be before the start date.",
+      ]),
+    );
+    expect(writes()).toEqual([]);
+
+    await user.type(field("Title"), "Run a 12 km race");
+    await changeDay(user, "Due date", "Sun 14 Mar", "Sat 20 Mar");
+    await user.click(button("Save deliverable"));
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(refusal.error);
+    expect(writes()).toHaveLength(1);
+    expect(field("Title")).toHaveProperty("value", "Run a 12 km race");
+    expect(button("Due date, Sat 20 Mar")).toBeTruthy();
+  });
+});
+
+describe("deleting a deliverable", () => {
+  it.each([
+    {
+      name: "a goal that stays active",
+      after: { progress: { finished: 3, total: 4 } },
+      shown: () => texts("progress-bar-count", cardOf(marathon.title)),
+      expected: ["3 of 4"],
+    },
+    {
+      name: "a goal that is then achieved",
+      after: {
+        status: "achieved" as const,
+        achievedOn: "2027-03-10",
+        pace: null,
+        progress: { finished: 4, total: 4 },
+      },
+      shown: () => [
+        ...texts("list-row-title", cardOf("Achieved")),
+        ...texts("list-row-detail", cardOf("Achieved")),
+      ],
+      expected: [marathon.title, "by 28 Mar · 4 of 4"],
+    },
+  ])("asks first, and deletes only once that is confirmed, from $name", async (row) => {
+    const app = await openWithMenus([marathon, spanish], [tenMiles]);
+    const { server, user, askToDeleteDeliverable, writes } = app;
+    server.answers["DELETE /api/deliverables/21"] = () => {
+      server.answers["/api/goals"] = [{ ...marathon, ...row.after }, spanish];
+      server.answers["/api/deliverables"] = [];
+      return 204;
+    };
+
+    const question = await askToDeleteDeliverable(tenMiles.title);
+    expect(texts("confirmation-text", question)).toEqual([
+      "Complete a 10-mile run will be deleted. Its tasks stay as standalone tasks.",
+    ]);
+    await user.click(button("Cancel"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(texts("list-row-title", cardOf(marathon.title))).toEqual([tenMiles.title]);
+
+    await askToDeleteDeliverable(tenMiles.title);
+    expect(writes()).toEqual([]);
+    await user.click(button("Delete deliverable"));
+
+    await waitFor(() => expect(screen.queryByText(tenMiles.title)).toBeNull());
+    await waitFor(() => expect(row.shown()).toEqual(row.expected));
+    expect(writes()).toEqual([["DELETE /api/deliverables/21", undefined]]);
+    // Its tasks have no deliverable any more.
+    expect(app.tasksAreStale()).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says why each was refused when two waited at once", async () => {
+    const { user, server, askToDeleteDeliverable } = await openWithMenus(
+      [marathon],
+      [tenMiles, race],
+    );
+    const gone: ApiError = {
+      error: "There is no deliverable with that number.",
+      code: "not_found",
+    };
+    const refuse: (() => void)[] = [];
+    const waitThen = (body: ApiError, status: number) => () =>
+      new Promise((resolve) => {
+        refuse.push(() => resolve(Response.json(body, { status })));
+      });
+    server.answers["DELETE /api/deliverables/21"] = waitThen(refusal, 500);
+    server.answers["DELETE /api/deliverables/33"] = waitThen(gone, 404);
+
+    for (const { title } of [tenMiles, race]) {
+      await askToDeleteDeliverable(title);
+      await user.click(button("Delete deliverable"));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    }
+    expect(refuse).toHaveLength(2);
+    for (const answer of refuse) {
+      answer();
+    }
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole("alert")
+          .map(({ textContent }) => textContent)
+          .sort(),
+      ).toEqual([refusal.error, gone.error]),
+    );
+  });
+
+  it.each([
+    { name: "still in the list", status: 500, body: refusal, left: [tenMiles, race] },
+    {
+      name: "gone from the list",
+      status: 404,
+      body: { error: "There is no deliverable with that number.", code: "not_found" },
+      left: [race],
+    },
+  ])("says above the goals why the server refused, with the deliverable $name", async (row) => {
+    const { user, server, askToDeleteDeliverable, editDeliverable } = await openWithMenus(
+      [marathon],
+      [tenMiles, race],
+    );
+    server.answers["DELETE /api/deliverables/21"] = () => {
+      server.answers["/api/deliverables"] = row.left;
+      return Response.json(row.body, { status: row.status });
+    };
+    await askToDeleteDeliverable(tenMiles.title);
+    await user.click(button("Delete deliverable"));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(row.body.error);
+    expect(alert.compareDocumentPosition(grid()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(texts("list-row-title", grid())).toEqual(row.left.map(({ title }) => title));
+
+    server.answers["PATCH /api/deliverables/33"] = deliverableDetail(race);
+    await editDeliverable(race.title);
+    await user.click(button("Save deliverable"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("a change that got no answer", () => {
+  it.each([
+    {
+      of: race.title,
+      item: "Edit deliverable",
+      send: "Save deliverable",
+      request: "PATCH /api/deliverables/33",
+      says: "The server didn't answer, so this change may already be saved. You can save it again.",
+    },
+    {
+      of: race.title,
+      item: "Delete deliverable",
+      send: "Delete deliverable",
+      request: "DELETE /api/deliverables/33",
+      says: "The server didn't answer, so the deliverable may already be deleted. Check the list before you delete it again.",
+    },
+    {
+      of: marathon.title,
       item: "Edit goal",
       send: "Save goal",
       request: "PATCH /api/goals/5",
       says: "The server didn't answer, so this change may already be saved. You can save it again.",
     },
     {
+      of: marathon.title,
       item: "Drop goal",
       send: "Drop goal",
       request: "POST /api/goals/5/drop",
       says: "The server didn't answer, so the goal may already be dropped. Check the list before you drop it again.",
     },
     {
+      of: marathon.title,
       item: "Delete goal",
       send: "Delete goal",
       request: "DELETE /api/goals/5",
       says: "The server didn't answer, so the goal may already be deleted. Check the list before you delete it again.",
     },
-  ])("says so once the server is back, after $item", async ({ item, send, request, says }) => {
-    const { user, server, edit, askToDrop, askToDelete } = await openWithMenus([marathon]);
+  ])("says so once the server is back, after $item", async ({ of, item, send, request, says }) => {
+    const { user, server, pick } = await openWithMenus([marathon], [race]);
     server.answers[request] = new TypeError("Failed to fetch");
-    const asks: Record<string, typeof edit> = {
-      "Edit goal": edit,
-      "Drop goal": askToDrop,
-      "Delete goal": askToDelete,
-    };
-    await asks[item]?.(marathon.title);
-    await user.click(button(send));
+    await pick(of, item);
+    await user.click(await screen.findByRole("button", { name: send }));
 
     await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
