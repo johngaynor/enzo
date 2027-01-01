@@ -62,6 +62,9 @@ export function clearEveryTable(db: Queryable): void {
     hoursTargets,
     stressRatings,
     snapshots,
+    conversationMessages,
+    conversations,
+    tokenUses,
     settings,
     appMeta,
   ];
