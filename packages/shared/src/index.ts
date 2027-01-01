@@ -180,4 +180,6 @@ export {
   splitSession,
   type WorkSession,
   WorkSessionSchema,
+  type WorkWeek,
+  WorkWeekSchema,
 } from "./work.ts";
