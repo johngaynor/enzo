@@ -7,16 +7,15 @@ import {
   ChevronLeft,
   EmptyState,
   ErrorMessage,
-  List,
-  ListRow,
   PageHeader,
+  SortableList,
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { UnreachableError } from "../api/http.ts";
-import { taskQueries, useCompleteTask, useReopenTask } from "../api/tasks.ts";
+import { taskQueries, useCompleteTask, useReopenTask, useReorderTasks } from "../api/tasks.ts";
 import { weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
 
@@ -33,15 +32,15 @@ function detailOf(task: TaskWithHistory, deliverable: string | undefined, today:
   return parts.filter(Boolean).join(" · ");
 }
 
-/** What couldn't be done to a task, and why. */
-function writeFailed(error: Error, title: string, done: "checked off" | "reopened"): string {
+/** What couldn't be done, and why: what John `did`, such as "reopened Run 6 miles", and how it `failed`. */
+function writeFailed(error: Error, did: string, failed: string): string {
   // This is read once the server is back. What was sent may have reached it, and only its answer been lost.
   return error instanceof UnreachableError
-    ? `The server didn't answer when you ${done} ${title}. The list shows whether it was saved.`
-    : `${title} couldn't be ${done}. ${error.message}`;
+    ? `The server didn't answer when you ${did}. The list shows whether it was saved.`
+    : `${failed}. ${error.message}`;
 }
 
-/** Today's tasks in John's order, to check off, and until noon the way to yesterday's. */
+/** Today's tasks in John's order, to check off and reorder, and until noon the way to yesterday's. */
 export function TodayScreen() {
   const now = useNow();
   const today = dayOf(now);
@@ -55,10 +54,16 @@ export function TodayScreen() {
   const addFailure = (line: string) =>
     setFailures((lines) => (lines.includes(line) ? lines : [...lines, line]));
   const complete = useCompleteTask({
-    onFailed: (error, { task }) => addFailure(writeFailed(error, task.title, "checked off")),
+    onFailed: (error, { task: { title } }) =>
+      addFailure(writeFailed(error, `checked off ${title}`, `${title} couldn't be checked off`)),
   });
   const reopen = useReopenTask({
-    onFailed: (error, { task }) => addFailure(writeFailed(error, task.title, "reopened")),
+    onFailed: (error, { task: { title } }) =>
+      addFailure(writeFailed(error, `reopened ${title}`, `${title} couldn't be reopened`)),
+  });
+  const reorder = useReorderTasks({
+    onFailed: (error) =>
+      addFailure(writeFailed(error, "changed the order", "The new order couldn't be saved")),
   });
 
   return (
@@ -85,20 +90,21 @@ export function TodayScreen() {
               ))}
             </CardBody>
           ) : null}
-          <List>
-            {tasks.map((task) => (
-              <ListRow
-                key={task.id}
-                title={task.title}
-                detail={detailOf(
+          <SortableList
+            items={tasks.map((task) => ({
+              id: task.id,
+              name: task.title,
+              row: {
+                title: task.title,
+                detail: detailOf(
                   task,
                   task.deliverableId === null
                     ? undefined
                     : deliverableTitles.get(task.deliverableId),
                   today,
-                )}
-                finished={task.doneOn !== null}
-                before={
+                ),
+                finished: task.doneOn !== null,
+                before: (
                   <Checkbox
                     label={task.title}
                     checked={task.doneOn !== null}
@@ -107,10 +113,14 @@ export function TodayScreen() {
                       (checked ? complete : reopen).mutate({ task, day: today });
                     }}
                   />
-                }
-              />
-            ))}
-          </List>
+                ),
+              },
+            }))}
+            onReorder={(taskIds) => {
+              setFailures([]);
+              reorder.mutate({ day: today, taskIds });
+            }}
+          />
         </Card>
       ) : (
         <Card>

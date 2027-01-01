@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { goalQueries } from "../api/goals.ts";
+import { taskQueries } from "../api/tasks.ts";
 import { type RenderAppOptions, renderApp, type StubRequest } from "../test/renderApp.tsx";
 
 type Own = Partial<TaskWithHistory> & Pick<TaskWithHistory, "id" | "title">;
@@ -384,5 +385,100 @@ describe("checking a task off on Today", () => {
         expectDone("Run 6 miles", ...(checked ? ["Call the dentist"] : []));
       });
     }
+  });
+});
+
+describe("putting today's tasks in order", () => {
+  const handle = (title: string) => screen.getByRole("button", { name: `Move ${title}` });
+  const heard = () => tasksCard().querySelector("[aria-live]")?.textContent;
+  const shown = () => rows().map(({ title }) => title);
+  const before = ["Run 6 miles", "Call the dentist", "Order a desk lamp"];
+  const after = ["Order a desk lamp", "Run 6 miles", "Call the dentist"];
+
+  it("moves a task by keyboard, and sends the day's ids once it is dropped", async () => {
+    const { server, posts } = await openThree();
+    server.answers["POST /api/tasks/reorder"] = [lamp, run, dentist];
+    server.answers["/api/tasks"] = [lamp, run, dentist];
+    const user = userEvent.setup();
+    for (const row of all("list-row", tasksCard())) {
+      const [title] = texts("list-row-title", row);
+      const controls = [...row.querySelectorAll('button, [role="checkbox"]')];
+      expect(controls).toEqual([
+        handle(title ?? ""),
+        within(row).getByRole("checkbox", { name: title ?? "" }),
+      ]);
+    }
+
+    act(() => handle("Order a desk lamp").focus());
+    const places: unknown[] = [];
+    for (const key of ["[Space]", "[ArrowUp]", "[ArrowUp]"]) {
+      await user.keyboard(key);
+      places.push(heard());
+    }
+    expect(places).toEqual([
+      "Order a desk lamp, 3 of 3",
+      "Order a desk lamp, 2 of 3",
+      "Order a desk lamp, 1 of 3",
+    ]);
+    expect(posts()).toEqual([]);
+
+    await user.keyboard("[Enter]");
+    expect(shown()).toEqual(after);
+    const sent = {
+      method: "POST",
+      path: "/api/tasks/reorder",
+      search: "",
+      body: { day: "2027-03-10", taskIds: [9, 8, 1] },
+    };
+    await waitFor(() => expect(posts()).toEqual([sent]));
+
+    await user.keyboard("[Space][ArrowDown]");
+    expect(heard()).toBe("Order a desk lamp, 2 of 3");
+    await user.keyboard("[Escape]");
+    expect(heard()).toBe("Order a desk lamp, 1 of 3");
+    expect(shown()).toEqual(after);
+    expect(posts()).toEqual([sent]);
+  });
+
+  it("shows the new order at once, and the old one when the server refuses it", async () => {
+    const { server, queryClient, press } = await openThree();
+    const reorder = held();
+    server.answers["POST /api/tasks/reorder"] = reorder.answer;
+    server.answers["POST /api/tasks/1/complete"] = never;
+    const user = userEvent.setup();
+    // The list holds a dropped order for a moment by itself, so the cache is checked too.
+    const cached = () =>
+      queryClient.getQueryData(taskQueries.day("2027-03-10").queryKey)?.map(({ title }) => title);
+
+    act(() => handle("Order a desk lamp").focus());
+    await user.keyboard("[Space][ArrowUp][ArrowUp][Space]");
+    expect(shown()).toEqual(after);
+    await waitFor(() => expect(cached()).toEqual(after));
+
+    // With no new list from the server, only the screen itself can put the old one back.
+    server.answers["/api/tasks"] = never;
+    reorder.release(frozen());
+    const alert = await within(tasksCard()).findByRole("alert");
+    expect(alert.textContent).toBe("The new order couldn't be saved. That day is frozen.");
+    expect(cached()).toEqual(before);
+    await waitFor(() => expect(shown()).toEqual(before));
+
+    await press("Call the dentist");
+    await waitFor(() => expect(alerts()).toEqual([]));
+  });
+
+  it("says that the order may have been saved when the server didn't answer", async () => {
+    const { server } = await openThree();
+    server.answers["POST /api/tasks/reorder"] = new TypeError("Failed to fetch");
+    const user = userEvent.setup();
+
+    act(() => handle("Order a desk lamp").focus());
+    await user.keyboard("[Space][ArrowUp][Space]");
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The server didn't answer when you changed the order. The list shows whether it was saved.",
+    );
+    await waitFor(() => expect(shown()).toEqual(before));
   });
 });

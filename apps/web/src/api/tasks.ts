@@ -1,4 +1,9 @@
-import { type Day, type TaskWithHistory, TaskWithHistorySchema } from "@enzo/shared";
+import {
+  type Day,
+  type ReorderTasks,
+  type TaskWithHistory,
+  TaskWithHistorySchema,
+} from "@enzo/shared";
 import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { deliverableQueries } from "./deliverables.ts";
@@ -130,4 +135,22 @@ export function useCompleteTask(options: TaskWriteOptions<TaskOnDay> = {}) {
 /** Opens a task that was checked off. The day's list shows it at once. */
 export function useReopenTask(options: TaskWriteOptions<TaskOnDay> = {}) {
   return useCheckOff("reopen", () => null, options);
+}
+
+/** Puts a day's tasks in a new order. The day's list shows it at once. */
+export function useReorderTasks(options: TaskWriteOptions<ReorderTasks> = {}) {
+  return useTaskWrite<ReorderTasks>({
+    ...options,
+    send: (input) =>
+      sendJson("/api/tasks/reorder", z.array(TaskWithHistorySchema), {
+        method: "POST",
+        body: input,
+      }),
+    change: (tasks, { taskIds }) => {
+      // The list may have changed since the order was made. A task that isn't in it goes last.
+      const place = ({ id }: TaskWithHistory) =>
+        taskIds.includes(id) ? taskIds.indexOf(id) : taskIds.length;
+      return tasks.toSorted((a, b) => place(a) - place(b));
+    },
+  });
 }

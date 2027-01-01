@@ -48,9 +48,9 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs, menus, toasts and navigation items, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-lg` for buttons, inputs, menus, toasts, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
 - `rounded-md` is for a choice inside Tabs or a select's list, and an item in a menu. `shadow-ring` is the thin edge of the picked one in Tabs.
-- Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`.
+- Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`, and a lifted row has `shadow-raised`.
 
 ## Components
 
@@ -161,8 +161,22 @@ Shows one task, deliverable or goal in a list. A `ListRow` always sits inside a 
 
 - **`title`** is the thing's name, as text or a link. A long one wraps. A link is a plain link element with no class, and the row gives it an underline on hover and the focus ring.
 - **`detail`** is one line of context, such as "Carried over 1 time", or a `ProgressBar`.
-- **`before`** is for a drag handle and a checkbox. **`after`** is for a button or a status. The caller brings these controls, and each works by keyboard and is named after its row: "Move Run 6 miles".
+- **`before`** is for a checkbox. **`after`** is for a button or a status. The caller brings these controls, and each works by keyboard and is named after its row: "Open the menu for Run 6 miles".
+- **A drag handle** comes from a `SortableList`, never from the caller.
 - **`finished`** mutes the title. It is never the only sign, so the row's box is checked too, or its status says so.
+
+### Sortable list
+
+A list whose rows John puts in his own order, such as today's tasks. It brings its own `List`, `ListRow`s and handles.
+
+- **Use it only where the order is John's to choose** and is saved. For any other list, use a `List`.
+- **It goes straight into a `Card`,** as a `List` does.
+- **`items`** are the rows, first to last. Each has an `id`, a `name` and a `row`, which is what a `ListRow` takes: `title`, `detail`, `before`, `after` and `finished`.
+- **`name`** is the thing's name as plain text. The handle is named after it, "Move Run 6 miles", and a screen reader hears it with each place: "Run 6 miles, 2 of 6".
+- **`onReorder`** gets every id in the new order, once for each drop that changed it. The screen shows that order at once, without waiting for the server, and puts the old one back when the server refuses. The list goes back by itself a moment after the drop if the screen doesn't take the new order.
+- **By mouse or finger,** the handle alone drags the row, so a finger anywhere else still scrolls the page.
+- **By keyboard,** Space or Enter on the handle picks the row up and drops it, and the up and down arrows move it. Escape puts it back, and so does leaving the handle.
+- **The lifted row** sits on `accent`, above the others.
 
 ### Setting row
 
