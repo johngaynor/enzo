@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { chooseModel } from "./choose.ts";
 import { type ChatModel, ModelError, type ModelPart, type ModelRequest } from "./model.ts";
 import { createScriptedModel } from "./scripted.ts";
 
@@ -91,17 +90,5 @@ describe("createScriptedModel", () => {
     caller.abort(reason);
 
     expect(await played).toEqual({ parts: [], error: reason });
-  });
-});
-
-describe("chooseModel", () => {
-  it("gives the stand-in, which sends nothing off the Mac Studio", async () => {
-    const model = chooseModel({ pauseMs: 0 });
-    const { parts } = await play(model);
-
-    expect(model.sendsDataOut).toBe(false);
-    expect(parts.map((part) => (part.type === "text" ? part.text : "")).join("")).toMatch(
-      /^This is a scripted answer\. No model is set up yet, so Enzo can't answer questions\.\n\n/,
-    );
   });
 });

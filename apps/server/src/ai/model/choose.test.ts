@@ -1,0 +1,58 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { chooseModel, createStandIn } from "./choose.ts";
+
+const CLAUDE = "Claude (made-up-model)";
+const STAND_IN = "Scripted stand-in";
+
+describe("chooseModel", () => {
+  it.each<[what: string, put: (path: string) => void, name: string, warns: boolean]>([
+    [
+      "a key with a line break after it",
+      (path) => writeFileSync(path, "sk-ant-made-up-key\n"),
+      CLAUDE,
+      false,
+    ],
+    ["no file", () => {}, STAND_IN, false],
+    ["an empty file", (path) => writeFileSync(path, " \n"), STAND_IN, true],
+    ["a folder in the file's place", (path) => mkdirSync(path), STAND_IN, true],
+    [
+      "a file with two lines",
+      (path) => writeFileSync(path, "sk-ant-made-up-key\nmade-up-note\n"),
+      STAND_IN,
+      true,
+    ],
+  ])("with %s, picks the right model", (_what, put, name, warns) => {
+    const keyFile = join(mkdtempSync(join(tmpdir(), "enzo-key-")), "anthropic-key");
+    put(keyFile);
+
+    const { model, warning } = chooseModel({ keyFile, model: "made-up-model" });
+
+    expect(model.name).toBe(name);
+    expect(model.sendsDataOut).toBe(name === CLAUDE);
+    // The whole warning, so it holds nothing of what is in the file.
+    expect(warning).toBe(
+      warns
+        ? `The chat uses the stand-in, because the Anthropic key file can't be used: ${keyFile}`
+        : undefined,
+    );
+  });
+});
+
+describe("createStandIn", () => {
+  it("says that no model is set up, and sends nothing off the Mac Studio", async () => {
+    const model = createStandIn({ pauseMs: 0 });
+    let text = "";
+    const request = { instructions: "", conversation: [], tools: [] };
+    for await (const part of model.answer(request, new AbortController().signal)) {
+      text += part.type === "text" ? part.text : "";
+    }
+
+    expect(model.sendsDataOut).toBe(false);
+    expect(text).toMatch(
+      /^This is a scripted answer\. No model is set up yet, so Enzo can't answer questions\.\n\n/,
+    );
+  });
+});

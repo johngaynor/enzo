@@ -21,8 +21,20 @@ export {
   ChatMessageSchema,
   type ChatQuestion,
   ChatQuestionSchema,
+  type ChatStatus,
+  ChatStatusSchema,
 } from "./chat.ts";
-export { type Day, dayAfter, dayBefore, dayOf, freezesAt, isDay, isDayOpen } from "./days.ts";
+export {
+  type Day,
+  dayAfter,
+  dayBefore,
+  dayOf,
+  freezesAt,
+  isDay,
+  isDayOpen,
+  localDate,
+  parts,
+} from "./days.ts";
 export {
   type Deliverable,
   type DeliverableDateChange,
@@ -136,6 +148,8 @@ export {
 export {
   type HoursTarget,
   HoursTargetSchema,
+  type NewStressRating,
+  NewStressRatingSchema,
   type SessionPart,
   type StressRating,
   StressRatingSchema,
