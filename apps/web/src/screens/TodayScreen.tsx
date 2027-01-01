@@ -8,11 +8,14 @@ import {
   List,
   ListRow,
   PageHeader,
+  QuickAdd,
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
-import { taskQueries } from "../api/tasks.ts";
+import { UnreachableError } from "../api/http.ts";
+import { taskQueries, useCreateTask } from "../api/tasks.ts";
 import { weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
 
@@ -29,7 +32,15 @@ function detailOf(task: TaskWithHistory, deliverable: string | undefined, today:
   return parts.filter(Boolean).join(" · ");
 }
 
-/** Today's tasks in John's order, and until noon the way to yesterday's. */
+/** Why the task wasn't added, or may not have been, as one sentence or two. */
+function addingFailed(error: Error): string {
+  // This is read once the server is back. What was sent may have reached it, and only its answer been lost.
+  return error instanceof UnreachableError
+    ? "The server didn't answer, so this task may already be saved. Check the list before you add it again."
+    : error.message;
+}
+
+/** Today's tasks in John's order, a field to add one, and until noon the way to yesterday's. */
 export function TodayScreen() {
   const now = useNow();
   const today = dayOf(now);
@@ -38,6 +49,36 @@ export function TodayScreen() {
   const { data: deliverables } = useSuspenseQuery(deliverableQueries.list());
   const deliverableTitles = new Map(deliverables.map(({ id, title }) => [id, title]));
   const done = tasks.filter((task) => task.doneOn !== null).length;
+
+  const create = useCreateTask();
+  const [draft, setDraft] = useState("");
+  const [submittedBlank, setSubmittedBlank] = useState(false);
+  // The task being saved. Past midnight it belongs to a day that isn't shown any more.
+  const adding = create.isPending && create.variables.day === today ? create.variables : undefined;
+  const total = tasks.length + (adding ? 1 : 0);
+
+  const add = () => {
+    const title = draft.trim();
+    setSubmittedBlank(!title);
+    if (!title) {
+      // An earlier refusal was about another title.
+      create.reset();
+      return;
+    }
+    setDraft("");
+    create.mutate(
+      { title, day: today },
+      // The title comes back, unless something new was typed meanwhile.
+      { onError: () => setDraft((since) => (since.trim() ? since : title)) },
+    );
+  };
+
+  let addError: string | undefined;
+  if (submittedBlank && !draft.trim()) {
+    addError = "Enter a title.";
+  } else if (create.error) {
+    addError = addingFailed(create.error);
+  }
 
   return (
     <>
@@ -54,8 +95,18 @@ export function TodayScreen() {
         }
         caption={yesterdayIsOpen && "Open until 12:00"}
       />
-      {tasks.length > 0 ? (
-        <Card title="Tasks" caption={`${done} of ${tasks.length} done`}>
+      <QuickAdd
+        label="New task for today"
+        placeholder="Add a task for today"
+        submitLabel="Add task"
+        value={draft}
+        onValueChange={setDraft}
+        onSubmit={add}
+        error={addError}
+        pending={create.isPending}
+      />
+      {total > 0 ? (
+        <Card title="Tasks" caption={`${done} of ${total} done`}>
           <List>
             {tasks.map((task) => (
               <ListRow
@@ -72,6 +123,12 @@ export function TodayScreen() {
                 before={<Checkbox label={task.title} checked={task.doneOn !== null} disabled />}
               />
             ))}
+            {adding && (
+              <ListRow
+                title={adding.title}
+                before={<Checkbox label={adding.title} checked={false} disabled />}
+              />
+            )}
           </List>
         </Card>
       ) : (

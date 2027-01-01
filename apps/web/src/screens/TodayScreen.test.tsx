@@ -1,5 +1,6 @@
-import type { DeliverableWithState, TaskWithHistory } from "@enzo/shared";
+import type { ApiError, DeliverableWithState, TaskWithHistory } from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type RenderAppOptions, renderApp, type StubRequest } from "../test/renderApp.tsx";
 
@@ -198,5 +199,128 @@ describe("the Today screen", () => {
     });
 
     expect(yesterdayLink()).toBeNull();
+  });
+});
+
+const ran = task({ id: 8, title: "Run 6 miles", doneOn: "2027-03-10" });
+const lesson = task({ id: 11, title: "Spanish lesson 14", position: 1 });
+const dentist = task({ id: 12, title: "Call the dentist", position: 2 });
+
+const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "New task for today" });
+const addButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Add task" });
+const errors = () => texts("field-error");
+
+/** Opens Today with these tasks. The answer to a new task waits for `answer`. */
+async function openToAdd(tasks: TaskWithHistory[]) {
+  const { server } = await openToday(tasks);
+  let answer: (response: Response) => void = () => {};
+  server.answers["POST /api/tasks"] = () =>
+    new Promise((resolve) => {
+      answer = resolve;
+    });
+  return {
+    server,
+    user: userEvent.setup(),
+    answer: (response: Response) => answer(response),
+    posts: () => server.requests.filter(({ method }) => method === "POST"),
+  };
+}
+
+describe("adding a task for today", () => {
+  it.each([
+    { by: "Enter", to: "the list", tasks: [ran, lesson], before: "1 of 2 done", key: true },
+    { by: "the button", to: "an empty day", tasks: [], before: undefined, key: false },
+  ])("shows it last while it is saved, and after, by $by on $to", async (row) => {
+    const { server, user, answer, posts } = await openToAdd(row.tasks);
+    const titles = [...row.tasks.map(({ title }) => title), "Call the dentist"];
+    const caption = row.tasks.length > 0 ? "1 of 3 done" : "0 of 1 done";
+    expect(texts("card-caption")).toEqual(row.before ? [row.before] : []);
+
+    await user.type(field(), `  Call the dentist ${row.key ? "{Enter}" : ""}`);
+    if (!row.key) {
+      await user.click(addButton());
+    }
+
+    await waitFor(() => expect(texts("list-row-title")).toEqual(titles));
+    expect(posts().map(({ path, body }) => [path, body])).toEqual([
+      ["/api/tasks", { title: "Call the dentist", day: "2027-03-10" }],
+    ]);
+    expect(field().value).toBe("");
+    expect(texts("card-caption")).toEqual([caption]);
+    expect(screen.queryByText("No tasks planned for today.")).toBeNull();
+    const box = screen.getByRole("checkbox", { name: "Call the dentist" });
+    expect(box.getAttribute("aria-checked")).toBe("false");
+    expect(box.hasAttribute("data-disabled")).toBe(true);
+    expect(addButton().disabled).toBe(true);
+
+    await user.type(field(), "Order a desk lamp{Enter}");
+    expect(posts()).toHaveLength(1);
+    expect(errors()).toEqual([]);
+    expect(field().value).toBe("Order a desk lamp");
+
+    server.answers["/api/tasks"] = [...row.tasks, dentist];
+    answer(Response.json(dentist, { status: 201 }));
+    await waitFor(() => expect(addButton().disabled).toBe(false));
+    expect(texts("list-row-title")).toEqual(titles);
+    expect(texts("card-caption")).toEqual([caption]);
+    expect(field().value).toBe("Order a desk lamp");
+  });
+
+  it.each([
+    { name: "nothing typed", typed: "" },
+    { name: "only spaces", typed: "   " },
+  ])("asks for a title and sends nothing, with $name", async ({ typed }) => {
+    const { user, posts } = await openToAdd([lesson]);
+    await user.click(field());
+    await user.keyboard(`${typed}{Enter}`);
+
+    expect(errors()).toEqual(["Enter a title."]);
+    expect(posts()).toEqual([]);
+    expect(texts("list-row-title")).toEqual(["Spanish lesson 14"]);
+
+    await user.type(field(), "Call");
+    expect(errors()).toEqual([]);
+  });
+
+  it.each([
+    { name: "gives the title back", since: "", left: "Call the dentist" },
+    { name: "keeps what was typed since", since: "Order a desk lamp", left: "Order a desk lamp" },
+  ])("says why the server refused, and $name", async ({ since, left }) => {
+    const { user, answer, posts } = await openToAdd([ran, lesson]);
+    await user.type(field(), "Call the dentist{Enter}");
+    await screen.findByRole("checkbox", { name: "Call the dentist" });
+    if (since) {
+      await user.type(field(), since);
+    }
+
+    const refusal: ApiError = { error: "That day is frozen.", code: "day_frozen" };
+    answer(Response.json(refusal, { status: 409 }));
+
+    await waitFor(() => expect(errors()).toEqual([refusal.error]));
+    expect(texts("list-row-title")).toEqual(["Run 6 miles", "Spanish lesson 14"]);
+    expect(texts("card-caption")).toEqual(["1 of 2 done"]);
+    expect(field().value).toBe(left);
+
+    // The refusal is about a title that is gone by then, so it doesn't come back.
+    await user.clear(field());
+    await user.keyboard("{Enter}");
+    expect(errors()).toEqual(["Enter a title."]);
+    await user.type(field(), "Call");
+    expect(errors()).toEqual([]);
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("gives the title back after no answer, and says that it may be saved", async () => {
+    const { server, user } = await openToAdd([lesson]);
+    server.answers["POST /api/tasks"] = new TypeError("Failed to fetch");
+    await user.type(field(), "Call the dentist{Enter}");
+
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() => expect(field().value).toBe("Call the dentist"));
+    expect(errors()).toEqual([
+      "The server didn't answer, so this task may already be saved. Check the list before you add it again.",
+    ]);
   });
 });
