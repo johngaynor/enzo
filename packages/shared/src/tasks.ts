@@ -37,6 +37,29 @@ export const TaskWithHistorySchema = TaskSchema.extend({
 });
 export type TaskWithHistory = z.infer<typeof TaskWithHistorySchema>;
 
+/**
+ * A task as one day's list shows it. `carryOverCount` and `movedFrom` are as
+ * they were on that day, before it was carried over from it. The other fields are
+ * as they are now, so `day` is a later one for a task that was carried over.
+ */
+export const DayTaskSchema = TaskWithHistorySchema.extend({
+  /** `moved` is for a task carried over from the day that can't count for it any more. */
+  state: z.enum(["open", "done", "moved"]),
+});
+export type DayTask = z.infer<typeof DayTaskSchema>;
+
+/**
+ * What GET /api/days/:day answers: one day's list as that day sees it, which is
+ * the tasks planned for it and those carried over from it, by position and then id.
+ */
+export const DayListSchema = z.object({
+  day: DaySchema,
+  /** Whether the day can still be changed, which it can until noon the next day. */
+  isOpen: z.boolean(),
+  tasks: z.array(DayTaskSchema),
+});
+export type DayList = z.infer<typeof DayListSchema>;
+
 /** What is sent to create a task. */
 export const NewTaskSchema = z.object({
   title: TitleInputSchema,

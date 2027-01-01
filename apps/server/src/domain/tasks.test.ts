@@ -2,6 +2,7 @@ import type { EditTask, TaskMove } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
 import { ConflictError } from "./errors.ts";
 import {
+  asDaySees,
   dayCompleted,
   moveByHand,
   refuseChangedDay,
@@ -83,6 +84,66 @@ describe("withHistory", () => {
       carryOverCount: count,
       movedFrom: from,
     });
+  });
+});
+
+describe("asDaySees", () => {
+  const DAY = "2027-03-10";
+  const NEXT_DAY = "2027-03-11";
+  const morning = new Date(2027, 2, 11, 11, 59, 59);
+  const noon = new Date(2027, 2, 11, 12, 0);
+  const OVER: TaskMove = {
+    ...CARRIED,
+    fromDay: DAY,
+    toDay: NEXT_DAY,
+    movedAt: "2027-03-12T09:00:00.000Z",
+  };
+  const OVER_AGAIN: TaskMove = { ...OVER, id: 2, fromDay: NEXT_DAY, toDay: "2027-03-12" };
+  const BACK_BY_HAND: TaskMove = {
+    ...OVER,
+    id: 2,
+    fromDay: NEXT_DAY,
+    toDay: DAY,
+    reason: "by_hand",
+  };
+
+  it.each<[string, string, string | null, TaskMove[], Date, string]>([
+    ["planned and unfinished", DAY, null, [], noon, "open"],
+    ["planned and done", DAY, DAY, [], noon, "done"],
+    ["carried over and unfinished just before noon", NEXT_DAY, null, [OVER], morning, "open"],
+    ["carried over and unfinished at noon", NEXT_DAY, null, [OVER], noon, "moved"],
+    ["carried over and done before noon", NEXT_DAY, NEXT_DAY, [OVER], morning, "moved"],
+    ["carried over, done and put back", DAY, NEXT_DAY, [OVER, BACK_BY_HAND], morning, "done"],
+  ])("gives the state of a task: %s", (_what, day, doneOn, moves, now, state) => {
+    expect(asDaySees({ ...TASK, day, doneOn }, moves, DAY, now).state).toBe(state);
+  });
+
+  const FIRST_BY_HAND: TaskMove = { ...MOVE, toDay: DAY };
+  const LATER_BY_HAND: TaskMove = { ...OVER_AGAIN, id: 3, reason: "by_hand" };
+
+  it.each<[string, TaskMove[], string, number, string | null]>([
+    ["the first of two days it was carried over from", [OVER, OVER_AGAIN], DAY, 0, null],
+    ["the second of them", [OVER, OVER_AGAIN], NEXT_DAY, 1, null],
+    ["the day it is on now", [OVER, OVER_AGAIN], "2027-03-12", 2, null],
+    [
+      "a day it was moved to by hand before, and from by hand after",
+      [FIRST_BY_HAND, { ...OVER, id: 2 }, LATER_BY_HAND],
+      DAY,
+      0,
+      "2027-03-01",
+    ],
+  ])("gives the history as of %s", (_what, moves, day, carryOverCount, movedFrom) => {
+    const task = { ...TASK, day: "2027-03-12" };
+    const now = new Date(2027, 2, 12, 9, 0);
+
+    for (const inSomeOrder of [moves, moves.toReversed()]) {
+      expect(asDaySees(task, inSomeOrder, day, now)).toStrictEqual({
+        ...task,
+        carryOverCount,
+        movedFrom,
+        state: expect.any(String),
+      });
+    }
   });
 });
 
