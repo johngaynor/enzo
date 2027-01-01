@@ -16,11 +16,30 @@ describe("readConfig", () => {
   });
 
   it("treats an empty setting as not set", () => {
-    const config = readConfig({ ENZO_HOST: "", ENZO_PORT: " ", ENZO_DATA_DIR: "" }, home);
+    const config = readConfig(
+      { ENZO_HOST: "", ENZO_PORT: " ", ENZO_DATA_DIR: "", ENZO_BACKUP_DIR: "" },
+      home,
+    );
 
     expect(config.host).toBe("127.0.0.1");
     expect(config.port).toBe(4317);
     expect(config.databasePath).toBe(join(home, ".enzo", "enzo.db"));
+    expect(config.backupDir).toBe(join(home, ".enzo", "backups"));
+  });
+
+  it("keeps the backups in the folder that is named, wherever the data folder is", () => {
+    const copies = join("/", "made-up", "other-drive", "copies");
+    const otherData = join("/", "made-up", "data");
+    const cases: Array<[string | undefined, string]> = [
+      [undefined, join(home, ".enzo", "enzo.db")],
+      [otherData, join(otherData, "enzo.db")],
+    ];
+    for (const [dataDir, databasePath] of cases) {
+      const config = readConfig({ ENZO_DATA_DIR: dataDir, ENZO_BACKUP_DIR: copies }, home);
+
+      expect(config.backupDir, `ENZO_DATA_DIR=${dataDir}`).toBe(copies);
+      expect(config.databasePath, `ENZO_DATA_DIR=${dataDir}`).toBe(databasePath);
+    }
   });
 
   it("adds the listening address and the extra names to the allowed hosts", () => {
@@ -68,6 +87,8 @@ describe("readConfig", () => {
       ["ENZO_LOG_LEVEL", "loud"],
       ["ENZO_DATA_DIR", "data"],
       ["ENZO_DATA_DIR", "~/.enzo"],
+      ["ENZO_BACKUP_DIR", "backups"],
+      ["ENZO_BACKUP_DIR", "~/backups"],
       ["ENZO_ALLOWED_HOSTS", "studio:4317"],
       ["ENZO_ALLOWED_HOSTS", "http://studio.example"],
       ["ENZO_HOST", "studio.example:4317"],
