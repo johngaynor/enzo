@@ -44,14 +44,19 @@ const itemVariants = cva(
         rail: "h-(--row-h) shrink-0 gap-2 rounded-lg px-2 text-ui hover:bg-sidebar-accent hover:text-foreground [&_svg]:size-4",
         // The ring goes inside the tab, since the window's edge would cut it off.
         tab: "min-w-0 flex-1 flex-col justify-center gap-0.5 text-xs focus-visible:ring-inset [&_svg]:size-5",
-        top: "size-(--control-h) shrink-0 justify-center rounded-lg hover:bg-sidebar-accent hover:text-foreground pointer-coarse:min-w-11 [&_svg]:size-4",
+        top: "size-(--control-h) shrink-0 justify-center rounded-lg pointer-coarse:min-w-11 [&_svg]:size-4",
       },
       current: {
         true: "text-foreground",
-        false: "text-muted-foreground",
+        false: "",
       },
     },
-    compoundVariants: [{ place: ["rail", "top"], current: true, class: "bg-sidebar-accent" }],
+    compoundVariants: [
+      { place: ["rail", "tab"], current: false, class: "text-muted-foreground" },
+      // In the top bar an icon looks like a ghost button, so it is never muted.
+      { place: "top", current: false, class: "text-foreground hover:bg-accent" },
+      { place: ["rail", "top"], current: true, class: "bg-sidebar-accent" },
+    ],
   },
 );
 

@@ -93,6 +93,7 @@ describe("PageLayout", () => {
 
     expect(topBar.element).toBe("header");
     expect(html.indexOf("<header")).toBeLessThan(html.indexOf("<main"));
+    expect(html).toMatch(/<main\b[^>]*><p>2 of 6 tasks done\.<\/p><\/main>/);
     expect(text(topBar.content)).toEqual(["Enzo", "Settings"]);
     expect(topBar.content).toMatch(/<span class="[^"]*\bsr-only\b[^"]*">Settings<\/span>/);
     expect(topBar.content).toMatch(/<span[^>]*aria-hidden="true"[^>]*><svg data-icon="settings">/);
@@ -147,8 +148,20 @@ describe("PageLayout", () => {
         expected[name],
       );
       expect(idsWhere((link) => link.content.includes("bg-brand"))).toEqual(expected[name]);
-      expect(idsWhere((link) => link.classes.includes("text-foreground"))).toEqual(expected[name]);
-      expect(idsWhere((link) => link.classes.includes("text-muted-foreground"))).toEqual(others);
+
+      // In the top bar an icon is never muted: only its ground and its mark change.
+      const muted = name === "topBar" ? [] : others;
+      expect(idsWhere((link) => link.classes.includes("text-muted-foreground"))).toEqual(muted);
+      expect(idsWhere((link) => !link.classes.includes("text-foreground"))).toEqual(muted);
+    }
+
+    const topLinks = links(parts.topBar.content);
+    expect(topLinks).toHaveLength(1);
+    for (const { id = "", classes } of topLinks) {
+      const isCurrent = expected.topBar.includes(id);
+      expect(classes.includes("bg-sidebar-accent")).toBe(isCurrent);
+      expect(classes.includes("hover:bg-accent")).toBe(!isCurrent);
+      expect(classes).not.toContain("hover:bg-sidebar-accent");
     }
   });
 
