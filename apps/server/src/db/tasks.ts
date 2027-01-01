@@ -23,6 +23,11 @@ export function addTask(db: Queryable, task: NewTask): Task {
   return db.insert(tasks).values({ title, day, deliverableId, position }).returning().get();
 }
 
+/** Saves a task's place within its day. */
+export function saveTaskPosition(db: Queryable, id: number, position: number): void {
+  db.update(tasks).set({ position }).where(eq(tasks.id, id)).run();
+}
+
 /**
  * The tasks that fit a condition on `tasks`: those with a day first, by day, and
  * then the unplanned ones. Within a day, and among the unplanned ones, they go by

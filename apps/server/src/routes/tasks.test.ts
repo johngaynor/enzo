@@ -163,6 +163,80 @@ describe("GET /api/tasks", () => {
   });
 });
 
+describe("POST /api/tasks/reorder", () => {
+  const url = "/api/tasks/reorder";
+  const title = "Run 5 km";
+  const SAVED = [
+    { id: 1, title, day: DAY, position: 0 },
+    { id: 2, title, day: DAY, position: 4, doneOn: DAY },
+    { id: 3, title, day: DAY, position: 4 },
+    { id: 4, title, day: OTHER_DAY, position: 7 },
+    { id: 5, title, position: 2 },
+  ];
+
+  it("saves the order sent, and a task added later comes last", async () => {
+    const { app, db } = await buildTestApp();
+    db.insert(tasks).values(SAVED).run();
+    db.insert(taskMoves)
+      .values({
+        taskId: 1,
+        fromDay: "2027-03-05",
+        toDay: DAY,
+        reason: "by_hand",
+        movedAt: "2027-03-09T09:00:00.000Z",
+      })
+      .run();
+    const otherTasks = () =>
+      db
+        .select()
+        .from(tasks)
+        .all()
+        .filter((task) => task.day !== DAY);
+    const before = otherTasks();
+    const payload = { day: DAY, taskIds: [3, 1, 2] };
+    const reordered = await app.inject({ method: "POST", url, payload });
+    const list = await app.inject({ method: "GET", url: `/api/tasks?day=${DAY}` });
+
+    expect(reordered.statusCode).toBe(200);
+    expect(reordered.json()).toEqual([
+      expect.objectContaining({ id: 3, position: 0, movedFrom: null }),
+      expect.objectContaining({ id: 1, position: 1, movedFrom: "2027-03-05" }),
+      expect.objectContaining({ id: 2, position: 2, doneOn: DAY }),
+    ]);
+    expect(list.json()).toEqual(reordered.json());
+    expect(otherTasks()).toEqual(before);
+
+    const added = await app.inject({
+      method: "POST",
+      url: "/api/tasks",
+      payload: { title, day: DAY },
+    });
+    const longer = await app.inject({ method: "GET", url: `/api/tasks?day=${DAY}` });
+    expect(longer.json()).toEqual([...reordered.json(), added.json()]);
+    await app.close();
+  });
+
+  it.each([
+    ["one of the day's tasks missing", [3, 1]],
+    ["a task of another day", [3, 1, 2, 4]],
+    ["a task that doesn't exist", [3, 1, 2, 6]],
+  ])("answers 409 and saves nothing for a list with %s", async (_what, taskIds) => {
+    const { app, db } = await buildTestApp();
+    db.insert(tasks).values(SAVED).run();
+    const rows = () => db.select().from(tasks).all();
+    const before = rows();
+    const response = await app.inject({ method: "POST", url, payload: { day: DAY, taskIds } });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({
+      error: "The tasks of that day have changed. Load them again.",
+      code: "day_tasks_changed",
+    });
+    expect(rows()).toEqual(before);
+    await app.close();
+  });
+});
+
 describe("DELETE /api/tasks/:id", () => {
   const title = "Run 5 km";
   const move = {
@@ -233,6 +307,11 @@ describe("bad input", () => {
     ["a new one for a negative deliverable id", "POST", "", { title, deliverableId: -1 }],
     ["a new one for a deliverable id that isn't whole", "POST", "", { title, deliverableId: 1.5 }],
     ["a new one for a deliverable id sent as text", "POST", "", { title, deliverableId: "1" }],
+    ["an order for no day", "POST", "/reorder", { taskIds: [1] }],
+    ["an order for an unreal day", "POST", "/reorder", { day: "2027-02-31", taskIds: [1] }],
+    ["an order with id 0", "POST", "/reorder", { day: DAY, taskIds: [1, 0] }],
+    ["an order with an id that isn't whole", "POST", "/reorder", { day: DAY, taskIds: [1.5] }],
+    ["an order with the same id twice", "POST", "/reorder", { day: DAY, taskIds: [1, 2, 1] }],
     ["a list with no filter", "GET", "", undefined],
     ["the list of a day that isn't real", "GET", "?day=2027-02-31", undefined],
     ["a list with both filters", "GET", `?day=${DAY}&unplanned=true`, undefined],

@@ -71,6 +71,8 @@ export {
   EditTaskSchema,
   type NewTask,
   NewTaskSchema,
+  type ReorderTasks,
+  ReorderTasksSchema,
   type Task,
   type TaskMove,
   TaskMoveSchema,

@@ -1,7 +1,9 @@
 import {
+  type Day,
   DaySchema,
   IdSchema,
   NewTaskSchema,
+  ReorderTasksSchema,
   type TaskWithHistory,
   TaskWithHistorySchema,
 } from "@enzo/shared";
@@ -9,9 +11,16 @@ import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { findDeliverable } from "../db/deliverables.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
-import { addTask, deleteTask, findTask, listDeliverableTasks, listTasks } from "../db/tasks.ts";
+import {
+  addTask,
+  deleteTask,
+  findTask,
+  listDeliverableTasks,
+  listTasks,
+  saveTaskPosition,
+} from "../db/tasks.ts";
 import { NotFoundError } from "../domain/errors.ts";
-import { withHistory } from "../domain/tasks.ts";
+import { refuseChangedDay, withHistory } from "../domain/tasks.ts";
 
 export type TaskRouteOptions = {
   db: Db;
@@ -54,10 +63,16 @@ function readTask(db: Queryable, id: number): TaskWithHistory {
   return withHistory(found.task, found.moves);
 }
 
+/** The tasks of one day, or the unplanned ones for `null`, as every route that answers with a list gives them. */
+function readTasks(db: Queryable, day: Day | null): TaskWithHistory[] {
+  return listTasks(db, day).map(({ task, moves }) => withHistory(task, moves));
+}
+
 /**
  * /api/tasks: create a task, list those of one day, those of one deliverable or
- * the unplanned ones, and delete one. A task is always given with how many times
- * it was carried over and the day it was last moved from by hand.
+ * the unplanned ones, put a day's tasks in order, and delete a task. A task is
+ * always given with how many times it was carried over and the day it was last
+ * moved from by hand.
  */
 export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, options) => {
   const { db } = options;
@@ -82,11 +97,27 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
     { schema: { querystring: TaskListQuery, response: { 200: z.array(TaskWithHistorySchema) } } },
     async (request) => {
       const { day, deliverableId } = request.query;
-      const found =
-        deliverableId === undefined
-          ? listTasks(db, day ?? null)
-          : listDeliverableTasks(db, deliverableId);
+      if (deliverableId === undefined) {
+        return readTasks(db, day ?? null);
+      }
+      const found = listDeliverableTasks(db, deliverableId);
       return found.map(({ task, moves }) => withHistory(task, moves));
+    },
+  );
+
+  app.post(
+    "/reorder",
+    { schema: { body: ReorderTasksSchema, response: { 200: z.array(TaskWithHistorySchema) } } },
+    async (request) => {
+      const { day, taskIds } = request.body;
+      return inTransaction(db, (tx) => {
+        const saved = listTasks(tx, day).map(({ task }) => task);
+        refuseChangedDay(saved, taskIds);
+        for (const [position, id] of taskIds.entries()) {
+          saveTaskPosition(tx, id, position);
+        }
+        return readTasks(tx, day);
+      });
     },
   );
 
