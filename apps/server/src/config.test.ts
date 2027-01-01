@@ -54,6 +54,7 @@ describe("readConfig", () => {
       encoding: "utf8",
       env: {
         HOME: home,
+        ENZO_DATA_DIR: join("/", "made-up", "real-data"),
         ENZO_BACKUP_DIR: join("/", "made-up", "other-drive", "copies"),
         ENZO_HOST: "100.64.0.7",
         ENZO_PORT: "8080",
@@ -62,6 +63,7 @@ describe("readConfig", () => {
     const [ENZO_DATA_DIR, ENZO_BACKUP_DIR, ENZO_HOST, ENZO_PORT] = printed.split("\n");
     const config = readConfig({ ENZO_DATA_DIR, ENZO_BACKUP_DIR, ENZO_HOST, ENZO_PORT }, home);
 
+    expect(config.databasePath).toBe(join(home, ".enzo-dev", "enzo.db"));
     expect(config.backupDir).toBe(join(home, ".enzo-dev", "backups"));
     expect(config.host).toBe("127.0.0.1");
     expect(config.port).toBe(4318);
