@@ -1,7 +1,7 @@
 import { type EditGoal, GoalDetailSchema, GoalWithStatusSchema, type NewGoal } from "@enzo/shared";
-import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { deliverableQueries } from "./deliverables.ts";
+import { refreshGoalsAndDeliverables } from "./deliverables.ts";
 import { getJson, sendJson } from "./http.ts";
 
 export const goalQueries = {
@@ -20,16 +20,8 @@ export function useCreateGoal() {
   return useMutation({
     mutationFn: (input: NewGoal) =>
       sendJson("/api/goals", GoalDetailSchema, { method: "POST", body: input }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: goalQueries.all() }),
+    onSettled: () => refreshGoalsAndDeliverables(queryClient),
   });
-}
-
-/** Asks again for the goals, and for the deliverables, since what the API says of one depends on its goal's target date. */
-function refreshGoals(queryClient: QueryClient) {
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: goalQueries.all() }),
-    queryClient.invalidateQueries({ queryKey: deliverableQueries.all() }),
-  ]);
 }
 
 /** Changes the fields of a goal that it is given. It stays pending until the goals on the screen are up to date. */
@@ -38,7 +30,7 @@ export function useEditGoal() {
   return useMutation({
     mutationFn: ({ id, ...fields }: EditGoal & { id: number }) =>
       sendJson(`/api/goals/${id}`, GoalDetailSchema, { method: "PATCH", body: fields }),
-    onSettled: () => refreshGoals(queryClient),
+    onSettled: () => refreshGoalsAndDeliverables(queryClient),
   });
 }
 
@@ -48,6 +40,6 @@ export function useDropGoal() {
   return useMutation({
     mutationFn: (id: number) =>
       sendJson(`/api/goals/${id}/drop`, GoalDetailSchema, { method: "POST" }),
-    onSettled: () => refreshGoals(queryClient),
+    onSettled: () => refreshGoalsAndDeliverables(queryClient),
   });
 }

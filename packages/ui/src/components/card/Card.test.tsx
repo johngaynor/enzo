@@ -101,6 +101,26 @@ describe("Card", () => {
       expect.arrayContaining(titleLink.split(" ")),
     );
   });
+
+  it("shows its footer last, under a hairline and in line with the card's padding", () => {
+    const html = renderToStaticMarkup(
+      <Card title="Run a half marathon" footer={<button type="button">Add deliverable</button>}>
+        <p>2 of 5</p>
+      </Card>,
+    );
+    const footer = html.match(
+      /<p>2 of 5<\/p><div data-slot="card-footer" class="([^"]*)"><button type="button">Add deliverable<\/button><\/div><\/section>$/,
+    );
+    expect(footer?.[1]?.split(" ")).toEqual(
+      expect.arrayContaining(["border-t", "px-3", "md:px-4"]),
+    );
+  });
+
+  it.each([undefined, null, false, ""])("has no footer row when it is %j", (nothing) => {
+    expect(renderToStaticMarkup(<Card title="Tasks" footer={nothing} />)).not.toContain(
+      "card-footer",
+    );
+  });
 });
 
 describe("CardBody", () => {

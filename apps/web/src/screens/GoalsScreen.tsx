@@ -1,4 +1,11 @@
-import { type Day, dayOf, type GoalPace, type GoalWithStatus } from "@enzo/shared";
+import {
+  type Day,
+  type DeliverableState,
+  type DeliverableWithState,
+  dayOf,
+  type GoalPace,
+  type GoalWithStatus,
+} from "@enzo/shared";
 import {
   Ban,
   Button,
@@ -22,9 +29,11 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useReachable } from "../api/connection.ts";
+import { deliverableQueries, useCreateDeliverable } from "../api/deliverables.ts";
 import { goalQueries, useCreateGoal, useDropGoal, useEditGoal } from "../api/goals.ts";
 import { UnreachableError } from "../api/http.ts";
-import { quarterOf, shortDay } from "../days.ts";
+import { dayRange, quarterOf, shortDay } from "../days.ts";
+import { DeliverableDialog } from "./DeliverableDialog.tsx";
 import { GoalDialog } from "./GoalDialog.tsx";
 
 const route = getRouteApi("/goals/");
@@ -33,6 +42,13 @@ const paces = { on_pace: "on-pace", off_pace: "off-pace" } as const satisfies Re
   GoalPace,
   string
 >;
+
+const states = {
+  upcoming: "upcoming",
+  in_progress: "in-progress",
+  overdue: "overdue",
+  finished: "finished",
+} as const satisfies Record<DeliverableState, string>;
 
 /** The goals that are over, in the order their groups show. */
 const groups = [
@@ -49,14 +65,46 @@ function GoalLink({ goal }: { goal: GoalWithStatus }) {
   );
 }
 
+function DeliverableRow({ deliverable, today }: { deliverable: DeliverableWithState; today: Day }) {
+  const { id, title, startDate, dueDate, finishedOn, state, dueAfterGoalTarget } = deliverable;
+  const dates = dayRange(startDate, dueDate, today);
+  return (
+    <ListRow
+      title={
+        <Link to="/deliverables/$deliverableId" params={{ deliverableId: id }}>
+          {title}
+        </Link>
+      }
+      detail={dueAfterGoalTarget ? `${dates} · Due after the goal's target date` : dates}
+      finished={state === "finished"}
+      after={
+        <StatusLabel
+          status={states[state]}
+          detail={finishedOn ? shortDay(finishedOn, today) : undefined}
+        />
+      }
+    />
+  );
+}
+
 type ActiveGoalProps = {
   goal: GoalWithStatus;
+  /** The goal's own, in the order the API gives. */
+  deliverables: DeliverableWithState[];
   today: Day;
+  onAddDeliverable: () => void;
   onEdit: () => void;
   onDrop: () => void;
 };
 
-function ActiveGoal({ goal, today, onEdit, onDrop }: ActiveGoalProps) {
+function ActiveGoal({
+  goal,
+  deliverables,
+  today,
+  onAddDeliverable,
+  onEdit,
+  onDrop,
+}: ActiveGoalProps) {
   const { why, progress, pace } = goal;
   return (
     <Card
@@ -72,6 +120,12 @@ function ActiveGoal({ goal, today, onEdit, onDrop }: ActiveGoalProps) {
           ]}
         />
       }
+      footer={
+        <Button variant="ghost" onClick={onAddDeliverable}>
+          <Plus />
+          Add deliverable
+        </Button>
+      }
     >
       <CardBody>
         {why ? <CardNote>{why}</CardNote> : null}
@@ -81,6 +135,13 @@ function ActiveGoal({ goal, today, onEdit, onDrop }: ActiveGoalProps) {
           label="Deliverables finished"
         />
       </CardBody>
+      {deliverables.length > 0 ? (
+        <List>
+          {deliverables.map((deliverable) => (
+            <DeliverableRow key={deliverable.id} deliverable={deliverable} today={today} />
+          ))}
+        </List>
+      ) : null}
     </Card>
   );
 }
@@ -120,6 +181,42 @@ function AddGoal({ open, today, onSend, onClose }: FormProps) {
       onSave={(goal) => {
         onSend();
         create.mutate(goal, { onSuccess: onClose });
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
+type AddDeliverableProps = FormProps & {
+  /** The goal that is picked at first. */
+  goalId: number;
+  /** The goals to pick from. */
+  goals: GoalWithStatus[];
+};
+
+/** The dialog that adds a deliverable. It stays open until the server has saved it. */
+function AddDeliverable({ open, today, onSend, onClose, goalId, goals }: AddDeliverableProps) {
+  const create = useCreateDeliverable();
+  return (
+    <DeliverableDialog
+      open={open}
+      title="Add deliverable"
+      submitLabel="Add deliverable"
+      start={{ goalId }}
+      goals={goals}
+      today={today}
+      pending={create.isPending}
+      error={
+        create.error
+          ? whyFailed(
+              create.error,
+              "The server didn't answer, so this deliverable may already be saved. Check the list before you add it again.",
+            )
+          : undefined
+      }
+      onSave={(deliverable) => {
+        onSend();
+        create.mutate(deliverable, { onSuccess: onClose });
       }}
       onClose={onClose}
     />
@@ -171,11 +268,17 @@ type Picked = { goal?: GoalWithStatus; open: boolean };
 /** Every goal: the active ones as cards, then the ones that are over, in a card for each status. */
 export function GoalsScreen() {
   const { data: goals } = useSuspenseQuery(goalQueries.list());
+  const { data: deliverables } = useSuspenseQuery(deliverableQueries.list());
   const now = route.useRouteContext({ select: (context) => context.now })();
   const today = dayOf(now);
   const active = goals.filter((goal) => goal.status === "active");
   // `opening` counts the times the dialog was opened, so that each starts empty.
   const [adding, setAdding] = useState({ open: false, opening: 0 });
+  // The same for a deliverable, with the goal it was opened from. There is none before the first time.
+  const [addingTo, setAddingTo] = useState<{ open: boolean; opening: number; goalId?: number }>({
+    open: false,
+    opening: 0,
+  });
   const [editing, setEditing] = useState<Picked & { opening: number }>({ open: false, opening: 0 });
   const [dropping, setDropping] = useState<Picked>({ open: false });
   const reachable = useReachable();
@@ -214,12 +317,23 @@ export function GoalsScreen() {
         </ErrorMessage>
       ) : null}
       <AddGoal
-        key={adding.opening}
+        key={`goal-${adding.opening}`}
         open={adding.open}
         onSend={clearDropError}
         onClose={() => setAdding(({ opening }) => ({ open: false, opening }))}
         today={today}
       />
+      {addingTo.goalId === undefined ? null : (
+        <AddDeliverable
+          key={`deliverable-${addingTo.opening}`}
+          open={addingTo.open}
+          onSend={clearDropError}
+          onClose={() => setAddingTo((last) => ({ ...last, open: false }))}
+          goalId={addingTo.goalId}
+          goals={active}
+          today={today}
+        />
+      )}
       {editing.goal ? (
         <EditGoal
           key={`edit ${editing.opening}`}
@@ -249,7 +363,15 @@ export function GoalsScreen() {
             <ActiveGoal
               key={goal.id}
               goal={goal}
+              deliverables={deliverables.filter(({ goalId }) => goalId === goal.id)}
               today={today}
+              onAddDeliverable={() =>
+                setAddingTo(({ opening }) => ({
+                  open: true,
+                  opening: opening + 1,
+                  goalId: goal.id,
+                }))
+              }
               onEdit={() =>
                 setEditing(({ opening }) => ({ goal, open: true, opening: opening + 1 }))
               }
