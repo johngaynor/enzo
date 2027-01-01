@@ -19,6 +19,7 @@ import { pageLayoutGallery } from "../components/page-layout/PageLayout.gallery.
 import { progressBarGallery } from "../components/progress-bar/ProgressBar.gallery.tsx";
 import { selectGallery } from "../components/select/Select.gallery.tsx";
 import { settingRowGallery } from "../components/setting-row/SettingRow.gallery.tsx";
+import { sortableListGallery } from "../components/sortable-list/SortableList.gallery.tsx";
 import { statusLabelGallery } from "../components/status-label/StatusLabel.gallery.tsx";
 import { stepperGallery } from "../components/stepper/Stepper.gallery.tsx";
 import { tabsGallery } from "../components/tabs/Tabs.gallery.tsx";
@@ -41,6 +42,7 @@ export const entries: GalleryEntry[] = [
   columnsGallery,
   statusLabelGallery,
   listRowGallery,
+  sortableListGallery,
   settingRowGallery,
   progressBarGallery,
   frozenRecordGallery,

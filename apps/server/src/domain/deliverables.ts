@@ -5,11 +5,18 @@ import {
   type DeliverableState,
   type DeliverableWithState,
   DUE_BEFORE_START,
+  dayAfter,
+  dayBefore,
   dayOf,
+  daysIn,
   type EditDeliverable,
   isDueOnOrAfterStart,
+  type Period,
+  type WeeklySnapshotContent,
 } from "@enzo/shared";
 import { ConflictError } from "./errors.ts";
+
+type Slip = WeeklySnapshotContent["deliverablesSlipped"][number];
 
 /** How a deliverable stands on the local day of `now`. It isn't overdue yet on its due date. */
 export function deliverableState(
@@ -54,6 +61,45 @@ export function refuseDueBeforeStart(
   if (!isDueOnOrAfterStart({ startDate, dueDate })) {
     throw new ConflictError(DUE_BEFORE_START, "due_before_start");
   }
+}
+
+/**
+ * How a deliverable slipped in a week, up to `today`, or undefined when it didn't.
+ * `dateChanges` has every change of its due date, oldest first, also those made
+ * after the week, so that what is changed later leaves the week as it was.
+ */
+export function slipOf(
+  deliverable: Pick<Deliverable, "id" | "title" | "dueDate" | "finishedOn">,
+  dateChanges: DeliverableDateChange[],
+  week: Period,
+  today: Day,
+): Slip | undefined {
+  const { id, title, dueDate, finishedOn } = deliverable;
+  const changes = dateChanges.map(({ oldDate, newDate, changedAt }) => ({
+    day: dayOf(new Date(changedAt)),
+    oldDate,
+    newDate,
+  }));
+
+  // Days written as YYYY-MM-DD sort as text.
+  const dueAtStartOf = (day: Day): Day =>
+    changes.findLast((change) => change.day < day)?.newDate ?? changes[0]?.oldDate ?? dueDate;
+  const isOverdueOn = (day: Day): boolean => {
+    if (finishedOn !== null && finishedOn < day) {
+      return false;
+    }
+    const changedTo = changes.filter((change) => change.day === day).map(({ newDate }) => newDate);
+    return [dueAtStartOf(day), ...changedTo].some((due) => due < day);
+  };
+
+  const from = dueAtStartOf(week.firstDay);
+  const to = dueAtStartOf(dayAfter(week.lastDay));
+  const dueDateMoved = to > from ? { from, to } : null;
+  const becameOverdueOn =
+    daysIn(week).findLast(
+      (day) => day <= today && isOverdueOn(day) && !isOverdueOn(dayBefore(day)),
+    ) ?? null;
+  return dueDateMoved || becameOverdueOn ? { id, title, dueDateMoved, becameOverdueOn } : undefined;
 }
 
 /** A deliverable with its state, and whether it is due later than its goal's target date. */

@@ -2,14 +2,20 @@ import {
   type DailySnapshotContent,
   DailySnapshotContentSchema,
   type Day,
+  dayOf,
   daysIn,
   isDayOpen,
   type Period,
   type WeeklySnapshotContent,
 } from "@enzo/shared";
 import { and, desc, eq, max, min } from "drizzle-orm";
+import { slipOf } from "../domain/deliverables.ts";
 import { dailyContent, deliverablesNamedIn, weeklyContent } from "../domain/snapshots.ts";
-import { listDeliverablesFinishedOn, listDeliverableTitles } from "./deliverables.ts";
+import {
+  listDeliverablesFinishedOn,
+  listDeliverablesWithDateChanges,
+  listDeliverableTitles,
+} from "./deliverables.ts";
 import type { Queryable } from "./open.ts";
 import { deliverables, snapshots, taskMoves, tasks } from "./schema.ts";
 import { listTasksLinkedTo } from "./tasks.ts";
@@ -82,7 +88,8 @@ export function findDailySnapshot(db: Queryable, day: Day): DailySnapshotContent
 /**
  * What the weekly snapshot of a week shows at `now`: each day that is frozen as it
  * was saved, and the others from live data. The deliverables have their titles as
- * they are now, and a deleted one the last that its days have.
+ * they are now, and a deleted one the last that its days have. What slipped is
+ * always from live data.
  */
 export function readWeeklyContent(db: Queryable, week: Period, now: Date): WeeklySnapshotContent {
   const found = daysIn(week).map((day) => ({
@@ -91,7 +98,11 @@ export function readWeeklyContent(db: Queryable, week: Period, now: Date): Weekl
   }));
   const named = found.flatMap(({ content }) => (content ? deliverablesNamedIn(content) : []));
   const ids = new Set(named.map(({ id }) => id));
-  return weeklyContent(found, listDeliverableTitles(db, [...ids]));
+  const today = dayOf(now);
+  const slipped = listDeliverablesWithDateChanges(db).flatMap(
+    ({ deliverable, dateChanges }) => slipOf(deliverable, dateChanges, week, today) ?? [],
+  );
+  return weeklyContent(found, listDeliverableTitles(db, [...ids]), slipped);
 }
 
 /** Saves the snapshot of a day. The database refuses a second one of the same day. */
