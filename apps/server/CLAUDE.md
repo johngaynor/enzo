@@ -29,7 +29,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/db/schema.ts`      | Every table, and the `moment` column type. After a change, run `npm run db:generate --workspace @enzo/server` and commit the files. |
 | `src/db/meta.ts`        | `getMeta` and `setMeta` on the `app_meta` table. See "Jobs" for when to use it.                                                     |
 | `src/db/backup.ts`      | `backupDatabase`, which makes a copy, `listBackups`, the whole copies, newest first, and `lastBackupAt`, when the newest was made.  |
-| `src/db/snapshots.ts`   | `readDailyContent`, `readWeeklyContent` and `readMonthlyContent` (live), `findDailySnapshot` and `findWeeklySnapshot` (saved).      |
+| `src/db/snapshots.ts`   | `readDailyContent`, `readWeeklyContent`, `readMonthlyContent`, `readQuarterlyContent` (live), `find…Snapshot` (saved), and more.    |
 | `src/domain/backups.ts` | Which night a backup is for, when a night begins, how many copies are kept, and the names of the files.                             |
 | `src/jobs/index.ts`     | `createJobs`, which takes the backup folder and returns the list of jobs. Add each new job to it.                                   |
 | `src/jobs/backup.ts`    | `runBackup`, the nightly copy of the database. Copy its shape for a job that must be `async`.                                       |
