@@ -17,6 +17,7 @@ export const buttonVariants = cva(
     // A finger needs a bigger target than a mouse, whatever the density.
     "pointer-coarse:min-h-11 pointer-coarse:min-w-11",
     "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+    "[&_svg]:stroke-[1.75]",
   ],
   {
     variants: {
