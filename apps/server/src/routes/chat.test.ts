@@ -52,7 +52,7 @@ describe("POST /api/chat", () => {
     expect(response.headers["content-type"]).toMatch(/^text\/event-stream/);
     expect(response.headers["cache-control"]).toBe("no-cache");
     const events = eventsIn(response.body);
-    expect(events[0]).toEqual({ type: "conversation", id: 1 });
+    expect(events[0]).toEqual({ type: "conversation", id: 1, turn: 1 });
     const pieces = events.slice(1, -1);
     expect(pieces.length).toBeGreaterThan(1);
     const text = pieces.map((event) => (event.type === "text" ? event.text : "")).join("");
@@ -66,12 +66,12 @@ describe("POST /api/chat", () => {
   it("gives the model the saved conversation in order, with the question last", async () => {
     const model = createScriptedModel([{ text: ["3 of 5 are finished."] }, { text: ["Two."] }]);
     const { app } = await buildTestApp({ model });
-    for (const payload of [
-      { question: "How close am I?" },
-      { conversationId: 1, question: "What is left?" },
-    ]) {
+    for (const [payload, turn] of [
+      [{ question: "How close am I?" }, 1],
+      [{ conversationId: 1, question: "What is left?" }, 2],
+    ] as const) {
       const response = await app.inject({ method: "POST", url: "/api/chat", payload });
-      expect(eventsIn(response.body)[0]).toEqual({ type: "conversation", id: 1 });
+      expect(eventsIn(response.body)[0]).toEqual({ type: "conversation", id: 1, turn });
     }
 
     expect(model.requests.map((request) => request.conversation)).toEqual([
@@ -152,7 +152,7 @@ describe("POST /api/chat", () => {
     const response = await app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
 
     expect(eventsIn(response.body)).toEqual([
-      { type: "conversation", id: 1 },
+      { type: "conversation", id: 1, turn: 1 },
       { type: "status", text: "Reading your goals" },
       { type: "status", text: "Reading Run a half marathon" },
       { type: "text", text: "0 of 1 is finished." },
@@ -396,7 +396,7 @@ describe("POST /api/chat", () => {
 
     const events = eventsIn(response.body);
     expect(events).toEqual([
-      { type: "conversation", id: 1 },
+      { type: "conversation", id: 1, turn: 1 },
       { type: "error", kind, message: expect.any(String) },
     ]);
     expect(response.body).not.toContain(key);

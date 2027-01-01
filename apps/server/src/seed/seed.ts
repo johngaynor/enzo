@@ -1,6 +1,7 @@
 import {
   type Day,
   dayOf,
+  MAX_TURNS,
   type NewStressRating,
   periodOf,
   type SavedMessage,
@@ -261,8 +262,23 @@ type SeedTurn = {
   used: Pick<TokenUse, "tokensIn" | "tokensOut">;
 };
 
-/** The saved conversations, each of one evening, with an answer in every state. */
+/** The days that the full conversation asks about, one in each question. */
+const FULL_CONVERSATION: SeedTurn[] = Array.from({ length: MAX_TURNS }, (_, index) => ({
+  question: `What was on the list ${index + 3} days ago?`,
+  answer: {
+    text: `${1 + (index % 4)} ${index % 4 === 0 ? "task" : "tasks"}.`,
+    source: "From: your tasks for that day",
+    state: "finished",
+  },
+  used: { tokensIn: 1200 + 40 * index, tokensOut: 12 },
+}));
+
+/**
+ * The saved conversations, oldest first, each of one evening but today's, with an
+ * answer in every state. The first is full.
+ */
 const CONVERSATIONS: { on: number; turns: SeedTurn[] }[] = [
+  { on: -5, turns: FULL_CONVERSATION },
   {
     on: -2,
     turns: [
@@ -289,6 +305,20 @@ const CONVERSATIONS: { on: number; turns: SeedTurn[] }[] = [
         question: "What is on the list for today?",
         answer: { text: "", source: null, state: "failed" },
         used: { tokensIn: null, tokensOut: null },
+      },
+    ],
+  },
+  {
+    on: 0,
+    turns: [
+      {
+        question: "Which deliverables are due next?",
+        answer: {
+          text: "Two are due next:\n- Run 16 km\n- Cook the first five dinners",
+          source: "From: your goals",
+          state: "finished",
+        },
+        used: { tokensIn: 1910, tokensOut: 41 },
       },
     ],
   },
@@ -543,7 +573,9 @@ function seedConversation(
   { on, turns }: { on: number; turns: SeedTurn[] },
   now: Date,
 ): void {
-  const moment = momentAt(now, on, 20).toISOString();
+  // This evening may be still to come, and nothing is saved later than now.
+  const evening = momentAt(now, on, 20);
+  const moment = (evening < now ? evening : now).toISOString();
   const { id } = addConversation(tx, moment);
   for (const [index, { question, answer, used }] of turns.entries()) {
     addQuestion(tx, id, index + 1, question);

@@ -1,4 +1,4 @@
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { GalleryEntry } from "../../gallery/entry.ts";
 import { Button } from "../button/Button.tsx";
@@ -60,6 +60,48 @@ export const listRowGallery: GalleryEntry = {
               title={<a href="#kitchen">Repaint the kitchen</a>}
               detail="by 28 Feb · 5 of 5"
               after={<StatusLabel status="achieved" />}
+            />
+          </List>
+        </div>
+      ),
+    },
+    {
+      label: "On one line, with the open one marked",
+      render: () => (
+        <div className="w-full max-w-70">
+          <List>
+            <ListRow
+              oneLine
+              current
+              title={
+                <a href="#marathon" aria-current="true">
+                  How close am I to the half marathon?
+                </a>
+              }
+              detail="Today"
+              after={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Delete How close am I to the half marathon?"
+                >
+                  <Trash2 />
+                </Button>
+              }
+            />
+            <ListRow
+              oneLine
+              title={<a href="#kitchen">What is left on the kitchen refit?</a>}
+              detail="Mon 28 Dec"
+              after={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Delete What is left on the kitchen refit?"
+                >
+                  <Trash2 />
+                </Button>
+              }
             />
           </List>
         </div>

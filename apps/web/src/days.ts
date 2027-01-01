@@ -17,6 +17,11 @@ export { shortDay, weekdayDay };
 export const firstTimelineDay: Day = "0001-01-01";
 export const lastTimelineDay: Day = "9999-12-31";
 
+/** A day with its weekday, "Tue 12 Jan", or "Today". */
+export function dayOrToday(day: Day, today: Day): string {
+  return day === today ? "Today" : weekdayDay(day, today);
+}
+
 /** The days from one to another, such as "4 to 10 Jan" or "15 Feb to 7 Mar", and "4 Jan" for one day. */
 export function dayRange(start: Day, end: Day, today: Day): string {
   const last = shortDay(end, today);

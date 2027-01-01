@@ -11,7 +11,7 @@ import { ErrorScreen, NotFoundScreen, PendingScreen } from "./screens/fallbacks.
 export type RouterContext = {
   queryClient: QueryClient;
   connection: Connection;
-  /** The conversation on the Chat screen, which outlives the screen. */
+  /** The live conversation of the Chat screen, which outlives the screen. */
   chat: Chat;
   /** The clock. Tests pass their own. */
   now: () => Date;

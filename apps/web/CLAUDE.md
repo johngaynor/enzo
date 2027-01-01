@@ -12,7 +12,8 @@ The web app is a client-only single-page app. Fastify is Enzo's only server. The
 - **Loaders run in the browser.** They may use `fetch`, and never a secret, the file system or the database.
 - **TanStack Router** owns the URL, navigation and when data loads. **TanStack Query** owns server data and its cache. React state holds only what is neither: an open dialog, a draft in a text field.
 - **No state library.** Don't copy server data into `useState`, a context or a store. Read it from Query where it's used.
-- **The one exception is the conversation on the Chat screen,** in `api/chat.ts`. An answer arrives in pieces, which a query or a mutation can't hold, and it goes on while John is on another screen. So `createChat` keeps the conversation outside React, as `createConnection` does for the connection. It reaches the screen through router context and `useChat()`, and a reload forgets it.
+- **The one exception is the live conversation of the Chat screen,** in `api/chat.ts`: the last one that John asked in since the page was loaded. An answer arrives in pieces, which a query or a mutation can't hold, and it goes on while John is on another screen or reads another conversation. So `createChat` keeps it outside React, as `createConnection` does for the connection. It reaches the screen through router context and `useChat()`, and a reload forgets it. It also holds the id of the conversation that was open last, for the link in the navigation.
+- **Every other conversation comes from Query,** with `conversationQueries` in `api/conversations.ts`. At the live one's address, the server's copy shows once it has a later turn, such as one asked on the other device. The chat marks these queries as out of date when a question is saved and when an answer ends.
 
 ## Files
 
@@ -36,6 +37,7 @@ apps/web/src/
 - **`routeTree.gen.ts` is committed,** because `just test` checks types before anything runs Vite. Exclude it from Biome. When you add, rename or remove a route file, run `npm run build --workspace @enzo/web` to regenerate it, and commit the result. Until you do, tests show the not found screen for the new address and the type check rejects its path. The pull request check fails if the committed file is out of date.
 - **A test may sit beside a route file.** The router skips any file with `.test.` in its name.
 - **Name route files flat with dots for one-off nesting** (`deliverables.$deliverableId.tsx`) and use a folder once a section has several routes (`goals/index.tsx` and `goals/$goalId.tsx`). Dynamic parts use `$name`.
+- **A part of an address that may be missing is `{-$name}`,** as in `chat.{-$conversationId}.tsx`, which serves `/chat` and `/chat/7`. The screen stays mounted as the address goes from one to the other. Its `params` must let the part be `undefined` both ways. A link to the address without it passes `params={{ conversationId: undefined }}`, since a link otherwise keeps the part that is there now.
 
 ## Routes
 

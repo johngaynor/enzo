@@ -46,7 +46,35 @@ describe("ChatLayout", () => {
     expect(box).toEqual(expect.arrayContaining(["-mt-3", "pt-3"]));
   });
 
-  it("has an example in the gallery", () => {
-    expect(entries.find((entry) => entry.name === "ChatLayout")?.examples).toHaveLength(1);
+  it("has nothing in the box's place without a box", () => {
+    const html = renderToStaticMarkup(
+      <ChatLayout label="Conversation" turns={40}>
+        <p>What is left?</p>
+      </ChatLayout>,
+    );
+    expect(html).toContain("What is left?");
+    expect(html).not.toContain("chat-layout-box");
+  });
+
+  it("has a named side after the conversation from 1024px wide, which scrolls by itself", () => {
+    const html = renderToStaticMarkup(
+      <ChatLayout
+        label="Conversation"
+        turns={1}
+        side={{ title: "Past conversations", children: <i>rows</i> }}
+      >
+        <p>What is left?</p>
+      </ChatLayout>,
+    );
+    const side = html.match(
+      /<\/section><aside[^>]*aria-label="Past conversations"[^>]*class="([^"]*)"><h2[^>]*>Past conversations<\/h2><div class="([^"]*)"><i>rows<\/i><\/div><\/aside>/,
+    );
+    const [classes, content] = [side?.[1]?.split(" "), side?.[2]?.split(" ")];
+    expect(classes).toEqual(expect.arrayContaining(["hidden", "lg:flex", "sticky", "top-8"]));
+    expect(content).toEqual(expect.arrayContaining(["min-h-0", "overflow-y-auto"]));
+  });
+
+  it("has its examples in the gallery", () => {
+    expect(entries.find((entry) => entry.name === "ChatLayout")?.examples).toHaveLength(2);
   });
 });

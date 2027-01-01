@@ -29,6 +29,7 @@ export {
   ConversationSchema,
   type ConversationSummary,
   ConversationSummarySchema,
+  MAX_TURNS,
   type SavedMessage,
   SavedMessageSchema,
   type TokenUse,
