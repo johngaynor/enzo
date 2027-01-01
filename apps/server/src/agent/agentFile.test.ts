@@ -14,6 +14,8 @@ describe("agentFile", () => {
       ENZO_ALLOWED_HOSTS: "studio.example-net.ts.net, studio",
       ENZO_BACKUP_DIR: join("/", "made-up", "copies & <old> $& {{node}}"),
       ENZO_LOG_LEVEL: "debug",
+      ENZO_ANTHROPIC_KEY_FILE: join("/", "made-up", "keys", "anthropic"),
+      ENZO_ANTHROPIC_MODEL: "made-up-model",
     };
 
     expect(parsePlist(agentFile({ home, repoDir, nodePath, settings }))).toEqual({
