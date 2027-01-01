@@ -42,7 +42,7 @@ export function Menu({ label, items }: MenuProps) {
         onKeyDown={ignoreHeldEnter}
         render={<Button variant="ghost" size="icon" />}
       >
-        <Ellipsis aria-hidden="true" />
+        <Ellipsis aria-hidden="true" strokeWidth={1.75} />
       </MenuPrimitive.Trigger>
       <MenuPrimitive.Portal>
         <MenuPrimitive.Positioner align="end" sideOffset={4} className="z-50">

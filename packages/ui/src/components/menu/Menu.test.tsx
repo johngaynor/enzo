@@ -13,6 +13,7 @@ describe("Menu, closed", () => {
     expect(html.match(/<button/g)).toHaveLength(1);
     expect(html).toContain('aria-label="Open the menu for Run 6 miles"');
     expect(html).not.toContain("Delete task");
+    expect(html.match(/<svg[^>]*>/g)).toEqual([expect.stringContaining('stroke-width="1.75"')]);
 
     const classes = html.match(/<button[^>]*\sclass="([^"]*)"/)?.[1]?.split(" ") ?? [];
     expect(classes).toEqual(expect.arrayContaining(["hover:bg-accent", "w-(--control-h)"]));
