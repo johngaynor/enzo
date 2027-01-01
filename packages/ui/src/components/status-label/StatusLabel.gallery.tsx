@@ -1,0 +1,41 @@
+import type { GalleryEntry } from "../../gallery/entry.ts";
+import { StatusLabel } from "./StatusLabel.tsx";
+
+export const statusLabelGallery: GalleryEntry = {
+  name: "StatusLabel",
+  summary:
+    "Says what state a goal, a deliverable or the connection is in, by an icon and its word.",
+  examples: [
+    {
+      label: "Goal",
+      render: () => (
+        <>
+          <StatusLabel status="on-pace" />
+          <StatusLabel status="off-pace" />
+          <StatusLabel status="achieved" />
+          <StatusLabel status="missed" />
+          <StatusLabel status="dropped" />
+        </>
+      ),
+    },
+    {
+      label: "Deliverable",
+      render: () => (
+        <>
+          <StatusLabel status="upcoming" />
+          <StatusLabel status="in-progress" />
+          <StatusLabel status="overdue" />
+          <StatusLabel status="finished" />
+        </>
+      ),
+    },
+    {
+      label: "Connection",
+      render: () => <StatusLabel status="connected" />,
+    },
+    {
+      label: "With a detail",
+      render: () => <StatusLabel status="finished" detail="2 Jan" />,
+    },
+  ],
+};
