@@ -1,5 +1,5 @@
 import type { Export } from "@enzo/shared";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Density, type Mode, saveDensity, saveMode, startLook } from "../look.ts";
@@ -27,11 +27,38 @@ function stubDevice(dark: boolean) {
   }));
 }
 
-async function openSettings(answers: Answers = {}) {
-  const app = renderApp({ path: "/settings", answers });
+/** When a backup was made at 02:00 on a day, in local time as the screen shows it. */
+const madeAt = (year: number, month: number, day: number) =>
+  new Date(year, month, day, 2, 0).toISOString();
+
+async function openSettings({
+  lastBackupAt = madeAt(2027, 2, 10),
+  now,
+  answers = {},
+}: {
+  lastBackupAt?: string | null;
+  now?: Date;
+  /** What the server answers besides the last backup. */
+  answers?: Answers;
+} = {}) {
+  const app = renderApp({
+    path: "/settings",
+    now,
+    answers: { "/api/backups": { lastBackupAt }, ...answers },
+  });
   await screen.findByRole("heading", { level: 1, name: "Settings" });
   return app;
 }
+
+const cardOf = (title: string) =>
+  screen.getByRole("heading", { level: 2, name: title }).closest<HTMLElement>('[data-slot="card"]');
+
+const rowsOf = (card: HTMLElement | null) => [
+  ...(card?.querySelectorAll('[data-slot="setting-row"]') ?? []),
+];
+
+const textOf = (row: Element | undefined, slot: string) =>
+  row?.querySelector(`[data-slot="${slot}"]`)?.textContent;
 
 const choices = (setting: string) =>
   within(screen.getByRole("group", { name: setting })).getAllByRole("button");
@@ -61,16 +88,11 @@ describe("the look", () => {
     expect(screen.getByText("Enzo version 1")).toBeDefined();
     expect(screen.queryByText("Nothing to show here yet.")).toBeNull();
 
-    const card = screen
-      .getByRole("heading", { level: 2, name: "Look" })
-      .closest<HTMLElement>('[data-slot="card"]');
+    const card = cardOf("Look");
     expect(card?.closest('[data-slot="card-stack"]')).not.toBeNull();
 
-    const rows = [...(card?.querySelectorAll('[data-slot="setting-row"]') ?? [])];
-    const textOf = (row: Element, slot: string) =>
-      row.querySelector(`[data-slot="${slot}"]`)?.textContent;
     expect(
-      rows.map((row) => ({
+      rowsOf(card).map((row) => ({
         name: textOf(row, "setting-row-name"),
         caption: textOf(row, "setting-row-caption"),
         group: row.querySelector('[role="group"]')?.getAttribute("aria-label"),
@@ -172,7 +194,10 @@ describe("the look", () => {
         page,
       );
       expect(values.get(key)).toBe(value);
-      expect(server.requests).toEqual([]);
+      // The screen reads the last backup as it opens. The look isn't sent.
+      expect(server.requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
+        "GET /api/backups",
+      ]);
     },
   );
 
@@ -282,31 +307,6 @@ describe("the export", () => {
 
   const exportButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Export data" });
 
-  const dataCard = () => {
-    const card = screen
-      .getByRole("heading", { level: 2, name: "Data" })
-      .closest<HTMLElement>('[data-slot="card"]');
-    if (!card) {
-      throw new Error("The Data heading is in no card");
-    }
-    return card;
-  };
-
-  it("has a row in the last card, with a download icon on its button", async () => {
-    await openSettings();
-
-    const card = dataCard();
-    expect(card.closest('[data-slot="card-stack"]')?.lastElementChild).toBe(card);
-
-    const row = exportButton().closest('[data-slot="setting-row"]');
-    expect(row?.closest('[data-slot="card"]')).toBe(card);
-    expect(row?.querySelector('[data-slot="setting-row-name"]')?.textContent).toBe("Export");
-    expect(row?.querySelector('[data-slot="setting-row-caption"]')?.textContent).toBe(
-      "Everything in Enzo as one JSON file.",
-    );
-    expect(exportButton().querySelector("svg.lucide-download")).not.toBeNull();
-  });
-
   it("asks once and saves all that was answered, named for the local day of the export", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     // Half past midnight in Auckland is still the day before in UTC. The app's own day is 10 March.
@@ -324,7 +324,7 @@ describe("the export", () => {
     const waiting = new Promise<Export>((resolve) => {
       giveAnswer = resolve;
     });
-    const { server } = await openSettings({ "/api/export": () => waiting });
+    const { server } = await openSettings({ answers: { "/api/export": () => waiting } });
     expect(exportButton().disabled).toBe(false);
 
     await userEvent.click(exportButton());
@@ -335,7 +335,9 @@ describe("the export", () => {
     giveAnswer(answer);
     await waitFor(() => expect(exportButton().disabled).toBe(false));
 
+    // The screen reads the last backup as it opens.
     expect(server.requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      "GET /api/backups",
       "GET /api/export",
     ]);
     expect(saved).toEqual([{ name: "enzo-export-2027-03-12.json", url: SAVED_URL }]);
@@ -374,8 +376,10 @@ describe("the export", () => {
     },
   ])("saves nothing and says why until the next press when $name", async (row) => {
     const { server } = await openSettings({
-      "/api/export": row.answer,
-      "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+      answers: {
+        "/api/export": row.answer,
+        "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+      },
     });
 
     await userEvent.click(exportButton());
@@ -385,7 +389,7 @@ describe("the export", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe(row.says);
-    const [heading, body, setting] = [...dataCard().children];
+    const [heading, body, setting] = [...(cardOf("Data")?.children ?? [])];
     expect(heading?.textContent).toBe("Data");
     expect(body?.contains(alert)).toBe(true);
     expect(body?.getAttribute("data-slot")).toBe("card-body");
@@ -397,5 +401,100 @@ describe("the export", () => {
     await userEvent.click(exportButton());
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(exportButton().disabled).toBe(true);
+  });
+});
+
+describe("the data", () => {
+  it.each([
+    {
+      when: "this year",
+      lastBackupAt: madeAt(2027, 0, 14),
+      now: new Date(2027, 2, 10, 9, 0),
+      value: "Last backup Thu 14 Jan, 02:00",
+      time: "Last backup Thu 14 Jan, 02:00",
+    },
+    {
+      when: "last year",
+      lastBackupAt: madeAt(2027, 11, 31),
+      now: new Date(2028, 0, 1, 9, 0),
+      value: "Last backup Fri 31 Dec 2027, 02:00",
+      time: "Last backup Fri 31 Dec 2027, 02:00",
+    },
+    {
+      when: "never",
+      lastBackupAt: null,
+      now: new Date(2027, 2, 10, 9, 0),
+      value: "– No backup made yet",
+      time: undefined,
+    },
+  ])(
+    "shows the export, the last backup, made $when, and the connection in the last card",
+    async ({ lastBackupAt, now, value, time }) => {
+      await openSettings({ lastBackupAt, now });
+
+      const card = cardOf("Data");
+      const cards = card
+        ?.closest('[data-slot="card-stack"]')
+        ?.querySelectorAll('[data-slot="card"]');
+      expect([...(cards ?? [])].at(-1)).toBe(card);
+
+      const rows = rowsOf(card);
+      expect(
+        rows.map((row) => ({
+          name: textOf(row, "setting-row-name"),
+          caption: textOf(row, "setting-row-caption"),
+          value: textOf(row, "setting-row-control"),
+        })),
+      ).toEqual([
+        {
+          name: "Export",
+          caption: "Everything in Enzo as one JSON file.",
+          value: "Export data",
+        },
+        {
+          name: "Backups",
+          caption: "Saved on the Mac Studio each night. The last 30 are kept.",
+          value,
+        },
+        {
+          name: "Connection",
+          caption: "This device reaches Enzo on the Mac Studio.",
+          value: "Connected",
+        },
+      ]);
+      const exportButton = within(rows[0] as HTMLElement).getByRole("button", {
+        name: "Export data",
+      });
+      expect(exportButton.querySelector("svg.lucide-download")).not.toBeNull();
+      // Only a time is small and muted. The sentence is plain text.
+      expect(textOf(rows[1], "setting-time")).toBe(time);
+    },
+  );
+
+  const noAnswer = new TypeError("Failed to fetch");
+
+  const visiblyConnected = () =>
+    screen.queryAllByText("Connected").filter((word) => !word.closest("[hidden]"));
+
+  it("shows the unreachable screen when it opens and gets no answer", async () => {
+    renderApp({ path: "/goals/12", answers: { "/api/backups": noAnswer } });
+    await screen.findByRole("heading", { level: 1, name: "Goal" });
+
+    const rail = document.querySelector<HTMLElement>('[data-slot="page-layout-rail"]');
+    await userEvent.click(within(rail as HTMLElement).getByRole("link", { name: "Settings" }));
+
+    await screen.findByRole("heading", { level: 1, name: "Can't reach the Mac Studio" });
+    expect(visiblyConnected()).toEqual([]);
+  });
+
+  it("shows the unreachable screen when it reads again and gets no answer", async () => {
+    const { server, queryClient } = await openSettings();
+    expect(visiblyConnected()).toHaveLength(1);
+
+    server.answers["/api/backups"] = noAnswer;
+    await act(() => queryClient.invalidateQueries());
+
+    await screen.findByRole("heading", { level: 1, name: "Can't reach the Mac Studio" });
+    expect(visiblyConnected()).toEqual([]);
   });
 });

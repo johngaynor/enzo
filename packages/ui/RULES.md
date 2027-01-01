@@ -191,6 +191,7 @@ Shows one setting: its name and caption on the left, and its control on the righ
 - **`name`** is the setting in a few words, in sentence case, such as "Export". A long one wraps.
 - **`caption`** is one plain sentence on what the setting does. Leave it out when the name says it all.
 - **`children`** is the one control, or a `StatusLabel` or plain text where there is nothing to change.
+- **A moment that the row states goes in a `SettingTime`,** such as "Last backup Thu 14 Jan, 02:00". Where there is none yet, the row has an en dash and the reason in plain text: "– No backup made yet".
 - **The caller names the control for a screen reader,** since the row doesn't. A button's own label does, such as "Export data". Any other control takes the setting's name as its label.
 - For a task, deliverable or goal, use a list row.
 

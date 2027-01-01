@@ -4,7 +4,7 @@ import { Button } from "../button/Button.tsx";
 import { Card } from "../card/Card.tsx";
 import { Checkbox } from "../checkbox/Checkbox.tsx";
 import { StatusLabel } from "../status-label/StatusLabel.tsx";
-import { SettingRow } from "./SettingRow.tsx";
+import { SettingRow, SettingTime } from "./SettingRow.tsx";
 
 /** A long name, which the row shows and its checkbox takes as its label. */
 const carriedOver =
@@ -34,10 +34,11 @@ export const settingRowGallery: GalleryEntry = {
             >
               12:00 the next day
             </SettingRow>
-            <SettingRow name="Last backup">
-              <span className="font-mono text-xs font-normal text-muted-foreground">
-                Thu 14 Jan, 02:00
-              </span>
+            <SettingRow
+              name="Backups"
+              caption="Saved on the Mac Studio each night. The last 30 are kept."
+            >
+              <SettingTime>Last backup Thu 14 Jan, 02:00</SettingTime>
             </SettingRow>
             <SettingRow name={carriedOver} caption="A small plain number beside the task.">
               <Checkbox label={carriedOver} defaultChecked />

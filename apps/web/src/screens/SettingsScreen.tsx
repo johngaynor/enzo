@@ -1,3 +1,4 @@
+import { dayOf } from "@enzo/shared";
 import {
   Button,
   Card,
@@ -7,13 +8,19 @@ import {
   ErrorMessage,
   PageHeader,
   SettingRow,
+  SettingTime,
+  StatusLabel,
   Tabs,
   type TabsOption,
 } from "@enzo/ui";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { backupQueries } from "../api/backups.ts";
 import { useExportData } from "../api/export.ts";
 import { HttpError, UnreachableError } from "../api/http.ts";
+import { dayAndTime } from "../days.ts";
 import { currentLook, type Density, type Mode, saveDensity, saveMode } from "../look.ts";
+import { useNow } from "../useNow.ts";
 
 const modes: TabsOption<Mode>[] = [
   { value: "system", label: "System" },
@@ -36,13 +43,9 @@ function exportFailed(error: Error): string {
   return error instanceof HttpError ? `${failed} ${error.message}` : failed;
 }
 
-/**
- * What John can set, and his data to take out. The look is this device's own,
- * so it never goes to the server.
- */
+/** What John can set, and how his data is. The look is this device's own, so it never goes to the server. */
 export function SettingsScreen() {
   const [look, setLook] = useState(currentLook);
-  const exportData = useExportData();
 
   return (
     <>
@@ -75,20 +78,47 @@ export function SettingsScreen() {
             />
           </SettingRow>
         </Card>
-        <Card title="Data">
-          {exportData.error ? (
-            <CardBody>
-              <ErrorMessage>{exportFailed(exportData.error)}</ErrorMessage>
-            </CardBody>
-          ) : null}
-          <SettingRow name="Export" caption="Everything in Enzo as one JSON file.">
-            <Button disabled={exportData.isPending} onClick={() => exportData.mutate()}>
-              <Download />
-              Export data
-            </Button>
-          </SettingRow>
-        </Card>
+        <DataCard />
       </CardStack>
     </>
+  );
+}
+
+/** John's data to take out, that it is safe, and that this device reaches it. */
+function DataCard() {
+  const { now } = useNow();
+  const { lastBackupAt } = useSuspenseQuery(backupQueries.last()).data;
+  const exportData = useExportData();
+
+  return (
+    <Card title="Data">
+      {exportData.error ? (
+        <CardBody>
+          <ErrorMessage>{exportFailed(exportData.error)}</ErrorMessage>
+        </CardBody>
+      ) : null}
+      <SettingRow name="Export" caption="Everything in Enzo as one JSON file.">
+        <Button disabled={exportData.isPending} onClick={() => exportData.mutate()}>
+          <Download />
+          Export data
+        </Button>
+      </SettingRow>
+      <SettingRow
+        name="Backups"
+        caption="Saved on the Mac Studio each night. The last 30 are kept."
+      >
+        {lastBackupAt === null ? (
+          "– No backup made yet"
+        ) : (
+          <SettingTime>
+            {`Last backup ${dayAndTime(new Date(lastBackupAt), dayOf(now))}`}
+          </SettingTime>
+        )}
+      </SettingRow>
+      <SettingRow name="Connection" caption="This device reaches Enzo on the Mac Studio.">
+        {/* It goes by the last request: when one gets no answer, `RootLayout` hides the screen. */}
+        <StatusLabel status="connected" />
+      </SettingRow>
+    </Card>
   );
 }
