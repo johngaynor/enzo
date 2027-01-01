@@ -54,7 +54,7 @@ export function useCreateTask() {
   return useMutation({
     mutationKey: taskQueries.all(),
     scope: { id: "tasks" },
-    mutationFn: (input: NewTask) =>
+    mutationFn: (input: NewTask & { day: Day }) =>
       sendJson("/api/tasks", TaskWithHistorySchema, { method: "POST", body: input }),
     onSettled: (_saved, _error, { day }) => {
       // Once the day's list has the task, a row for the pending one would show it twice.

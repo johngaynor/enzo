@@ -92,7 +92,7 @@ function DailyRecord({ snapshot, today }: { snapshot: DailySnapshot; today: Day 
 
 /** One day's snapshot, to read: the day in the address, or the current day so far. */
 export function SnapshotsScreen() {
-  const now = useNow();
+  const { now } = useNow();
   const today = dayOf(now);
   const { period } = route.useSearch();
   const day = period ?? today;
