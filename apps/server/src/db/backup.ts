@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { mkdir, open, rename } from "node:fs/promises";
 import { join } from "node:path";
 import type { Day } from "@enzo/shared";
@@ -37,4 +37,13 @@ export function listBackups(backupDir: string): Backup[] {
       return night === undefined ? [] : [{ night, path: join(backupDir, entry.name) }];
     })
     .sort((a, b) => (a.night < b.night ? 1 : -1));
+}
+
+/**
+ * When the copy for the latest night was made, or null when there is no copy.
+ * Nothing writes to a copy once it is whole, so that is when its file last changed.
+ */
+export function lastBackupAt(backupDir: string): string | null {
+  const newest = listBackups(backupDir)[0];
+  return newest ? statSync(newest.path).mtime.toISOString() : null;
 }
