@@ -48,6 +48,7 @@ Imports go one way, from apps down to packages. `just lint` enforces this.
 - **Every screen uses the design system and nothing else for its look.** No styling outside `packages/ui`. Read `packages/ui/RULES.md` before building a screen. Read `packages/ui/CLAUDE.md` before changing the design system.
 - **The server may call the configured model provider, and only from `apps/server/src/ai/model/`.** Nothing else reaches outside. The web app loads no fonts, scripts or analytics from outside, and never calls a provider.
 - **The chat is read-only.** No tool that the chat can reach changes data.
+- **The chat has no knowledge of the Work area:** not the sessions, the weekly target, the stress ratings or their notes. Nothing in `apps/server/src/ai` may import Work code, and `just lint` refuses it. A new file or table of Work code whose name that rule in `biome.json` doesn't cover is added to it in the same pull request.
 - **No test calls a real model.** Tests use the scripted stand-in in `ai/model/`.
 - **No API key in the repo, in a test, or in anything the browser receives.**
 - **Test data is made up.** Never put real personal data, passwords, tokens or keys in the repo.

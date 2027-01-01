@@ -1,6 +1,7 @@
 import type { DayList, GoalDetail, GoalWithStatus } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+// biome-ignore lint/style/noRestrictedImports: reads every table, to prove that no tool changes a row. Nothing of it reaches the chat.
 import { readEveryTable } from "../../db/export.ts";
 import type { Db } from "../../db/open.ts";
 import { deliverables, goals, tasks } from "../../db/schema.ts";
