@@ -6,6 +6,7 @@ import { confirmationGallery } from "../components/confirmation/Confirmation.gal
 import { countListGallery } from "../components/count-list/CountList.gallery.tsx";
 import { datePickerGallery } from "../components/date-picker/DatePicker.gallery.tsx";
 import { dayBarsGallery } from "../components/day-bars/DayBars.gallery.tsx";
+import { detailListGallery } from "../components/detail-list/DetailList.gallery.tsx";
 import { dialogGallery } from "../components/dialog/Dialog.gallery.tsx";
 import { emptyStateGallery } from "../components/empty-state/EmptyState.gallery.tsx";
 import { errorMessageGallery } from "../components/error-message/ErrorMessage.gallery.tsx";
@@ -13,6 +14,7 @@ import { factListGallery } from "../components/fact-list/FactList.gallery.tsx";
 import { figureGallery } from "../components/figure/Figure.gallery.tsx";
 import { frozenRecordGallery } from "../components/frozen-record/FrozenRecord.gallery.tsx";
 import { fullPageMessageGallery } from "../components/full-page-message/FullPageMessage.gallery.tsx";
+import { labelledTextGallery } from "../components/labelled-text/LabelledText.gallery.tsx";
 import { listRowGallery } from "../components/list-row/ListRow.gallery.tsx";
 import { menuGallery } from "../components/menu/Menu.gallery.tsx";
 import { noteGallery } from "../components/note/Note.gallery.tsx";
@@ -55,6 +57,8 @@ export const entries: GalleryEntry[] = [
   figureGallery,
   factListGallery,
   countListGallery,
+  detailListGallery,
+  labelledTextGallery,
   textFieldGallery,
   quickAddGallery,
   textAreaGallery,

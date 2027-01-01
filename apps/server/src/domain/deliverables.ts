@@ -82,6 +82,21 @@ export function dueDateAtStartOf(
 }
 
 /**
+ * The due date that a deliverable had as a period began, and the one it had as it ended,
+ * or has now in a period in progress. `null` when they are the same, as for one that was
+ * moved and put back. `dateChanges` is as for `dueDateAtStartOf`.
+ */
+export function dueDateMovedIn(
+  deliverable: Pick<Deliverable, "dueDate">,
+  dateChanges: DeliverableDateChange[],
+  period: Period,
+): { from: Day; to: Day } | null {
+  const from = dueDateAtStartOf(deliverable, dateChanges, period.firstDay);
+  const to = dueDateAtStartOf(deliverable, dateChanges, dayAfter(period.lastDay));
+  return from === to ? null : { from, to };
+}
+
+/**
  * How a deliverable slipped in a week, up to `today`, or undefined when it didn't.
  * `dateChanges` has every change of its due date, oldest first, also those made
  * after the week, so that what is changed later leaves the week as it was.
@@ -105,9 +120,8 @@ export function slipOf(
     return [dueAtStartOf(day), ...changedTo].some((due) => due < day);
   };
 
-  const from = dueAtStartOf(week.firstDay);
-  const to = dueAtStartOf(dayAfter(week.lastDay));
-  const dueDateMoved = to > from ? { from, to } : null;
+  const moved = dueDateMovedIn(deliverable, dateChanges, week);
+  const dueDateMoved = moved && moved.to > moved.from ? moved : null;
   const becameOverdueOn =
     daysIn(week).findLast(
       (day) => day <= today && isOverdueOn(day) && !isOverdueOn(dayBefore(day)),

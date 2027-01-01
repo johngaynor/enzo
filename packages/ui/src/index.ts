@@ -24,6 +24,11 @@ export {
 } from "./components/count-list/CountList.tsx";
 export { DatePicker, type DatePickerProps } from "./components/date-picker/DatePicker.tsx";
 export { DayBars, type DayBarsDay, type DayBarsProps } from "./components/day-bars/DayBars.tsx";
+export {
+  type Detail,
+  DetailList,
+  type DetailListProps,
+} from "./components/detail-list/DetailList.tsx";
 export { Dialog, type DialogProps } from "./components/dialog/Dialog.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
 export { ErrorMessage, type ErrorMessageProps } from "./components/error-message/ErrorMessage.tsx";
@@ -50,6 +55,10 @@ export {
   FullPageMessage,
   type FullPageMessageProps,
 } from "./components/full-page-message/FullPageMessage.tsx";
+export {
+  LabelledText,
+  type LabelledTextProps,
+} from "./components/labelled-text/LabelledText.tsx";
 export {
   List,
   type ListProps,

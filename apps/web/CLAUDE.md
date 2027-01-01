@@ -80,7 +80,7 @@ export const goalQueries = {
   detail: (goalId: number) =>
     queryOptions({
       queryKey: [...goalQueries.all(), "detail", goalId],
-      queryFn: ({ signal }) => getJson(`/api/goals/${goalId}`, GoalSchema, signal),
+      queryFn: ({ signal }) => getJson(`/api/goals/${goalId}`, GoalDetailSchema, signal),
     }),
 };
 ```
@@ -100,12 +100,7 @@ export const Route = createFileRoute("/goals/$goalId")({
   },
   staticData: { navigationItem: "goals" },
   loader: async ({ context, params }) => {
-    await orNotFound(
-      context.queryClient.query({
-        ...goalQueries.detail(params.goalId),
-        staleTime: "static",
-      }),
-    );
+    await orNotFound(context.queryClient.query(goalQueries.detail(params.goalId)));
   },
   component: GoalScreen,
 });
@@ -115,6 +110,7 @@ export const Route = createFileRoute("/goals/$goalId")({
 - **Every response is parsed with its Zod schema from `@enzo/shared`** inside the fetch helper, `getJson` or `sendJson` in `api/http.ts`. A failed answer throws `HttpError`. The web app never trusts a shape it hasn't checked, and never declares its own copy of one.
 - **The loader makes sure the data is there. The component reads it with `useSuspenseQuery`** and the same options. The loader returns nothing, so there is one source of the data.
 - **Use `queryClient.query(...)` in loaders.** `ensureQueryData`, `fetchQuery` and `prefetchQuery` are deprecated in Query 5.
+- **A loader of a list adds `staleTime: "static"`,** so that a list the cache holds shows at once, and the screen then asks for it again if it is out of date. A loader of one item that can be deleted, as above, leaves it out. It then waits for the answer when the item is out of date, and a deleted one shows the not found screen and not its old copy.
 - **Data a screen can show without is started and not awaited:** `void queryClient.query(options).catch(noop)`, then read with `useQuery`.
 - **Pass `signal` to `fetch`,** so a cancelled navigation cancels the request.
 - **The `QueryClient` reaches routes through router context,** never a module import. `main.tsx` creates one, and each test creates its own.

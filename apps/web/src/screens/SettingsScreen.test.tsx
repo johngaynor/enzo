@@ -706,8 +706,24 @@ describe("the data", () => {
     screen.queryAllByText("Connected").filter((word) => !word.closest("[hidden]"));
 
   it("shows the unreachable screen when it opens and gets no answer", async () => {
-    renderApp({ path: "/goals/12", answers: { "/api/backups": noAnswer, [SETTINGS]: [] } });
-    await screen.findByRole("heading", { level: 1, name: "Goal" });
+    const goal = {
+      id: 12,
+      title: "Run a half marathon",
+      why: null,
+      targetDate: "2027-03-28",
+      droppedAt: null,
+      achievedOn: null,
+      status: "active",
+      progress: { finished: 0, total: 0 },
+      pace: null,
+      deliverables: [],
+      dateChanges: [],
+    };
+    renderApp({
+      path: "/goals/12",
+      answers: { "/api/goals/12": goal, "/api/backups": noAnswer, [SETTINGS]: [] },
+    });
+    await screen.findByRole("heading", { level: 1, name: goal.title });
 
     const rail = document.querySelector<HTMLElement>('[data-slot="page-layout-rail"]');
     await userEvent.click(within(rail as HTMLElement).getByRole("link", { name: "Settings" }));

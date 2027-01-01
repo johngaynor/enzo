@@ -3,7 +3,7 @@ import { Columns } from "./Columns.tsx";
 
 export const columnsGallery: GalleryEntry = {
   name: "Columns",
-  summary: "A main column, and a side column that the phone drops.",
+  summary: "A main column, and a side column that the phone drops or shows below.",
   examples: [
     {
       label: "Main and side",
@@ -30,6 +30,19 @@ export const columnsGallery: GalleryEntry = {
           <Columns>
             <div className="rounded-xl border p-4 text-ui">Spanish lesson 14</div>
             <div className="rounded-xl border p-4 text-ui">Call the dentist</div>
+          </Columns>
+        </div>
+      ),
+    },
+    {
+      label: "With a side that the phone keeps",
+      render: () => (
+        <div className="w-full">
+          <Columns
+            keepSide
+            side={<div className="rounded-xl border p-4 text-ui">Target date: Sun 28 Mar</div>}
+          >
+            <div className="rounded-xl border p-4 text-ui">Complete a 10-mile run</div>
           </Columns>
         </div>
       ),
