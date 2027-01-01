@@ -57,7 +57,25 @@ export type EditWorkSession = z.infer<typeof EditWorkSessionSchema>;
 /** A time worked, in whole milliseconds, so that the days of a week always add up to its total. */
 const WorkedMsSchema = z.number().int().nonnegative();
 
-/** What GET /api/work-sessions/week/:day answers: how long was worked in a week. */
+/** The hours to work each week from a day on, or `null` for no target from that day on. */
+export const HoursTargetSchema = z.object({
+  id: IdSchema,
+  // The database checks these limits too, in apps/server/src/db/schema.ts. A week has 168 hours.
+  hoursPerWeek: z.number().positive().max(168).nullable(),
+  appliesFrom: DaySchema,
+});
+export type HoursTarget = z.infer<typeof HoursTargetSchema>;
+
+/**
+ * What is sent to set the hours target, or to clear it with `null`. The server
+ * sets the day it applies from, the Monday of the current week.
+ */
+export const SetHoursTargetSchema = z.object({
+  hoursPerWeek: HoursTargetSchema.shape.hoursPerWeek,
+});
+export type SetHoursTarget = z.infer<typeof SetHoursTargetSchema>;
+
+/** What GET /api/work-sessions/week/:day answers: how long was worked in a week, and its target. */
 export const WorkWeekSchema = z.object({
   /** The Monday of the week. */
   firstDay: DaySchema,
@@ -67,17 +85,10 @@ export const WorkWeekSchema = z.object({
   days: z.array(z.object({ day: DaySchema, workedMs: WorkedMsSchema })).length(7),
   /** The sum of the days. */
   workedMs: WorkedMsSchema,
+  /** The hours to work that applied to the week, or `null` for no target. */
+  hoursTarget: HoursTargetSchema.shape.hoursPerWeek,
 });
 export type WorkWeek = z.infer<typeof WorkWeekSchema>;
-
-/** The hours to work each week from a day on, or `null` for no target from that day on. */
-export const HoursTargetSchema = z.object({
-  id: IdSchema,
-  // The database checks these limits too, in apps/server/src/db/schema.ts. A week has 168 hours.
-  hoursPerWeek: z.number().positive().max(168).nullable(),
-  appliesFrom: DaySchema,
-});
-export type HoursTarget = z.infer<typeof HoursTargetSchema>;
 
 /** How stressful work felt at a moment, from 1, the lowest, to 5. */
 export const StressRatingSchema = z.object({
