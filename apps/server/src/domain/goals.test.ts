@@ -1,5 +1,6 @@
+import type { DeliverableState, GoalPace, GoalProgress } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
-import { goalStatus, momentDropped, targetDateChange } from "./goals.ts";
+import { goalPace, goalProgress, goalStatus, momentDropped, targetDateChange } from "./goals.ts";
 
 const GOAL = { targetDate: "2027-10-17", droppedAt: null, achievedOn: null };
 const DROPPED_AT = "2027-05-01T09:00:00.000Z";
@@ -55,6 +56,34 @@ describe("targetDateChange", () => {
     ["no change when no date is sent", { title: "Run a half marathon" }, undefined],
   ])("gives %s", (_what, edit, change) => {
     expect(targetDateChange(GOAL, edit, now)).toEqual(change);
+  });
+});
+
+describe("goalProgress and goalPace", () => {
+  it.each<[string, DeliverableState[], GoalProgress, GoalPace | null]>([
+    ["no deliverables", [], { finished: 0, total: 0 }, null],
+    [
+      "all upcoming or in progress",
+      ["in_progress", "upcoming"],
+      { finished: 0, total: 2 },
+      "on_pace",
+    ],
+    [
+      "one overdue among others",
+      ["finished", "overdue", "upcoming"],
+      { finished: 1, total: 3 },
+      "off_pace",
+    ],
+    [
+      "one finished and none overdue",
+      ["finished", "in_progress"],
+      { finished: 1, total: 2 },
+      "on_pace",
+    ],
+  ])("with %s", (_what, states, progress, pace) => {
+    const deliverables = states.map((state) => ({ state }));
+    expect(goalProgress(deliverables)).toStrictEqual(progress);
+    expect(goalPace(deliverables)).toBe(pace);
   });
 });
 

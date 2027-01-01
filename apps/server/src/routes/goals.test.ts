@@ -31,6 +31,9 @@ describe("POST /api/goals, then GET /api/goals/:id", () => {
       droppedAt: null,
       achievedOn: null,
       status: "active",
+      progress: { finished: 0, total: 0 },
+      pace: null,
+      deliverables: [],
       dateChanges: [],
     });
     expect(read.statusCode).toBe(200);
@@ -81,7 +84,15 @@ describe("PATCH /api/goals/:id", () => {
     const read = await app.inject({ method: "GET", url: "/api/goals/1" });
 
     expect(edited.statusCode).toBe(200);
-    expect(edited.json()).toEqual({ ...before, ...payload, status: "active", dateChanges });
+    expect(edited.json()).toEqual({
+      ...before,
+      ...payload,
+      status: "active",
+      progress: { finished: 0, total: 0 },
+      pace: null,
+      deliverables: [],
+      dateChanges,
+    });
     expect(read.json()).toEqual(edited.json());
     expect(db.select().from(goals).all()).toEqual([{ ...before, ...payload }, other]);
     await app.close();
@@ -175,6 +186,43 @@ describe("a goal's status", () => {
     expect(await statuses()).toEqual(["active", "active", "active"]);
     now = new Date(2027, 9, 18, 0, 0, 0);
     expect(await statuses()).toEqual(["missed", "missed", "missed"]);
+    await app.close();
+  });
+});
+
+describe("a goal's progress, pace and deliverables", () => {
+  it("come from its own deliverables, which only a goal read alone has", async () => {
+    const { app, db } = await buildTestApp();
+    db.insert(goals).values([ACTIVE, ACTIVE, ACTIVE]).run();
+    const late = { title: "Finish a 10 km race", startDate: "2027-02-01", dueDate: "2027-03-09" };
+    const finishedOn = "2027-03-10";
+    db.insert(deliverables)
+      .values([
+        { ...late, id: 1, goalId: 1 },
+        { ...late, id: 2, goalId: 2, finishedOn },
+        { ...late, id: 3, goalId: 1, startDate: "2027-01-01", finishedOn },
+      ])
+      .run();
+    const expected = [
+      { id: 1, progress: { finished: 1, total: 2 }, pace: "off_pace" },
+      { id: 2, progress: { finished: 1, total: 1 }, pace: "on_pace" },
+      { id: 3, progress: { finished: 0, total: 0 }, pace: null },
+    ];
+    const list = (await app.inject({ method: "GET", url: "/api/goals" })).json();
+
+    expect(list).toEqual(expected.map((goal) => expect.objectContaining(goal)));
+    for (const goal of list) {
+      expect(goal).not.toHaveProperty("deliverables");
+    }
+    for (const goal of expected) {
+      const read = await app.inject({ method: "GET", url: `/api/goals/${goal.id}` });
+      expect(read.json()).toEqual(expect.objectContaining(goal));
+    }
+
+    const first = (await app.inject({ method: "GET", url: "/api/goals/1" })).json();
+    const own = (await app.inject({ method: "GET", url: "/api/deliverables?goalId=1" })).json();
+    expect(first.deliverables.map((row: { id: number }) => row.id)).toEqual([3, 1]);
+    expect(first.deliverables).toEqual(own);
     await app.close();
   });
 });
