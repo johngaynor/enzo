@@ -64,6 +64,15 @@ Starts an action.
 - The label is a verb with its object. A button never holds a value, a date or a count.
 - To go somewhere, use a link. A button does something.
 
+### Checkbox
+
+Checks off a task or a deliverable, or turns a setting on.
+
+- **It takes effect at once,** with no button to save it. For an action, use a button.
+- **`label`** is the name of what it checks, such as "Run 6 miles". Only a screen reader hears it, so the name always shows beside the box too.
+- **A checked box is `primary`,** never `brand`.
+- In a `ListRow`, a checked box goes with `finished`, which mutes the title.
+
 ### Page layout
 
 Puts the navigation around a screen: a rail on the left from 768px wide, and a tab bar with a top bar below that.
