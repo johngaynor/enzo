@@ -8,6 +8,7 @@ import { pageHeaderGallery } from "../components/page-header/PageHeader.gallery.
 import { pageLayoutGallery } from "../components/page-layout/PageLayout.gallery.tsx";
 import { progressBarGallery } from "../components/progress-bar/ProgressBar.gallery.tsx";
 import { statusLabelGallery } from "../components/status-label/StatusLabel.gallery.tsx";
+import { textAreaGallery } from "../components/text-area/TextArea.gallery.tsx";
 import { textFieldGallery } from "../components/text-field/TextField.gallery.tsx";
 import type { GalleryEntry } from "./entry.ts";
 
@@ -24,4 +25,5 @@ export const entries: GalleryEntry[] = [
   listRowGallery,
   progressBarGallery,
   textFieldGallery,
+  textAreaGallery,
 ];

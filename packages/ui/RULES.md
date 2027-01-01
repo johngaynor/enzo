@@ -160,3 +160,11 @@ Asks for one line of text, such as the title of a task.
 - **`hint`** says what John needs to know before he types.
 - **`error`** says what is wrong and how to put it right, in one plain sentence with a full stop: "Enter a title." It shows under the hint and doesn't replace it. The screen decides when there is one.
 - It fills the width of what it sits in. A `className` goes around the label, field, hint and error together.
+
+### Text area
+
+Asks for a few sentences, such as a goal's why or a deliverable's notes.
+
+- **Use it where the answer may run past one line.** For a name or a title that fits on one, use a text field.
+- **`label`, `hideLabel`, `hint`, `error` and `className`** work as they do on a text field.
+- **It is 3 rows tall.** Set `rows` to suit the answer you expect. John can drag it taller but not wider, and it doesn't grow as he types.
