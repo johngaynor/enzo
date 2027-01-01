@@ -3,11 +3,14 @@ import {
   EditWorkSessionSchema,
   IdSchema,
   NewWorkSessionSchema,
+  periodOf,
   type WorkSession,
   WorkSessionSchema,
+  WorkWeekSchema,
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
+import { listHoursTargets } from "../db/hoursTargets.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import {
   addWorkSession,
@@ -19,6 +22,7 @@ import {
   updateWorkSession,
 } from "../db/workSessions.ts";
 import { NotFoundError } from "../domain/errors.ts";
+import { targetOfWeek } from "../domain/hoursTargets.ts";
 import {
   momentEnded,
   refuseInFuture,
@@ -27,7 +31,9 @@ import {
   refuseSessionEdit,
   runningOrRefuse,
   touchesDay,
+  workedInWeek,
 } from "../domain/workSessions.ts";
+import { WeekParams } from "./weekParams.ts";
 
 export type WorkSessionRouteOptions = {
   db: Db;
@@ -51,6 +57,11 @@ function sessionOrRefuse(db: Queryable, id: number): WorkSession {
  * delete one, both finished or running. A session can be added, edited or deleted
  * also on a day that is frozen. No route catches up on what is due first, since
  * sessions are part of neither carry-over nor any snapshot.
+ *
+ * GET /week/:day takes any day of a week, also one to come. It gives the week's
+ * Monday and Sunday, the time worked on each of its days, the total, and the
+ * hours target that applied to it, which is `null` when there was none. A running
+ * session counts up to now.
  */
 export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> = async (
   app,
@@ -105,6 +116,19 @@ export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> =
       const moment = now();
       const { day } = request.query;
       return listWorkSessions(db).filter((session) => touchesDay(session, day, moment));
+    },
+  );
+
+  app.get(
+    "/week/:day",
+    { schema: { params: WeekParams, response: { 200: WorkWeekSchema } } },
+    async (request) => {
+      const moment = now();
+      const week = periodOf("weekly", request.params.day);
+      const { firstDay, lastDay } = week;
+      const worked = workedInWeek(listWorkSessions(db), week, moment);
+      const hoursTarget = targetOfWeek(listHoursTargets(db), week);
+      return { firstDay, lastDay, ...worked, hoursTarget };
     },
   );
 

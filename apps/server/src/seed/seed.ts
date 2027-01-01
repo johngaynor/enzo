@@ -26,7 +26,7 @@ import {
   saveGoalDroppedAt,
   updateGoal,
 } from "../db/goals.ts";
-import { addHoursTarget } from "../db/hoursTargets.ts";
+import { saveHoursTarget } from "../db/hoursTargets.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import { setSetting } from "../db/settings.ts";
 import { addStressRating } from "../db/stressRatings.ts";
@@ -346,9 +346,9 @@ export function seed(db: Db, now: Date): SeedCounts {
     const ids: SeedIds = { goals: new Map(), deliverables: new Map() };
     /** The ids of the tasks to check off on each day. Those for today or later stay open. */
     const toCheckOff = new Map<number, number[]>();
-    /** The second one starts on a Monday, since a target is for a whole week. */
+    /** Both start on a Monday, as the route saves them. The oldest weeks have no target. */
     const hoursTargets = [
-      { hoursPerWeek: 40, appliesFrom: dayAt(now, FIRST_DAY) },
+      { hoursPerWeek: 40, appliesFrom: periodOf("weekly", dayAt(now, -90)).firstDay },
       { hoursPerWeek: 36, appliesFrom: periodOf("weekly", dayAt(now, -30)).firstDay },
     ];
     let daysWorked = 0;
@@ -374,7 +374,7 @@ export function seed(db: Db, now: Date): SeedCounts {
 
       const today = dayOf(morning);
       for (const target of hoursTargets.filter(({ appliesFrom }) => appliesFrom === today)) {
-        addHoursTarget(tx, target);
+        saveHoursTarget(tx, target);
       }
       if (isWeekday(morning)) {
         workOneDay(tx, now, offset, STRESS[daysWorked % STRESS.length]);

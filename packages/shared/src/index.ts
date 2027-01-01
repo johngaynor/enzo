@@ -174,6 +174,8 @@ export {
   NewWorkSessionSchema,
   SESSION_END_BEFORE_START,
   type SessionPart,
+  type SetHoursTarget,
+  SetHoursTargetSchema,
   type StressRating,
   StressRatingSchema,
   type StressWeek,
@@ -181,4 +183,6 @@ export {
   splitSession,
   type WorkSession,
   WorkSessionSchema,
+  type WorkWeek,
+  WorkWeekSchema,
 } from "./work.ts";

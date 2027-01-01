@@ -54,6 +54,9 @@ export const EditWorkSessionSchema = z
   .refine(isEndOnOrAfterStart, endBeforeStartIssue());
 export type EditWorkSession = z.infer<typeof EditWorkSessionSchema>;
 
+/** A time worked, in whole milliseconds, so that the days of a week always add up to its total. */
+const WorkedMsSchema = z.number().int().nonnegative();
+
 /** The hours to work each week from a day on, or `null` for no target from that day on. */
 export const HoursTargetSchema = z.object({
   id: IdSchema,
@@ -62,6 +65,30 @@ export const HoursTargetSchema = z.object({
   appliesFrom: DaySchema,
 });
 export type HoursTarget = z.infer<typeof HoursTargetSchema>;
+
+/**
+ * What is sent to set the hours target, or to clear it with `null`. The server
+ * sets the day it applies from, the Monday of the current week.
+ */
+export const SetHoursTargetSchema = z.object({
+  hoursPerWeek: HoursTargetSchema.shape.hoursPerWeek,
+});
+export type SetHoursTarget = z.infer<typeof SetHoursTargetSchema>;
+
+/** What GET /api/work-sessions/week/:day answers: how long was worked in a week, and its target. */
+export const WorkWeekSchema = z.object({
+  /** The Monday of the week. */
+  firstDay: DaySchema,
+  /** The Sunday of the week. */
+  lastDay: DaySchema,
+  /** Each day from Monday to Sunday, also one with no work. */
+  days: z.array(z.object({ day: DaySchema, workedMs: WorkedMsSchema })).length(7),
+  /** The sum of the days. */
+  workedMs: WorkedMsSchema,
+  /** The hours to work that applied to the week, or `null` for no target. */
+  hoursTarget: HoursTargetSchema.shape.hoursPerWeek,
+});
+export type WorkWeek = z.infer<typeof WorkWeekSchema>;
 
 /** How stressful work felt at a moment, from 1, the lowest, to 5. */
 export const StressRatingSchema = z.object({

@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ApiErrorSchema } from "@enzo/shared";
+import { ApiErrorSchema, WorkWeekSchema } from "@enzo/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { snapshots, tasks, workSessions } from "../db/schema.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
@@ -522,12 +522,73 @@ describe("GET /api/work-sessions", () => {
   it.each([
     ["no day", ""],
     ["a day that isn't real", "?day=2027-02-31"],
-  ])("refuses %s", async (_what, query) => {
+    ["a week by text that isn't a day", "/week/today"],
+    ["a week by a day that isn't real", "/week/2027-02-31"],
+    ["a week that starts before year 0000", "/week/0000-01-01"],
+    ["a week that ends after year 9999", "/week/9999-12-31"],
+  ])("refuses %s", async (_what, rest) => {
     const { app } = await buildTestApp({ now: () => MORNING });
-    const response = await app.inject({ method: "GET", url: `/api/work-sessions${query}` });
+    const response = await app.inject({ method: "GET", url: `/api/work-sessions${rest}` });
 
     expect(response.statusCode).toBe(400);
     expect(ApiErrorSchema.parse(response.json()).code).toBe("invalid_input");
+    await app.close();
+  });
+});
+
+describe("GET /api/work-sessions/week/:day", () => {
+  const HOUR = 3_600_000;
+  const NONE = [0, 0, 0, 0, 0, 0, 0];
+  const WORKED = [7.25, 0, 3, 0, 0, 0, 0];
+
+  it.each([
+    ["a week by its Monday", "2027-03-08", "2027-03-08", "2027-03-14", WORKED, 10.25],
+    ["a week by a day within it", "2027-03-11", "2027-03-08", "2027-03-14", WORKED, 10.25],
+    ["a week by its Sunday", "2027-03-14", "2027-03-08", "2027-03-14", WORKED, 10.25],
+    ["a past week with no sessions", "2027-03-03", "2027-03-01", "2027-03-07", NONE, 0],
+    ["a week to come", "2027-04-20", "2027-04-19", "2027-04-25", NONE, 0],
+    ["the first whole week of year 0000", "0000-01-03", "0000-01-03", "0000-01-09", NONE, 0],
+    ["the last whole week of year 9999", "9999-12-26", "9999-12-20", "9999-12-26", NONE, 0],
+  ])("gives the time worked in %s", async (_what, day, firstDay, lastDay, hours, total) => {
+    const { app, db } = await buildTestApp({ now: () => new Date(2027, 2, 16, 9, 0) });
+    db.insert(workSessions)
+      .values([
+        { startedAt: at(8, 9), endedAt: at(8, 12, 30) },
+        { startedAt: at(8, 13, 15), endedAt: at(8, 17) },
+        { startedAt: at(10, 9), endedAt: at(10, 12) },
+      ])
+      .run();
+    const response = await app.inject({ method: "GET", url: `/api/work-sessions/week/${day}` });
+    const monday = Number(firstDay.slice(-2));
+    const days = hours.map((worked, index) => ({
+      day: `${firstDay.slice(0, 8)}${String(monday + index).padStart(2, "0")}`,
+      workedMs: worked * HOUR,
+    }));
+
+    expect(response.statusCode).toBe(200);
+    const workedMs = total * HOUR;
+    expect(response.json()).toEqual({ firstDay, lastDay, days, workedMs, hoursTarget: null });
+    await app.close();
+  });
+
+  it("counts a running session up to now, and more when it is read later", async () => {
+    let now = new Date(2027, 2, 10, 9, 0);
+    const { app, db } = await buildTestApp({ now: () => now });
+    db.insert(workSessions)
+      .values({ startedAt: at(10, 8), endedAt: null })
+      .run();
+    const read = async () => {
+      const response = await app.inject({
+        method: "GET",
+        url: "/api/work-sessions/week/2027-03-10",
+      });
+      const { days, workedMs } = WorkWeekSchema.parse(response.json());
+      return [...days.map((day) => day.workedMs / HOUR), workedMs / HOUR];
+    };
+
+    expect(await read()).toEqual([0, 0, 1, 0, 0, 0, 0, 1]);
+    now = new Date(2027, 2, 10, 11, 30);
+    expect(await read()).toEqual([0, 0, 3.5, 0, 0, 0, 0, 3.5]);
     await app.close();
   });
 });
