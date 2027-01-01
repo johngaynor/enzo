@@ -56,7 +56,9 @@ export function Gallery() {
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold tracking-tight">Type</h2>
         <div className="flex flex-col gap-2 rounded-xl border bg-card p-4">
-          <p className="text-[3.5rem] leading-none font-semibold tracking-[-0.03em]">31/38</p>
+          <p className="text-display font-semibold">31 of 38</p>
+          <p className="text-display-sm font-semibold">31 of 38</p>
+          <p className="text-figure font-semibold">14 of 24</p>
           <p className="text-2xl font-semibold tracking-tight">Today</p>
           <p className="text-lg font-semibold tracking-tight">Run a half marathon</p>
           <p className="text-ui font-medium">Write 800 words of chapter 3</p>

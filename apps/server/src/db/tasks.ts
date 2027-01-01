@@ -1,5 +1,5 @@
 import type { Day, EditTask, NewTask, Task, TaskMove } from "@enzo/shared";
-import { asc, eq, getTableColumns, isNull, max, type SQL } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull, lt, max, min, type SQL } from "drizzle-orm";
 import type { Queryable } from "./open.ts";
 import { taskMoves, tasks } from "./schema.ts";
 
@@ -19,6 +19,16 @@ export function nextPosition(db: Queryable, day: Day | null): number {
     .where(inList(day))
     .get();
   return (last?.position ?? -1) + 1;
+}
+
+/** The earliest day before a given one that has an unfinished task, or undefined when none has. */
+export function earliestUnfinishedDay(db: Queryable, before: Day): Day | undefined {
+  const earliest = db
+    .select({ day: min(tasks.day) })
+    .from(tasks)
+    .where(and(isNull(tasks.doneOn), lt(tasks.day, before)))
+    .get();
+  return earliest?.day ?? undefined;
 }
 
 /** Saves a new task, last in its day or last among the unplanned ones, and gives back its row. */
