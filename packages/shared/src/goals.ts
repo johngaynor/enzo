@@ -15,6 +15,14 @@ export const GoalSchema = z.object({
 });
 export type Goal = z.infer<typeof GoalSchema>;
 
+/** How a goal stands today. */
+export const GoalStatusSchema = z.enum(["active", "achieved", "missed", "dropped"]);
+export type GoalStatus = z.infer<typeof GoalStatusSchema>;
+
+/** A goal as the API gives it, with its status worked out at that moment. */
+export const GoalWithStatusSchema = GoalSchema.extend({ status: GoalStatusSchema });
+export type GoalWithStatus = z.infer<typeof GoalWithStatusSchema>;
+
 /** One time that a goal's target date was changed. */
 export const GoalDateChangeSchema = z.object({
   id: IdSchema,

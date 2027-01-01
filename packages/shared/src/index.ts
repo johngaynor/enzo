@@ -30,6 +30,10 @@ export {
   type GoalDateChange,
   GoalDateChangeSchema,
   GoalSchema,
+  type GoalStatus,
+  GoalStatusSchema,
+  type GoalWithStatus,
+  GoalWithStatusSchema,
   type NewGoal,
   NewGoalSchema,
 } from "./goals.ts";
