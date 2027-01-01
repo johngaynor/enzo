@@ -12,7 +12,7 @@ When to use each token and component. Hive's agents follow this file, so keep it
 
 ## What Enzo looks like
 
-A calm console: warm graphite greys, compact rows, ink for data, and one racing red mark that only ever means "you are here". Enzo shows facts. It never scores a day, celebrates or nudges.
+A calm console: warm graphite greys, compact rows, ink for data, and one racing red mark that means "you are here" everywhere but on the dial, Enzo's logo. Enzo shows facts. It never scores a day, celebrates or nudges.
 
 ## Words
 
@@ -26,14 +26,14 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 
 ## Colour
 
-- **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot.
+- **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot. `muted` is the ground of a question in a chat.
 - **Text has two levels:** `foreground` for names, values and headings, and `muted-foreground` for labels, dates, context and finished work. Nothing lighter.
 - **`primary` is ink, not the accent.** It fills the one primary button on a screen, a checked box, the picked day in a date picker and the pressed rating in a rating row.
-- **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status.
+- **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status. The one other meaning of red is on the `Dial`, where `needle` is effort near the limit.
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
 - **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
-- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales and the target mark on a progress bar, and `needle` is the one position mark on a chart. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
+- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales and the target mark on a progress bar, and `needle` is the one position mark on a chart, and is used nowhere else but on the `Dial`. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
 - **`border` is a decorative hairline.** `input` is the edge of a control, and the underline of a link in a detail list or a card's caption.
 
 ## Type
@@ -41,6 +41,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - One family, Inter. `font-mono` is for timestamps and identifiers only.
 - Numbers are tabular everywhere, which the base styles set.
 - `text-ui` is the working size: 13px in compact and 14px in comfortable. `text-xs` (12px) is the floor.
+- `text-sm` (14px) is for what is read and typed in a chat, in both densities. Only the chat components use it.
 - `text-display` (56px) is the one headline figure of a record, and `text-display-sm` (44px) is the same below 768px. `text-figure` (26px) is one of several figures. All three are semibold, and only `Figure` uses them.
 - One page title per screen (`text-2xl font-semibold`), with card headings at `text-lg font-semibold`. The one exception is the `h1` of a `FullPageMessage`, which is `text-lg font-semibold` too.
 - Weights are 400, 500 and 600 only.
@@ -48,7 +49,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs, menus, toasts, notes, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow, a detail list or a card's caption, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-lg` for buttons, inputs, menus, toasts, notes, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow, a detail list or a card's caption, and `rounded-xl` for cards, popovers, dialogs, and the question and the box of a chat. `rounded-full` is for state dots and rings only.
 - `rounded-md` is for a choice inside Tabs or a select's list, and an item in a menu. `shadow-ring` is the thin edge of the picked one in Tabs.
 - Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`, and a lifted row has `shadow-raised`.
 
@@ -80,6 +81,7 @@ Checks off a task or a deliverable, or turns a setting on.
 Puts the navigation around a screen: a rail on the left from 768px wide, and a tab bar with a top bar below that.
 
 - **Every screen sits in one.** The web app's shell renders it once, around whichever screen is open.
+- **It shows the `Dial` before the word "Enzo",** at 24px in the rail and 20px in the phone's top bar. The dial revs once when the app opens, and a screen never adds another.
 - **`items` are the places John goes every day,** such as Today and Goals. Four at most, so that the tabs fit a phone.
 - **`footItems` are for the rest,** such as Settings. They sit at the foot of the rail, and on the phone as icons at the top right.
 - **A label is one word** in sentence case, and its icon is from Lucide.
@@ -87,6 +89,17 @@ Puts the navigation around a screen: a rail on the left from 768px wide, and a t
 - **`link` is a link element with an address** and no content, class or `aria-current` of its own. The layout adds those.
 - **`current` is the id of the item that the screen belongs to.** Leave it out when the screen belongs to none, such as a page that isn't found.
 - **A screen brings no outer padding or width,** since the layout gives both, with the gap between the screen's parts.
+
+### Dial
+
+Enzo's logo: eleven rev ticks around a core.
+
+- **One per screen, beside the word "Enzo".** The `PageLayout` already has it. A `FullPageMessage` shows the word alone.
+- **Never smaller than 16px.** Its `className` gives its size, and it is 24px with none.
+- **Red on the dial means effort near the limit.** This is the one place where `needle` is not a position on a chart.
+- **It never shows that a screen is loading.** Use the `Loader` for that.
+- **`startup`** plays one rev when the app opens, and never loops. It lasts 3.57s, longer than `--duration-slow`, as only the Loader's loop also does. Under reduced motion it doesn't play, and the dial shows at rest.
+- **A screen reader hears "Enzo".** Where the word stands beside it, hide the dial with `aria-hidden`, so that the name isn't read twice.
 
 ### Card
 
@@ -128,7 +141,7 @@ Shows that content is on its way, as a run of lit ticks that travels round the d
 - **For a wait under about 300ms nothing shows.** The router's `defaultPendingMs` already does this for a screen.
 - **`size`** is `small` (16px) beside a line of text, the default (24px) in a card, and `large` (48px) on an empty screen.
 - **`label`** says what is loading, such as "Loading today". Only a screen reader hears it.
-- **Its loop lasts 1.6s,** the one motion longer than `--duration-slow`. Under reduced motion it stands still.
+- **Its loop lasts 1.6s,** longer than `--duration-slow`, as only the `Dial`'s startup also does. Under reduced motion it stands still.
 
 ### Note
 
@@ -515,3 +528,40 @@ Reports what the app just did, at the bottom of the window, and then goes by its
 - **One shows at a time.** A new one takes the place of the one before.
 - **A failure isn't a toast.** It shows where it happened, such as the `error` of a text field or an `ErrorMessage` in a dialog.
 - **One `ToastProvider`** goes around the whole app. `useToast()` inside it gives the function that shows a toast.
+
+### Chat question
+
+Shows what John asked in a chat, at the right of the column.
+
+- **`children`** is the text as he typed it, with its lines.
+- **Its place and its ground say who spoke,** so it has no avatar, name or time. It is never wider than 80 percent of the column.
+
+### Chat answer
+
+Shows Enzo's answer to a chat question, as plain text on the page with no bubble.
+
+- **`children`** are plain `<p>`s and `<ul>`s with no class, which the answer styles itself.
+- **An `<li>` is a short text,** or two `<span>`s: a name, and its detail at the right, such as "Run the race" and "Due 1 June · no tasks yet".
+- **`source`** is one small line under the answer that says what it was made from: "From: your goals, and the deliverables of Run a half marathon". Leave it out when the answer was made from nothing of John's.
+- While an answer is in progress, a chat status says what is being done.
+
+### Chat status
+
+Says in one line what is being done while an answer is in progress, such as "Reading Run a half marathon".
+
+- **`children`** starts with a verb and names the thing, with no full stop and no dots.
+- **It stands where the answer will be,** and goes once there is something to read. There is no spinner beside it.
+- **A screen reader announces it** each time that it changes.
+- For the state that a goal or a deliverable is in, use a status label.
+
+### Chat box
+
+Asks for a question in a chat. It is a text area with one button, which sends the question, or stops the answer while one is in progress.
+
+- **Return sends, and Shift and Return adds a line.** A box with nothing but spaces can't be sent.
+- **Send is the screen's one `primary`.** Stop is `secondary`.
+- **`label`** says what the box is for, such as "Ask Enzo". Only a screen reader hears it, so **`placeholder`** invites: "Ask about your goals and tasks". Keep that short enough for one line on a phone.
+- **The screen holds the `value`,** and empties it in `onSend`, which gets the text as it was typed.
+- **`busy`** is for while an answer is in progress. The next question can be typed already, but Return does nothing, and only the button calls `onStop`.
+- **`note`** is one or two small, plain sentences under the box on what John should know before he asks, such as "Enzo can read your data and can't change it." Leave it out when there is nothing to say.
+- **It starts at one line,** grows with the text to six, and then scrolls. For a few sentences in a form, use a text area.

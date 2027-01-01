@@ -31,6 +31,13 @@ install:
 dev:
     npm run dev
 
+# Fill the database of `just dev`, ~/.enzo-dev/enzo.db, with made-up goals,
+# deliverables and tasks. Replaces everything that is in it, also while
+# `just dev` runs, and never touches real data.
+[no-exit-message]
+seed:
+    @cd apps/server && node --import tsx src/seed/cli.ts
+
 # Open the design system gallery: every token and component, in both modes.
 gallery:
     npm run gallery --workspace @enzo/ui

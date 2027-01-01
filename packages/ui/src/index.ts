@@ -13,6 +13,10 @@ export {
   CardSubheading,
   type CardSubheadingProps,
 } from "./components/card/Card.tsx";
+export { ChatAnswer, type ChatAnswerProps } from "./components/chat-answer/ChatAnswer.tsx";
+export { ChatBox, type ChatBoxProps } from "./components/chat-box/ChatBox.tsx";
+export { ChatQuestion, type ChatQuestionProps } from "./components/chat-question/ChatQuestion.tsx";
+export { ChatStatus, type ChatStatusProps } from "./components/chat-status/ChatStatus.tsx";
 export { Checkbox, type CheckboxProps } from "./components/checkbox/Checkbox.tsx";
 export { Columns, type ColumnsProps } from "./components/columns/Columns.tsx";
 export {
@@ -40,6 +44,7 @@ export {
   DetailList,
   type DetailListProps,
 } from "./components/detail-list/DetailList.tsx";
+export { Dial, type DialProps } from "./components/dial/Dial.tsx";
 export { Dialog, type DialogProps } from "./components/dialog/Dialog.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
 export { ErrorMessage, type ErrorMessageProps } from "./components/error-message/ErrorMessage.tsx";
