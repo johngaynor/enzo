@@ -41,7 +41,12 @@ export function weekAsOf(day: Day, now: Date): { week: Period; isFrozen: boolean
     throw noSuchWeeklySnapshot();
   }
   const week = periodOf("weekly", day);
-  return { week, isFrozen: now.getTime() >= periodFreezesAt(week).getTime() };
+  return { week, isFrozen: isWeekFrozen(week, now) };
+}
+
+/** Whether a week can't change any more at `now`. One that hasn't come yet isn't frozen. */
+export function isWeekFrozen(week: Period, now: Date): boolean {
+  return now.getTime() >= periodFreezesAt(week).getTime();
 }
 
 /**
