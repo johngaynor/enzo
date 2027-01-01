@@ -105,6 +105,20 @@ describe("PageLayout", () => {
     expect(links(topBar.content)).toEqual([]);
   });
 
+  it.each([
+    { name: "rail", sizeClass: "size-6" },
+    { name: "topBar", sizeClass: "size-5" },
+  ] as const)("has one dial before the word in the $name, for the eye only", (expected) => {
+    const { content } = render()[expected.name];
+    const dials = content.match(/<svg\b[^>]*data-slot="dial"[^>]*>/g) ?? [];
+    expect(dials).toHaveLength(1);
+    const dial = dials[0] ?? "";
+    expect(dial).toContain('aria-hidden="true"');
+    expect(dial).toContain("data-startup");
+    expect(classesOf(dial)).toContain(expected.sizeClass);
+    expect(content.indexOf(dial)).toBeLessThan(content.indexOf("</svg>Enzo<"));
+  });
+
   it("renders each item as the caller's own link, with the icon and the label inside", () => {
     const { html, rail, tabBar, topBar } = render();
     expect(ids(rail.content)).toEqual(["today", "goals", "settings"]);

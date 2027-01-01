@@ -40,6 +40,7 @@ export {
   DetailList,
   type DetailListProps,
 } from "./components/detail-list/DetailList.tsx";
+export { Dial, type DialProps } from "./components/dial/Dial.tsx";
 export { Dialog, type DialogProps } from "./components/dialog/Dialog.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
 export { ErrorMessage, type ErrorMessageProps } from "./components/error-message/ErrorMessage.tsx";
