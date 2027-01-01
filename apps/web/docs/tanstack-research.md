@@ -4,7 +4,7 @@ Researched on January 1, 2027. This is the reasoning and the sources behind `app
 
 ## 1. The decision: Start, or Router alone
 
-**Recommendation: TanStack Router and TanStack Query in the existing Vite app, without TanStack Start.** John hasn't confirmed this yet.
+**Decided: TanStack Router and TanStack Query in the existing Vite app, without TanStack Start.** John chose this on January 1, 2027, from the three options below.
 
 ### What Start is
 
@@ -14,17 +14,17 @@ Start is TanStack Router plus a server. Its own overview lists what it adds: ful
 
 ### Why those features don't fit Enzo
 
-| Start adds            | Enzo's position                                                                                   |
-| --------------------- | ------------------------------------------------------------------------------------------------- |
-| SSR and streaming     | One person on a home network. No search engines, no slow first visit to fix                       |
-| Server functions      | The PRD puts every operation in Fastify, so that version 2's AI can call the same ones            |
-| Server routes         | Fastify is the API                                                                                |
-| Middleware, sessions  | No sign-in                                                                                        |
-| A server build        | The PRD has one server on one address, and Fastify serves the web app                             |
+| Start adds           | Enzo's position                                                                        |
+| -------------------- | -------------------------------------------------------------------------------------- |
+| SSR and streaming    | One person on a home network. No search engines, no slow first visit to fix            |
+| Server functions     | The PRD puts every operation in Fastify, so that version 2's AI can call the same ones |
+| Server routes        | Fastify is the API                                                                     |
+| Middleware, sessions | No sign-in                                                                             |
+| A server build       | The PRD has one server on one address, and Fastify serves the web app                  |
 
 ### What the three options look like
 
-**A. Router in the Vite app (recommended).** `vite build` writes `dist/index.html` and assets. Fastify serves that folder and returns `index.html` for any path that isn't `/api` or a file. Tried in a scratch project with Vite 8.4.6 and TypeScript 7.1.2: it builds, splits each route into its own chunk, and type-checks.
+**A. Router in the Vite app (chosen).** `vite build` writes `dist/index.html` and assets. Fastify serves that folder and returns `index.html` for any path that isn't `/api` or a file. Tried in a scratch project with Vite 8.4.6 and TypeScript 7.1.2: it builds, splits each route into its own chunk, and type-checks.
 
 **B. Start in SPA mode.** Set `tanstackStart({ spa: { enabled: true } })`. Tried in a scratch project with Start 1.170.3:
 
@@ -39,7 +39,7 @@ Start is TanStack Router plus a server. Its own overview lists what it adds: ful
 
 Little. Start uses the same `src/routes` files, the same `createFileRoute`, and the same loader and search param APIs. Moving to Start means swapping the Vite plugin, turning `router.tsx` into a `getRouter()` function, and adding `<html>`, `HeadContent` and `Scripts` to the root route.
 
-### If Start is chosen anyway
+### If Enzo moves to Start later
 
 Most of `CLAUDE.md` stands. These change:
 
@@ -101,26 +101,26 @@ Most of `CLAUDE.md` stands. These change:
 
 ### Versions checked on npm
 
-| Package                   | Latest   | Notes                                      |
-| ------------------------- | -------- | ------------------------------------------ |
-| `@tanstack/react-router`  | 1.172.1  | React 18 or 19                             |
-| `@tanstack/router-plugin` | 1.170.3  | Vite 6 or later                            |
-| `@tanstack/react-query`   | 5.109.0  |                                            |
-| `@tanstack/react-start`   | 1.170.3  | Vite 8 or later. Only if Start is chosen   |
-| `zod`                     | 4.6.7    |                                            |
-| `vite-plugin-pwa`         | 2.0.0    | Lists Vite 8 as supported                  |
+| Package                   | Latest  | Notes                                                |
+| ------------------------- | ------- | ---------------------------------------------------- |
+| `@tanstack/react-router`  | 1.172.1 | React 18 or 19                                       |
+| `@tanstack/router-plugin` | 1.170.3 | Vite 6 or later                                      |
+| `@tanstack/react-query`   | 5.109.0 |                                                      |
+| `@tanstack/react-start`   | 1.170.3 | Vite 8 or later. Not used. Listed for the comparison |
+| `zod`                     | 4.6.7   |                                                      |
+| `vite-plugin-pwa`         | 2.0.0   | Lists Vite 8 as supported                            |
 
 ## 3. Advice left out on purpose
 
-| Common advice                                  | Why Enzo skips it                                                        |
-| ---------------------------------------------- | ------------------------------------------------------------------------ |
-| Server functions for data access               | Fastify owns every operation                                             |
-| Guard routes in `beforeLoad` for sign-in       | No sign-in                                                               |
-| SSR, streaming and prerendering                | Nothing to gain for one person on a home network                         |
-| The TanStack ESLint plugins                    | Enzo lints with Biome. The rules they enforce are written in `CLAUDE.md` |
-| A global store for app state                   | Query holds server data and the URL holds view state                     |
-| Persisting the query cache for offline use     | The PRD says the app shows nothing stale when the server is unreachable  |
-| Splitting loaders into their own chunks        | The docs warn against it                                                 |
+| Common advice                              | Why Enzo skips it                                                        |
+| ------------------------------------------ | ------------------------------------------------------------------------ |
+| Server functions for data access           | Fastify owns every operation                                             |
+| Guard routes in `beforeLoad` for sign-in   | No sign-in                                                               |
+| SSR, streaming and prerendering            | Nothing to gain for one person on a home network                         |
+| The TanStack ESLint plugins                | Enzo lints with Biome. The rules they enforce are written in `CLAUDE.md` |
+| A global store for app state               | Query holds server data and the URL holds view state                     |
+| Persisting the query cache for offline use | The PRD says the app shows nothing stale when the server is unreachable  |
+| Splitting loaders into their own chunks    | The docs warn against it                                                 |
 
 ## 4. My own judgement, not from a source
 

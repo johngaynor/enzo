@@ -2,7 +2,7 @@
 
 Rules for building `apps/web`. They add to the root `CLAUDE.md` and to `packages/ui/RULES.md`. The research behind them, with sources, is in [`docs/tanstack-research.md`](docs/tanstack-research.md).
 
-> **Not yet decided.** These rules assume the recommended setup: TanStack Router and TanStack Query in the existing Vite app, without TanStack Start. John hasn't confirmed that. Nothing here is installed yet. If Start is chosen, the research doc lists what changes, and most rules below stay the same.
+The web app uses TanStack Router and TanStack Query in the existing Vite app, without TanStack Start. John chose this on January 1, 2027. Neither is installed yet, so the first routing card adds them.
 
 ## The shape of the app
 
