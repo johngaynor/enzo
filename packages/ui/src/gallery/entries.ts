@@ -28,6 +28,7 @@ import { settingRowGallery } from "../components/setting-row/SettingRow.gallery.
 import { sortableListGallery } from "../components/sortable-list/SortableList.gallery.tsx";
 import { statusLabelGallery } from "../components/status-label/StatusLabel.gallery.tsx";
 import { stepperGallery } from "../components/stepper/Stepper.gallery.tsx";
+import { tableGallery } from "../components/table/Table.gallery.tsx";
 import { tabsGallery } from "../components/tabs/Tabs.gallery.tsx";
 import { textAreaGallery } from "../components/text-area/TextArea.gallery.tsx";
 import { textFieldGallery } from "../components/text-field/TextField.gallery.tsx";
@@ -58,6 +59,7 @@ export const entries: GalleryEntry[] = [
   dayBarsGallery,
   figureGallery,
   factListGallery,
+  tableGallery,
   countListGallery,
   detailListGallery,
   labelledTextGallery,

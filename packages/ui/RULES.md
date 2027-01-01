@@ -292,6 +292,18 @@ Shows a few facts to read, such as the tasks done on a day, each a name with a m
 - **`empty`** stands in place of the list when there are no facts. It is an en dash and what there is none of, with no full stop: "– No tasks done".
 - **Several lists of one record go in a `FactColumns`.** It sets them side by side where each has at least 280px, and in one column otherwise, as on the phone.
 
+### Table
+
+Shows several facts about each of a few things, such as the progress, pace and target date of each goal, under a heading for each column.
+
+- **Use it to read and compare,** where nothing can be pressed. For one fact about each thing, use a fact list. For things that John opens, checks off or moves, use list rows in a card.
+- **`label`** says what the table shows, such as "Goals and how they stand". Only a screen reader hears it. The table brings no heading, so in a `FrozenRecord` a `FrozenRecordTitle` stands over it.
+- **`columns`** are the headings, each a word or two in sentence case, such as "Target date". No two are the same.
+- **A row's `cells`** are one for each column: short text or a `StatusLabel`. The first is the thing's name. It wraps, and is at least 168px wide. The others stay on one line.
+- **An empty cell** is an en dash, and a count reads "2/5".
+- **`empty`** stands in place of the table when there are no rows. It is an en dash and what there is none of, with no full stop: "– No goals".
+- On a narrow window it scrolls sideways inside itself, names included, and takes the focus so that the arrow keys scroll it too.
+
 ### Detail list
 
 Shows labelled facts about the one thing that a card is about, such as a goal's target date, each a muted label with its value at the right.

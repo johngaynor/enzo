@@ -4,6 +4,8 @@ import {
   type Day,
   daysIn,
   freezesAt,
+  type MonthlySnapshot,
+  type MonthlySnapshotContent,
   periodFreezesAt,
   periodOf,
   type WeeklySnapshot,
@@ -172,6 +174,85 @@ const januaryWeek = week(
   },
 );
 
+/** The address that the API gives a month at, by its 1st. */
+const monthPathOf = (first: Day) => `/api/snapshots/monthly/${first}`;
+
+/** What the API gives for the month that starts on this day, with made-up content. */
+function month(
+  first: Day,
+  isFrozen: boolean,
+  lists: Partial<MonthlySnapshotContent> = {},
+): MonthlySnapshot {
+  const due = lists.deliverablesDue ?? [];
+  return {
+    kind: "monthly",
+    periodStart: first,
+    isFrozen,
+    freezesAt: periodFreezesAt(periodOf("monthly", first)).toISOString(),
+    content: {
+      counts: {
+        due: due.length,
+        delivered: due.filter(({ finishedOn }) => finishedOn !== null).length,
+      },
+      deliverablesDue: due,
+      dueDatesMoved: [],
+      goals: [],
+      ...lists,
+    },
+  };
+}
+
+/** January, with the titles of the prototype, and two goals that have no deliverables. */
+const januaryLists: Partial<MonthlySnapshotContent> = {
+  deliverablesDue: [
+    { id: 30, title: "Build a 10 km base", dueDate: "2027-01-03", finishedOn: "2027-01-02" },
+    { id: 32, title: "Chapter 2 draft", dueDate: "2027-01-09", finishedOn: "2027-01-09" },
+    { id: 31, title: "Buy race shoes", dueDate: "2027-01-10", finishedOn: "2027-01-08" },
+    { id: 37, title: "Finish lessons 1 to 20", dueDate: "2027-01-10", finishedOn: null },
+    { id: 39, title: "Clear the spare room", dueDate: "2027-01-14", finishedOn: null },
+    { id: 36, title: "Chapter 3 draft", dueDate: "2027-01-19", finishedOn: null },
+  ],
+  dueDatesMoved: [
+    { id: 34, title: "Complete a 10-mile run", from: "2027-02-07", to: "2027-02-14" },
+    { id: 36, title: "Chapter 3 draft", from: "2027-01-12", to: "2027-01-19" },
+    { id: 39, title: "Clear the spare room", from: "2027-01-31", to: "2027-01-14" },
+  ],
+  goals: [
+    {
+      id: 3,
+      title: "Renew the passport",
+      targetDate: "2027-02-20",
+      status: "dropped",
+      progress: { finished: 0, total: 0 },
+      pace: null,
+    },
+    {
+      id: 5,
+      title: "Run a half marathon",
+      targetDate: "2027-03-28",
+      status: "active",
+      progress: { finished: 2, total: 5 },
+      pace: "on_pace",
+    },
+    {
+      id: 6,
+      title: "Plant the garden",
+      targetDate: "2027-04-30",
+      status: "active",
+      progress: { finished: 0, total: 0 },
+      pace: null,
+    },
+    {
+      id: 2,
+      title: "Pass the Spanish B1 exam",
+      targetDate: "2027-06-12",
+      status: "active",
+      progress: { finished: 1, total: 5 },
+      pace: "off_pace",
+    },
+  ],
+};
+
 const texts = (elements: Iterable<Element>) => [...elements].map((element) => element.textContent);
 
 /** What the record on the page says, part by part. */
@@ -204,9 +285,31 @@ const BEFORE = "Show the day before";
 const AFTER = "Show the day after";
 const WEEK_BEFORE = "Show the week before";
 const WEEK_AFTER = "Show the week after";
+const MONTH_BEFORE = "Show the month before";
+const MONTH_AFTER = "Show the month after";
 
-/** What nothing in a record may be. */
+/** What nothing in a record may be, but for a table, which takes the focus to scroll. */
 const CONTROLS = "a, button, input, select, textarea, [tabindex], [contenteditable]";
+
+/** The month's goals: their heading, and the table's rows with its headings first. */
+function readGoals(article: Element) {
+  return {
+    title: article.querySelector('[data-slot="frozen-record-title"]')?.textContent,
+    rows: [...article.querySelectorAll("tr")].map((row) => texts(row.children)),
+  };
+}
+
+/** What `readGoals` gives for `januaryLists`. */
+const januaryGoals = {
+  title: "Goals",
+  rows: [
+    ["Goal", "Progress", "Pace", "Target date"],
+    ["Renew the passport", "–", "Dropped", "20 Feb"],
+    ["Run a half marathon", "2/5", "On pace", "28 Mar"],
+    ["Plant the garden", "–", "–", "30 Apr"],
+    ["Pass the Spanish B1 exam", "1/5", "Off pace", "12 Jun"],
+  ],
+};
 
 /** The week's bars: what a screen reader hears, and the day that is marked as today. */
 function readBars(article: Element) {
@@ -220,7 +323,7 @@ function readBars(article: Element) {
   };
 }
 
-/** The day or the week that stands between the two steps. */
+/** The day, the week or the month that stands between the two steps. */
 const steppedTo = () => document.querySelector('[data-slot="stepper"]')?.textContent;
 
 /** The labels of the tabs that are picked. */
@@ -228,11 +331,11 @@ const pickedTabs = () => texts(document.querySelectorAll('[aria-pressed="true"]'
 
 const kinds = [
   { kind: "weekly", tab: "Weekly", sentence: "No snapshot of 11 to 17 Jan." },
-  { kind: "monthly", tab: "Monthly", sentence: "No monthly snapshots yet." },
+  { kind: "monthly", tab: "Monthly", sentence: "No snapshot of January 2027." },
   { kind: "quarterly", tab: "Quarterly", sentence: "No quarterly snapshots yet." },
 ];
 /** The kinds that the screen doesn't show yet. */
-const emptyKinds = kinds.filter(({ kind }) => kind !== "weekly");
+const emptyKinds = kinds.filter(({ kind }) => kind === "quarterly");
 
 afterEach(() => {
   vi.useRealTimers();
@@ -473,40 +576,158 @@ describe("the Snapshots screen", () => {
     );
   });
 
-  it("steps a week at a time, over one with no snapshot, and keeps the week in the address", async () => {
-    const answers = {
-      [weekPathOf("2027-01-04")]: januaryWeek,
-      [weekPathOf("2026-12-21")]: week("2026-12-21", true),
-    };
+  it.each([
+    "/snapshots?kind=monthly",
+    // Any day of the month will do.
+    "/snapshots?kind=monthly&period=2027-01-31",
+  ])("shows the current month so far at %s", async (path) => {
+    const { server } = renderApp({
+      path,
+      now: new Date(2027, 0, 14, 9, 0),
+      answers: { [monthPathOf("2027-01-01")]: month("2027-01-01", false, januaryLists) },
+    });
+
+    const record = await readRecord();
+    expect(titles()).toEqual(["Snapshots"]);
+    expect(pickedTabs()).toEqual(["Monthly"]);
+    expect(steppedTo()).toBe("January 2027");
+    expect(record.article.classList).toContain("bg-card");
+    expect(record.article.classList).not.toContain("bg-surface-frozen");
+    expect(record.headline).toEqual([
+      "Monthly snapshot · January 2027",
+      "3 of 6",
+      "deliverables due this month are delivered",
+    ]);
+    expect(record.mark).toBe("Not yet frozen. Freezes Mon 1 Feb, 12:00");
+    expect(record.lists).toEqual([
+      {
+        title: "Due this month",
+        rows: [
+          ["Build a 10 km base", "Due 3 Jan · Finished 2 Jan"],
+          ["Chapter 2 draft", "Due 9 Jan · Finished 9 Jan"],
+          ["Buy race shoes", "Due 10 Jan · Finished 8 Jan"],
+          ["Finish lessons 1 to 20", "Due 10 Jan · Not finished"],
+          // Due today, so there is still time.
+          ["Clear the spare room", "Due 14 Jan"],
+          ["Chapter 3 draft", "Due 19 Jan"],
+        ],
+      },
+      {
+        title: "Moved due dates",
+        rows: [
+          ["Complete a 10-mile run", "7 Feb to 14 Feb +7 days"],
+          ["Chapter 3 draft", "12 Jan to 19 Jan +7 days"],
+          ["Clear the spare room", "31 Jan to 14 Jan −17 days"],
+        ],
+      },
+    ]);
+    expect(readGoals(record.article)).toEqual(januaryGoals);
+    expect(screen.getByText("Off pace").classList).toContain("text-state-off-track");
+    expect(new Set(server.requests.map((request) => request.path))).toEqual(
+      new Set([monthPathOf("2027-01-01")]),
+    );
+  });
+
+  it("shows a frozen month with the same parts, and nothing to press", async () => {
+    const { server } = renderApp({
+      path: "/snapshots?kind=monthly&period=2027-01-20",
+      answers: { [monthPathOf("2027-01-01")]: month("2027-01-01", true, januaryLists) },
+    });
+
+    const record = await readRecord();
+    expect(steppedTo()).toBe("January 2027");
+    expect(record.article.classList).toContain("bg-surface-frozen");
+    expect(record.headline).toEqual([
+      "Monthly snapshot · January 2027",
+      "3 of 6",
+      "deliverables due this month are delivered",
+    ]);
+    expect(record.mark).toBe("Frozen Mon 1 Feb, 12:00");
+    expect(record.lists.map(({ title, rows }) => [title, rows.length])).toEqual([
+      ["Due this month", 6],
+      ["Moved due dates", 3],
+    ]);
+    expect(record.lists[0]?.rows.at(-1)).toEqual(["Chapter 3 draft", "Due 19 Jan · Not finished"]);
+    expect(readGoals(record.article)).toEqual(januaryGoals);
+    // Only the table, which scrolls by keyboard.
+    expect([...record.article.querySelectorAll(CONTROLS)]).toEqual([
+      screen.getByRole("region", { name: "Goals and how they stand" }),
+    ]);
+    expect(server.requests.map((request) => request.path)).toEqual([monthPathOf("2027-01-01")]);
+  });
+
+  it("shows a dash and three sentences for a month with nothing in it", async () => {
+    renderApp({
+      path: "/snapshots?kind=monthly&period=2026-12-01",
+      answers: { [monthPathOf("2026-12-01")]: month("2026-12-01", true) },
+    });
+
+    const { article, headline, lists } = await readRecord();
+    expect(headline[1]).toBe("–");
+    expect(lists).toEqual([
+      { title: "Due this month", rows: [], empty: "– No deliverables due" },
+      { title: "Moved due dates", rows: [], empty: "– No due dates moved" },
+    ]);
+    expect(readGoals(article)).toEqual({ title: "Goals", rows: [] });
+    expect(screen.getByText("– No goals")).toBeTruthy();
+  });
+
+  it.each([
+    {
+      name: "week",
+      kind: "weekly",
+      eyebrow: "Weekly snapshot",
+      start: "2027-01-06",
+      answers: {
+        [weekPathOf("2027-01-04")]: januaryWeek,
+        [weekPathOf("2026-12-21")]: week("2026-12-21", true),
+      },
+      last: { period: "2027-01-04", shown: "4 to 10 Jan" },
+      between: { period: "2026-12-28", shown: "28 Dec 2026 to 3 Jan" },
+      first: { period: "2026-12-21", shown: "21 to 27 Dec 2026" },
+    },
+    {
+      name: "month",
+      kind: "monthly",
+      eyebrow: "Monthly snapshot",
+      start: "2027-01-20",
+      answers: {
+        [monthPathOf("2027-01-01")]: month("2027-01-01", true),
+        [monthPathOf("2026-11-01")]: month("2026-11-01", true),
+      },
+      last: { period: "2027-01-01", shown: "January 2027" },
+      between: { period: "2026-12-01", shown: "December 2026" },
+      first: { period: "2026-11-01", shown: "November 2026" },
+    },
+  ])("steps a $name at a time, over one with no snapshot, kept in the address", async (row) => {
+    const { name, kind, eyebrow, start, answers, last, between, first } = row;
     const { router, unmount } = renderApp({
-      path: "/snapshots?kind=weekly&period=2027-01-06",
+      path: `/snapshots?kind=${kind}&period=${start}`,
       answers,
     });
-    const expectWeek = async (monday: Day, name: string, sentence: string) => {
+    const expectPeriod = async ({ period, shown }: typeof last, sentence: string) => {
       await screen.findByText(sentence);
-      expect(steppedTo()).toBe(name);
-      expect(router.state.location.search).toEqual({ kind: "weekly", period: monday });
+      expect(steppedTo()).toBe(shown);
+      expect(router.state.location.search).toEqual({ kind, period });
     };
-    const step = async (label: string) =>
-      userEvent.click(await screen.findByRole("link", { name: label }));
-    const between = "28 Dec 2026 to 3 Jan";
-    const first = "21 to 27 Dec 2026";
+    const step = async (way: "before" | "after") =>
+      userEvent.click(await screen.findByRole("link", { name: `Show the ${name} ${way}` }));
 
-    await screen.findByText("Weekly snapshot · 4 to 10 Jan");
-    await step(WEEK_BEFORE);
-    await expectWeek("2026-12-28", between, `No snapshot of ${between}.`);
-    await step(WEEK_BEFORE);
-    await expectWeek("2026-12-21", first, `Weekly snapshot · ${first}`);
+    await screen.findByText(`${eyebrow} · ${last.shown}`);
+    await step("before");
+    await expectPeriod(between, `No snapshot of ${between.shown}.`);
+    await step("before");
+    await expectPeriod(first, `${eyebrow} · ${first.shown}`);
     const { href } = router.state.location;
-    await step(WEEK_AFTER);
-    await expectWeek("2026-12-28", between, `No snapshot of ${between}.`);
-    await step(WEEK_AFTER);
-    await expectWeek("2027-01-04", "4 to 10 Jan", "Weekly snapshot · 4 to 10 Jan");
+    await step("after");
+    await expectPeriod(between, `No snapshot of ${between.shown}.`);
+    await step("after");
+    await expectPeriod(last, `${eyebrow} · ${last.shown}`);
 
     unmount();
     renderApp({ path: href, answers });
-    await screen.findByText(`Weekly snapshot · ${first}`);
-    expect(steppedTo()).toBe(first);
+    await screen.findByText(`${eyebrow} · ${first.shown}`);
+    expect(steppedTo()).toBe(first.shown);
   });
 
   it("steps a day at a time, over a day with no snapshot, and keeps the day in the address", async () => {
@@ -591,6 +812,31 @@ describe("the Snapshots screen", () => {
       from: "the second week",
       search: "kind=weekly&period=0001-01-08",
       label: WEEK_BEFORE,
+      canStep: true,
+    },
+    { from: "the current month", search: "kind=monthly", label: MONTH_AFTER, canStep: false },
+    {
+      from: "a later month",
+      search: "kind=monthly&period=2027-04-01",
+      label: MONTH_AFTER,
+      canStep: false,
+    },
+    {
+      from: "the month before",
+      search: "kind=monthly&period=2027-02-28",
+      label: MONTH_AFTER,
+      canStep: true,
+    },
+    {
+      from: "the first month",
+      search: "kind=monthly&period=0001-01-31",
+      label: MONTH_BEFORE,
+      canStep: false,
+    },
+    {
+      from: "the second month",
+      search: "kind=monthly&period=0001-02-01",
+      label: MONTH_BEFORE,
       canStep: true,
     },
   ])("has a link to “$label” from $from: $canStep", async ({ search, label, canStep }) => {
@@ -816,7 +1062,14 @@ describe("the Snapshots screen", () => {
     expect(screen.queryByText(/^No snapshot of/)).toBeNull();
   });
 
-  it.each([
+  const answerOf = { daily: snapshot, weekly: week, monthly: month };
+  it.each<{
+    kind: keyof typeof answerOf;
+    day: Day;
+    isFrozen: boolean;
+    seconds: number;
+    requests: number;
+  }>([
     { kind: "daily", day: "2027-01-12", isFrozen: true, seconds: 11, requests: 1 },
     { kind: "daily", day: "2027-01-12", isFrozen: true, seconds: 240, requests: 1 },
     { kind: "daily", day: "2027-03-10", isFrozen: false, seconds: 5, requests: 1 },
@@ -824,13 +1077,14 @@ describe("the Snapshots screen", () => {
     // Longer than the cache keeps an answer that no screen shows, unless it is told to.
     { kind: "weekly", day: "2027-01-04", isFrozen: true, seconds: 360, requests: 1 },
     { kind: "weekly", day: "2027-03-08", isFrozen: false, seconds: 11, requests: 2 },
+    { kind: "monthly", day: "2027-01-01", isFrozen: true, seconds: 360, requests: 1 },
   ])("asks $requests time(s) for $kind $day opened twice, $seconds seconds apart", async (row) => {
     const { kind, day, isFrozen, seconds, requests } = row;
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const path = kind === "daily" ? pathOf(day) : weekPathOf(day);
+    const path = `/api/snapshots/${kind}/${day}`;
     const { router, server } = renderApp({
       path: `/snapshots?kind=${kind}&period=${day}`,
-      answers: { [path]: kind === "daily" ? snapshot(day, isFrozen) : week(day, isFrozen) },
+      answers: { [path]: answerOf[kind](day, isFrozen) },
     });
     const asked = () =>
       server.requests.filter((request: StubRequest) => request.path === path).length;
