@@ -28,7 +28,7 @@ type OwnDeliverable = Partial<DeliverableWithState> &
 
 /** A made-up deliverable. */
 function deliverable(own: OwnDeliverable): DeliverableWithState {
-  return { finishedOn: null, notes: null, dueAfterGoalTarget: false, ...own };
+  return { finishedOn: null, notes: null, dueAfterGoalTarget: false, movedFrom: null, ...own };
 }
 
 const marathon = goal({ id: 5, title: "Run a half marathon", targetDate: "2027-03-12" });
@@ -257,6 +257,33 @@ describe("the Timeline screen", () => {
       },
       { name: "Chapter 7 draft", heads: false, status: "Upcoming", bars: [], target: [] },
     ]);
+  });
+
+  it.each([
+    {
+      from: "a day in the quarter",
+      movedFrom: "2027-02-07",
+      heard: ", moved from Sun 7 Feb",
+      marks: [0, 1],
+    },
+    { from: "no day", movedFrom: null, heard: "", marks: [0, 0] },
+    {
+      from: "a day before the quarter",
+      movedFrom: "2026-12-20",
+      heard: ", moved from Sun 20 Dec 2026",
+      marks: [0, 0],
+    },
+  ])("says where a due date moved from, and marks it in the quarter: $from", async (row) => {
+    await openTimeline([marathon], [{ ...longRun, movedFrom: row.movedFrom }]);
+
+    expect(rows().map(({ bars }) => bars)).toEqual([
+      ["Run a half marathon, Fri 1 Jan to Fri 12 Mar"],
+      [`Complete a 10-mile run, in progress, Mon 4 Jan to Sun 14 Feb${row.heard}`],
+    ]);
+    const marks = all("timeline-row").map((each) => all("timeline-moved-from", each).length);
+    expect(marks).toEqual(row.marks);
+    const isNamed = texts("timeline-legend-item").includes("Due date before it moved");
+    expect(isNamed).toBe(row.marks.includes(1));
   });
 
   it("shows the quarter that the clock is in", async () => {
