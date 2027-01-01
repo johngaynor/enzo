@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { isDay, moveDay, openingDay, showDay, showMonth, weeksOf } from "./days.ts";
+import {
+  daysBetween,
+  isDay,
+  monthsIn,
+  moveDay,
+  openingDay,
+  showDay,
+  showMonth,
+  weeksOf,
+} from "./days.ts";
 
 describe("isDay", () => {
   it.each([
@@ -45,6 +54,49 @@ describe("showMonth", () => {
     { day: "2026-12-31", shown: "December 2026" },
   ])("names the month of $day $shown", ({ day, shown }) => {
     expect(showMonth(day)).toBe(shown);
+  });
+});
+
+describe("daysBetween", () => {
+  it.each([
+    { from: "2027-01-14", to: "2027-01-14", days: 0 },
+    { from: "2027-01-14", to: "2027-01-13", days: -1 },
+    { from: "2026-12-31", to: "2027-01-01", days: 1 },
+    { from: "2027-02-28", to: "2027-03-01", days: 1 },
+    { from: "2028-02-28", to: "2028-03-01", days: 2 },
+    // Over the day that the clocks change.
+    { from: "2027-03-01", to: "2027-04-01", days: 31 },
+  ])("counts $days from $from to $to", ({ from, to, days }) => {
+    expect(daysBetween(from, to)).toBe(days);
+  });
+});
+
+describe("monthsIn", () => {
+  it.each([
+    {
+      from: "2026-12-30",
+      to: "2027-02-01",
+      months: [
+        { month: "2026-12", name: "December", days: 2 },
+        { month: "2027-01", name: "January", days: 31 },
+        { month: "2027-02", name: "February", days: 1 },
+      ],
+    },
+    {
+      from: "2028-02-01",
+      to: "2028-03-31",
+      months: [
+        { month: "2028-02", name: "February", days: 29 },
+        { month: "2028-03", name: "March", days: 31 },
+      ],
+    },
+    {
+      from: "2027-01-10",
+      to: "2027-01-12",
+      months: [{ month: "2027-01", name: "January", days: 3 }],
+    },
+  ])("gives the months from $from to $to", ({ from, to, months }) => {
+    expect(monthsIn(from, to)).toEqual(months);
   });
 });
 
