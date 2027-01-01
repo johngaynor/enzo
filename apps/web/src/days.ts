@@ -1,4 +1,8 @@
-import { type Day, dayOf } from "@enzo/shared";
+import { type Day, dayOf, quarterNumber } from "@enzo/shared";
+
+/** The first and the last day that the timeline in `@enzo/ui` can draw. */
+export const firstTimelineDay: Day = "0001-01-01";
+export const lastTimelineDay: Day = "9999-12-31";
 
 // Not `Intl`, which writes "Sept" in some browsers. The date picker writes "Sep".
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -40,7 +44,15 @@ export function dayAndTime(moment: Date, today: Day): string {
   return `${weekdayDay(dayOf(moment), today)}, ${timeOf(moment)}`;
 }
 
-/** The calendar quarter that a moment is in, in local time, such as "Quarter 1, 2027". */
-export function quarterOf(now: Date): string {
-  return `Quarter ${Math.floor(now.getMonth() / 3) + 1}, ${now.getFullYear()}`;
+/** The calendar quarter that a day is in, such as "Quarter 1, 2027". */
+export function quarterOf(day: Day): string {
+  return `Quarter ${quarterNumber(day)}, ${yearOf(day)}`;
 }
+
+/** The months from one day to another in the same year, such as "Apr to Jun 2027". */
+export function monthRange(start: Day, end: Day): string {
+  return `${monthOf(start)} to ${monthOf(end)} ${yearOf(end)}`;
+}
+
+const yearOf = (day: Day) => Number(day.slice(0, 4));
+const monthOf = (day: Day) => months[Number(day.slice(5, 7)) - 1];
