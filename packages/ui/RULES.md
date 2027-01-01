@@ -28,7 +28,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 
 - **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot.
 - **Text has two levels:** `foreground` for names, values and headings, and `muted-foreground` for labels, dates, context and finished work. Nothing lighter.
-- **`primary` is ink, not the accent.** It fills the one primary button on a screen and a checked box.
+- **`primary` is ink, not the accent.** It fills the one primary button on a screen, a checked box and the picked day in a date picker.
 - **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status.
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
@@ -47,9 +47,9 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs and navigation items, `rounded-sm` for checkboxes, badges and chart bars, and `rounded-xl` for cards and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-lg` for buttons, inputs and navigation items, `rounded-sm` for checkboxes, badges and chart bars, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
 - `rounded-md` is for a choice inside Tabs, and `shadow-ring` is the thin edge of the picked one.
-- Cards have a `border` hairline. Only menus, dialogs and sheets take `shadow-overlay`.
+- Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`.
 
 ## Components
 
@@ -193,6 +193,18 @@ Asks for a few sentences, such as a goal's why or a deliverable's notes.
 - **Use it where the answer may run past one line.** For a name or a title that fits on one, use a text field.
 - **`label`, `hideLabel`, `hint`, `error` and `className`** work as they do on a text field.
 - **It is 3 rows tall.** Set `rows` to suit the answer you expect. John can drag it taller but not wider, and it doesn't grow as he types.
+
+### Date picker
+
+Asks for one day, such as the target date of a goal. It shows the day, and opens a month to pick another from.
+
+- **`label`** is a short noun in sentence case, such as "Target date", and is always given.
+- **`today`** comes from the screen, since the picker never asks what the time is. It is always a real day.
+- **Days are text** in the form `2027-03-10`, both in `value` and in what `onValueChange` gives. With an empty `value` it shows "Pick a day".
+- **The year shows only when it isn't this one:** "Thu 14 Jan", and "Fri 14 Jan 2028".
+- **The picked day is `primary`,** and today has a small `brand` mark under it.
+- A pick takes effect at once and closes the month.
+- It fills the width of what it sits in. A `className` goes around the label and the field together.
 
 ### Tabs
 
