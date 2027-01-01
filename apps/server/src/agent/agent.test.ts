@@ -173,28 +173,26 @@ describe("installAgent", () => {
   });
 
   it("replaces a running agent once it is gone", async () => {
-    writeFile(oldFile());
+    const settings = { ENZO_PORT: "8080" };
+    const old = agentFile({ home, repoDir, nodePath: join("/", "made-up", "old"), settings });
+    writeFile(old);
     const calls: string[] = [];
-    let atPortCheck: unknown;
+    const portChecks: unknown[] = [];
 
     const result = await installAgent({
       ...installOptions({ loaded: true, lingers: 3 }, calls),
       isPortTaken: async (host, port) => {
-        atPortCheck = { host, port, calls: [...calls], file: fileNow() };
+        portChecks.push({ host, port, calls: [...calls], file: fileNow() });
         return false;
       },
     });
 
     expect(result.code).toBe(0);
     const stopped = [PRINT, BOOTOUT, ...Array(4).fill(PRINT)];
-    expect(atPortCheck).toEqual({
-      host: "127.0.0.1",
-      port: 4317,
-      calls: stopped,
-      file: oldFile(),
-    });
+    // Only once, since the old agent itself has the port until it is gone.
+    expect(portChecks).toEqual([{ host: "127.0.0.1", port: 8080, calls: stopped, file: old }]);
     expect(calls).toEqual([...stopped, bootstrap()]);
-    expect(fileNow()).toBe(newFile());
+    expect(fileNow()).toBe(agentFile({ home, repoDir, nodePath, settings }));
   });
 
   it("puts the shell's settings in the file, and uses and prints their address", async () => {
@@ -328,8 +326,9 @@ describe("installAgent", () => {
   it("says why when it can't, and leaves the right file", async () => {
     const stuck = [PRINT, BOOTOUT, ...Array(61).fill(PRINT)];
     const stillRunning =
-      "The old agent is still running after 30 seconds, so nothing was replaced. Run just agent-install again.";
-    const portTaken = "Something else uses port 4317. Stop it, then run just agent-install again.";
+      "The old agent is still running after 30 seconds, so nothing was replaced. Run just agent-install again, with the same settings.";
+    const portTaken = (port: number) =>
+      `Something else uses port ${port}. Stop it, then run just agent-install again, with the same settings.`;
     const noStart = "launchctl couldn't start Enzo. Run just agent-install again. It said:";
     const cases: Array<{
       name: string;
@@ -379,7 +378,15 @@ describe("installAgent", () => {
       {
         name: "something else has the port",
         options: { isPortTaken: async () => true },
-        message: () => portTaken,
+        message: () => portTaken(4317),
+        calls: () => [PRINT],
+        file: "untouched",
+      },
+      {
+        name: "something else has the new port, so the old agent keeps running",
+        launchd: { loaded: true },
+        options: { env: { ENZO_PORT: "8080" }, isPortTaken: async () => true },
+        message: () => portTaken(8080),
         calls: () => [PRINT],
         file: "untouched",
       },

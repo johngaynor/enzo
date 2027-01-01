@@ -72,20 +72,22 @@ export async function installAgent(options: InstallOptions): Promise<AgentResult
   }
 
   if (await isLoaded(options)) {
+    // The old agent has its own port until it is gone. Another port can be checked
+    // now, so that one that is taken leaves the old agent running.
+    const oldPort = Number(installed.ENZO_PORT ?? readConfig({}, home).port);
+    if (config.port !== oldPort && (await options.isPortTaken(config.host, config.port))) {
+      return portTaken(config.port);
+    }
     // Starting the new one before the old one is gone can fail. A bootout that
     // failed shows here too, as an agent that is still loaded.
     await run("launchctl", ["bootout", target(uid)]);
     if (!(await waitUntilGone(options))) {
       return failed(
-        "The old agent is still running after 30 seconds, so nothing was replaced. Run just agent-install again.",
+        "The old agent is still running after 30 seconds, so nothing was replaced. Run just agent-install again, with the same settings.",
       );
     }
   }
-  if (await options.isPortTaken(config.host, config.port)) {
-    return failed(
-      `Something else uses port ${config.port}. Stop it, then run just agent-install again.`,
-    );
-  }
+  if (await options.isPortTaken(config.host, config.port)) return portTaken(config.port);
 
   // launchd opens the log in the data folder before the server could make it.
   mkdirSync(paths.dataDir, { recursive: true });
@@ -172,6 +174,12 @@ export async function removeAgent(options: AgentOptions): Promise<AgentResult> {
 
 function failed(message: string): AgentResult {
   return { code: 1, message };
+}
+
+function portTaken(port: number): AgentResult {
+  return failed(
+    `Something else uses port ${port}. Stop it, then run just agent-install again, with the same settings.`,
+  );
 }
 
 function notMacOS(): AgentResult {
