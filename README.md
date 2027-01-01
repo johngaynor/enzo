@@ -8,8 +8,9 @@ Enzo needs Node 22 or later and [`just`](https://github.com/casey/just).
 
 | Command              | What it does                                                                                                               |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `just test`          | Installs the packages, checks formatting, lint rules, the import rules between packages and the types, and runs every test |
-| `just test server`   | The same, but runs only the tests of one or more areas: `web`, `server`, `ui`, `shared`                                    |
+| `just test`          | Installs the packages, checks formatting, lint rules, the import rules and the types, and runs all but the `browser` tests |
+| `just test server`   | The same, but runs only the tests of one or more areas: `web`, `server`, `ui`, `shared`, `browser`                         |
+| `just browser`       | Runs the browser tests alone, in headless Chromium, which it downloads the first time                                      |
 | `just lint`          | Checks formatting, lint rules and the import rules between packages                                                        |
 | `just format`        | Fixes what the linter can fix by itself                                                                                    |
 | `just dev`           | Runs the server and the web app for development                                                                            |
@@ -25,7 +26,7 @@ The server listens on `127.0.0.1:4317`. Set `ENZO_HOST` and `ENZO_PORT` to chang
 
 `just dev` runs its server on `127.0.0.1:4318`, whatever `ENZO_HOST` and `ENZO_PORT` are, so it can run beside the real one. Open the address that Vite prints, which passes `/api` to that server.
 
-Enzo's data is one file, `~/.enzo/enzo.db`. Set `ENZO_DATA_DIR` to keep it somewhere else. `just dev` always uses `~/.enzo-dev`, whatever `ENZO_DATA_DIR` is, so development never touches real data. `just seed` fills that database with made-up goals, deliverables, tasks, work sessions, hours targets and stress ratings, and 120 days of history with their snapshots, and replaces everything that is in it. All the settings are listed in [`apps/server/CLAUDE.md`](apps/server/CLAUDE.md).
+Enzo's data is one file, `~/.enzo/enzo.db`. Set `ENZO_DATA_DIR` to keep it somewhere else. `just dev` always uses `~/.enzo-dev`, whatever `ENZO_DATA_DIR` is, so development never touches real data. `just seed` fills that database with made-up goals, deliverables, tasks, work sessions, hours targets, stress ratings and conversations, and 120 days of history with their snapshots, and replaces everything that is in it. All the settings are listed in [`apps/server/CLAUDE.md`](apps/server/CLAUDE.md).
 
 ## Running Enzo for real
 

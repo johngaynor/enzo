@@ -13,8 +13,9 @@ apps/
 packages/
   ui/         @enzo/ui       the design system: tokens, components, gallery, RULES.md
   shared/     @enzo/shared   what web and server must agree on: types, input checks, date rules
+browser/      tests of the built web app and the real server together, in headless Chromium. Not a workspace
 scripts/      helpers for the justfile and the npm scripts
-justfile      test, changed, lint, format, dev, seed, gallery, build, start, agent-install, agent-remove, agent-check, update
+justfile      test, browser, changed, lint, format, dev, seed, gallery, build, start, agent-install, agent-remove, agent-check, update
 ```
 
 Inside `apps/server/src`, as each is first needed: `routes/` for the API, `domain/` for rules such as carry-over and freezing as plain functions with no web or database code, `db/` for SQLite access and migrations, `jobs/` for anything that runs on the clock, `agent/` for what makes macOS run the server by itself, `seed/` for the made-up data that `just seed` puts in the development database, and `ai/` for the chat: `chat.ts` is the loop, `tools/` holds what the model may call, and `model/` holds one adapter per provider. `agent/` is the macOS launch code and not the AI.
@@ -30,6 +31,7 @@ Imports go one way, from apps down to packages. `just lint` enforces this.
 - `ui` imports nothing from Enzo. Its components take plain values and know nothing about goals, tasks or the server.
 - `shared` imports nothing from Enzo, and uses neither React nor Node-only features.
 - `web` and `server` never import each other. They talk over HTTP, using the shapes in `shared`.
+- `browser/` imports `shared` and the server's `apps/server/src/testApp.ts`, and uses the rest through the page. Nothing imports `browser/`.
 
 ## Where a change goes
 
@@ -53,13 +55,15 @@ Imports go one way, from apps down to packages. `just lint` enforces this.
 - **No API key in the repo, in a test, or in anything the browser receives.**
 - **Test data is made up.** Never put real personal data, passwords, tokens or keys in the repo.
 - **A change that adds a table, a field, or a new state that a screen shows differently extends the seed in the same pull request,** in `apps/server/src/seed`, so that `just seed` always gives data that shows it. A test fails when a table or a column is left empty, but not when a state is missing.
-- **Enzo's data lives outside the repo.** Tests use a throwaway database of their own and never a fixed port, so that several cards can test at once. Test the server with `app.inject`, not a listening port.
+- **Enzo's data lives outside the repo.** Tests use a throwaway database of their own and never a fixed port, so that several cards can test at once. Test the server with `app.inject`, not a listening port. Only the tests in `browser/` listen, on a free port.
 - **Tests pass their own clock.** Anything that depends on the time takes `now` as a value, so that midnight and noon can be tested.
 - **No git hooks.** hive doesn't run them. Formatting and lint are checked by `just test` and by the pull request check.
-- **Put a test beside the code it tests,** as `name.test.ts` or `name.test.tsx`.
+- **Put a test beside the code it tests,** as `name.test.ts` or `name.test.tsx`. A test of the whole app in a real browser goes in `browser/`.
 
 ## Tests
 
-`just test` installs the packages, checks formatting, lint rules and the import rules between packages, checks the types, and runs every test. A lint fault in any file fails it, whatever areas it is given. The test areas are `web`, `server`, `ui` and `shared`, one per package, as in `just test server shared`.
+`just test` installs the packages, checks formatting, lint rules and the import rules between packages, checks the types, and runs every test but those in `browser/`. A lint fault in any file fails it, whatever areas it is given. The test areas are `web`, `server`, `ui` and `shared`, one per package, as in `just test server shared`, and `browser`.
 
-`hive test --changed` picks the areas through `just changed`: a change in a package runs its own area and the areas of what imports it, and a change to a root file such as `package.json` runs them all. When you add a package, add it to `vitest.config.ts`, `scripts/changed.awk`, `biome.json` and this file together.
+`just test browser` runs the browser tests too, and `just browser` runs them alone, with no lint or type check. Both first download Chromium unless it is there. The pull request check always runs them. Each goes through `withEnzo` in `browser/enzo.ts`, which starts a server and a page, sets the clock of both, and fails the test when the page asks for any other host. Keep them few: rules are tested in `domain` and screens through `renderApp`.
+
+`hive test --changed` picks the areas through `just changed`: a change in a package runs its own area and the areas of what imports it, and a change to a root file such as `package.json` runs all that plain `just test` does. It picks `browser` only when files in `browser/` changed and no root file did. When you add a package, add it to `vitest.config.ts`, `scripts/changed.awk`, `biome.json` and this file together.

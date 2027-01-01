@@ -1,4 +1,4 @@
-import { type ChatEvent, ChatEventSchema, type ChatMessage, type ChatQuestion } from "@enzo/shared";
+import { type ChatEvent, ChatEventSchema, type ChatQuestion } from "@enzo/shared";
 import { getRouteApi } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import type { Connection } from "./connection.ts";
@@ -29,7 +29,8 @@ export type ChatTurn = {
 /**
  * The conversation on the Chat screen. It lives outside the screen, so that it
  * is still there, and an answer goes on, while John is somewhere else. It is
- * gone once the page is reloaded.
+ * gone from the screen once the page is reloaded. The server keeps it, and has
+ * its earlier turns, so a question is sent with only the conversation's id.
  */
 export type Chat = {
   /** Oldest first. A new array each time that anything changes. */
@@ -50,6 +51,8 @@ export function createChat({ connection }: { connection: Connection }): Chat {
   /** The request of the answer in progress. What comes of any other is ignored. */
   let current: AbortController | undefined;
   let lastId = 0;
+  /** The server's number for this conversation. Unknown until it answers the first question. */
+  let conversationId: number | undefined;
   const listeners = new Set<() => void>();
 
   const show = (next: readonly ChatTurn[]) => {
@@ -72,6 +75,9 @@ export function createChat({ connection }: { connection: Connection }): Chat {
 
   const take = (event: ChatEvent) => {
     switch (event.type) {
+      case "conversation":
+        conversationId = event.id;
+        break;
       case "text":
         change({ answer: (turns.at(-1)?.answer ?? "") + event.text, status: undefined });
         break;
@@ -94,7 +100,7 @@ export function createChat({ connection }: { connection: Connection }): Chat {
     show([...earlier, { id: lastId, question, answer: "", status: WORKING, state: "answering" }]);
 
     try {
-      const body: ChatQuestion = { conversation: earlier.flatMap(messagesOf), question };
+      const body: ChatQuestion = { conversationId, question };
       const stream = await sendForStream("/api/chat", { body, signal: request.signal });
       for await (const event of readEvents(stream)) {
         if (current !== request) {
@@ -142,6 +148,7 @@ export function createChat({ connection }: { connection: Connection }): Chat {
     clear: () => {
       current?.abort();
       current = undefined;
+      conversationId = undefined;
       show([]);
     },
   };
@@ -152,16 +159,6 @@ export function useChat() {
   const chat = root.useRouteContext({ select: (context) => context.chat });
   const turns = useSyncExternalStore(chat.subscribe, chat.turns);
   return { chat, turns };
-}
-
-/** A turn as the server takes it. One with no answer is left out, since there is nothing to go on from. */
-function messagesOf({ question, answer }: ChatTurn): ChatMessage[] {
-  return answer.trim() === ""
-    ? []
-    : [
-        { from: "john", text: question },
-        { from: "enzo", text: answer },
-      ];
 }
 
 function whyNoAnswer(error: unknown): string {
