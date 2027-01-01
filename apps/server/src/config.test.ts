@@ -69,8 +69,10 @@ describe("readConfig", () => {
     expect(config.port).toBe(4318);
 
     // The web app's proxy must reach this same server. Read as text, since server never imports web.
+    // It must also keep the Host that the browser sent, or the host check refuses every write.
+    // Vite changes the Host of a proxy that is only an address, so this takes no other form.
     const viteConfig = readFileSync(new URL("../../web/vite.config.ts", import.meta.url), "utf8");
-    const proxied = /"\/api": "([^"]+)"/.exec(viteConfig)?.[1];
+    const proxied = /"\/api": \{ target: "([^"]+)", changeOrigin: false \}/.exec(viteConfig)?.[1];
     expect(proxied).toBe(`http://${config.host}:${config.port}`);
   });
 
