@@ -1,9 +1,11 @@
 import { dayOf, type SettingName } from "@enzo/shared";
 import {
+  Button,
   Card,
   CardBody,
   CardStack,
   Checkbox,
+  Download,
   ErrorMessage,
   PageHeader,
   SettingRow,
@@ -15,6 +17,8 @@ import {
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { backupQueries } from "../api/backups.ts";
+import { useExportData } from "../api/export.ts";
+import { HttpError, UnreachableError } from "../api/http.ts";
 import { isSettingOn, settingQueries, useSetSetting } from "../api/settings.ts";
 import { dayAndTime } from "../days.ts";
 import { currentLook, type Density, type Mode, saveDensity, saveMode } from "../look.ts";
@@ -81,6 +85,16 @@ function DaysAndWeeksCard() {
   );
 }
 
+/** Why nothing was downloaded. */
+function exportFailed(error: Error): string {
+  if (error instanceof UnreachableError) {
+    return "The server didn't answer, so nothing was downloaded.";
+  }
+  const failed = "The export couldn't be made.";
+  // Only the server's own message is a sentence for John.
+  return error instanceof HttpError ? `${failed} ${error.message}` : failed;
+}
+
 /**
  * What John can set, and how his data is. The look is this device's own, and
  * other settings are saved on the server.
@@ -126,13 +140,25 @@ export function SettingsScreen() {
   );
 }
 
-/** That John's data is safe, and that this device reaches it. */
+/** John's data to take out, that it is safe, and that this device reaches it. */
 function DataCard() {
   const { now } = useNow();
   const { lastBackupAt } = useSuspenseQuery(backupQueries.last()).data;
+  const exportData = useExportData();
 
   return (
     <Card title="Data">
+      {exportData.error ? (
+        <CardBody>
+          <ErrorMessage>{exportFailed(exportData.error)}</ErrorMessage>
+        </CardBody>
+      ) : null}
+      <SettingRow name="Export" caption="Everything in Enzo as one JSON file.">
+        <Button disabled={exportData.isPending} onClick={() => exportData.mutate()}>
+          <Download />
+          Export data
+        </Button>
+      </SettingRow>
       <SettingRow
         name="Backups"
         caption="Saved on the Mac Studio each night. The last 30 are kept."
