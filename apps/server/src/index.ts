@@ -5,7 +5,7 @@ import { buildApp } from "./app.ts";
 import { type Config, readConfig } from "./config.ts";
 import { runMigrations } from "./db/migrate.ts";
 import { openDatabase } from "./db/open.ts";
-import { jobs } from "./jobs/index.ts";
+import { createJobs } from "./jobs/index.ts";
 import { runJobs, startScheduler } from "./jobs/scheduler.ts";
 
 // This is the only file that reads the environment, listens, or starts the clock.
@@ -18,6 +18,7 @@ try {
 }
 const webRoot = fileURLToPath(new URL("../../web/dist", import.meta.url));
 const now = () => new Date();
+const jobs = createJobs({ backupDir: config.backupDir });
 
 const db = openDatabase(config.databasePath);
 runMigrations(db);
@@ -40,6 +41,7 @@ closeWithGrace({ delay: 10_000 }, async ({ err, signal }) => {
   }
   // Wait a little for a job under way, then close whether or not it finished.
   // Each step of a job is one transaction, so stopping between steps is safe.
+  // A backup cut short leaves only a half copy, which the next run clears away.
   await Promise.race([scheduler?.stop(), new Promise((resolve) => setTimeout(resolve, 5_000))]);
   // Lets requests in flight finish, then closes the database.
   await app.close();

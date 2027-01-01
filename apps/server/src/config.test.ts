@@ -11,6 +11,7 @@ describe("readConfig", () => {
     expect(config.host).toBe("127.0.0.1");
     expect(config.port).toBe(4317);
     expect(config.databasePath).toBe(join(home, ".enzo", "enzo.db"));
+    expect(config.backupDir).toBe(join(home, ".enzo", "backups"));
     expect(config.allowedHosts).toEqual(["localhost", "127.0.0.1", "[::1]"]);
   });
 
@@ -35,6 +36,7 @@ describe("readConfig", () => {
 
     expect(config.port).toBe(8080);
     expect(config.databasePath).toBe(join("/", "made-up", "data", "enzo.db"));
+    expect(config.backupDir).toBe(join("/", "made-up", "data", "backups"));
     expect(config.allowedHosts).toEqual([
       "localhost",
       "127.0.0.1",
