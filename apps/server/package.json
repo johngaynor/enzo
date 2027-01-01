@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "ENZO_DATA_DIR=${ENZO_DATA_DIR:-$HOME/.enzo-dev} tsx watch src/index.ts",
+    "dev": "ENZO_DATA_DIR=${ENZO_DATA_DIR:-$HOME/.enzo-dev} ENZO_BACKUP_DIR= tsx watch src/index.ts",
     "start": "node --import tsx src/index.ts",
     "typecheck": "tsc --noEmit -p .",
     "db:generate": "drizzle-kit generate"

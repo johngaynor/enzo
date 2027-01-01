@@ -23,6 +23,10 @@ const EnvSchema = z.object({
     .string()
     .refine(isAbsolute, "must be a full path, starting from the top folder")
     .optional(),
+  ENZO_BACKUP_DIR: z
+    .string()
+    .refine(isAbsolute, "must be a full path, starting from the top folder")
+    .optional(),
   ENZO_ALLOWED_HOSTS: z
     .string()
     .default("")
@@ -45,7 +49,7 @@ export type Config = {
   port: number;
   /** The database file. It lives in the data folder, outside the repo. */
   databasePath: string;
-  /** The folder for the nightly copies of the database, beside it in the data folder. */
+  /** The folder for the nightly copies. In the data folder, unless ENZO_BACKUP_DIR names another. */
   backupDir: string;
   /** The host names a request may be addressed to. */
   allowedHosts: string[];
@@ -80,7 +84,7 @@ export function readConfig(env: Record<string, string | undefined>, home: string
     host: settings.ENZO_HOST,
     port: settings.ENZO_PORT,
     databasePath: join(dataDir, "enzo.db"),
-    backupDir: join(dataDir, "backups"),
+    backupDir: settings.ENZO_BACKUP_DIR ?? join(dataDir, "backups"),
     allowedHosts: [...new Set([...LOCAL_HOSTS, ...named])],
     logLevel: settings.ENZO_LOG_LEVEL,
   };
