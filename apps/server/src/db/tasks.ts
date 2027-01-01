@@ -1,4 +1,4 @@
-import type { Day, NewTask, Task, TaskMove } from "@enzo/shared";
+import type { Day, EditTask, NewTask, Task, TaskMove } from "@enzo/shared";
 import { asc, eq, getTableColumns, isNull, max, type SQL } from "drizzle-orm";
 import type { Queryable } from "./open.ts";
 import { taskMoves, tasks } from "./schema.ts";
@@ -11,16 +11,47 @@ function inList(day: Day | null): SQL {
   return day === null ? isNull(tasks.day) : eq(tasks.day, day);
 }
 
-/** Saves a new task, last in its day or last among the unplanned ones, and gives back its row. */
-export function addTask(db: Queryable, task: NewTask): Task {
-  const { title, day = null, deliverableId } = task;
+/** The position after the last task of a day, or after the last unplanned one for `null`. */
+export function nextPosition(db: Queryable, day: Day | null): number {
   const last = db
     .select({ position: max(tasks.position) })
     .from(tasks)
     .where(inList(day))
     .get();
-  const position = (last?.position ?? -1) + 1;
+  return (last?.position ?? -1) + 1;
+}
+
+/** Saves a new task, last in its day or last among the unplanned ones, and gives back its row. */
+export function addTask(db: Queryable, task: NewTask): Task {
+  const { title, day = null, deliverableId } = task;
+  const position = nextPosition(db, day);
   return db.insert(tasks).values({ title, day, deliverableId, position }).returning().get();
+}
+
+/** Saves the fields that an edit has, and the position when one is given, and leaves the others as they are. */
+export function updateTask(db: Queryable, id: number, edit: EditTask, position?: number): void {
+  const { title, day, deliverableId } = edit;
+  const fields = { title, day, deliverableId, position };
+  // Drizzle leaves out a field that is undefined, and throws when none is left.
+  if (Object.values(fields).every((value) => value === undefined)) {
+    return;
+  }
+  db.update(tasks).set(fields).where(eq(tasks.id, id)).run();
+}
+
+/** Saves one move of a task from one day to another. */
+export function addTaskMove(
+  db: Queryable,
+  taskId: number,
+  move: Pick<TaskMove, "fromDay" | "toDay" | "reason" | "movedAt">,
+): void {
+  const { fromDay, toDay, reason, movedAt } = move;
+  db.insert(taskMoves).values({ taskId, fromDay, toDay, reason, movedAt }).run();
+}
+
+/** Saves the day a task counts as done for, or `null` for one that isn't done. */
+export function saveTaskDoneOn(db: Queryable, id: number, doneOn: Day | null): void {
+  db.update(tasks).set({ doneOn }).where(eq(tasks.id, id)).run();
 }
 
 /** Saves a task's place within its day. */
@@ -28,13 +59,18 @@ export function saveTaskPosition(db: Queryable, id: number, position: number): v
   db.update(tasks).set({ position }).where(eq(tasks.id, id)).run();
 }
 
-/** The tasks that fit a condition on `tasks`, by position and then id. */
+/**
+ * The tasks that fit a condition on `tasks`: those with a day first, by day, and
+ * then the unplanned ones. Within a day, and among the unplanned ones, they go by
+ * position and then id.
+ */
 function selectWithMoves(db: Queryable, condition: SQL): TaskAndMoves[] {
   const found: TaskAndMoves[] = db
     .select()
     .from(tasks)
     .where(condition)
-    .orderBy(asc(tasks.position), asc(tasks.id))
+    // SQLite sorts an empty day before every other, so whether it is empty goes first.
+    .orderBy(asc(isNull(tasks.day)), asc(tasks.day), asc(tasks.position), asc(tasks.id))
     .all()
     .map((task) => ({ task, moves: [] }));
   const byId = new Map(found.map((each) => [each.task.id, each]));
@@ -57,6 +93,11 @@ export function findTask(db: Queryable, id: number): TaskAndMoves | undefined {
 /** Every task of a day, done ones too, or every unplanned one for `null`, by position and then id. */
 export function listTasks(db: Queryable, day: Day | null): TaskAndMoves[] {
   return selectWithMoves(db, inList(day));
+}
+
+/** Every task of a deliverable, done ones too: those with a day first, and then the unplanned ones. */
+export function listDeliverableTasks(db: Queryable, deliverableId: number): TaskAndMoves[] {
+  return selectWithMoves(db, eq(tasks.deliverableId, deliverableId));
 }
 
 /**

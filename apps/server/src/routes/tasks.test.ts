@@ -1,8 +1,8 @@
-import { ApiErrorSchema, type NewTask } from "@enzo/shared";
+import { ApiErrorSchema, type EditTask, type NewTask } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
 import type { Db } from "../db/open.ts";
 import { deliverables, goals, taskMoves, tasks } from "../db/schema.ts";
-import { buildTestApp } from "../testApp.ts";
+import { buildTestApp, TEST_NOW } from "../testApp.ts";
 
 const DAY = "2027-03-10";
 const OTHER_DAY = "2027-03-11";
@@ -89,20 +89,26 @@ describe("GET /api/tasks", () => {
     ["a day's tasks, done ones too", `day=${DAY}`, [3, 2, 4, 1]],
     ["the unplanned tasks, those of a deliverable too", "unplanned=true", [7, 6, 8]],
     ["nothing for a day with no tasks", `day=${EMPTY_DAY}`, []],
-  ])("gives %s, by position and then id", async (_what, filter, ids) => {
+    ["a deliverable's tasks, the unplanned ones last", "deliverableId=1", [2, 4, 5, 7, 6]],
+    ["nothing for a deliverable with no tasks", "deliverableId=3", []],
+    ["nothing for a deliverable that doesn't exist", "deliverableId=99", []],
+  ])("gives %s, in order", async (_what, filter, ids) => {
     const { app, db } = await buildTestApp();
+    // Deliverables 1, 2 and 3.
+    addRace(db);
+    addRace(db);
     addRace(db);
     const title = "Run 5 km";
     db.insert(tasks)
       .values([
         { id: 1, title, day: DAY, position: 2 },
-        { id: 4, title, day: DAY, position: 1 },
-        { id: 2, title, day: DAY, position: 1, doneOn: DAY },
-        { id: 3, title, day: DAY, position: 0, deliverableId: 1 },
-        { id: 5, title, day: OTHER_DAY, position: 0 },
+        { id: 5, title, day: OTHER_DAY, position: 0, deliverableId: 1 },
+        { id: 4, title, day: DAY, position: 1, deliverableId: 1 },
+        { id: 2, title, day: DAY, position: 1, doneOn: DAY, deliverableId: 1 },
+        { id: 3, title, day: DAY, position: 0, deliverableId: 2 },
         { id: 8, title, position: 1 },
         { id: 6, title, position: 1, deliverableId: 1 },
-        { id: 7, title, position: 0 },
+        { id: 7, title, position: 0, deliverableId: 1 },
       ])
       .run();
     const response = await app.inject({ method: "GET", url: `/api/tasks?${filter}` });
@@ -153,6 +159,179 @@ describe("GET /api/tasks", () => {
     expect(unplanned.json()).toEqual([
       expect.objectContaining({ id: 3, carryOverCount: 1, movedFrom: "2027-03-06" }),
     ]);
+    await app.close();
+  });
+});
+
+describe("PATCH /api/tasks/:id", () => {
+  const TASK = {
+    title: "Run 5 km",
+    day: DAY,
+    deliverableId: 1,
+    doneOn: "2027-03-09",
+    position: 3,
+  };
+  const movedTo = (toDay: string | null) => [
+    {
+      id: 1,
+      taskId: 1,
+      fromDay: DAY,
+      toDay,
+      reason: "by_hand",
+      movedAt: TEST_NOW.toISOString(),
+    },
+  ];
+
+  it.each<
+    [string, string | null, EditTask, number, string | null, ReturnType<typeof movedTo> | []]
+  >([
+    ["a title", DAY, { title: "Run 6 km" }, 3, null, []],
+    ["another deliverable", DAY, { deliverableId: 2 }, 3, null, []],
+    ["null, which takes it off its deliverable", DAY, { deliverableId: null }, 3, null, []],
+    ["another day", DAY, { day: OTHER_DAY }, 8, DAY, movedTo(OTHER_DAY)],
+    ["a day with no tasks", DAY, { day: EMPTY_DAY }, 0, DAY, movedTo(EMPTY_DAY)],
+    ["null, which makes it unplanned", DAY, { day: null }, 10, DAY, movedTo(null)],
+    ["the day it already has", DAY, { day: DAY }, 3, null, []],
+    ["a title and a day", DAY, { title: "Run 6 km", day: OTHER_DAY }, 8, DAY, movedTo(OTHER_DAY)],
+    ["nothing", DAY, {}, 3, null, []],
+    ["a day for an unplanned task", null, { day: DAY }, 6, null, []],
+    ["null for an unplanned task", null, { day: null }, 3, null, []],
+  ])("changes only what is sent: %s", async (_what, day, payload, position, movedFrom, moves) => {
+    const { app, db } = await buildTestApp();
+    addRace(db);
+    addRace(db);
+    db.insert(tasks)
+      .values([
+        { ...TASK, day },
+        { title: "Stretch", day: DAY, position: 5 },
+        { title: "Call the dentist", day: OTHER_DAY, position: 7 },
+        { title: "Read a book", position: 9 },
+      ])
+      .run();
+    const [before, ...others] = db.select().from(tasks).all();
+    const edited = await app.inject({ method: "PATCH", url: "/api/tasks/1", payload });
+    const after = { ...before, ...payload, position };
+
+    expect(edited.statusCode).toBe(200);
+    expect(edited.json()).toEqual({ ...after, carryOverCount: 0, movedFrom });
+    expect(db.select().from(tasks).all()).toEqual([after, ...others]);
+    expect(db.select().from(taskMoves).all()).toEqual(moves);
+    await app.close();
+  });
+
+  const title = "Run 6 km";
+  const day = OTHER_DAY;
+  const NOT_VALID = [400, "invalid_input", "Some of what was sent isn't valid."] as const;
+
+  it.each([
+    ["a blank title", "1", { title: "   ", day }, ...NOT_VALID],
+    ["a day that isn't real", "1", { title, day: "2027-02-31" }, ...NOT_VALID],
+    ["id 0", "0", { title, day }, ...NOT_VALID],
+    ["a negative id", "-1", { title, day }, ...NOT_VALID],
+    ["an id that isn't whole", "1.5", { title, day }, ...NOT_VALID],
+    ["an id that isn't a number", "seven", { title, day }, ...NOT_VALID],
+    ["deliverable 0", "1", { title, day, deliverableId: 0 }, ...NOT_VALID],
+    ["a negative deliverable id", "1", { title, day, deliverableId: -1 }, ...NOT_VALID],
+    ["a deliverable id that isn't whole", "1", { title, day, deliverableId: 1.5 }, ...NOT_VALID],
+    ["a deliverable id sent as text", "1", { title, day, deliverableId: "1" }, ...NOT_VALID],
+    [
+      "a task that doesn't exist",
+      "2",
+      { title, day },
+      404,
+      "not_found",
+      "There is no task with that number.",
+    ],
+    [
+      "a deliverable that doesn't exist",
+      "1",
+      { title, day, deliverableId: 2 },
+      404,
+      "not_found",
+      "There is no deliverable with that number.",
+    ],
+  ] as const)("refuses %s and saves nothing", async (_what, id, payload, status, code, error) => {
+    const { app, db } = await buildTestApp();
+    addRace(db);
+    db.insert(tasks).values(TASK).run();
+    const before = db.select().from(tasks).all();
+    const response = await app.inject({ method: "PATCH", url: `/api/tasks/${id}`, payload });
+
+    expect(response.statusCode).toBe(status);
+    expect(ApiErrorSchema.parse(response.json())).toEqual(expect.objectContaining({ code, error }));
+    expect(db.select().from(tasks).all()).toEqual(before);
+    expect(db.select().from(taskMoves).all()).toEqual([]);
+    await app.close();
+  });
+});
+
+describe("POST /api/tasks/:id/complete and /api/tasks/:id/reopen", () => {
+  it.each([
+    ["the day before", "2027-03-09"],
+    ["the day itself", DAY],
+    ["the day after", OTHER_DAY],
+    ["no day", null],
+  ])("completes and reopens a task planned for %s", async (_what, day) => {
+    let now = new Date(2027, 2, 10, 23, 59, 59);
+    const { app, db } = await buildTestApp({ now: () => now });
+    const title = "Run 5 km";
+    db.insert(tasks)
+      .values([
+        { title, day, position: 3 },
+        { title, day, position: 3, doneOn: "2027-03-08" },
+      ])
+      .run();
+    const movedAt = "2027-03-08T09:00:00.000Z";
+    const move = { taskId: 1, toDay: "2027-03-08", movedAt };
+    db.insert(taskMoves)
+      .values([
+        { ...move, fromDay: "2027-03-07", reason: "carry_over" },
+        { ...move, fromDay: "2027-03-06", reason: "by_hand" },
+      ])
+      .run();
+    const [task, other] = db.select().from(tasks).all();
+    const moves = db.select().from(taskMoves).all();
+
+    async function expectDoneOn(action: "complete" | "reopen", doneOn: string | null) {
+      const response = await app.inject({ method: "POST", url: `/api/tasks/1/${action}` });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({
+        ...task,
+        doneOn,
+        carryOverCount: 1,
+        movedFrom: "2027-03-06",
+      });
+      expect(db.select().from(tasks).all()).toEqual([{ ...task, doneOn }, other]);
+      expect(db.select().from(taskMoves).all()).toEqual(moves);
+    }
+
+    await expectDoneOn("complete", "2027-03-10");
+    now = new Date(2027, 2, 11, 9, 0);
+    await expectDoneOn("complete", "2027-03-10");
+    await expectDoneOn("reopen", null);
+    await expectDoneOn("reopen", null);
+    await app.close();
+  });
+});
+
+describe("a missing row", () => {
+  it.each([
+    ["one to complete", "complete"],
+    ["one to reopen", "reopen"],
+  ])("is answered with 404: %s", async (_what, action) => {
+    const { app, db } = await buildTestApp();
+    db.insert(tasks)
+      .values({ title: "Run 5 km", day: DAY, position: 0, doneOn: "2027-03-09" })
+      .run();
+    const before = db.select().from(tasks).all();
+    const response = await app.inject({ method: "POST", url: `/api/tasks/2/${action}` });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({
+      error: "There is no task with that number.",
+      code: "not_found",
+    });
+    expect(db.select().from(tasks).all()).toEqual(before);
     await app.close();
   });
 });
@@ -312,6 +491,27 @@ describe("bad input", () => {
     ["a list with unplanned set to false", "GET", "?unplanned=false", undefined],
     ["a list with unplanned left empty", "GET", "?unplanned=", undefined],
     ["a day's list with unplanned set to false", "GET", `?day=${DAY}&unplanned=false`, undefined],
+    ["the list of deliverable 0", "GET", "?deliverableId=0", undefined],
+    ["the list of a negative deliverable id", "GET", "?deliverableId=-1", undefined],
+    ["the list of a deliverable id that isn't whole", "GET", "?deliverableId=1.5", undefined],
+    ["the list of a deliverable id that isn't a number", "GET", "?deliverableId=seven", undefined],
+    ["the list of a deliverable id left empty", "GET", "?deliverableId=", undefined],
+    ["a deliverable's list for a day", "GET", `?deliverableId=1&day=${DAY}`, undefined],
+    ["a deliverable's unplanned list", "GET", "?deliverableId=1&unplanned=true", undefined],
+    [
+      "a list with all three filters",
+      "GET",
+      `?deliverableId=1&day=${DAY}&unplanned=true`,
+      undefined,
+    ],
+    ["completing id 0", "POST", "/0/complete", undefined],
+    ["completing a negative id", "POST", "/-1/complete", undefined],
+    ["completing an id that isn't whole", "POST", "/1.5/complete", undefined],
+    ["completing an id that isn't a number", "POST", "/seven/complete", undefined],
+    ["reopening id 0", "POST", "/0/reopen", undefined],
+    ["reopening a negative id", "POST", "/-1/reopen", undefined],
+    ["reopening an id that isn't whole", "POST", "/1.5/reopen", undefined],
+    ["reopening an id that isn't a number", "POST", "/seven/reopen", undefined],
     ["deleting id 0", "DELETE", "/0", undefined],
     ["deleting a negative id", "DELETE", "/-1", undefined],
     ["deleting an id that isn't whole", "DELETE", "/1.5", undefined],

@@ -1,7 +1,7 @@
-import type { TaskMove } from "@enzo/shared";
+import type { EditTask, TaskMove } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
 import { ConflictError } from "./errors.ts";
-import { refuseChangedDay, withHistory } from "./tasks.ts";
+import { dayCompleted, moveByHand, refuseChangedDay, withHistory } from "./tasks.ts";
 
 const TASK = {
   id: 1,
@@ -30,6 +30,15 @@ const AT_ONE_MOMENT: TaskMove[] = [
   { ...MOVE, id: 1, fromDay: "2027-03-03" },
   { ...MOVE, id: 2, fromDay: "2027-03-02" },
 ];
+
+describe("dayCompleted", () => {
+  it.each([
+    ["today for one that isn't done", null, "2027-03-10"],
+    ["the first day for one that is done", "2027-03-09", "2027-03-09"],
+  ])("is %s", (_what, doneOn, day) => {
+    expect(dayCompleted({ doneOn }, new Date(2027, 2, 10, 23, 59, 59))).toBe(day);
+  });
+});
 
 describe("withHistory", () => {
   it.each<[string, TaskMove[], number, string | null]>([
@@ -68,6 +77,27 @@ describe("withHistory", () => {
       carryOverCount: count,
       movedFrom: from,
     });
+  });
+});
+
+describe("moveByHand", () => {
+  const now = new Date("2027-03-10T09:00:00.000Z");
+  const left = {
+    fromDay: "2027-03-10",
+    reason: "by_hand",
+    movedAt: "2027-03-10T09:00:00.000Z",
+  };
+
+  it.each<[string, string | null, EditTask, object | undefined]>([
+    ["a move to a later day", TASK.day, { day: "2027-03-11" }, { ...left, toDay: "2027-03-11" }],
+    ["a move to an earlier day", TASK.day, { day: "2027-03-09" }, { ...left, toDay: "2027-03-09" }],
+    ["a move to unplanned", TASK.day, { day: null }, { ...left, toDay: null }],
+    ["no move for an unplanned task given a day", null, { day: "2027-03-11" }, undefined],
+    ["no move for the same day", TASK.day, { day: TASK.day }, undefined],
+    ["no move for an unplanned task that stays so", null, { day: null }, undefined],
+    ["no move when no day is sent", TASK.day, { title: "Run 6 km" }, undefined],
+  ])("gives %s", (_what, day, edit, move) => {
+    expect(moveByHand({ day }, edit, now)).toEqual(move);
   });
 });
 

@@ -1,5 +1,17 @@
-import type { Task, TaskMove, TaskWithHistory } from "@enzo/shared";
+import {
+  type Day,
+  dayOf,
+  type EditTask,
+  type Task,
+  type TaskMove,
+  type TaskWithHistory,
+} from "@enzo/shared";
 import { ConflictError } from "./errors.ts";
+
+/** The day to record when a task is completed at `now`. One done already keeps its first. */
+export function dayCompleted(task: Pick<Task, "doneOn">, now: Date): Day {
+  return task.doneOn ?? dayOf(now);
+}
 
 /** Whether `move` was made after `other`. Of two at the same moment, the one with the higher id was. */
 function isNewer(move: TaskMove, other: TaskMove): boolean {
@@ -22,6 +34,26 @@ export function withHistory(task: Task, moves: TaskMove[]): TaskWithHistory {
     }
   }
   return { ...task, carryOverCount, movedFrom: lastLeft?.fromDay ?? null };
+}
+
+/** Whether an edit gives a task another day, or takes its day away. */
+export function changesDay(
+  task: Pick<Task, "day">,
+  edit: EditTask,
+): edit is EditTask & Pick<Task, "day"> {
+  return edit.day !== undefined && edit.day !== task.day;
+}
+
+/** The task move that an edit made at `now` adds, or nothing when the task doesn't leave a day. */
+export function moveByHand(
+  task: Pick<Task, "day">,
+  edit: EditTask,
+  now: Date,
+): Pick<TaskMove, "fromDay" | "toDay" | "reason" | "movedAt"> | undefined {
+  if (task.day === null || !changesDay(task, edit)) {
+    return undefined;
+  }
+  return { fromDay: task.day, toDay: edit.day, reason: "by_hand", movedAt: now.toISOString() };
 }
 
 /** Refuses a new order for a day unless it has exactly the day's tasks, each of them once. */
