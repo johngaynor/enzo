@@ -1,9 +1,11 @@
 import type { GalleryEntry } from "../../gallery/entry.ts";
-import { Card, CardBody } from "./Card.tsx";
+import { ProgressBar } from "../progress-bar/ProgressBar.tsx";
+import { StatusLabel } from "../status-label/StatusLabel.tsx";
+import { Card, CardBody, CardGrid, CardNote } from "./Card.tsx";
 
 export const cardGallery: GalleryEntry = {
   name: "Card",
-  summary: "The box a screen's content sits in, with an optional title and caption.",
+  summary: "The box a screen's content sits in, with an optional title, caption and status.",
   examples: [
     {
       label: "Title and caption, with lines that reach the edges",
@@ -53,6 +55,35 @@ export const cardGallery: GalleryEntry = {
               <p>3 of 7 deliverables finished.</p>
             </CardBody>
           </Card>
+        </div>
+      ),
+    },
+    {
+      label: "A grid of cards, each with a linked title, a status and a note",
+      render: () => (
+        <div className="w-full">
+          <CardGrid>
+            <Card
+              title={<a href="#half-marathon">Run a half marathon</a>}
+              caption="by 28 Mar"
+              status={<StatusLabel status="on-pace" />}
+            >
+              <CardBody>
+                <CardNote>To prove I can train for something for three months.</CardNote>
+                <ProgressBar done={2} total={5} label="Deliverables finished" />
+              </CardBody>
+            </Card>
+            <Card
+              title={<a href="#spanish">Pass the Spanish B1 exam</a>}
+              caption="by 12 Jun"
+              status={<StatusLabel status="off-pace" />}
+            >
+              <CardBody>
+                <CardNote>To talk with Lucía's family in their own language.</CardNote>
+                <ProgressBar done={1} total={5} label="Deliverables finished" />
+              </CardBody>
+            </Card>
+          </CardGrid>
         </div>
       ),
     },
