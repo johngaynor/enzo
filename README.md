@@ -17,6 +17,7 @@ Enzo needs Node 22 or later and [`just`](https://github.com/casey/just).
 | `just start`         | Runs the server, which also serves the built web app                                                                       |
 | `just agent-install` | Has macOS run Enzo whenever you are logged in. See [Running Enzo for real](#running-enzo-for-real)                         |
 | `just agent-remove`  | Stops that and deletes its file, and leaves Enzo's data                                                                    |
+| `just agent-check`   | Says whether that Enzo is installed, running and answering, and where to look when it isn't                                |
 
 The server listens on `127.0.0.1:4317`. Set `ENZO_HOST` and `ENZO_PORT` to change that. Enzo has no sign-in, so only ever set the host to an address on a private network. The server answers only to `localhost` and to the names in `ENZO_ALLOWED_HOSTS`, so add the name the phone uses to reach it.
 
@@ -36,10 +37,11 @@ just agent-install
 
 The last one waits until Enzo answers, and prints its address, <http://127.0.0.1:4317>, and where its log is. From then on macOS starts Enzo when you log in, and starts it again if it stops. After a restart of the Mac, log in first. Enzo isn't there before that.
 
+- **When Enzo doesn't open:** run `just agent-check`. It says whether Enzo is installed, running and answering, and where to look when it isn't. It changes nothing.
 - **Update it:** run `git pull`, `just install`, `just build` and `just agent-install`. The last one replaces the Enzo that is running.
 - **Remove it:** run `just agent-remove`. Your data stays in `~/.enzo`.
 - **Data:** `~/.enzo/enzo.db`, with the nightly copies in `~/.enzo/backups`.
-- **Log:** `~/.enzo/enzo.log`. Look there when Enzo doesn't answer.
+- **Log:** `~/.enzo/enzo.log`.
 - **Settings:** it always uses the default ones, and ignores any `ENZO_*` set in the shell. Those count for `just start`.
 
 ## More
