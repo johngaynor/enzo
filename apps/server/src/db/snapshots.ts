@@ -141,7 +141,7 @@ export function readWeeklyContent(db: Queryable, week: Period, now: Date): Weekl
  * the month's last day ended.
  */
 export function readMonthlyContent(db: Queryable, month: Period): MonthlySnapshotContent {
-  return monthlyContent(listDeliverablesWithDateChanges(db), month);
+  return monthlyContent(listDeliverables(db), month);
 }
 
 /** Saves the snapshot of a day or a week. The database refuses a second one of the same period. */
