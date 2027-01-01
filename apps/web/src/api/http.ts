@@ -1,21 +1,28 @@
+import { ApiErrorSchema, type ApiIssue } from "@enzo/shared";
 import { notFound } from "@tanstack/react-router";
 
 /** Anything that can check a response's shape. Every Zod schema fits. */
 export type Parser<T> = { parse: (data: unknown) => T };
 
 /**
- * The server answered, but not with success. `body` is whatever it sent,
- * which for /api is the error shape in @enzo/shared.
+ * The server answered, but not with success. For /api the body is the error
+ * shape in @enzo/shared: `message` is its sentence for a person, `code` is
+ * what to branch on, and `issues` lists what was wrong with the input.
  */
 export class HttpError extends Error {
   readonly status: number;
   readonly body: unknown;
+  readonly code: string | undefined;
+  readonly issues: ApiIssue[];
 
   constructor(status: number, body: unknown) {
-    super(`The server answered ${status}`);
+    const parsed = ApiErrorSchema.safeParse(body);
+    super(parsed.success ? parsed.data.error : `The server answered ${status}`);
     this.name = "HttpError";
     this.status = status;
     this.body = body;
+    this.code = parsed.success ? parsed.data.code : undefined;
+    this.issues = parsed.success ? (parsed.data.issues ?? []) : [];
   }
 }
 
@@ -48,10 +55,13 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-function isAbort(error: unknown): boolean {
-  return (
-    typeof error === "object" && error !== null && "name" in error && error.name === "AbortError"
-  );
+/** The caller's signal joined with the timeout. Older phones lack `AbortSignal.any`, and there the caller's wins. */
+function withTimeout(signal: AbortSignal | undefined): AbortSignal {
+  const timeout = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
+  if (!signal) {
+    return timeout;
+  }
+  return typeof AbortSignal.any === "function" ? AbortSignal.any([signal, timeout]) : signal;
 }
 
 async function request<T>(
@@ -59,19 +69,17 @@ async function request<T>(
   parser: Parser<T>,
   init: RequestInit & { signal?: AbortSignal },
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
-  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
-
   let response: Response;
   let body: unknown;
   try {
-    response = await fetch(path, { ...init, signal });
+    response = await fetch(path, { ...init, signal: withTimeout(init.signal) });
     body = await readJson(response);
   } catch (error) {
-    // A cancelled navigation isn't a failure. Anything else means no answer came.
-    if (isAbort(error)) {
+    // The caller cancelled, as when a navigation is dropped. That isn't a failure.
+    if (init.signal?.aborted) {
       throw error;
     }
+    // Anything else, a timeout included, means no answer came.
     throw new UnreachableError(error);
   }
 

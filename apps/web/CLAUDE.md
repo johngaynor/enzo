@@ -97,7 +97,7 @@ export const Route = createFileRoute("/goals/$goalId")({
 });
 ```
 
-- **Every response is parsed with its Zod schema from `@enzo/shared`** inside the fetch helper, `getJson` or `sendJson` in `api/http.ts`. A failed answer throws `HttpError`, which carries the status and the server's error body. The web app never trusts a shape it hasn't checked, and never declares its own copy of one.
+- **Every response is parsed with its Zod schema from `@enzo/shared`** inside the fetch helper, `getJson` or `sendJson` in `api/http.ts`. A failed answer throws `HttpError`. The web app never trusts a shape it hasn't checked, and never declares its own copy of one.
 - **The loader makes sure the data is there. The component reads it with `useSuspenseQuery`** and the same options. The loader returns nothing, so there is one source of the data.
 - **Use `queryClient.query(...)` in loaders.** `ensureQueryData`, `fetchQuery` and `prefetchQuery` are deprecated in Query 5.
 - **Data a screen can show without is started and not awaited:** `void queryClient.query(options).catch(noop)`, then read with `useQuery`.
@@ -114,8 +114,9 @@ export const Route = createFileRoute("/goals/$goalId")({
 
 The fetch helper throws one of two errors, and the foundation already handles both. A screen doesn't catch either.
 
-- **`UnreachableError`: no answer came,** or none within 8 seconds. The query client retries once, then `RootLayout` replaces every screen with the unreachable screen, so nothing stale stays visible. It looks for the server every 5 seconds, and reloads the screen with fresh data when it's back.
-- **`HttpError`: the server answered with an error.** It carries `status` and `body`, which is the error shape in `@enzo/shared`. A loader's failure shows the error screen. A mutation's failure is the screen's to show, beside what the user was doing.
+- **`UnreachableError`: no answer came,** or none within 8 seconds. A read is retried once. Then `RootLayout` hides the screen and shows the unreachable screen in its place, so nothing stale is visible. It looks for the server every 5 seconds. When the server is back it refreshes everything the screen holds, then shows it again. The screen stays mounted the whole time, so a draft and a failed write's state survive.
+- **`HttpError`: the server answered with an error.** It carries `status`, and from the error shape in `@enzo/shared`: `message` (the server's sentence for a person), `code` (what to branch on) and `issues` (what was wrong with the input, by field). A loader's failure shows the error screen.
+- **A write's failure is the screen's to show,** beside what the user was doing, from the mutation's `error`. That includes a write that got no answer: once the server is back, the screen is there again with the failed write, and the user sends it again.
 - **A wrong shape or a bug in a screen shows the error screen** and is never retried.
 
 ## Changing data

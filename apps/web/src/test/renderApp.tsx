@@ -14,7 +14,8 @@ export type StubRequest = { method: string; path: string; search: string; body: 
  * - a number alone, which is a status with no body, such as 204
  * - a `Response`, for an error status with a body
  * - an `Error`, which means no answer at all, as when the server is off
- * - a function of the request that returns any of these
+ * - a function of the request that returns any of these, or a promise of one.
+ *   A promise that never settles is a server that never answers.
  */
 export type Answer = unknown | ((request: StubRequest) => unknown);
 
@@ -73,7 +74,19 @@ export function stubServer(answers: Answers = {}) {
     if (answer === undefined) {
       return Response.json({ error: "Not found", code: "not_found" }, { status: 404 });
     }
-    return toResponse(typeof answer === "function" ? answer(request) : answer);
+    const pending = Promise.resolve(typeof answer === "function" ? answer(request) : answer);
+    // Like the real fetch, give up when the request's signal says so.
+    const signal = init?.signal;
+    if (!signal) {
+      return toResponse(await pending);
+    }
+    const aborted = new Promise<never>((_, reject) => {
+      if (signal.aborted) {
+        reject(signal.reason);
+      }
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+    return toResponse(await Promise.race([pending, aborted]));
   });
 
   vi.stubGlobal("fetch", fetchStub);

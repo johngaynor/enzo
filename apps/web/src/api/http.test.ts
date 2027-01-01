@@ -1,5 +1,5 @@
 import { isNotFound } from "@tanstack/react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { stubServer } from "../test/renderApp.tsx";
 import { getJson, HttpError, orNotFound, sendJson, UnreachableError } from "./http.ts";
 
@@ -32,7 +32,19 @@ describe("getJson", () => {
     const error = await getJson("/api/goals/missing", anything).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(HttpError);
-    expect(error).toMatchObject({ status: 404, body: { error: "Not found", code: "not_found" } });
+    expect(error).toMatchObject({ status: 404, code: "not_found", message: "Not found" });
+  });
+
+  it("says only the status when the error has no body to read", async () => {
+    stubServer({ "/api/goals": 502 });
+
+    const error = await getJson("/api/goals", anything).catch((e: unknown) => e);
+
+    expect(error).toMatchObject({
+      status: 502,
+      code: undefined,
+      message: "The server answered 502",
+    });
   });
 
   it("fails as unreachable when no answer comes", async () => {
@@ -42,15 +54,25 @@ describe("getJson", () => {
   });
 
   it("fails as unreachable when the answer takes too long", async () => {
-    stubServer({ "/api/goals": new DOMException("Too slow", "TimeoutError") });
+    // A timeout that has already run out, in place of waiting 8 seconds.
+    const ranOut = AbortSignal.abort(new DOMException("Too slow", "TimeoutError"));
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(ranOut);
+    stubServer({ "/api/goals": () => new Promise(() => {}) });
 
     await expect(getJson("/api/goals", anything)).rejects.toBeInstanceOf(UnreachableError);
+    vi.restoreAllMocks();
   });
 
-  it("passes a cancelled request on as it is", async () => {
-    stubServer({ "/api/goals": new DOMException("Cancelled", "AbortError") });
+  it("passes a cancelled request on as it is, whatever the reason given", async () => {
+    stubServer({ "/api/goals": () => new Promise(() => {}) });
+    const controller = new AbortController();
 
-    await expect(getJson("/api/goals", anything)).rejects.toMatchObject({ name: "AbortError" });
+    const result = getJson("/api/goals", anything, controller.signal).catch((e: unknown) => e);
+    controller.abort(new Error("Left the screen"));
+
+    const error = await result;
+    expect(error).not.toBeInstanceOf(UnreachableError);
+    expect(error).toMatchObject({ message: "Left the screen" });
   });
 });
 
