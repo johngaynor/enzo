@@ -28,6 +28,11 @@ export function saveTaskDoneOn(db: Queryable, id: number, doneOn: Day | null): v
   db.update(tasks).set({ doneOn }).where(eq(tasks.id, id)).run();
 }
 
+/** Saves a task's place within its day. */
+export function saveTaskPosition(db: Queryable, id: number, position: number): void {
+  db.update(tasks).set({ position }).where(eq(tasks.id, id)).run();
+}
+
 /** The tasks that fit a condition on `tasks`, by position and then id. */
 function selectWithMoves(db: Queryable, condition: SQL): TaskAndMoves[] {
   const found: TaskAndMoves[] = db
