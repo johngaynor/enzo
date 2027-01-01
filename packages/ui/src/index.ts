@@ -59,7 +59,11 @@ export {
   useToast,
 } from "./components/toast/Toast.tsx";
 export {
+  ArrowRight,
   Ban,
+  Calendar,
+  CalendarCheck,
+  CalendarOff,
   Camera,
   ChartNoAxesGantt,
   ChevronLeft,

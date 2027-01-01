@@ -133,6 +133,7 @@ The fetch helper throws one of two errors, and the foundation already handles bo
 - **`HttpError`: the server answered with an error.** It carries `status`, and from the error shape in `@enzo/shared`: `message` (the server's sentence for a person), `code` (what to branch on) and `issues` (what was wrong with the input, by field). A loader's failure shows the error screen.
 - **A write's failure is the screen's to show,** beside what the user was doing, from the mutation's `error`. That includes a write that got no answer: once the server is back, the screen is there again with the failed write, and the user sends it again. By then `UnreachableError`'s own message is no longer true, and the write may have been saved, so the screen says that in its place.
 - **Where several writes can wait at once, as on Today, the screen keeps each failure in its own state,** added from the hook's `onFailed`, and shows them all until the next write. The mutation's `error` is only that of the last write.
+- **What a saved write of a task says, such as the toast after a move, comes from the hook's `onSaved`.** It gets the server's answer before the lists are read again, and runs for every write, also once John has left the screen. The callbacks of `mutate` don't.
 - **A wrong shape or a bug in a screen shows the error screen** and is never retried.
 
 ## Changing data

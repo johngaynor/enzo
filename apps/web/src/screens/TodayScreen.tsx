@@ -1,7 +1,18 @@
-import { type Day, dayBefore, dayOf, isDayOpen, type TaskWithHistory } from "@enzo/shared";
 import {
+  type Day,
+  dayAfter,
+  dayBefore,
+  dayOf,
+  isDayOpen,
+  type TaskWithHistory,
+} from "@enzo/shared";
+import {
+  ArrowRight,
   Button,
   buttonVariants,
+  Calendar,
+  CalendarCheck,
+  CalendarOff,
   Card,
   CardBody,
   Checkbox,
@@ -10,16 +21,26 @@ import {
   ErrorMessage,
   List,
   ListRow,
+  Menu,
+  type MenuItem,
   PageHeader,
+  useToast,
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
-import { UnreachableError } from "../api/http.ts";
-import { taskQueries, useCompleteTask, useMoveTask, useReopenTask } from "../api/tasks.ts";
+import {
+  type TaskToMove,
+  taskQueries,
+  useCompleteTask,
+  useMoveTask,
+  useReopenTask,
+} from "../api/tasks.ts";
 import { weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
+import { MoveTaskDialog } from "./MoveTaskDialog.tsx";
+import { writeFailed } from "./writeFailed.ts";
 
 /** What a task belongs to and how it got to its day, or nothing when there is none of it to say. */
 function detailOf(task: TaskWithHistory, deliverable: string | undefined, today: Day) {
@@ -34,18 +55,6 @@ function detailOf(task: TaskWithHistory, deliverable: string | undefined, today:
   return parts.filter(Boolean).join(" · ");
 }
 
-/** What couldn't be done to a task, and why. */
-function writeFailed(
-  error: Error,
-  title: string,
-  done: "checked off" | "reopened" | "moved",
-): string {
-  // This is read once the server is back. What was sent may have reached it, and only its answer been lost.
-  return error instanceof UnreachableError
-    ? `The server didn't answer when you ${done} ${title}. The list shows whether it was saved.`
-    : `${title} couldn't be ${done}. ${error.message}`;
-}
-
 type CardName = "tasks" | "unplanned";
 
 /** Why a write failed, and the card where John pressed. */
@@ -54,7 +63,7 @@ type Failure = { card: CardName; line: string };
 /** The card of a day's list, or of the unplanned tasks for `null`. */
 const cardOf = (day: Day | null): CardName => (day === null ? "unplanned" : "tasks");
 
-/** Why the writes made in a card failed, between its heading and its list. */
+/** Why the writes made in a card failed, above its list or its empty state. */
 function CardFailures({ failures }: { failures: Failure[] }) {
   return failures.length > 0 ? (
     <CardBody>
@@ -69,12 +78,13 @@ type TaskRowProps = {
   task: TaskWithHistory;
   detail: string;
   onCheckedChange: (checked: boolean) => void;
-  /** What stands at the end of the row. */
-  after?: ReactNode;
+  menuItems: MenuItem[];
+  /** A button before the menu, for something that the menu has too. The phone drops it. */
+  button?: ReactNode;
 };
 
-/** One task with its box, in either card. */
-function TaskRow({ task, detail, onCheckedChange, after }: TaskRowProps) {
+/** One task with its box and its menu, in either card. */
+function TaskRow({ task, detail, onCheckedChange, menuItems, button }: TaskRowProps) {
   const isDone = task.doneOn !== null;
   return (
     <ListRow
@@ -82,14 +92,15 @@ function TaskRow({ task, detail, onCheckedChange, after }: TaskRowProps) {
       detail={detail}
       finished={isDone}
       before={<Checkbox label={task.title} checked={isDone} onCheckedChange={onCheckedChange} />}
-      after={after}
+      afterWide={button}
+      after={<Menu label={`Open the menu for ${task.title}`} items={menuItems} />}
     />
   );
 }
 
 /**
- * Today's tasks in John's order, to check off, then the ones with no day, to put
- * on today, and until noon the way to yesterday's.
+ * Today's tasks in John's order, to check off or move, then the ones with no day,
+ * to plan, and until noon the way to yesterday's.
  */
 export function TodayScreen() {
   const now = useNow();
@@ -112,11 +123,8 @@ export function TodayScreen() {
         : [...others, { card, line }],
     );
   const failuresIn = (card: CardName) => failures.filter((failure) => failure.card === card);
-  // A card goes with the last of its tasks, and what failed there must still be said.
-  const failuresWithNoCard = [
-    ...(tasks.length === 0 ? failuresIn("tasks") : []),
-    ...(unplanned.length === 0 ? failuresIn("unplanned") : []),
-  ];
+  // The Unplanned card goes with the last of its tasks, and what failed there must still be said.
+  const failuresWithNoCard = unplanned.length === 0 ? failuresIn("unplanned") : [];
 
   const complete = useCompleteTask({
     onFailed: (error, { task, day }) =>
@@ -126,9 +134,64 @@ export function TodayScreen() {
     onFailed: (error, { task, day }) =>
       addFailure(cardOf(day), writeFailed(error, task.title, "reopened")),
   });
-  const move = useMoveTask({
-    onFailed: (error, { task }) => addFailure("unplanned", writeFailed(error, task.title, "moved")),
+
+  const showToast = useToast();
+  const undo = useMoveTask({
+    // Where the task went may not be on this screen, so its own card can't say it.
+    onFailed: (error, { task }) => addFailure("tasks", writeFailed(error, task.title, "moved")),
   });
+  /** Says where a task went, unless it is where it was or on this day's list, which shows it. */
+  const sayMoved = (saved: TaskWithHistory, { task }: TaskToMove) => {
+    if (saved.day === task.day || saved.day === today) {
+      return;
+    }
+    const place = saved.day === null ? "unplanned" : weekdayDay(saved.day, today);
+    showToast({
+      text: `${task.title} moved to ${place}.`,
+      action: {
+        label: "Undo move",
+        onSelect: () => {
+          setFailures([]);
+          undo.mutate({ task: saved, day: task.day });
+        },
+      },
+    });
+  };
+  const move = useMoveTask({
+    onSaved: sayMoved,
+    onFailed: (error, { task }) =>
+      addFailure(cardOf(task.day), writeFailed(error, task.title, "moved")),
+  });
+  const moveTo = (task: TaskWithHistory, day: Day | null) => {
+    setFailures([]);
+    move.mutate({ task, day });
+  };
+  // The task whose day the dialog asks for. `opening` counts the times it was opened, so that each starts afresh.
+  const [moving, setMoving] = useState<{ open: boolean; opening: number; task?: TaskWithHistory }>({
+    open: false,
+    opening: 0,
+  });
+
+  const menuItemsOf = (task: TaskWithHistory, day: Day | null): MenuItem[] => [
+    ...(day === null
+      ? [{ label: "Plan for today", icon: <CalendarCheck />, onSelect: () => moveTo(task, today) }]
+      : []),
+    {
+      label: "Move to tomorrow",
+      icon: <ArrowRight />,
+      onSelect: () => moveTo(task, dayAfter(today)),
+    },
+    {
+      label: "Move to another day",
+      icon: <Calendar />,
+      onSelect: () => setMoving(({ opening }) => ({ task, open: true, opening: opening + 1 })),
+    },
+    ...(day === null
+      ? []
+      : [
+          { label: "Move to unplanned", icon: <CalendarOff />, onSelect: () => moveTo(task, null) },
+        ]),
+  ];
 
   /** What a task's row needs in the list of a day, or in the unplanned one for `null`. */
   const rowOf = (task: TaskWithHistory, day: Day | null) => ({
@@ -142,6 +205,7 @@ export function TodayScreen() {
       setFailures([]);
       (checked ? complete : reopen).mutate({ task, day, today });
     },
+    menuItems: menuItemsOf(task, day),
   });
 
   return (
@@ -162,6 +226,17 @@ export function TodayScreen() {
       {failuresWithNoCard.map(({ card, line }) => (
         <ErrorMessage key={`${card} ${line}`}>{line}</ErrorMessage>
       ))}
+      {moving.task ? (
+        <MoveTaskDialog
+          key={moving.opening}
+          task={moving.task}
+          open={moving.open}
+          today={today}
+          onSend={() => setFailures([])}
+          onSaved={sayMoved}
+          onClose={() => setMoving((last) => ({ ...last, open: false }))}
+        />
+      ) : null}
       {tasks.length > 0 ? (
         <Card title="Tasks" caption={`${done} of ${tasks.length} done`}>
           <CardFailures failures={failuresIn("tasks")} />
@@ -173,6 +248,7 @@ export function TodayScreen() {
         </Card>
       ) : (
         <Card>
+          <CardFailures failures={failuresIn("tasks")} />
           <EmptyState
             action={
               <Link to="/goals" className={buttonVariants()}>
@@ -195,15 +271,12 @@ export function TodayScreen() {
               <TaskRow
                 key={task.id}
                 {...rowOf(task, null)}
-                after={
+                button={
                   task.doneOn === null ? (
                     <Button
                       variant="ghost"
                       aria-label={`Plan for today: ${task.title}`}
-                      onClick={() => {
-                        setFailures([]);
-                        move.mutate({ task, day: today });
-                      }}
+                      onClick={() => moveTo(task, today)}
                     >
                       Plan for today
                     </Button>

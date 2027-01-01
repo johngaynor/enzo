@@ -44,6 +44,19 @@ export const listRowGallery: GalleryEntry = {
           <List>
             <ListRow title="Renew the passport" />
             <ListRow title="Call the dentist" detail="Carried over 1 time" />
+            <ListRow
+              title="Book a sports massage"
+              afterWide={<Button variant="ghost">Plan for today</Button>}
+              after={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Open the menu for Book a sports massage"
+                >
+                  <Ellipsis />
+                </Button>
+              }
+            />
             <TaskRow title="Run 6 miles" detail="Complete a 10-mile run" finished />
             <TaskRow title="Write 800 words of chapter 3" detail="Chapter 3 draft" />
             <ListRow
