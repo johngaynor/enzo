@@ -103,7 +103,11 @@ export function refuseTaskNotOnDay(
   throw new ConflictError("That task isn't on that day's list.", "task_not_on_day");
 }
 
-/** Refuses a change to a day that is frozen at `now`. No day, which is `null`, never is. */
+/**
+ * Refuses a day that is frozen at `now`, for a write that puts a task on it, takes
+ * one off it, reorders it, or completes or reopens a task on its list. No day,
+ * which is `null`, is never frozen.
+ */
 export function refuseFrozenDay(day: Day | null, now: Date): void {
   if (day !== null && !isDayOpen(day, now)) {
     throw new ConflictError("That day is frozen.", "day_frozen");

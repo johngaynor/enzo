@@ -157,8 +157,10 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
     { schema: { body: ReorderTasksSchema, response: { 200: z.array(TaskWithHistorySchema) } } },
     async (request) => {
       const { day, taskIds } = request.body;
-      runCarryOver(db, now());
+      const moment = now();
+      runCarryOver(db, moment);
       return inTransaction(db, (tx) => {
+        refuseFrozenDay(day, moment);
         const saved = listTasks(tx, day).map(({ task }) => task);
         refuseChangedDay(saved, taskIds);
         for (const [position, id] of taskIds.entries()) {
@@ -189,6 +191,7 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
         }
         let position: number | undefined;
         if (changesDay(task, edit)) {
+          refuseFrozenDay(task.day, moment);
           refuseFrozenDay(edit.day, moment);
           position = nextPosition(tx, edit.day);
         }

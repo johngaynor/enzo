@@ -177,6 +177,33 @@ Shows how many of a set are finished, such as the deliverables of a goal.
 - **It is data, so it is ink,** and takes no state colour. A status beside it says whether the goal is on pace.
 - Over the total the bar stays full, and the count still gives the real numbers: "7 of 5".
 
+### Timeline
+
+Shows what runs when over a few months, such as a quarter, and where today falls in it.
+
+- **Use it for things with a first and a last day,** such as deliverables. For how many are finished, use a progress bar.
+- **It goes straight into a `Card`,** not in a `CardBody`, since it has padding of its own.
+- **`label`** says what the timeline shows, such as "Deliverables by date". Only a screen reader hears it. **`heading`** is the text over the names, such as "Deliverables".
+- **Days are text** in the form `2027-03-10`. `from`, `to` and a bar's `start` and `end` are all included. The screen makes sure that each is a real day and that none ends before it starts.
+- **`today`** comes from the screen. It is marked by a `needle` line with its day, and not at all when it is outside the range.
+- **A row's `name`** is text or a link, on one line. A long one is cut, and the whole name must show where the link goes.
+- **`status`** is a `StatusLabel`. The phone hides it, so nothing may be only there.
+- **A bar's `label`** is the name of what runs. Only a screen reader hears it, with the bar's state and days.
+- **A bar's `state`** gives its colour: `in-progress` is `brand`, `overdue` is amber and never red, `finished` is `mark-muted`, and `upcoming` is an empty box. The legend is always there, since it gives each colour its word.
+- **A bar that runs past the range is cut,** with square corners. One outside it isn't drawn, and its row stays.
+- On a narrow window it scrolls sideways inside itself, names included.
+
+### Day bars
+
+Compares the days of a week, each as a bar of what was done out of what was planned. For one set, such as the deliverables of a goal, use a progress bar.
+
+- **`label`** says what is counted, such as "Tasks done out of tasks planned". Only a screen reader hears it, followed by every day's numbers.
+- **Days are text** in the form `2027-01-04`, in the order they are shown.
+- **`today`** comes from the screen, and is left out for a week that is over.
+- **`size="small"`** is for a side column, such as "This week" on Today. It shows no counts, so the week's total stands in words beside it.
+- **A day with nothing planned or done has no bar,** and its count is an en dash. When more was done than planned the bar is full, and the count gives the real numbers: "7/5".
+- **It is data, so it is ink.** Only today's mark is red, a `needle` line under its bar.
+
 ### Figure
 
 Shows a count large over its label, such as "14 of 24" over "Tasks done".

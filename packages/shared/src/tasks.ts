@@ -61,7 +61,8 @@ export type CheckOffTask = z.infer<typeof CheckOffTaskSchema>;
 /**
  * What is sent to put a day's tasks in order: the ids of all of them, done ones
  * too, first to last. The server checks them against the saved ones, and answers
- * 409 with the code `day_tasks_changed` if they aren't the same tasks.
+ * 409 with the code `day_tasks_changed` if they aren't the same tasks. A frozen
+ * day can't be reordered, and answers 409 with the code `day_frozen`.
  */
 export const ReorderTasksSchema = z.object({
   day: DaySchema,
