@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   HoursTargetSchema,
+  NewWorkSessionSchema,
   StressRatingSchema,
   splitSession,
   type WorkSession,
@@ -41,6 +42,22 @@ describe("WorkSessionSchema", () => {
   ])("refuses %s", (_what, input, field) => {
     const result = WorkSessionSchema.safeParse(input);
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([[field]]);
+  });
+});
+
+describe("NewWorkSessionSchema", () => {
+  it("gives both times in the form of toISOString()", () => {
+    const input = { startedAt: "2027-03-10T09:00:00Z", endedAt: "2027-03-10T12:30:00.5Z" };
+    expect(NewWorkSessionSchema.parse(input)).toStrictEqual({
+      startedAt: "2027-03-10T09:00:00.000Z",
+      endedAt: "2027-03-10T12:30:00.500Z",
+    });
+  });
+
+  it("says what is wrong with an end before the start", () => {
+    const { startedAt } = SESSION;
+    const result = NewWorkSessionSchema.safeParse({ startedAt, endedAt: "2027-03-10T08:00:00Z" });
+    expect(result.error?.issues[0]?.message).toBe("A session can't end before it starts");
   });
 });
 

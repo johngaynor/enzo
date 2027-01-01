@@ -3,6 +3,26 @@ import { DaySchema, IdSchema, MomentSchema } from "./api.ts";
 import { type Day, dayOf, localDate, parts } from "./days.ts";
 import { type Period, periodOf } from "./periods.ts";
 
+/** With no end yet, or with only one of the two times, there is nothing to compare. */
+export function isEndOnOrAfterStart(session: {
+  startedAt?: string | undefined;
+  endedAt?: string | null | undefined;
+}): boolean {
+  const { startedAt, endedAt } = session;
+  if (startedAt === undefined || endedAt === undefined || endedAt === null) {
+    return true;
+  }
+  // Not compared as text: moments may differ in how many decimals they have.
+  // A moment that isn't one has an issue of its own, and compares as false.
+  return !(Date.parse(endedAt) < Date.parse(startedAt));
+}
+
+/** What a person is told when the two times don't fit. */
+export const SESSION_END_BEFORE_START = "A session can't end before it starts";
+
+// Each schema gets an object of its own, since Zod empties the message of the one it is given.
+const endBeforeStartIssue = () => ({ path: ["endedAt"], message: SESSION_END_BEFORE_START });
+
 /** A stretch of work, as times only. `endedAt` is `null` while the session runs. */
 export const WorkSessionSchema = z
   .object({
@@ -10,13 +30,29 @@ export const WorkSessionSchema = z
     startedAt: MomentSchema,
     endedAt: MomentSchema.nullable(),
   })
-  .refine(
-    // Not compared as text: moments may differ in how many decimals they have.
-    // A moment that isn't one has an issue of its own, and compares as false.
-    ({ startedAt, endedAt }) => endedAt === null || !(Date.parse(endedAt) < Date.parse(startedAt)),
-    { path: ["endedAt"], message: "A session can't end before it starts" },
-  );
+  .refine(isEndOnOrAfterStart, endBeforeStartIssue());
 export type WorkSession = z.infer<typeof WorkSessionSchema>;
+
+/** A moment that is sent in, given back in the form of `toISOString()`, the one the database takes. */
+const MomentInputSchema = MomentSchema.transform((text) => new Date(text).toISOString());
+
+/** What is sent to add a session by hand. It has an end, since only clock in starts a running one. */
+export const NewWorkSessionSchema = z
+  .object({ startedAt: MomentInputSchema, endedAt: MomentInputSchema })
+  .refine(isEndOnOrAfterStart, endBeforeStartIssue());
+export type NewWorkSession = z.infer<typeof NewWorkSessionSchema>;
+
+/**
+ * What is sent to edit a session. A time that is left out stays as it is, and
+ * neither can be `null`, so a finished session can't be set running again. An edit
+ * of only one time can't be checked against the other here. The server checks it
+ * against the saved one, and answers 409 with the code `end_before_start` if the
+ * two don't fit.
+ */
+export const EditWorkSessionSchema = z
+  .object({ startedAt: MomentInputSchema.optional(), endedAt: MomentInputSchema.optional() })
+  .refine(isEndOnOrAfterStart, endBeforeStartIssue());
+export type EditWorkSession = z.infer<typeof EditWorkSessionSchema>;
 
 /** The hours to work each week from a day on, or `null` for no target from that day on. */
 export const HoursTargetSchema = z.object({
@@ -50,6 +86,37 @@ export const NewStressRatingSchema = z.object({
     .transform((note) => note || null),
 });
 export type NewStressRating = z.infer<typeof NewStressRatingSchema>;
+
+/** What GET /api/stress-ratings/week/:day answers: how stressful a week was. */
+export const StressWeekSchema = z.object({
+  /** The Monday of the week. */
+  firstDay: DaySchema,
+  /** The Sunday of the week. */
+  lastDay: DaySchema,
+  /** How many ratings were made in the week. */
+  count: z.number().int().nonnegative(),
+  /** The lowest level among them. `null` when there are none, and so is the highest. */
+  lowest: StressRatingSchema.shape.level.nullable(),
+  highest: StressRatingSchema.shape.level.nullable(),
+});
+export type StressWeek = z.infer<typeof StressWeekSchema>;
+
+/**
+ * What is sent to edit a stress rating. A field that is left out stays as it is,
+ * and a note of `null`, or with only spaces, takes the note away. Its time can't
+ * be changed.
+ */
+export const EditStressRatingSchema = z.object({
+  level: StressRatingSchema.shape.level.optional(),
+  // Not the note of NewStressRatingSchema, which makes one that is left out `null`.
+  note: z
+    .string()
+    .trim()
+    .transform((note) => note || null)
+    .nullable()
+    .optional(),
+});
+export type EditStressRating = z.infer<typeof EditStressRatingSchema>;
 
 /** The part of a session that falls on one day, with the day and the week that it counts for. */
 export type SessionPart = { day: Day; week: Period; startedAt: string; endedAt: string };

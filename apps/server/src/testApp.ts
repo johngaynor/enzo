@@ -14,6 +14,19 @@ export function openTestDatabase(): Db {
   return db;
 }
 
+/**
+ * The name of every table of Enzo's, read from the database itself, so that a
+ * new one is there by itself. SQLite's own tables and the one that notes the
+ * migrations aren't Enzo's. For tests.
+ */
+export function listTables(db: Db): string[] {
+  const tables = db.$client
+    .prepare("select name from sqlite_master where type = 'table'")
+    .pluck()
+    .all() as string[];
+  return tables.filter((table) => !table.startsWith("sqlite_") && table !== "__drizzle_migrations");
+}
+
 /** The time in a test that doesn't pass its own: 9 in the morning on March 10, 2027. */
 export const TEST_NOW = new Date(2027, 2, 10, 9, 0);
 
@@ -30,7 +43,7 @@ export async function buildTestApp(
 ): Promise<{ app: FastifyInstance; db: Db }> {
   const db = options.db ?? openTestDatabase();
   const backupDir = options.backupDir ?? mkdtempSync(join(tmpdir(), "enzo-backups-"));
-  const model = options.model ?? createStandIn();
+  const model = options.model ?? createStandIn({ pauseMs: 0 });
   const app = await buildApp({ now: () => TEST_NOW, ...options, db, backupDir, model });
   return { app, db };
 }

@@ -12,6 +12,7 @@ The web app is a client-only single-page app. Fastify is Enzo's only server. The
 - **Loaders run in the browser.** They may use `fetch`, and never a secret, the file system or the database.
 - **TanStack Router** owns the URL, navigation and when data loads. **TanStack Query** owns server data and its cache. React state holds only what is neither: an open dialog, a draft in a text field.
 - **No state library.** Don't copy server data into `useState`, a context or a store. Read it from Query where it's used.
+- **The one exception is the conversation on the Chat screen,** in `api/chat.ts`. An answer arrives in pieces, which a query or a mutation can't hold, and it goes on while John is on another screen. So `createChat` keeps the conversation outside React, as `createConnection` does for the connection. It reaches the screen through router context and `useChat()`, and a reload forgets it.
 
 ## Files
 
@@ -27,7 +28,7 @@ apps/web/src/
     __root.tsx       renders screens/RootLayout.tsx, the navigation around every screen
   screens/           what each route renders, built from @enzo/ui
   api/               the fetch helper, the query client, and one file per resource
-  test/              renderApp and stubServer, for tests
+  test/              renderApp, stubServer and createEventStream, for tests
 ```
 
 - **A route file exports only `Route`.** Anything else exported from it lands in the main bundle and breaks code splitting. The screen component lives in `screens/`.
@@ -128,6 +129,7 @@ The fetch helper throws one of two errors, and the foundation already handles bo
 
 - **`UnreachableError`: no answer came,** or none within 8 seconds. A read is retried once. Then `RootLayout` hides the screen and its navigation, and shows the unreachable screen in its place, so nothing stale is visible. It looks for the server every 5 seconds. When the server is back it refreshes everything the screen holds, then shows it again. The screen stays mounted the whole time, so a draft and a failed write's state survive. A dialog shows over the whole page and isn't hidden with its screen, so open it only while `useReachable()` from `api/connection.ts` is true, as `GoalDialog` does.
 - **`HttpError`: the server answered with an error.** It carries `status`, and from the error shape in `@enzo/shared`: `message` (the server's sentence for a person), `code` (what to branch on) and `issues` (what was wrong with the input, by field). A loader's failure shows the error screen.
+- **A streamed answer has no time limit.** `sendForStream` in `api/http.ts` throws the same two errors, but the server sends nothing until the model does, which can take longer than 8 seconds. Only its `signal` ends the wait. The chat keeps each failure with its question, and marks the server unreachable itself, since no query does it there.
 - **A write's failure is the screen's to show,** beside what the user was doing, from the mutation's `error`. That includes a write that got no answer: once the server is back, the screen is there again with the failed write, and the user sends it again. By then `UnreachableError`'s own message is no longer true, and the write may have been saved, so the screen says that in its place.
 - **Where several writes can wait at once, as on Today, the screen keeps each failure in its own state,** added from the hook's `onFailed`, and shows them all until the next write. The mutation's `error` is only that of the last write.
 - **What a saved write of a task says, such as the toast after a move, comes from the hook's `onSaved`.** It gets the server's answer before the lists are read again, and runs for every write, also once John has left the screen. The callbacks of `mutate` don't.

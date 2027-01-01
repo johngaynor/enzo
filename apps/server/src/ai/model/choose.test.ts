@@ -44,7 +44,7 @@ describe("chooseModel", () => {
 
 describe("createStandIn", () => {
   it("says that no model is set up, and sends nothing off the Mac Studio", async () => {
-    const model = createStandIn();
+    const model = createStandIn({ pauseMs: 0 });
     let text = "";
     const request = { instructions: "", conversation: [], tools: [] };
     for await (const part of model.answer(request, new AbortController().signal)) {
@@ -52,8 +52,8 @@ describe("createStandIn", () => {
     }
 
     expect(model.sendsDataOut).toBe(false);
-    expect(text).toBe(
-      "This is a scripted answer. No model is set up yet, so Enzo can't answer questions.",
+    expect(text).toMatch(
+      /^This is a scripted answer\. No model is set up yet, so Enzo can't answer questions\.\n\n/,
     );
   });
 });

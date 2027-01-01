@@ -13,7 +13,7 @@ apps/
 packages/
   ui/         @enzo/ui       the design system: tokens, components, gallery, RULES.md
   shared/     @enzo/shared   what web and server must agree on: types, input checks, date rules
-scripts/      helpers for the justfile
+scripts/      helpers for the justfile and the npm scripts
 justfile      test, changed, lint, format, dev, seed, ask-tests, gallery, build, start, agent-install, agent-remove, agent-check, update
 ```
 
@@ -41,6 +41,7 @@ Imports go one way, from apps down to packages. `just lint` enforces this.
 | A rule both sides need, such as "a day stays open until noon the next day" | `packages/shared`                                                                          |
 | A rule only the server applies, such as carry-over or saving a snapshot    | `apps/server/src/domain`                                                                   |
 | Anything that runs on the clock                                            | `apps/server/src/jobs`                                                                     |
+| A new table, field, or state that a screen shows differently               | `apps/server/src/seed` too, in the same pull request                                       |
 
 ## Rules for every change
 
@@ -50,6 +51,7 @@ Imports go one way, from apps down to packages. `just lint` enforces this.
 - **No test calls a real model.** Tests use the scripted stand-in in `ai/model/`. Only `just ask-tests`, which John runs by hand, asks a real one.
 - **No API key in the repo, in a test, or in anything the browser receives.**
 - **Test data is made up.** Never put real personal data, passwords, tokens or keys in the repo.
+- **A change that adds a table, a field, or a new state that a screen shows differently extends the seed in the same pull request,** in `apps/server/src/seed`, so that `just seed` always gives data that shows it. A test fails when a table or a column is left empty, but not when a state is missing.
 - **Enzo's data lives outside the repo.** Tests use a throwaway database of their own and never a fixed port, so that several cards can test at once. Test the server with `app.inject`, not a listening port.
 - **Tests pass their own clock.** Anything that depends on the time takes `now` as a value, so that midnight and noon can be tested.
 - **No git hooks.** hive doesn't run them. Formatting and lint are checked by `just test` and by the pull request check.

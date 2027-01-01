@@ -1,7 +1,7 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import type { GalleryEntry } from "../../gallery/entry.ts";
 import { buttonVariants } from "../button/Button.tsx";
-import { PageHeader } from "./PageHeader.tsx";
+import { PageHeader, PageHeaderButton } from "./PageHeader.tsx";
 
 export const pageHeaderGallery: GalleryEntry = {
   name: "PageHeader",
@@ -43,6 +43,19 @@ export const pageHeaderGallery: GalleryEntry = {
                 Go to today
                 <ChevronRight />
               </a>
+            }
+          />
+        </div>
+      ),
+    },
+    {
+      label: "With a button that is only its icon on the phone",
+      render: () => (
+        <div className="w-full">
+          <PageHeader
+            title="Chat"
+            actions={
+              <PageHeaderButton icon={<Plus />} label="New conversation" onClick={() => {}} />
             }
           />
         </div>
