@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dayAndTime, dayRange, momentAt, momentWithYear, quarterOf, slipBetween } from "./days.ts";
+import {
+  dayAndTime,
+  dayOrToday,
+  dayRange,
+  momentAt,
+  momentWithYear,
+  quarterOf,
+  slipBetween,
+} from "./days.ts";
 
 describe("dayRange", () => {
   it.each([
@@ -13,6 +21,16 @@ describe("dayRange", () => {
     { start: "2027-01-04", end: "2028-01-10", shown: "4 Jan to 10 Jan 2028" },
   ])("writes $start to $end as $shown in 2027", ({ start, end, shown }) => {
     expect(dayRange(start, end, "2027-01-01")).toBe(shown);
+  });
+});
+
+describe("dayOrToday", () => {
+  it.each([
+    { day: "2027-01-01", shown: "Today" },
+    { day: "2026-12-31", shown: "Thu 31 Dec 2026" },
+    { day: "2027-01-04", shown: "Mon 4 Jan" },
+  ])("writes $day as $shown on 1 January 2027", ({ day, shown }) => {
+    expect(dayOrToday(day, "2027-01-01")).toBe(shown);
   });
 });
 

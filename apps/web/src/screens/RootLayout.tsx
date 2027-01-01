@@ -11,6 +11,7 @@ import {
   ToastProvider,
 } from "@enzo/ui";
 import { Link, Outlet, type StaticDataRouteOption, useMatches } from "@tanstack/react-router";
+import { useLastOpenConversation } from "../api/chat.ts";
 import { useReachable } from "../api/connection.ts";
 import { UnreachableScreen } from "./UnreachableScreen.tsx";
 
@@ -56,20 +57,25 @@ const items: NavigationItem[] = [
   },
 ];
 
-const footItems: NavigationItem[] = [
-  {
-    id: "chat",
-    label: "Chat",
-    icon: <MessageSquare />,
-    link: <Link to="/chat" activeOptions={exact} />,
-  },
-  {
-    id: "settings",
-    label: "Settings",
-    icon: <Settings2 />,
-    link: <Link to="/settings" activeOptions={exact} />,
-  },
-];
+/** The items at the foot. Chat leads to the conversation that was open last. */
+function footItems(conversationId: number | undefined): NavigationItem[] {
+  return [
+    {
+      id: "chat",
+      label: "Chat",
+      icon: <MessageSquare />,
+      link: (
+        <Link to="/chat/{-$conversationId}" params={{ conversationId }} activeOptions={exact} />
+      ),
+    },
+    {
+      id: "settings",
+      label: "Settings",
+      icon: <Settings2 />,
+      link: <Link to="/settings" activeOptions={exact} />,
+    },
+  ];
+}
 
 /**
  * Wraps every screen in the page layout and its navigation, and marks the item
@@ -82,6 +88,7 @@ const footItems: NavigationItem[] = [
  */
 export function RootLayout() {
   const reachable = useReachable();
+  const lastOpen = useLastOpenConversation();
   const current = useMatches({
     select: (matches) =>
       // An address that matches no route can still match a part of one, such as
@@ -94,7 +101,7 @@ export function RootLayout() {
   return (
     <ToastProvider>
       <div hidden={!reachable}>
-        <PageLayout items={items} footItems={footItems} current={current}>
+        <PageLayout items={items} footItems={footItems(lastOpen)} current={current}>
           <Outlet />
         </PageLayout>
       </div>

@@ -62,6 +62,36 @@ describe("ListRow", () => {
   });
 
   it.each([
+    { current: true, marked: true },
+    { current: undefined, marked: false },
+  ])("has a rounded ground when current is $current: $marked", ({ current, marked }) => {
+    const html = renderToStaticMarkup(<ListRow title="What is left?" current={current} />);
+    const classes = classOf(html, "list-row")?.split(" ");
+    expect(classes?.includes("before:bg-sidebar-accent")).toBe(marked);
+    expect(classes?.includes("before:rounded-lg")).toBe(marked);
+    // The row itself has the hairline, which would bend with it.
+    expect(classes).not.toContain("rounded-lg");
+  });
+
+  it("cuts a long title on one line, also in a link, whose focus ring stays whole", () => {
+    const html = renderToStaticMarkup(<ListRow title={<a href="#3">What is left?</a>} oneLine />);
+    const title = classOf(html, "list-row-title")?.replaceAll("&amp;", "&").split(" ");
+    expect(title).toEqual(
+      expect.arrayContaining([
+        "truncate",
+        "has-[a]:overflow-visible",
+        "[&_a]:block",
+        "[&_a]:truncate",
+        "[&_a]:focus-visible:ring-2",
+        "pointer-coarse:[&_a]:leading-11",
+      ]),
+    );
+    // Text in a flex box gets no ellipsis.
+    expect(title).not.toContain("pointer-coarse:[&_a]:inline-flex");
+    expect(title).not.toContain("wrap-anywhere");
+  });
+
+  it.each([
     { finished: false, look: "font-medium text-foreground" },
     { finished: true, look: "font-normal text-muted-foreground" },
   ])("shows the title as $look when finished is $finished", ({ finished, look }) => {

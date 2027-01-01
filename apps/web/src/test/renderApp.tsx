@@ -129,7 +129,7 @@ export function renderApp(options: RenderAppOptions = {}) {
   const connection = createConnection();
   // The app's own query client, but a failure shows at once rather than after a retry.
   const queryClient = createQueryClient({ connection, retries: 0 });
-  const chat = createChat({ connection });
+  const chat = createChat({ connection, queryClient });
   const router = createAppRouter(
     { queryClient, connection, chat, now: typeof now === "function" ? now : () => now },
     createMemoryHistory({ initialEntries: [path] }),

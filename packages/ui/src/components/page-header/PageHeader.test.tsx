@@ -25,8 +25,16 @@ describe("PageHeaderButton", () => {
     expect(html).toContain('<span class="max-md:sr-only">New conversation</span>');
   });
 
-  it("lines its icon up with the content's edge on the phone, not its empty ground", () => {
-    expect(button).toContain("max-md:-mr-3");
+  it("lines the last one's icon up with the content's edge on the phone, not its empty ground", () => {
+    expect(button).toContain("max-md:last:-mr-3");
+  });
+
+  it("goes from 1024px wide only when it is narrowOnly", () => {
+    expect(button).not.toContain("lg:hidden");
+    const narrow = renderToStaticMarkup(
+      <PageHeaderButton icon={<svg />} label="Past conversations" onClick={() => {}} narrowOnly />,
+    );
+    expect(narrow.match(/^<button[^>]*class="([^"]*)"/)?.[1]?.split(" ")).toContain("lg:hidden");
   });
 });
 

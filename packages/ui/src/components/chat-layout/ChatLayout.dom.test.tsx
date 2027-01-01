@@ -27,8 +27,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const layout = (turns: number, answer: string) => (
-  <ChatLayout label="Conversation" turns={turns} box={null}>
+const layout = (turns: number, answer: string, conversation = "first") => (
+  <ChatLayout label="Conversation" conversation={conversation} turns={turns} box={null}>
     {answer}
   </ChatLayout>
 );
@@ -72,5 +72,19 @@ describe("ChatLayout, scrolling", () => {
     pageHeight = 2200;
     rerender(layout(2, "Two are left."));
     expect(scrollTo).toHaveBeenLastCalledWith({ top: 2200 });
+  });
+
+  it("stays where it is when another conversation shows, and follows the next question in it", () => {
+    // At the end of a short conversation.
+    const { rerender } = render(layout(1, "Two"));
+
+    pageHeight = 5000;
+    rerender(layout(8, "Three", "second"));
+    rerender(layout(8, "Three.", "second"));
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    pageHeight = 5100;
+    rerender(layout(9, "Three.", "second"));
+    expect(scrollTo.mock.calls).toEqual([[{ top: 5100 }]]);
   });
 });

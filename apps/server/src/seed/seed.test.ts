@@ -5,6 +5,7 @@ import {
   dayOf,
   type Export,
   type GoalWithStatus,
+  MAX_TURNS,
   type MonthlySnapshotMonths,
   type QuarterlySnapshotQuarters,
   type Snapshot,
@@ -150,6 +151,12 @@ describe("seed", () => {
       carriedOver.map(({ toDay }) => toDay),
     );
     expect(seeded.taskMoves.filter(({ movedAt }) => movedAt > now.toISOString())).toEqual([]);
+
+    const started = seeded.conversations.map(({ startedAt }) => startedAt);
+    expect(started.filter((moment) => moment > now.toISOString())).toEqual([]);
+    expect(started.map((moment) => dayOf(new Date(moment)))).toContain(dayOf(now));
+    // One that is full, which the Chat screen shows differently.
+    expect(Math.max(...seeded.conversationMessages.map(({ turn }) => turn))).toBe(MAX_TURNS);
 
     runCatchUp(db, now);
     expect(readEveryTable(db)).toEqual(seeded);

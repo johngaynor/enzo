@@ -1,7 +1,7 @@
 import { cva } from "class-variance-authority";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../../lib/cn.ts";
-import { titleLink } from "../../lib/titleLink.ts";
+import { oneLineTitle, titleLink } from "../../lib/titleLink.ts";
 
 export type ListProps = ComponentProps<"ul">;
 
@@ -14,8 +14,12 @@ export function List({ className, ...props }: ListProps) {
  * The title's two looks. They don't go through `cn`, which takes `text-ui` for
  * a colour and drops it when a text colour follows.
  */
-const titleVariants = cva(["text-ui wrap-anywhere", titleLink], {
+const titleVariants = cva("text-ui", {
   variants: {
+    oneLine: {
+      false: ["wrap-anywhere", titleLink],
+      true: oneLineTitle,
+    },
     finished: {
       false: "font-medium text-foreground",
       true: "font-normal text-muted-foreground",
@@ -36,6 +40,10 @@ export type ListRowProps = Omit<ComponentProps<"li">, "title" | "children"> & {
   afterWide?: ReactNode;
   /** Mutes the title. */
   finished?: boolean;
+  /** Marks the row of the thing that is open beside the list. */
+  current?: boolean;
+  /** Cuts a long title with an ellipsis in place of wrapping it. */
+  oneLine?: boolean;
 };
 
 /** One thing in a `List`. Its height follows `data-density`. */
@@ -47,6 +55,8 @@ export function ListRow({
   after,
   afterWide,
   finished = false,
+  current = false,
+  oneLine = false,
   ...props
 }: ListRowProps) {
   return (
@@ -54,6 +64,11 @@ export function ListRow({
       data-slot="list-row"
       className={cn(
         "flex min-h-(--row-h) items-center gap-2 px-3 py-1 md:gap-3 md:px-4 md:py-1.5",
+        // The ground lies under the row by itself, since rounding the row would bend its hairline.
+        current && [
+          "relative isolate before:absolute before:inset-0 before:-z-10",
+          "before:rounded-lg before:bg-sidebar-accent",
+        ],
         className,
       )}
       {...props}
@@ -64,7 +79,7 @@ export function ListRow({
         </div>
       ) : null}
       <div data-slot="list-row-main" className="flex min-w-0 flex-1 flex-col">
-        <div data-slot="list-row-title" className={titleVariants({ finished })}>
+        <div data-slot="list-row-title" className={titleVariants({ oneLine, finished })}>
           {title}
         </div>
         {detail ? (

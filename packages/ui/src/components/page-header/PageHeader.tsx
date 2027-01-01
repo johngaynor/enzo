@@ -9,10 +9,17 @@ export type PageHeaderButtonProps = {
   /** A verb with its object, or what it starts. On the phone only a screen reader hears it. */
   label: string;
   onClick: () => void;
+  /** Hides it from 1024px wide, where what it opens shows on the screen itself. */
+  narrowOnly?: boolean;
 };
 
 /** A button for a header's `actions` that is only its icon on the phone. */
-export function PageHeaderButton({ icon, label, onClick }: PageHeaderButtonProps) {
+export function PageHeaderButton({
+  icon,
+  label,
+  onClick,
+  narrowOnly = false,
+}: PageHeaderButtonProps) {
   return (
     <Button
       onClick={onClick}
@@ -22,8 +29,10 @@ export function PageHeaderButton({ icon, label, onClick }: PageHeaderButtonProps
         "max-md:[&_svg:not([class*='size-'])]:size-5",
         // It is taller than the title there, and stands centred on it without moving it.
         "max-md:-my-1.5",
-        // Its icon, and not its empty ground, ends where the content below it does.
-        "max-md:-mr-3",
+        // Two stand close together, and the last one's icon, not its empty ground, ends where the
+        // content below it does.
+        "max-md:-mr-2 max-md:last:-mr-3",
+        narrowOnly && "lg:hidden",
       )}
     >
       {icon}

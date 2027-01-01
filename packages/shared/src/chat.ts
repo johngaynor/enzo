@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { IdSchema, MomentSchema } from "./api.ts";
 
-/** One message of a conversation. `source` says what Enzo read to answer, and only Enzo's have it. */
+/** How many questions one conversation holds, whatever became of their answers. */
+export const MAX_TURNS = 40;
+
+/** One message of a conversation.`source` says what Enzo read to answer, and only Enzo's have it. */
 export const ChatMessageSchema = z.object({
   from: z.enum(["john", "enzo"]),
   text: z.string().min(1, "A message can't be empty"),
@@ -97,13 +100,18 @@ export type ChatErrorKind = z.infer<typeof ChatErrorKindSchema>;
 
 /**
  * One event of a streamed answer. The first is the `conversation`, whose id the
- * next question is sent with. `text` is the next piece of the answer, and `status`
- * says what Enzo is doing. The stream ends with one `done`, which holds the
- * whole answer, or one `error`, whose `message` is a sentence for a person.
- * With an `error`, the text that came before it is no finished answer.
+ * next question is sent with, and the turn that this question was saved as.
+ * `text` is the next piece of the answer, and `status` says what Enzo is doing.
+ * The stream ends with one `done`, which holds the whole answer, or one `error`,
+ * whose `message` is a sentence for a person. With an `error`, the text that came
+ * before it is no finished answer.
  */
 export const ChatEventSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("conversation"), id: IdSchema }),
+  z.object({
+    type: z.literal("conversation"),
+    id: IdSchema,
+    turn: z.number().int().positive(),
+  }),
   z.object({ type: z.literal("text"), text: z.string() }),
   z.object({ type: z.literal("status"), text: z.string() }),
   z.object({

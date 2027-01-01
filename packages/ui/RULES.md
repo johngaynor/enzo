@@ -49,7 +49,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs, menus, toasts, notes, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow, a detail list or a card's caption, and `rounded-xl` for cards, popovers, dialogs, and the question and the box of a chat. `rounded-full` is for state dots and rings only.
+- `rounded-lg` for buttons, inputs, menus, toasts, notes, navigation items, the ground of a `current` row and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow, a detail list or a card's caption, and `rounded-xl` for cards, popovers, dialogs, and the question and the box of a chat. `rounded-full` is for state dots and rings only.
 - `rounded-md` is for a choice inside Tabs or a select's list, and an item in a menu. `shadow-ring` is the thin edge of the picked one in Tabs.
 - Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`, and a lifted row has `shadow-raised`.
 
@@ -150,6 +150,7 @@ Says how a screen works right now, where John would otherwise not know, such as 
 
 - **One or two plain sentences** of text, each with a full stop: "Yesterday stays open until 12:00 today, then it is frozen."
 - **It goes under the `PageHeader`,** above the cards and never in one, first in the main column of a `Columns`. A screen has one at most.
+- **In a `ChatLayout` whose conversation is full,** it stands after the last answer instead, in the place of the box, with a `secondary` button "New conversation" below it, which keeps what was typed in the box.
 - **Leave it out once it is no longer true,** such as when the day is frozen.
 - **For what went wrong** use an `ErrorMessage`, and for what the app just did a toast.
 
@@ -173,7 +174,8 @@ The top of every screen.
 - **`eyebrow`** is the small line above the title: a date, a period or the way back, such as "Thu 14 Jan". Leave it out when there is nothing to say.
 - **The way back in an `eyebrow`** is a plain link element with no class, then a `ChevronRight`, then where John is now: "Today", the icon and "Wed 13 Jan". Where the way back has two steps, as from a deliverable to its goal and to Goals, each is a link with the icon after it. The header gives the link the focus ring and the `foreground` colour on hover, with no underline, and the icon its size.
 - **`actions`** are buttons, or links where they go somewhere, with at most one `primary`. They wrap below the title when they don't fit beside it.
-- **A `PageHeaderButton`** is a `secondary` button that is only its icon on the phone, below 768px, with the look of a `ghost` one. Use it where the icon says enough there, such as a plus for "New conversation". A screen reader still hears its `label`. It is the last thing in the header, with no `caption` after it, since its icon lines up with the right edge of the content there.
+- **A `PageHeaderButton`** is a `secondary` button that is only its icon on the phone, below 768px, with the look of a `ghost` one. Use it where the icon says enough there, such as a plus for "New conversation". A screen reader still hears its `label`. Two can stand side by side. The last one is the last thing in the header, with no `caption` after it, since its icon lines up with the right edge of the content there.
+- **`narrowOnly`** hides a `PageHeaderButton` from 1024px wide. Use it for one that opens what a wider window shows on the screen itself, such as "Past conversations".
 - **`caption`** is a few small, muted words after the actions that say something about them, such as "Open until 12:00". It is never an action.
 
 ### Columns
@@ -201,7 +203,7 @@ Says what state something is in, by an icon and its word. The caller says which 
 
 ### List row
 
-Shows one task, deliverable, goal or work session in a list. A `ListRow` always sits inside a `List`, which draws the hairlines.
+Shows one task, deliverable, goal, conversation or work session in a list. A `ListRow` always sits inside a `List`, which draws the hairlines.
 
 - **`title`** is the thing's name, as text or a link. A long one wraps. A link is a plain link element with no class, and the row gives it an underline on hover and the focus ring.
 - **`detail`** is one line of context, such as "Carried over 1 time", or a `ProgressBar`.
@@ -210,6 +212,8 @@ Shows one task, deliverable, goal or work session in a list. A `ListRow` always 
 - **`afterWide`** is for a button before those in `after`, such as "Plan for today". The phone drops it, below 768px, so what it does must also be in the row's menu.
 - **A drag handle** comes from a `SortableList`, never from the caller.
 - **`finished`** mutes the title. It is never the only sign, so the row's box is checked too, or its status says so.
+- **`current`** gives the row a `rounded-lg` ground of `sidebar-accent` between its hairlines, which stay straight, for the thing that is open beside the list. Its link then has `aria-current` too, which a router link sets itself.
+- **`oneLine`** cuts a long title with an ellipsis. Use it only where the whole text shows once the row is chosen, such as the first question of a conversation.
 
 ### Date change row
 
@@ -527,6 +531,7 @@ Asks for what a screen needs to add or edit something, without leaving the page.
 
 - **`title`** is a verb with its object, such as "Add goal".
 - **`actions`** are a `ghost` "Cancel", then one `primary` button with `type="submit"`. That one repeats the title, or says "Save" and the object when editing, such as "Save task".
+- **A dialog that only lists things to pick** has what it lists as its `title`, such as "Past conversations", and a `ghost` "Close" as its one action. Picking one closes it.
 - **`onSubmit`** makes the body and the actions one form. Without a submit button, Enter does nothing in a form of several fields.
 - **The screen closes it:** when `onOpenChange` gives `false`, on "Cancel", and after a submit that worked. A submit that fails leaves it open, with the `error` on its field, or an `ErrorMessage` for what the server refused.
 - **A press outside doesn't close it,** so that typed text isn't lost. Escape does.
@@ -600,6 +605,8 @@ Puts a conversation over the chat box, which stays in view at the bottom of the 
 
 - **It goes straight under the `PageHeader`,** as the last thing on the screen, since the box reaches into the page layout's padding below it. It is 720px wide at most.
 - **`children`** are the chat questions and answers, oldest first, each with its chat status or error message. With nothing asked yet it is an `EmptyState`.
-- **`box`** is the `ChatBox`, and nothing else.
+- **`box`** is the `ChatBox`, and nothing else. Leave it out when nothing more can be asked.
+- **`side`** is a `title` and a list that belongs beside the conversation, such as "Past conversations". It shows at the right from 1024px wide, stays in view and scrolls by itself. A narrower window drops it, so a `PageHeaderButton` with `narrowOnly` opens the same list in a dialog.
+- **`conversation`** is a key for the conversation that shows. When it changes, the page stays where it is. Keep it the same when a new conversation is saved, and when a question is asked in an earlier one.
 - **`label`** names the whole part, such as "Conversation". Only a screen reader hears it.
 - **`turns`** is how many questions were asked. A new one scrolls the page to its end. After that the page follows the answer as it grows, unless John has scrolled up to read.
