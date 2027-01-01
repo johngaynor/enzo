@@ -10,6 +10,7 @@ export const Route = createFileRoute("/")({
     const { queryClient, now } = context;
     await Promise.all([
       queryClient.query({ ...taskQueries.day(dayOf(now())), staleTime: "static" }),
+      queryClient.query({ ...taskQueries.unplanned(), staleTime: "static" }),
       queryClient.query({ ...deliverableQueries.list(), staleTime: "static" }),
     ]);
   },
