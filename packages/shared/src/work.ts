@@ -68,6 +68,20 @@ export const NewStressRatingSchema = z.object({
 });
 export type NewStressRating = z.infer<typeof NewStressRatingSchema>;
 
+/** What GET /api/stress-ratings/week/:day answers: how stressful a week was. */
+export const StressWeekSchema = z.object({
+  /** The Monday of the week. */
+  firstDay: DaySchema,
+  /** The Sunday of the week. */
+  lastDay: DaySchema,
+  /** How many ratings were made in the week. */
+  count: z.number().int().nonnegative(),
+  /** The lowest level among them. `null` when there are none, and so is the highest. */
+  lowest: StressRatingSchema.shape.level.nullable(),
+  highest: StressRatingSchema.shape.level.nullable(),
+});
+export type StressWeek = z.infer<typeof StressWeekSchema>;
+
 /**
  * What is sent to edit a stress rating. A field that is left out stays as it is,
  * and a note of `null`, or with only spaces, takes the note away. Its time can't

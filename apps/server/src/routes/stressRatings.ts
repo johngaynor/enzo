@@ -2,9 +2,12 @@ import {
   DaySchema,
   EditStressRatingSchema,
   IdSchema,
+  isDay,
   NewStressRatingSchema,
+  periodOf,
   type StressRating,
   StressRatingSchema,
+  StressWeekSchema,
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
@@ -18,11 +21,24 @@ import {
 } from "../db/stressRatings.ts";
 import { dayBounds } from "../domain/days.ts";
 import { NotFoundError } from "../domain/errors.ts";
+import { stressRange } from "../domain/stressRatings.ts";
 
 export type StressRatingRouteOptions = {
   db: Db;
   now: () => Date;
 };
+
+/** Any day of a week whose Monday and Sunday can both be written as YYYY-MM-DD. */
+const WeekParams = z.object({
+  // A pipe and not a second refine, which would run on text that isn't a day
+  // too, and `periodOf` throws on that.
+  day: DaySchema.pipe(
+    z.string().refine((day) => {
+      const { firstDay, lastDay } = periodOf("weekly", day);
+      return isDay(firstDay) && isDay(lastDay);
+    }, "A day's week must be within the years 0000 to 9999"),
+  ),
+});
 
 const StressRatingParams = z.object({ id: z.coerce.number().pipe(IdSchema) });
 
@@ -43,6 +59,10 @@ function ratingOrRefuse(db: Queryable, id: number): StressRating {
  * one day, newest first, edit the level or the note of one, and delete one. No
  * snapshot holds ratings, so nothing catches up first, and a rating can be
  * edited and deleted on a frozen day too.
+ *
+ * GET /week/:day takes any day of a week, also one to come. It gives the week's
+ * Monday and Sunday, how many ratings were made in it, and the lowest and the
+ * highest level, which are `null` when there are none.
  */
 export const stressRatingRoutes: FastifyPluginAsyncZod<StressRatingRouteOptions> = async (
   app,
@@ -73,6 +93,18 @@ export const stressRatingRoutes: FastifyPluginAsyncZod<StressRatingRouteOptions>
     async (request) => {
       const { from, until } = dayBounds(request.query.day);
       return listStressRatings(db, from.toISOString(), until.toISOString());
+    },
+  );
+
+  app.get(
+    "/week/:day",
+    { schema: { params: WeekParams, response: { 200: StressWeekSchema } } },
+    async (request) => {
+      const { firstDay, lastDay } = periodOf("weekly", request.params.day);
+      const { from } = dayBounds(firstDay);
+      const { until } = dayBounds(lastDay);
+      const ratings = listStressRatings(db, from.toISOString(), until.toISOString());
+      return { firstDay, lastDay, ...stressRange(ratings) };
     },
   );
 
