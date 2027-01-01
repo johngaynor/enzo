@@ -1,7 +1,7 @@
 import { ApiErrorSchema } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
-import { deliverables, goals, tasks } from "../db/schema.ts";
-import { buildTestApp } from "../testApp.ts";
+import { deliverables, goalDateChanges, goals, tasks } from "../db/schema.ts";
+import { buildTestApp, TEST_NOW } from "../testApp.ts";
 
 // The test app's clock stands still on March 10, 2027.
 const ACTIVE = { title: "Run a marathon", targetDate: "2027-10-17" };
@@ -31,6 +31,10 @@ describe("POST /api/goals, then GET /api/goals/:id", () => {
       droppedAt: null,
       achievedOn: null,
       status: "active",
+      progress: { finished: 0, total: 0 },
+      pace: null,
+      deliverables: [],
+      dateChanges: [],
     });
     expect(read.statusCode).toBe(200);
     expect(read.json()).toEqual(created.json());
@@ -54,6 +58,120 @@ describe("POST /api/goals, then GET /api/goals/:id", () => {
   });
 });
 
+describe("PATCH /api/goals/:id", () => {
+  const CHANGE = {
+    id: 1,
+    goalId: 1,
+    oldDate: "2027-10-17",
+    newDate: "2027-10-24",
+    changedAt: TEST_NOW.toISOString(),
+  };
+
+  it.each([
+    ["a title", { title: "Run a half marathon" }, []],
+    ["a why", { why: "To keep up with a friend" }, []],
+    ["null, which empties the why", { why: null }, []],
+    ["a target date", { targetDate: "2027-10-24" }, [CHANGE]],
+    ["the target date it already has", { targetDate: "2027-10-17" }, []],
+    ["nothing", {}, []],
+  ])("changes only what is sent: %s", async (_what, payload, dateChanges) => {
+    const { app, db } = await buildTestApp();
+    db.insert(goals)
+      .values([{ ...ACTIVE, why: "To feel strong" }, MISSED])
+      .run();
+    const [before, other] = db.select().from(goals).all();
+    const edited = await app.inject({ method: "PATCH", url: "/api/goals/1", payload });
+    const read = await app.inject({ method: "GET", url: "/api/goals/1" });
+
+    expect(edited.statusCode).toBe(200);
+    expect(edited.json()).toEqual({
+      ...before,
+      ...payload,
+      status: "active",
+      progress: { finished: 0, total: 0 },
+      pace: null,
+      deliverables: [],
+      dateChanges,
+    });
+    expect(read.json()).toEqual(edited.json());
+    expect(db.select().from(goals).all()).toEqual([{ ...before, ...payload }, other]);
+    await app.close();
+  });
+
+  it("adds one entry for each change of the target date", async () => {
+    let now = new Date("2027-03-10T09:00:00.000Z");
+    const { app, db } = await buildTestApp({ now: () => now });
+    db.insert(goals).values(ACTIVE).run();
+    const patch = (targetDate: string) =>
+      app.inject({ method: "PATCH", url: "/api/goals/1", payload: { targetDate } });
+    await patch("2027-10-24");
+    now = new Date("2027-04-02T18:30:00.000Z");
+    const edited = await patch("2027-10-17");
+
+    expect(edited.json().dateChanges).toEqual([
+      { ...CHANGE, changedAt: "2027-03-10T09:00:00.000Z" },
+      {
+        id: 2,
+        goalId: 1,
+        oldDate: "2027-10-24",
+        newDate: "2027-10-17",
+        changedAt: "2027-04-02T18:30:00.000Z",
+      },
+    ]);
+    await app.close();
+  });
+
+  it.each([
+    ["a blank title", 1, { title: "   ", targetDate: "2027-10-24" }, 400, "invalid_input"],
+    [
+      "a day that isn't real",
+      1,
+      { title: "Run a half marathon", targetDate: "2027-02-31" },
+      400,
+      "invalid_input",
+    ],
+    [
+      "a goal that doesn't exist",
+      2,
+      { title: "Run a half marathon", targetDate: "2027-10-24" },
+      404,
+      "not_found",
+    ],
+  ])("refuses %s and saves nothing", async (_what, id, payload, status, code) => {
+    const { app, db } = await buildTestApp();
+    db.insert(goals).values(ACTIVE).run();
+    const before = db.select().from(goals).all();
+    const response = await app.inject({ method: "PATCH", url: `/api/goals/${id}`, payload });
+
+    expect(response.statusCode).toBe(status);
+    expect(ApiErrorSchema.parse(response.json()).code).toBe(code);
+    expect(db.select().from(goals).all()).toEqual(before);
+    expect(db.select().from(goalDateChanges).all()).toEqual([]);
+    await app.close();
+  });
+});
+
+describe("a goal's date changes", () => {
+  it("are given oldest first with the goal read alone, and not in the list", async () => {
+    const { app, db } = await buildTestApp();
+    db.insert(goals).values([ACTIVE, MISSED]).run();
+    const dates = { oldDate: "2027-10-10", newDate: "2027-10-17" };
+    const later = { ...dates, id: 1, goalId: 1, changedAt: "2027-03-05T09:00:00.000Z" };
+    const earlier = { ...dates, id: 2, goalId: 1, changedAt: "2027-03-01T09:00:00.000Z" };
+    const another = { ...dates, id: 3, goalId: 2, changedAt: "2027-03-03T09:00:00.000Z" };
+    db.insert(goalDateChanges).values([later, earlier, another]).run();
+    const read = await app.inject({ method: "GET", url: "/api/goals/1" });
+    const list = await app.inject({ method: "GET", url: "/api/goals" });
+
+    expect(read.json().dateChanges).toEqual([earlier, later]);
+    expect(list.json()).toHaveLength(2);
+    for (const goal of list.json()) {
+      expect(goal).not.toHaveProperty("dateChanges");
+    }
+    await app.close();
+  });
+});
+
 describe("a goal's status", () => {
   it("follows the clock the routes are given", async () => {
     let now = new Date(2027, 9, 17, 23, 59, 59);
@@ -68,6 +186,43 @@ describe("a goal's status", () => {
     expect(await statuses()).toEqual(["active", "active", "active"]);
     now = new Date(2027, 9, 18, 0, 0, 0);
     expect(await statuses()).toEqual(["missed", "missed", "missed"]);
+    await app.close();
+  });
+});
+
+describe("a goal's progress, pace and deliverables", () => {
+  it("come from its own deliverables, which only a goal read alone has", async () => {
+    const { app, db } = await buildTestApp();
+    db.insert(goals).values([ACTIVE, ACTIVE, ACTIVE]).run();
+    const late = { title: "Finish a 10 km race", startDate: "2027-02-01", dueDate: "2027-03-09" };
+    const finishedOn = "2027-03-10";
+    db.insert(deliverables)
+      .values([
+        { ...late, id: 1, goalId: 1 },
+        { ...late, id: 2, goalId: 2, finishedOn },
+        { ...late, id: 3, goalId: 1, startDate: "2027-01-01", finishedOn },
+      ])
+      .run();
+    const expected = [
+      { id: 1, progress: { finished: 1, total: 2 }, pace: "off_pace" },
+      { id: 2, progress: { finished: 1, total: 1 }, pace: "on_pace" },
+      { id: 3, progress: { finished: 0, total: 0 }, pace: null },
+    ];
+    const list = (await app.inject({ method: "GET", url: "/api/goals" })).json();
+
+    expect(list).toEqual(expected.map((goal) => expect.objectContaining(goal)));
+    for (const goal of list) {
+      expect(goal).not.toHaveProperty("deliverables");
+    }
+    for (const goal of expected) {
+      const read = await app.inject({ method: "GET", url: `/api/goals/${goal.id}` });
+      expect(read.json()).toEqual(expect.objectContaining(goal));
+    }
+
+    const first = (await app.inject({ method: "GET", url: "/api/goals/1" })).json();
+    const own = (await app.inject({ method: "GET", url: "/api/deliverables?goalId=1" })).json();
+    expect(first.deliverables.map((row: { id: number }) => row.id)).toEqual([3, 1]);
+    expect(first.deliverables).toEqual(own);
     await app.close();
   });
 });
@@ -132,6 +287,7 @@ describe("POST /api/goals/:id/drop", () => {
     expect(dropped.json()).toEqual(
       expect.objectContaining({ ...ACTIVE, id: 1, droppedAt, status: "dropped" }),
     );
+    expect(dropped.json().dateChanges).toEqual([]);
     expect(read.json()).toEqual(dropped.json());
     expect(await idsIn("/api/goals?status=active")).toEqual([2]);
     expect(await idsIn("/api/goals")).toEqual([1, 2]);
@@ -165,6 +321,7 @@ describe("POST /api/goals/:id/restore", () => {
       expect(restored.json()).toEqual(
         expect.objectContaining({ achievedOn: null, ...goal, id: 1, droppedAt: null, status }),
       );
+      expect(restored.json().dateChanges).toEqual([]);
       expect(read.json()).toEqual(restored.json());
     }
     const other = await app.inject({ method: "GET", url: "/api/goals/2" });
