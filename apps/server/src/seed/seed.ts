@@ -1,7 +1,8 @@
-import { type Day, dayOf } from "@enzo/shared";
+import { type Day, dayOf, type Task } from "@enzo/shared";
 import {
   addDeliverable,
   addDeliverableDateChange,
+  findDeliverable,
   listDeliverables,
   saveDeliverableFinishedOn,
   updateDeliverable,
@@ -18,33 +19,51 @@ import {
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import { setSetting } from "../db/settings.ts";
 import { addTask, addTaskMove, nextPosition, saveTaskDoneOn, updateTask } from "../db/tasks.ts";
-import { dayFinished, dueDateChange } from "../domain/deliverables.ts";
+import { dayFinished, deliverableState, dueDateChange } from "../domain/deliverables.ts";
 import { dayAchieved, momentDropped, targetDateChange } from "../domain/goals.ts";
 import { dayCompleted, moveByHand } from "../domain/tasks.ts";
+import { runCatchUp } from "../jobs/catchUp.ts";
 
 /** How many rows the database holds after a seed. */
 export type SeedCounts = { goals: number; deliverables: number; tasks: number; snapshots: number };
 
 // Every date below is a number of days from today, which is 0.
 
+/** The oldest day of the history. */
+const FIRST_DAY = -120;
+
+/** A date that is changed to another one, on a day of the history. */
+type SeedDateChange = { on: number; to: number };
+
 type SeedDeliverable = {
   title: string;
   start: number;
   due: number;
-  /** The due date it is moved to after it was added. */
-  dueMovedTo?: number;
+  dueMoved?: SeedDateChange;
   notes?: string;
-  finished?: boolean;
+  finishedOn?: number;
 };
 
 type SeedGoal = {
   title: string;
   why?: string;
+  /** The day it is added, with all of its deliverables. */
+  madeOn: number;
   target: number;
-  /** The target date it is moved to after it was added. */
-  targetMovedTo?: number;
-  dropped?: boolean;
+  targetMoved?: SeedDateChange;
+  droppedOn?: number;
   deliverables: SeedDeliverable[];
+};
+
+/** A task of a past day. Unless it is late or moved, it is done on its own day. */
+type SeedPastTask = {
+  title: string;
+  /** The title of the goal whose deliverable in progress it is under, if there is one that day. */
+  goal?: string;
+  /** How many days late it is done. Until then it is left unfinished. */
+  daysLate?: number;
+  /** How many days later it is moved to by hand, and done. */
+  daysMoved?: number;
 };
 
 type SeedTask = {
@@ -62,15 +81,16 @@ const GOALS: SeedGoal[] = [
   {
     title: "Run a half marathon",
     why: "To feel fit, and to enjoy the finish.",
+    madeOn: FIRST_DAY,
     target: 30,
-    targetMovedTo: 60,
+    targetMoved: { on: -20, to: 60 },
     deliverables: [
-      { title: "Follow a four-week base plan", start: -28, due: -2, finished: true },
+      { title: "Follow a four-week base plan", start: -28, due: -2, finishedOn: -3 },
       {
         title: "Run 10 km without a break",
         start: -7,
         due: 7,
-        dueMovedTo: 14,
+        dueMoved: { on: -4, to: 14 },
         notes: "Keep the pace easy enough to talk.",
       },
       { title: "Run 16 km", start: 15, due: 45 },
@@ -78,6 +98,7 @@ const GOALS: SeedGoal[] = [
   },
   {
     title: "Cook ten new dinners",
+    madeOn: -21,
     target: 90,
     deliverables: [
       { title: "Pick the ten recipes", start: -10, due: -3 },
@@ -87,28 +108,85 @@ const GOALS: SeedGoal[] = [
   },
   {
     title: "Set up the balcony garden",
+    madeOn: -90,
     target: -30,
     deliverables: [
-      { title: "Build the planters", start: -60, due: -40, finished: true },
-      { title: "Plant the herbs", start: -39, due: -31, finished: true },
+      { title: "Build the planters", start: -60, due: -40, finishedOn: -42 },
+      { title: "Plant the herbs", start: -39, due: -31, finishedOn: -32 },
     ],
   },
   {
     title: "Learn to play the ukulele",
+    madeOn: -25,
     target: 20,
-    dropped: true,
+    droppedOn: -2,
     deliverables: [{ title: "Learn four chords", start: -5, due: 10 }],
   },
   {
     title: "Read six novels",
+    madeOn: FIRST_DAY,
     target: -15,
     deliverables: [
-      { title: "Read the first three", start: -60, due: -35, finished: true },
+      { title: "Read the first three", start: -60, due: -35, finishedOn: -37 },
       { title: "Read the last three", start: -34, due: -16 },
     ],
   },
 ];
 
+/**
+ * The tasks of the past days, one list for each day, over and over from the
+ * first day on. The late ones of the last few days are still open today.
+ */
+const PAST_DAYS: SeedPastTask[][] = [
+  [
+    { title: "Run 4 km", goal: "Run a half marathon" },
+    { title: "Read two chapters", goal: "Read six novels" },
+    { title: "Water the plants" },
+  ],
+  [{ title: "Cook a new dinner", goal: "Cook ten new dinners" }, { title: "Tidy the kitchen" }],
+  [
+    { title: "Read two chapters", goal: "Read six novels" },
+    { title: "Sort the post", daysLate: 1 },
+  ],
+  [
+    { title: "Run 5 km at an easy pace", goal: "Run a half marathon" },
+    { title: "Work on the balcony", goal: "Set up the balcony garden" },
+  ],
+  [
+    { title: "Read two chapters", goal: "Read six novels" },
+    { title: "Buy vegetables for the week" },
+  ],
+  [
+    { title: "Work on the balcony", goal: "Set up the balcony garden" },
+    { title: "Mend the kitchen stool", daysLate: 3 },
+  ],
+  [],
+  [
+    { title: "Run 6 km", goal: "Run a half marathon" },
+    { title: "Water the plants" },
+    { title: "Sort the old photos", daysLate: 2 },
+  ],
+  [
+    { title: "Cook a new dinner", goal: "Cook ten new dinners" },
+    { title: "Read two chapters", goal: "Read six novels" },
+  ],
+  [{ title: "Run 4 km", goal: "Run a half marathon" }, { title: "Sweep the hallway" }],
+  [
+    { title: "Read two chapters", goal: "Read six novels" },
+    { title: "Clean the windows", daysMoved: 2 },
+  ],
+  [
+    { title: "Work on the balcony", goal: "Set up the balcony garden" },
+    { title: "Buy vegetables for the week" },
+  ],
+  [
+    { title: "Run 5 km at an easy pace", goal: "Run a half marathon" },
+    { title: "Dust the shelves" },
+  ],
+  [],
+];
+
+/** The tasks that are added today, for today, the days ahead and no day. */
 const TASKS: SeedTask[] = [
   {
     title: "Run 5 km at an easy pace",
@@ -141,22 +219,63 @@ const TASKS: SeedTask[] = [
   { title: "Plan a 16 km route", day: null, deliverable: "Run 16 km" },
 ];
 
+/** The ids of the goals and the deliverables made so far, by title. */
+type SeedIds = { goals: Map<string, number>; deliverables: Map<string, number> };
+
 /**
  * Replaces everything in the database with made-up goals, deliverables and
- * tasks, all made at `now`, and says how many it then holds. It is one
- * transaction, so that a server on the same file never sees it half filled, and
- * a failure leaves the old rows. It writes as the routes do, with the same
- * functions in the same order.
+ * tasks, and says how many rows it then holds. It lives through the days before
+ * `now`, morning and evening, and writes as the routes do, with the same
+ * functions in the same order, so that the carry-overs and the snapshots are
+ * those that the server saves by itself.
+ *
+ * It is one transaction, so that a server on the same file never sees it half
+ * filled, and a failure leaves the old rows. That is why it runs the catch-up
+ * inside it, on the same connection, and not outside as a route does. A route
+ * may refuse and must keep what was saved. Here all of it is kept or none.
  */
 export function seed(db: Db, now: Date): SeedCounts {
   return inTransaction(db, (tx) => {
     clearEveryTable(tx);
-    const deliverableIds = new Map<string, number>();
-    for (const goal of GOALS) {
-      seedGoal(tx, goal, deliverableIds, now);
+    const ids: SeedIds = { goals: new Map(), deliverables: new Map() };
+    /** The ids of the tasks to check off on each day. Those for today or later stay open. */
+    const toCheckOff = new Map<number, number[]>();
+
+    for (let offset = FIRST_DAY; offset < 0; offset += 1) {
+      const morning = momentAt(now, offset, 8);
+      runCatchUp(db, morning);
+      for (const goal of GOALS.filter(({ madeOn }) => madeOn === offset)) {
+        makeGoal(tx, goal, ids, now);
+      }
+      const toMove: { task: Task; to: number }[] = [];
+      for (const content of PAST_DAYS[(offset - FIRST_DAY) % PAST_DAYS.length] ?? []) {
+        const { title, goal, daysLate = 0, daysMoved = 0 } = content;
+        const goalId = goal === undefined ? undefined : ids.goals.get(goal);
+        const deliverableId = deliverableInProgress(tx, goalId, morning);
+        const task = addTask(tx, { title, day: dayAt(now, offset), deliverableId });
+        if (daysMoved > 0) {
+          toMove.push({ task, to: offset + daysMoved });
+        }
+        const doneOn = offset + daysLate + daysMoved;
+        toCheckOff.set(doneOn, [...(toCheckOff.get(doneOn) ?? []), task.id]);
+      }
+
+      const evening = momentAt(now, offset, 21);
+      runCatchUp(db, evening);
+      for (const id of toCheckOff.get(offset) ?? []) {
+        saveTaskDoneOn(tx, id, dayCompleted(dayOf(evening), evening));
+      }
+      for (const { task, to } of toMove) {
+        moveTask(tx, task, dayAt(now, to), evening);
+      }
+      for (const goal of GOALS) {
+        changeGoal(tx, goal, ids, offset, now, evening);
+      }
     }
+
+    runCatchUp(db, now);
     for (const task of TASKS) {
-      seedTask(tx, task, deliverableIds, now);
+      seedTask(tx, task, ids, now);
     }
     setSetting(tx, "show-carry-over-count", "on");
 
@@ -170,99 +289,144 @@ export function seed(db: Db, now: Date): SeedCounts {
   });
 }
 
-/** The local day that is a number of days after the day of `now`, or before it when negative. */
-function dayAt(now: Date, offset: number): Day {
-  return dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset));
+/** An hour, in local time, of the day that is a number of days after the day of `now`. */
+function momentAt(now: Date, offset: number, hour: number): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, hour);
 }
 
-/** Saves a goal with its deliverables, and notes the id of each deliverable by its title. */
-function seedGoal(
+/** The local day that is a number of days after the day of `now`, or before it when negative. */
+function dayAt(now: Date, offset: number): Day {
+  return dayOf(momentAt(now, offset, 0));
+}
+
+/** The id that a title was saved with. */
+function idOf(ids: ReadonlyMap<string, number>, title: string): number {
+  const id = ids.get(title);
+  if (id === undefined) {
+    throw new Error(`The seed has made nothing called "${title}" yet.`);
+  }
+  return id;
+}
+
+/** Saves a goal with its deliverables, as they are before anything is changed, and notes their ids. */
+function makeGoal(tx: Queryable, content: SeedGoal, ids: SeedIds, now: Date): void {
+  const { title, why, target } = content;
+  const goal = addGoal(tx, { title, why, targetDate: dayAt(now, target) });
+  ids.goals.set(title, goal.id);
+  for (const { title, start, due, notes } of content.deliverables) {
+    const startDate = dayAt(now, start);
+    const dueDate = dayAt(now, due);
+    const { id } = addDeliverable(tx, { title, goalId: goal.id, startDate, dueDate, notes });
+    ids.deliverables.set(title, id);
+  }
+}
+
+/** Makes the changes of a goal and its deliverables that are for one day, at a `moment` of it. */
+function changeGoal(
   tx: Queryable,
   content: SeedGoal,
-  deliverableIds: Map<string, number>,
+  ids: SeedIds,
+  offset: number,
   now: Date,
+  moment: Date,
 ): void {
-  const { title, why, target, targetMovedTo } = content;
-  const goal = addGoal(tx, { title, why, targetDate: dayAt(now, target) });
-  if (targetMovedTo !== undefined) {
-    const edit = { targetDate: dayAt(now, targetMovedTo) };
-    const change = targetDateChange(goal, edit, now);
+  const { title, targetMoved, droppedOn, deliverables } = content;
+  for (const deliverable of deliverables) {
+    changeDeliverable(tx, deliverable, ids, offset, now, moment);
+  }
+  if (targetMoved?.on === offset) {
+    const goal = goalOf(tx, idOf(ids.goals, title));
+    const edit = { targetDate: dayAt(now, targetMoved.to) };
+    const change = targetDateChange(goal, edit, moment);
     updateGoal(tx, goal.id, edit);
     if (change) {
       addGoalDateChange(tx, goal.id, change);
     }
   }
-  for (const deliverable of content.deliverables) {
-    deliverableIds.set(deliverable.title, seedDeliverable(tx, goal.id, deliverable, now));
-  }
-  if (content.dropped) {
-    saveGoalDroppedAt(tx, goal.id, momentDropped(goal, now));
+  if (droppedOn === offset) {
+    const goal = goalOf(tx, idOf(ids.goals, title));
+    saveGoalDroppedAt(tx, goal.id, momentDropped(goal, moment));
   }
 }
 
-/** Saves a deliverable and gives back its id. */
-function seedDeliverable(
+function changeDeliverable(
   tx: Queryable,
-  goalId: number,
   content: SeedDeliverable,
+  ids: SeedIds,
+  offset: number,
   now: Date,
-): number {
-  const { title, start, due, dueMovedTo, notes } = content;
-  const deliverable = addDeliverable(tx, {
-    title,
-    goalId,
-    startDate: dayAt(now, start),
-    dueDate: dayAt(now, due),
-    notes,
-  });
-  updateGoalAchieved(tx, goalId, now);
-  if (dueMovedTo !== undefined) {
-    const edit = { dueDate: dayAt(now, dueMovedTo) };
-    const change = dueDateChange(deliverable, edit, now);
+  moment: Date,
+): void {
+  const { title, dueMoved, finishedOn } = content;
+  if (dueMoved?.on !== offset && finishedOn !== offset) {
+    return;
+  }
+  const found = findDeliverable(tx, idOf(ids.deliverables, title));
+  if (!found) {
+    throw new Error(`The seed has lost the deliverable "${title}".`);
+  }
+  const { deliverable } = found;
+  if (finishedOn === offset) {
+    saveDeliverableFinishedOn(tx, deliverable.id, dayFinished(deliverable, moment));
+    updateGoalAchieved(tx, deliverable.goalId, moment);
+  }
+  if (dueMoved?.on === offset) {
+    const edit = { dueDate: dayAt(now, dueMoved.to) };
+    const change = dueDateChange(deliverable, edit, moment);
     updateDeliverable(tx, deliverable.id, edit);
     if (change) {
       addDeliverableDateChange(tx, deliverable.id, change);
     }
   }
-  if (content.finished) {
-    saveDeliverableFinishedOn(tx, deliverable.id, dayFinished(deliverable, now));
-    updateGoalAchieved(tx, goalId, now);
-  }
-  return deliverable.id;
 }
 
-/** Brings a goal's achieved day in line with its deliverables, as the deliverable routes do. */
-function updateGoalAchieved(tx: Queryable, goalId: number, now: Date): void {
+function goalOf(tx: Queryable, goalId: number) {
   const goal = findGoal(tx, goalId);
   if (!goal) {
     throw new Error(`The seed has no goal with the id ${goalId}.`);
   }
-  const deliverables = listDeliverables(tx, goalId).map(({ deliverable }) => deliverable);
-  saveGoalAchievedOn(tx, goalId, dayAchieved(goal, deliverables, now));
+  return goal;
 }
 
-function seedTask(
+/** Brings a goal's achieved day in line with its deliverables, as the deliverable routes do. */
+function updateGoalAchieved(tx: Queryable, goalId: number, moment: Date): void {
+  const deliverables = listDeliverables(tx, goalId).map(({ deliverable }) => deliverable);
+  saveGoalAchievedOn(tx, goalId, dayAchieved(goalOf(tx, goalId), deliverables, moment));
+}
+
+/** The id of a goal's first deliverable in progress, or undefined with none, or with no goal yet. */
+function deliverableInProgress(
   tx: Queryable,
-  content: SeedTask,
-  deliverableIds: ReadonlyMap<string, number>,
-  now: Date,
-): void {
-  const { title, movedTo } = content;
-  const deliverableId =
-    content.deliverable === undefined ? undefined : deliverableIds.get(content.deliverable);
-  if (content.deliverable !== undefined && deliverableId === undefined) {
-    throw new Error(`The seed has no deliverable called "${content.deliverable}".`);
+  goalId: number | undefined,
+  moment: Date,
+): number | undefined {
+  if (goalId === undefined) {
+    return undefined;
   }
+  return listDeliverables(tx, goalId).find(
+    ({ deliverable }) => deliverableState(deliverable, moment) === "in_progress",
+  )?.deliverable.id;
+}
+
+/** Moves a task by hand to another day, last in its list. */
+function moveTask(tx: Queryable, task: Task, day: Day, moment: Date): void {
+  const edit = { day };
+  const position = nextPosition(tx, day);
+  const move = moveByHand(task, edit, moment);
+  updateTask(tx, task.id, edit, position);
+  if (move) {
+    addTaskMove(tx, task.id, move);
+  }
+}
+
+/** Saves one of the tasks that are added today. */
+function seedTask(tx: Queryable, content: SeedTask, ids: SeedIds, now: Date): void {
+  const { title, movedTo, deliverable } = content;
+  const deliverableId = deliverable === undefined ? undefined : idOf(ids.deliverables, deliverable);
   const day = content.day === null ? null : dayAt(now, content.day);
   const task = addTask(tx, { title, day, deliverableId });
   if (movedTo !== undefined) {
-    const edit = { day: dayAt(now, movedTo) };
-    const position = nextPosition(tx, edit.day);
-    const move = moveByHand(task, edit, now);
-    updateTask(tx, task.id, edit, position);
-    if (move) {
-      addTaskMove(tx, task.id, move);
-    }
+    moveTask(tx, task, dayAt(now, movedTo), now);
   }
   if (content.done) {
     saveTaskDoneOn(tx, task.id, dayCompleted(dayOf(now), now));
