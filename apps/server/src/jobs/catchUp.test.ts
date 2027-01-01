@@ -108,6 +108,35 @@ const END_OF_FEBRUARY = [
   carriedOverRow(7, "2027-03-02"),
 ];
 
+/**
+ * Every row by noon on January 3, 2029, for a task left unfinished from December 30. The
+ * week, the month and the quarter all end on December 31, 2028, a Sunday.
+ */
+const END_OF_2028 = [
+  carriedOverRow(1, "2028-12-30"),
+  carriedOverRow(2, "2028-12-31"),
+  weekRow(3, "2028-12-25", "2028-12-30"),
+  {
+    id: 4,
+    kind: "monthly",
+    periodStart: "2028-12-01",
+    frozenAt: new Date(2029, 0, 1, 12, 0).toISOString(),
+    content: EMPTY_MONTH,
+  },
+  {
+    id: 5,
+    kind: "quarterly",
+    periodStart: "2028-10-01",
+    frozenAt: new Date(2029, 0, 1, 12, 0).toISOString(),
+    content: {
+      counts: { achieved: 0, missed: 0, dropped: 0, active: 0, changed: 0 },
+      goals: [],
+    },
+  },
+  carriedOverRow(6, "2029-01-01"),
+  carriedOverRow(7, "2029-01-02"),
+];
+
 /** What the daily snapshot of a day with nothing on it shows. */
 const EMPTY_DAY = {
   counts: { planned: 0, done: 0, carriedOver: 0, movedByHand: 0, deliverablesFinished: 0 },
@@ -211,9 +240,10 @@ describe("runCatchUp", () => {
         "monthly 2027-02-01",
         "daily 2027-03-01",
       ]);
-      expect(from("2027-03-31", 3)).toEqual([
+      expect(from("2027-03-31", 4)).toEqual([
         "daily 2027-03-31",
         "monthly 2027-03-01",
+        "quarterly 2027-01-01",
         "daily 2027-04-01",
       ]);
       expect(order.slice(-2)).toEqual(["daily 2027-04-30", "monthly 2027-04-01"]);
@@ -251,6 +281,93 @@ describe("runCatchUp", () => {
   );
 
   it.each([
+    ["later the same day", new Date(2029, 3, 1, 23, 59)],
+    ["after the clock went back", new Date(2028, 11, 31, 9, 0)],
+  ])(
+    "saves each missed quarter after the day, week and month that end with it, as it ended, and nothing on a second run %s",
+    (_what, secondRun) => {
+      const swim = { id: 1, title: "Swim 1 km", targetDate: "2029-01-20" };
+      const marathon = { id: 2, title: "Run a marathon", targetDate: "2029-06-01" };
+      db.insert(goals)
+        .values([swim, { ...marathon, achievedOn: "2029-02-10" }])
+        .run();
+      db.insert(deliverables)
+        .values({
+          goalId: 2,
+          title: "A 10 km run",
+          startDate: "2028-12-01",
+          dueDate: "2029-03-01",
+          finishedOn: "2029-02-10",
+        })
+        .run();
+      db.insert(tasks).values({ title, day: "2028-12-30", position: 0 }).run();
+
+      runCatchUp(db, new Date(2029, 3, 1, 12, 0));
+
+      const after = rows();
+      const order = after.snapshots.map(({ kind, periodStart }) => `${kind} ${periodStart}`);
+      expect(order.slice(0, 6)).toEqual([
+        "daily 2028-12-30",
+        "daily 2028-12-31",
+        "weekly 2028-12-25",
+        "monthly 2028-12-01",
+        "quarterly 2028-10-01",
+        "daily 2029-01-01",
+      ]);
+      expect(order.slice(-3)).toEqual([
+        "daily 2029-03-31",
+        "monthly 2029-03-01",
+        "quarterly 2029-01-01",
+      ]);
+
+      const none = { finished: 0, total: 0 };
+      const unfinished = { finished: 0, total: 1 };
+      const active = { status: "active", endedOn: null, targetDateChanged: null };
+      expect(after.snapshots.filter(({ kind }) => kind === "quarterly")).toEqual([
+        expect.objectContaining({
+          periodStart: "2028-10-01",
+          frozenAt: new Date(2029, 0, 1, 12, 0).toISOString(),
+          content: {
+            counts: { achieved: 0, missed: 0, dropped: 0, active: 2, changed: 0 },
+            goals: [
+              { ...swim, ...active, progressAtStart: none, progressAtEnd: none },
+              { ...marathon, ...active, progressAtStart: unfinished, progressAtEnd: unfinished },
+            ],
+          },
+        }),
+        expect.objectContaining({
+          periodStart: "2029-01-01",
+          frozenAt: new Date(2029, 3, 1, 12, 0).toISOString(),
+          content: {
+            counts: { achieved: 1, missed: 1, dropped: 0, active: 0, changed: 0 },
+            goals: [
+              {
+                ...swim,
+                status: "missed",
+                endedOn: "2029-01-20",
+                targetDateChanged: null,
+                progressAtStart: none,
+                progressAtEnd: none,
+              },
+              {
+                ...marathon,
+                status: "achieved",
+                endedOn: "2029-02-10",
+                targetDateChanged: null,
+                progressAtStart: unfinished,
+                progressAtEnd: { finished: 1, total: 1 },
+              },
+            ],
+          },
+        }),
+      ]);
+
+      runCatchUp(db, secondRun);
+      expect(rows()).toEqual(after);
+    },
+  );
+
+  it.each([
     {
       kind: "weekly",
       from: "2027-03-10",
@@ -266,6 +383,14 @@ describe("runCatchUp", () => {
       all: END_OF_FEBRUARY,
       savedBefore: 4,
       nextDay: "2027-03-01",
+    },
+    {
+      kind: "quarterly",
+      from: "2028-12-30",
+      now: new Date(2029, 0, 3, 12, 0),
+      all: END_OF_2028,
+      savedBefore: 4,
+      nextDay: "2029-01-01",
     },
   ])(
     "saves a $kind snapshot before it carries over or saves the next day",
@@ -314,6 +439,14 @@ describe("runCatchUp", () => {
         "monthly 2027-01-01",
         "monthly 2027-02-01",
       ],
+    },
+    {
+      what: "quarter",
+      firstDay: "2026-12-30",
+      lastDay: "2027-01-01",
+      onRecord: "2026-09-30",
+      now: new Date(2027, 0, 2, 9, 0),
+      added: ["monthly 2026-12-01", "quarterly 2026-10-01"],
     },
   ])(
     "starts at the $what of the earliest saved day when no $what is saved",
