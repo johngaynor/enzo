@@ -48,6 +48,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 
 - Spacing is Tailwind's 4px scale.
 - `rounded-lg` for buttons, inputs and navigation items, `rounded-sm` for checkboxes, badges and chart bars, and `rounded-xl` for cards and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-md` is for a choice inside Tabs, and `shadow-ring` is the thin edge of the picked one.
 - Cards have a `border` hairline. Only menus, dialogs and sheets take `shadow-overlay`.
 
 ## Components
@@ -141,3 +142,13 @@ Shows how many of a set are finished, such as the deliverables of a goal.
 - **`label`** says what is counted, such as "Deliverables finished". Only a screen reader hears it.
 - **It is data, so it is ink,** and takes no state colour. A status beside it says whether the goal is on pace.
 - Over the total the bar stays full, and the count still gives the real numbers: "7 of 5".
+
+### Tabs
+
+Switches between two to four views or looks that all show at once, such as Dark and Light. One is always picked.
+
+- **`label`** names the set, such as "Period". Only a screen reader hears it.
+- **Each choice is one word** in sentence case, such as "Weekly".
+- **`onValueChange`** gets the new value. A screen that keeps its view in the address changes it there.
+- It shows no panel of its own. The screen shows what the picked choice stands for.
+- To start an action, use a button. To go to another screen, use the navigation.
