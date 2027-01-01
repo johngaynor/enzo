@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readConfig } from "./config.ts";
@@ -16,11 +18,46 @@ describe("readConfig", () => {
   });
 
   it("treats an empty setting as not set", () => {
-    const config = readConfig({ ENZO_HOST: "", ENZO_PORT: " ", ENZO_DATA_DIR: "" }, home);
+    const config = readConfig(
+      { ENZO_HOST: "", ENZO_PORT: " ", ENZO_DATA_DIR: "", ENZO_BACKUP_DIR: "" },
+      home,
+    );
 
     expect(config.host).toBe("127.0.0.1");
     expect(config.port).toBe(4317);
     expect(config.databasePath).toBe(join(home, ".enzo", "enzo.db"));
+    expect(config.backupDir).toBe(join(home, ".enzo", "backups"));
+  });
+
+  it("keeps the backups in the folder that is named, wherever the data folder is", () => {
+    const copies = join("/", "made-up", "other-drive", "copies");
+    const otherData = join("/", "made-up", "data");
+    const cases: Array<[string | undefined, string]> = [
+      [undefined, join(home, ".enzo", "enzo.db")],
+      [otherData, join(otherData, "enzo.db")],
+    ];
+    for (const [dataDir, databasePath] of cases) {
+      const config = readConfig({ ENZO_DATA_DIR: dataDir, ENZO_BACKUP_DIR: copies }, home);
+
+      expect(config.backupDir, `ENZO_DATA_DIR=${dataDir}`).toBe(copies);
+      expect(config.databasePath, `ENZO_DATA_DIR=${dataDir}`).toBe(databasePath);
+    }
+  });
+
+  it("keeps development copies in the development data folder, whatever the shell has set", () => {
+    const { scripts } = JSON.parse(
+      readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+    ) as { scripts: { dev: string } };
+    // Runs the real script, with a `tsx` that only prints the settings it was given.
+    const fakeTsx = `tsx() { printf '%s\\n%s' "$ENZO_DATA_DIR" "$ENZO_BACKUP_DIR"; }`;
+    const printed = execFileSync("/bin/sh", ["-c", `${fakeTsx}\n${scripts.dev}`], {
+      encoding: "utf8",
+      env: { HOME: home, ENZO_BACKUP_DIR: join("/", "made-up", "other-drive", "copies") },
+    });
+    const [ENZO_DATA_DIR, ENZO_BACKUP_DIR] = printed.split("\n");
+    const config = readConfig({ ENZO_DATA_DIR, ENZO_BACKUP_DIR }, home);
+
+    expect(config.backupDir).toBe(join(home, ".enzo-dev", "backups"));
   });
 
   it("adds the listening address and the extra names to the allowed hosts", () => {
@@ -68,6 +105,8 @@ describe("readConfig", () => {
       ["ENZO_LOG_LEVEL", "loud"],
       ["ENZO_DATA_DIR", "data"],
       ["ENZO_DATA_DIR", "~/.enzo"],
+      ["ENZO_BACKUP_DIR", "backups"],
+      ["ENZO_BACKUP_DIR", "~/backups"],
       ["ENZO_ALLOWED_HOSTS", "studio:4317"],
       ["ENZO_ALLOWED_HOSTS", "http://studio.example"],
       ["ENZO_HOST", "studio.example:4317"],

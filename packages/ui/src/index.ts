@@ -1,5 +1,6 @@
 export { Button, type ButtonProps, buttonVariants } from "./components/button/Button.tsx";
 export { Card, CardBody, type CardBodyProps, type CardProps } from "./components/card/Card.tsx";
+export { Checkbox, type CheckboxProps } from "./components/checkbox/Checkbox.tsx";
 export { Columns, type ColumnsProps } from "./components/columns/Columns.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
 export {
@@ -16,5 +17,6 @@ export {
 } from "./components/page-layout/PageLayout.tsx";
 export { ProgressBar, type ProgressBarProps } from "./components/progress-bar/ProgressBar.tsx";
 export { StatusLabel, type StatusLabelProps } from "./components/status-label/StatusLabel.tsx";
+export { TextField, type TextFieldProps } from "./components/text-field/TextField.tsx";
 export { Camera, ChartNoAxesGantt, ListChecks, Settings2, Target } from "./icons.ts";
 export { cn } from "./lib/cn.ts";

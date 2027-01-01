@@ -1,29 +1,26 @@
 import { Ellipsis, GripVertical } from "lucide-react";
+import { useState } from "react";
 import type { GalleryEntry } from "../../gallery/entry.ts";
 import { Button } from "../button/Button.tsx";
+import { Checkbox } from "../checkbox/Checkbox.tsx";
 import { ProgressBar } from "../progress-bar/ProgressBar.tsx";
 import { List, ListRow } from "./ListRow.tsx";
 
 /** A task's row with its controls, which the caller of `ListRow` brings. */
 function TaskRow({ title, detail, finished }: { title: string; detail: string; finished?: true }) {
+  const [checked, setChecked] = useState(finished === true);
+
   return (
     <ListRow
       title={title}
       detail={detail}
-      finished={finished}
+      finished={checked}
       before={
         <>
           <Button variant="ghost" size="icon" aria-label={`Move ${title}`}>
             <GripVertical />
           </Button>
-          <label className="inline-flex items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11">
-            <input
-              type="checkbox"
-              defaultChecked={finished}
-              className="size-4 rounded-sm accent-primary outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            />
-            <span className="sr-only">{title}</span>
-          </label>
+          <Checkbox label={title} checked={checked} onCheckedChange={setChecked} />
         </>
       }
       after={
