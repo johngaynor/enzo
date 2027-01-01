@@ -8,6 +8,7 @@ const answers = {
   "/api/goals": [],
   "/api/tasks": [],
   "/api/deliverables": [],
+  "/api/backups": { lastBackupAt: null },
 };
 const nothingYet = "Nothing to show here yet.";
 

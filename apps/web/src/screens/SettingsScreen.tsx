@@ -1,6 +1,20 @@
-import { Card, CardStack, PageHeader, SettingRow, Tabs, type TabsOption } from "@enzo/ui";
+import { dayOf } from "@enzo/shared";
+import {
+  Card,
+  CardStack,
+  PageHeader,
+  SettingRow,
+  SettingTime,
+  StatusLabel,
+  Tabs,
+  type TabsOption,
+} from "@enzo/ui";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { backupQueries } from "../api/backups.ts";
+import { dayAndTime } from "../days.ts";
 import { currentLook, type Density, type Mode, saveDensity, saveMode } from "../look.ts";
+import { useNow } from "../useNow.ts";
 
 const modes: TabsOption<Mode>[] = [
   { value: "system", label: "System" },
@@ -13,7 +27,7 @@ const densities: TabsOption<Density>[] = [
   { value: "comfortable", label: "Comfortable" },
 ];
 
-/** What John can set. The look is this device's own, so it never goes to the server. */
+/** What John can set, and how his data is. The look is this device's own, so it never goes to the server. */
 export function SettingsScreen() {
   const [look, setLook] = useState(currentLook);
 
@@ -48,7 +62,35 @@ export function SettingsScreen() {
             />
           </SettingRow>
         </Card>
+        <DataCard />
       </CardStack>
     </>
+  );
+}
+
+/** That John's data is safe, and that this device reaches it. */
+function DataCard() {
+  const { now } = useNow();
+  const { lastBackupAt } = useSuspenseQuery(backupQueries.last()).data;
+
+  return (
+    <Card title="Data">
+      <SettingRow
+        name="Backups"
+        caption="Saved on the Mac Studio each night. The last 30 are kept."
+      >
+        {lastBackupAt === null ? (
+          "– No backup made yet"
+        ) : (
+          <SettingTime>
+            {`Last backup ${dayAndTime(new Date(lastBackupAt), dayOf(now))}`}
+          </SettingTime>
+        )}
+      </SettingRow>
+      <SettingRow name="Connection" caption="This device reaches Enzo on the Mac Studio.">
+        {/* Always so: while the server can't be reached, `RootLayout` hides every screen. */}
+        <StatusLabel status="connected" />
+      </SettingRow>
+    </Card>
   );
 }
