@@ -63,7 +63,7 @@ Two more set the chat's model. Neither is ever the key itself.
 
 | Setting                   | Default                            | What it sets                                                                                                                                                           |
 | ------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ENZO_ANTHROPIC_KEY_FILE` | `anthropic-key` in the data folder | The file that holds Anthropic's key and nothing else, as a full path. It need not exist. `npm run dev` clears this setting, so development never picks up the real key. |
+| `ENZO_ANTHROPIC_KEY_FILE` | `anthropic-key` in the data folder | The file that holds Anthropic's key and nothing else, as a full path. It need not exist. `npm run dev` clears this setting, so development never touches the real key. |
 | `ENZO_ANTHROPIC_MODEL`    | `claude-sonnet-5-6`                | Which of Anthropic's models answers when there is a key. It must support low effort, which the adapter always asks for.                                                |
 
 The launchd agent's server gets them from the agent file. `just agent-install` writes each one that is set in the shell there, keeps the others that the installed file has, and drops one that is set to empty. `ENZO_DATA_DIR` is the exception: the agent's is always `~/.enzo`. A new setting that the agent should take goes into `KEPT_SETTINGS` in `src/agent/agentFile.ts`.
