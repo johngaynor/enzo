@@ -17,11 +17,11 @@ export const MAX_ROUNDS = 6;
 
 /** What John reads when a question ends with no finished answer. */
 const ERROR_MESSAGES: Record<ChatErrorKind, string> = {
-  unreachable: "Enzo can't reach the model.",
+  unreachable: "Can't reach the model. The rest of Enzo works as before.",
   bad_key: "The model didn't accept Enzo's key.",
   over_limit: "The model's usage limit has been reached.",
-  refused: "The model declined to answer this question.",
-  cut_off: "The answer was cut off because it got too long.",
+  refused: "The model declined to answer that.",
+  cut_off: "The answer was cut off.",
   too_many_rounds: `Enzo stopped after ${MAX_ROUNDS} rounds without reaching an answer.`,
   failed: "Something went wrong on the server.",
 };

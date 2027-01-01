@@ -15,6 +15,7 @@ export {
 } from "./components/card/Card.tsx";
 export { ChatAnswer, type ChatAnswerProps } from "./components/chat-answer/ChatAnswer.tsx";
 export { ChatBox, type ChatBoxProps } from "./components/chat-box/ChatBox.tsx";
+export { ChatLayout, type ChatLayoutProps } from "./components/chat-layout/ChatLayout.tsx";
 export { ChatQuestion, type ChatQuestionProps } from "./components/chat-question/ChatQuestion.tsx";
 export { ChatStatus, type ChatStatusProps } from "./components/chat-status/ChatStatus.tsx";
 export { Checkbox, type CheckboxProps } from "./components/checkbox/Checkbox.tsx";
@@ -139,6 +140,7 @@ export {
   ChevronRight,
   Download,
   ListChecks,
+  MessageSquare,
   Pencil,
   Plus,
   Settings2,

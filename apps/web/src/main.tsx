@@ -1,6 +1,7 @@
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { createChat } from "./api/chat.ts";
 import { createConnection } from "./api/connection.ts";
 import { createQueryClient } from "./api/queryClient.ts";
 import { startLook } from "./look.ts";
@@ -17,7 +18,8 @@ startLook();
 
 const connection = createConnection();
 const queryClient = createQueryClient({ connection });
-const router = createAppRouter({ queryClient, connection, now: () => new Date() });
+const chat = createChat({ connection });
+const router = createAppRouter({ queryClient, connection, chat, now: () => new Date() });
 
 createRoot(root).render(
   <StrictMode>

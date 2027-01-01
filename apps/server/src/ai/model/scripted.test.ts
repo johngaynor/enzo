@@ -81,16 +81,27 @@ describe("createScriptedModel", () => {
 
     expect(await played).toEqual({ parts: [{ type: "text", text: "So" }], error: reason });
   });
+
+  it("can pause before each piece, until the caller leaves", async () => {
+    const caller = new AbortController();
+    // Longer than the test may take, so that only leaving ends it.
+    const step = { text: ["So", " far"], pauseMs: 60_000 };
+    const played = play(createScriptedModel([step]), caller.signal);
+    const reason = new Error("The caller left");
+    caller.abort(reason);
+
+    expect(await played).toEqual({ parts: [], error: reason });
+  });
 });
 
 describe("chooseModel", () => {
   it("gives the stand-in, which sends nothing off the Mac Studio", async () => {
-    const model = chooseModel();
+    const model = chooseModel({ pauseMs: 0 });
     const { parts } = await play(model);
 
     expect(model.sendsDataOut).toBe(false);
-    expect(parts.map((part) => (part.type === "text" ? part.text : "")).join("")).toBe(
-      "This is a scripted answer. No model is set up yet, so Enzo can't answer questions.",
+    expect(parts.map((part) => (part.type === "text" ? part.text : "")).join("")).toMatch(
+      /^This is a scripted answer\. No model is set up yet, so Enzo can't answer questions\.\n\n/,
     );
   });
 });

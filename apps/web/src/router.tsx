@@ -2,6 +2,7 @@ import { ToastProvider } from "@enzo/ui";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, type RouterHistory, useRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import type { Chat } from "./api/chat.ts";
 import type { Connection } from "./api/connection.ts";
 import { routeTree } from "./routeTree.gen.ts";
 import { ErrorScreen, NotFoundScreen, PendingScreen } from "./screens/fallbacks.tsx";
@@ -10,6 +11,8 @@ import { ErrorScreen, NotFoundScreen, PendingScreen } from "./screens/fallbacks.
 export type RouterContext = {
   queryClient: QueryClient;
   connection: Connection;
+  /** The conversation on the Chat screen, which outlives the screen. */
+  chat: Chat;
   /** The clock. Tests pass their own. */
   now: () => Date;
 };
@@ -50,6 +53,6 @@ declare module "@tanstack/react-router" {
   }
   interface StaticDataRouteOption {
     /** The item of the navigation that the route's screen belongs to, which `RootLayout` marks. */
-    navigationItem?: "today" | "goals" | "timeline" | "snapshots" | "settings";
+    navigationItem?: "today" | "goals" | "timeline" | "snapshots" | "chat" | "settings";
   }
 }

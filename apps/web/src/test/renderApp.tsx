@@ -1,6 +1,7 @@
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
 import { vi } from "vitest";
+import { createChat } from "../api/chat.ts";
 import { createConnection } from "../api/connection.ts";
 import { createQueryClient } from "../api/queryClient.ts";
 import { createAppRouter } from "../router.tsx";
@@ -100,8 +101,9 @@ export function renderApp(options: RenderAppOptions = {}) {
   const connection = createConnection();
   // The app's own query client, but a failure shows at once rather than after a retry.
   const queryClient = createQueryClient({ connection, retries: 0 });
+  const chat = createChat({ connection });
   const router = createAppRouter(
-    { queryClient, connection, now: typeof now === "function" ? now : () => now },
+    { queryClient, connection, chat, now: typeof now === "function" ? now : () => now },
     createMemoryHistory({ initialEntries: [path] }),
   );
 

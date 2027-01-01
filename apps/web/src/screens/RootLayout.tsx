@@ -2,6 +2,7 @@ import {
   Camera,
   ChartNoAxesGantt,
   ListChecks,
+  MessageSquare,
   PageLayout,
   type PageLayoutItem,
   Settings2,
@@ -49,6 +50,12 @@ const items: NavigationItem[] = [
 ];
 
 const footItems: NavigationItem[] = [
+  {
+    id: "chat",
+    label: "Chat",
+    icon: <MessageSquare />,
+    link: <Link to="/chat" activeOptions={exact} />,
+  },
   {
     id: "settings",
     label: "Settings",

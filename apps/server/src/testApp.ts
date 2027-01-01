@@ -29,7 +29,7 @@ export async function buildTestApp(
 ): Promise<{ app: FastifyInstance; db: Db }> {
   const db = options.db ?? openTestDatabase();
   const backupDir = options.backupDir ?? mkdtempSync(join(tmpdir(), "enzo-backups-"));
-  const model = options.model ?? chooseModel();
+  const model = options.model ?? chooseModel({ pauseMs: 0 });
   const app = await buildApp({ now: () => TEST_NOW, ...options, db, backupDir, model });
   return { app, db };
 }
