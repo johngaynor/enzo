@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import { cn } from "../../lib/cn.ts";
-import { daysBetween, monthsIn, showDay } from "../date-picker/days.ts";
+import { daysBetween, monthsIn, showDay, weeksIn } from "../date-picker/days.ts";
 
 type TimelineState = "upcoming" | "in-progress" | "overdue" | "finished";
+
+type TimelineScale = "months" | "weeks";
 
 type TimelineBar = {
   /** What runs, such as "Complete a 10-mile run". Only a screen reader hears it. */
@@ -35,6 +37,8 @@ export type TimelineProps = {
   from: string;
   /** The last day of the range, which is drawn too. It is never before `from`. */
   to: string;
+  /** What each column is: a month, or a week from Monday to Sunday for looking at one month. */
+  scale?: TimelineScale;
   /** The day it is now. It is marked when it is in the range. */
   today: string;
   rows: TimelineRow[];
@@ -48,8 +52,26 @@ const looks: Record<TimelineState, { word: string; look: string }> = {
   upcoming: { word: "Upcoming", look: "border border-input" },
 };
 
-/** A month with fewer days than this in the range is too narrow for its name. */
-const LEAST_DAYS_FOR_NAME = 7;
+/**
+ * How each scale draws its columns. One with fewer days in the range than
+ * `leastDays` is too narrow for its name. Three days of a month just hold
+ * "29 Mar", so a week's name has no padding after it.
+ */
+const scales: Record<TimelineScale, { slot: string; leastDays: number; padding: string }> = {
+  months: { slot: "timeline-month", leastDays: 7, padding: "p-2" },
+  weeks: { slot: "timeline-week", leastDays: 3, padding: "py-2 pl-2" },
+};
+
+/** The columns of a scale, in order. */
+function columnsIn(
+  scale: TimelineScale,
+  from: string,
+  to: string,
+): { key: string; name: string; days: number }[] {
+  return scale === "weeks"
+    ? weeksIn(from, to).map(({ start, name, days }) => ({ key: start, name, days }))
+    : monthsIn(from, to).map(({ month, name, days }) => ({ key: month, name, days }));
+}
 
 /** The column of names, in the head and in each row. The layer over the tracks starts where it ends. */
 const nameColumn = "flex w-44 shrink-0 items-center gap-2 pr-3 pl-3 md:w-70 md:pl-4";
@@ -63,14 +85,23 @@ function describeBar({ label, state, start, end, movedFrom }: TimelineBar, today
 }
 
 /**
- * Rows of bars under a scale of months, with today marked and a legend below.
- * It is as wide as what it sits in, and scrolls sideways inside itself when that
- * is too narrow. The caller makes sure that the days are real and in order.
+ * Rows of bars under a scale of months or weeks, with today marked and a legend
+ * below. It is as wide as what it sits in, and scrolls sideways inside itself when
+ * that is too narrow. The caller makes sure that the days are real and in order.
  */
-export function Timeline({ label, heading, from, to, today, rows }: TimelineProps) {
+export function Timeline({
+  label,
+  heading,
+  from,
+  to,
+  scale = "months",
+  today,
+  rows,
+}: TimelineProps) {
   const length = daysBetween(from, to) + 1;
   const percent = (days: number) => `${(days / length) * 100}%`;
-  const months = monthsIn(from, to);
+  const columns = columnsIn(scale, from, to);
+  const { slot, leastDays, padding } = scales[scale];
 
   // Days are text with the year first, so they compare as they are.
   const showsToday = today >= from && today <= to;
@@ -144,15 +175,15 @@ export function Timeline({ label, heading, from, to, today, rows }: TimelineProp
           <div className="flex border-b text-xs text-muted-foreground">
             <div className={cn(nameColumn, "py-2")}>{heading}</div>
             <div className="flex min-w-0 flex-1">
-              {months.map(({ month, name, days }) => (
+              {columns.map(({ key, name, days }) => (
                 <div
-                  key={month}
-                  data-slot="timeline-month"
+                  key={key}
+                  data-slot={slot}
                   className="min-w-0 shrink-0 border-l font-medium"
                   style={{ width: percent(days) }}
                 >
-                  {days >= LEAST_DAYS_FOR_NAME ? (
-                    <span className="block truncate p-2">{name}</span>
+                  {days >= leastDays ? (
+                    <span className={cn("block truncate", padding)}>{name}</span>
                   ) : null}
                 </div>
               ))}
@@ -162,10 +193,10 @@ export function Timeline({ label, heading, from, to, today, rows }: TimelineProp
           <div className="relative py-1">
             {/* Under the rows, so that the bars lie over the lines. */}
             <div className="pointer-events-none absolute inset-y-0 right-0 left-44 flex md:left-70">
-              {months.map(({ month, days }) => (
+              {columns.map(({ key, days }) => (
                 <div
-                  key={month}
-                  data-slot="timeline-month-line"
+                  key={key}
+                  data-slot={`${slot}-line`}
                   className="shrink-0 border-l"
                   style={{ width: percent(days) }}
                 />
