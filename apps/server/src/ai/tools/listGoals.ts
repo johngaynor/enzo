@@ -3,15 +3,14 @@ import { listDeliverables } from "../../db/deliverables.ts";
 import { listGoals } from "../../db/goals.ts";
 import type { Queryable } from "../../db/open.ts";
 import { withState } from "../../domain/deliverables.ts";
-import { goalFacts } from "./goalFacts.ts";
+import { goalFacts, PACE_NOTE } from "./goalFacts.ts";
 import { type ChatTool, defineChatTool } from "./tool.ts";
 
 /** Gives every goal, by target date. */
 export function listGoalsTool(db: Queryable): ChatTool {
   return defineChatTool({
     name: "list_goals",
-    description:
-      "Lists every goal. Each has its id, title, status (active, achieved, missed or dropped), targetDate, progress (how many of its deliverables are finished, such as 3 of 5) and pace (on_pace, off_pace when an unfinished deliverable is overdue, or null when it has no deliverables).",
+    description: `Lists every goal. Each has its id, title, status (active, achieved, missed or dropped), targetDate, progress (how many of its deliverables are finished, such as 3 of 5) and pace (on_pace, off_pace when an unfinished deliverable is overdue, or null when it has no deliverables). ${PACE_NOTE}`,
     access: "read",
     data: "plans",
     input: z.strictObject({}),

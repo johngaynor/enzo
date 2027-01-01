@@ -12,5 +12,6 @@ export function chatInstructions(now: Date): string {
     "When a name fits more than one goal, ask which goal is meant.",
     "Report facts. Give no advice and no coaching.",
     "You can't see work hours or stress ratings. Say so when asked about them.",
+    "You can't see a task that has neither a day nor a deliverable, and one with a day but no deliverable is only on that day's list. Say so when asked for unplanned tasks or for every open task.",
   ].join("\n");
 }

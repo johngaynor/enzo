@@ -115,6 +115,16 @@ describe("createTools", () => {
     }
   });
 
+  // A goal that is over still has a pace, as in the API, and the screens don't show it.
+  it.each(["list_goals", "get_goal"])(
+    "tells the model in %s that only an active goal is on or off pace",
+    (name) => {
+      expect(toolNamed(openTestDatabase(), name).description).toContain(
+        "Pace counts only while the status is active. A goal that is achieved, missed or dropped is neither on pace nor off pace, whatever its pace says.",
+      );
+    },
+  );
+
   it("gives the same facts as the API", async () => {
     const { app, db } = await buildTestApp();
     addRows(db);
