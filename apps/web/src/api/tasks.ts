@@ -1,5 +1,5 @@
 import { type Day, type TaskWithHistory, TaskWithHistorySchema } from "@enzo/shared";
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { deliverableQueries } from "./deliverables.ts";
 import { goalQueries } from "./goals.ts";
@@ -28,24 +28,40 @@ type TaskWrite<Input> = TaskWriteOptions<Input> & {
   send: (input: Input) => Promise<unknown>;
   /** The day's list with the write in it. */
   change: (tasks: TaskWithHistory[], input: Input) => TaskWithHistory[];
-  /**
-   * The day's list with only this write taken back, and any later one kept.
-   * `before` is the list as it was when the write began.
-   */
-  undo: (tasks: TaskWithHistory[], before: TaskWithHistory[], input: Input) => TaskWithHistory[];
 };
+
+/** A write that the day's list shows and the server hasn't answered yet. */
+type Waiting = {
+  day: Day;
+  /** The list without this write, and without any later one. */
+  before: TaskWithHistory[] | undefined;
+  change: (tasks: TaskWithHistory[]) => TaskWithHistory[];
+};
+
+/** The writes that wait for an answer, first to last, for each cache that they show in. */
+const waitingIn = new WeakMap<QueryClient, Waiting[]>();
+
+/** The list of the write's day once it is taken back, with each later one still in it. */
+function withoutWrite(write: Waiting, waiting: Waiting[]): TaskWithHistory[] | undefined {
+  let tasks = write.before;
+  for (const later of waiting.slice(waiting.indexOf(write) + 1)) {
+    if (later.day === write.day) {
+      // It began with the failed write on the screen, which was never saved.
+      later.before = tasks;
+      tasks = tasks && later.change(tasks);
+    }
+  }
+  return tasks;
+}
 
 /**
  * A write that the day's list shows at once, and takes back if it fails. The
  * server gets such writes one at a time, in the order they were made.
  */
-function useTaskWrite<Input extends { day: Day }>({
-  send,
-  change,
-  undo,
-  onFailed,
-}: TaskWrite<Input>) {
+function useTaskWrite<Input extends { day: Day }>({ send, change, onFailed }: TaskWrite<Input>) {
   const queryClient = useQueryClient();
+  const waiting = waitingIn.get(queryClient) ?? [];
+  waitingIn.set(queryClient, waiting);
   return useMutation({
     mutationKey: taskQueries.all(),
     scope: { id: "tasks" },
@@ -53,16 +69,26 @@ function useTaskWrite<Input extends { day: Day }>({
     onMutate: async (input) => {
       const { queryKey } = taskQueries.day(input.day);
       await queryClient.cancelQueries({ queryKey });
-      const before = queryClient.getQueryData(queryKey);
-      queryClient.setQueryData(queryKey, (tasks) => tasks && change(tasks, input));
-      return before;
+      const write: Waiting = {
+        day: input.day,
+        before: queryClient.getQueryData(queryKey),
+        change: (tasks) => change(tasks, input),
+      };
+      waiting.push(write);
+      queryClient.setQueryData(queryKey, (tasks) => tasks && write.change(tasks));
+      return write;
     },
-    onError: (error, input, before) => {
-      const { queryKey } = taskQueries.day(input.day);
-      queryClient.setQueryData(queryKey, (tasks) => tasks && before && undo(tasks, before, input));
+    onError: (error, input, write) => {
+      if (write) {
+        const { queryKey } = taskQueries.day(input.day);
+        queryClient.setQueryData(queryKey, withoutWrite(write, waiting));
+      }
       onFailed?.(error, input);
     },
-    onSettled: async () => {
+    onSettled: async (_data, _error, _input, write) => {
+      if (write) {
+        waiting.splice(waiting.indexOf(write), 1);
+      }
       // A list read while another write waits would take that one off the screen. The last one reads it.
       if (queryClient.isMutating({ mutationKey: taskQueries.all() }) > 1) {
         return;
@@ -93,12 +119,6 @@ function useCheckOff(
       }),
     change: (tasks, { task, day }) =>
       tasks.map((other) => (other.id === task.id ? { ...other, doneOn: doneOn(day) } : other)),
-    undo: (tasks, before, { task }) => {
-      const old = before.find((other) => other.id === task.id);
-      return tasks.map((other) =>
-        old && other.id === task.id ? { ...other, doneOn: old.doneOn } : other,
-      );
-    },
   });
 }
 

@@ -50,13 +50,15 @@ export function TodayScreen() {
   const { data: deliverables } = useSuspenseQuery(deliverableQueries.list());
   const deliverableTitles = new Map(deliverables.map(({ id, title }) => [id, title]));
   const done = tasks.filter((task) => task.doneOn !== null).length;
-  // Why the last write that failed did. It goes at the next one.
-  const [failure, setFailure] = useState<string>();
+  // Why each write since the last press failed. Several can wait, and each may be refused.
+  const [failures, setFailures] = useState<string[]>([]);
+  const addFailure = (line: string) =>
+    setFailures((lines) => (lines.includes(line) ? lines : [...lines, line]));
   const complete = useCompleteTask({
-    onFailed: (error, { task }) => setFailure(writeFailed(error, task.title, "checked off")),
+    onFailed: (error, { task }) => addFailure(writeFailed(error, task.title, "checked off")),
   });
   const reopen = useReopenTask({
-    onFailed: (error, { task }) => setFailure(writeFailed(error, task.title, "reopened")),
+    onFailed: (error, { task }) => addFailure(writeFailed(error, task.title, "reopened")),
   });
 
   return (
@@ -76,9 +78,11 @@ export function TodayScreen() {
       />
       {tasks.length > 0 ? (
         <Card title="Tasks" caption={`${done} of ${tasks.length} done`}>
-          {failure ? (
+          {failures.length > 0 ? (
             <CardBody>
-              <ErrorMessage>{failure}</ErrorMessage>
+              {failures.map((line) => (
+                <ErrorMessage key={line}>{line}</ErrorMessage>
+              ))}
             </CardBody>
           ) : null}
           <List>
@@ -99,7 +103,7 @@ export function TodayScreen() {
                     label={task.title}
                     checked={task.doneOn !== null}
                     onCheckedChange={(checked) => {
-                      setFailure(undefined);
+                      setFailures([]);
                       (checked ? complete : reopen).mutate({ task, day: today });
                     }}
                   />

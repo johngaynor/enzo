@@ -228,6 +228,9 @@ const frozen = () =>
     status: 409,
   });
 
+/** The failure lines on the page, first to last. */
+const alerts = () => screen.queryAllByRole("alert").map((alert) => alert.textContent);
+
 const run = task({ id: 8, title: "Run 6 miles", doneOn: "2027-03-10" });
 const dentist = task({ id: 1, title: "Call the dentist" });
 const lamp = task({ id: 9, title: "Order a desk lamp" });
@@ -324,11 +327,12 @@ describe("checking a task off on Today", () => {
     await waitFor(() => expectDone("Run 6 miles", "Order a desk lamp"));
   });
 
-  it("takes back only the refused one of two tasks", async () => {
+  it("takes back only the refused one of two tasks, and names each that is refused", async () => {
     const { server, press, posts } = await openThree();
     const refused = held();
+    const refusedToo = held();
     server.answers["POST /api/tasks/1/complete"] = refused.answer;
-    server.answers["POST /api/tasks/9/complete"] = never;
+    server.answers["POST /api/tasks/9/complete"] = refusedToo.answer;
 
     await press("Call the dentist");
     await press("Order a desk lamp");
@@ -340,5 +344,45 @@ describe("checking a task off on Today", () => {
     );
     await waitFor(() => expect(posts()).toHaveLength(2));
     expectDone("Run 6 miles", "Order a desk lamp");
+
+    refusedToo.release(frozen());
+    await waitFor(() =>
+      expect(alerts()).toEqual([
+        "Call the dentist couldn't be checked off. That day is frozen.",
+        "Order a desk lamp couldn't be checked off. That day is frozen.",
+      ]),
+    );
+    await waitFor(() => expectDone("Run 6 miles"));
+  });
+
+  it.each([
+    { presses: 2, afterEach: [false, false] },
+    { presses: 3, afterEach: [true, true, false] },
+  ])("shows the press that still waits, with $presses on one task refused", async (row) => {
+    const { server, press } = await openThree();
+    const answers = row.afterEach.map(held);
+    let asked = 0;
+    const next = () => answers[asked++]?.answer();
+    server.answers["POST /api/tasks/1/complete"] = next;
+    server.answers["POST /api/tasks/1/reopen"] = next;
+
+    for (let pressed = 1; pressed <= row.presses; pressed++) {
+      await press("Call the dentist");
+      const checked = pressed % 2 === 1;
+      await waitFor(() => expectDone("Run 6 miles", ...(checked ? ["Call the dentist"] : [])));
+    }
+    server.answers["/api/tasks"] = never;
+
+    const lines = [
+      "Call the dentist couldn't be checked off. That day is frozen.",
+      "Call the dentist couldn't be reopened. That day is frozen.",
+    ];
+    for (const [index, checked] of row.afterEach.entries()) {
+      answers[index]?.release(frozen());
+      await waitFor(() => {
+        expect(alerts()).toEqual(lines.slice(0, index + 1));
+        expectDone("Run 6 miles", ...(checked ? ["Call the dentist"] : []));
+      });
+    }
   });
 });
