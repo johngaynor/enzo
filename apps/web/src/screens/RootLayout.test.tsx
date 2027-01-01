@@ -22,10 +22,23 @@ const answers = {
   },
   "/api/tasks": [],
   "/api/deliverables": [],
+  "/api/deliverables/34": {
+    id: 34,
+    goalId: 12,
+    title: "Complete a 10-mile run",
+    startDate: "2027-01-04",
+    dueDate: "2027-02-14",
+    finishedOn: null,
+    notes: null,
+    state: "overdue",
+    dueAfterGoalTarget: false,
+    movedFrom: null,
+    dateChanges: [],
+    tasks: [],
+  },
   "/api/days/2027-03-09": { day: "2027-03-09", isOpen: true, tasks: [] },
   "/api/backups": { lastBackupAt: null },
 };
-const nothingYet = "Nothing to show here yet.";
 
 // Two navigations share the name "Main", and jsdom shows them both, since it
 // knows no widths. So a part is found by its slot.
@@ -54,17 +67,7 @@ const marked = (name: Part) =>
 
 const titles = () => [...document.querySelectorAll("h1")].map((title) => title.textContent);
 
-describe("the placeholder screens", () => {
-  it("shows Deliverable and an empty state at /deliverables/34", async () => {
-    const { server } = renderApp({ path: "/deliverables/34", answers });
-
-    await screen.findByRole("heading", { level: 1, name: "Deliverable" });
-    expect(titles()).toEqual(["Deliverable"]);
-    expect(screen.getByText(nothingYet).closest('[data-slot="empty-state"]')).not.toBeNull();
-    expect(screen.getAllByRole("main")).toHaveLength(1);
-    expect(server.requests).toEqual([]);
-  });
-
+describe("an address with nothing to show", () => {
   it.each(["/goals/abc", "/deliverables/abc", "/nowhere"])(
     "shows the not found screen inside the layout at %s",
     async (path) => {
@@ -74,7 +77,6 @@ describe("the placeholder screens", () => {
       expect(titles()).toEqual(["Not found"]);
       expect(screen.getAllByRole("main")).toHaveLength(1);
       expect(screen.getByRole("main").contains(title)).toBe(true);
-      expect(screen.queryByText(nothingYet)).toBeNull();
     },
   );
 });
@@ -121,7 +123,7 @@ describe("the navigation", () => {
     { path: "/goals", title: "Goals", expected: mainItem("Goals") },
     { path: "/goals/12", title: "Run a half marathon", expected: mainItem("Goals") },
     { path: "/goals/abc", title: "Not found", expected: mainItem("Goals") },
-    { path: "/deliverables/34", title: "Deliverable", expected: mainItem("Goals") },
+    { path: "/deliverables/34", title: "Complete a 10-mile run", expected: mainItem("Goals") },
     { path: "/deliverables/abc", title: "Not found", expected: mainItem("Goals") },
     { path: "/timeline", title: "Timeline", expected: mainItem("Timeline") },
     { path: "/snapshots", title: "Snapshots", expected: mainItem("Snapshots") },

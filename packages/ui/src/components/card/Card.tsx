@@ -128,6 +128,22 @@ export function CardNote({ className, ...props }: CardNoteProps) {
   );
 }
 
+export type CardSubheadingProps = ComponentProps<"h3">;
+
+/** A small heading over one of several lists in a card. It needs no space above it right under the heading row. */
+export function CardSubheading({ className, ...props }: CardSubheadingProps) {
+  return (
+    <h3
+      data-slot="card-subheading"
+      className={cn(
+        "px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground md:px-4 [[data-slot=card-header]+&]:pt-0",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 export type CardGridProps = ComponentProps<"div">;
 
 /** Sets cards side by side where each has at least 480px, and in one column otherwise. */

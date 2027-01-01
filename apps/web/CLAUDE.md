@@ -2,7 +2,7 @@
 
 Rules for building `apps/web`. They add to the root `CLAUDE.md` and to `packages/ui/RULES.md`. The research behind them, with sources, is in [`docs/tanstack-research.md`](docs/tanstack-research.md).
 
-The web app uses TanStack Router and TanStack Query in the existing Vite app, without TanStack Start. John chose this on January 1, 2027. The foundation is in place: the router, the query cache, the fetch helper and the test helper. `routes/index.tsx`, `api/tasks.ts` and `screens/TodayScreen.test.tsx` show the pattern to copy. Every address has its route and its screen already. Each screen is a placeholder, built from `@enzo/ui`, until its own card fills it.
+The web app uses TanStack Router and TanStack Query in the existing Vite app, without TanStack Start. John chose this on January 1, 2027. The foundation is in place: the router, the query cache, the fetch helper and the test helper. `routes/index.tsx`, `api/tasks.ts` and `screens/TodayScreen.test.tsx` show the pattern to copy. Every address has its route and its screen already.
 
 ## The shape of the app
 

@@ -5,7 +5,7 @@ import { List, ListRow } from "../list-row/ListRow.tsx";
 import { Menu } from "../menu/Menu.tsx";
 import { ProgressBar } from "../progress-bar/ProgressBar.tsx";
 import { StatusLabel } from "../status-label/StatusLabel.tsx";
-import { Card, CardBody, CardGrid, CardNote, CardStack } from "./Card.tsx";
+import { Card, CardBody, CardGrid, CardNote, CardStack, CardSubheading } from "./Card.tsx";
 
 /** The menu of a goal's card. Its items do nothing here. */
 function GoalMenu({ title }: { title: string }) {
@@ -102,6 +102,24 @@ export const cardGallery: GalleryEntry = {
                 detail="15 Feb to 7 Mar"
                 after={<StatusLabel status="upcoming" />}
               />
+            </List>
+          </Card>
+        </div>
+      ),
+    },
+    {
+      label: "Two lists, each under a small heading",
+      render: () => (
+        <div className="w-full">
+          <Card title="Tasks" caption="0 of 3 done">
+            <CardSubheading>Planned</CardSubheading>
+            <List>
+              <ListRow title="Run 8 miles" detail="Sat 16 Jan" />
+              <ListRow title="Run 9 miles" detail="Sat 23 Jan" />
+            </List>
+            <CardSubheading>Unplanned</CardSubheading>
+            <List>
+              <ListRow title="Book a sports massage" detail="No day" />
             </List>
           </Card>
         </div>

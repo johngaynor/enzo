@@ -34,7 +34,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
 - **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
 - **Data is ink.** One series is `mark` on `mark-muted`. `baseline-band` is your own usual range, `tick` draws scales, and `needle` is the one position mark on a chart. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
-- **`border` is a decorative hairline.** `input` is the edge of a control.
+- **`border` is a decorative hairline.** `input` is the edge of a control, and the underline of a link in a detail list.
 
 ## Type
 
@@ -98,7 +98,8 @@ Groups a screen's content under a heading.
 - **`status`** is a `StatusLabel`, which stands after the caption, or two of them, such as a goal's status and its pace. Leave it out when the thing has no status.
 - **`actions`** is a `Menu` for the thing that the card shows, such as a goal. It keeps the top right corner at every width, and the title, caption and status wrap beside it.
 - **Text and other loose content go in a `CardBody`,** which has the card's padding.
-- **A `CardNote`** is a muted paragraph in a `CardBody`, for the thing's context in John's own words, such as a goal's why in its card on Goals. Where it needs a label, use a labelled text.
+- **A `CardNote`** is a muted paragraph in a `CardBody`, for the thing's context in John's own words, such as a goal's why in its card on Goals. Where it needs a label, use a labelled text. It may also be one plain fact about the thing, such as "Due after the goal's target date".
+- **A `CardSubheading`** names one of several lists in a card, in a word or two in sentence case, such as "Planned" and "Unplanned". It goes straight into the card with its `List` after it. Leave it out with a list that has no rows.
 - **Several cards of one kind go in a `CardGrid`,** such as the active goals. It sets them side by side where each has at least 480px, and in one column otherwise. Cards of different kinds go one under the other, without it.
 - **The cards of a screen of settings go in a `CardStack`.** It sets them one under the other, 720px wide at most, and as wide as the screen on a phone.
 - **A list goes straight into the card,** so that its lines run the full width.
@@ -143,7 +144,7 @@ The top of every screen.
 - **One per screen,** since its title is the page's one `h1`.
 - **`title`** is the name of the screen, or of the goal it shows.
 - **`eyebrow`** is the small line above the title: a date, a period or the way back, such as "Thu 14 Jan". Leave it out when there is nothing to say.
-- **The way back in an `eyebrow`** is a plain link element with no class, then a `ChevronRight`, then where John is now: "Today", the icon and "Wed 13 Jan". The header gives the link the focus ring and the `foreground` colour on hover, with no underline, and the icon its size.
+- **The way back in an `eyebrow`** is a plain link element with no class, then a `ChevronRight`, then where John is now: "Today", the icon and "Wed 13 Jan". Where the way back has two steps, as from a deliverable to its goal and to Goals, each is a link with the icon after it. The header gives the link the focus ring and the `foreground` colour on hover, with no underline, and the icon its size.
 - **`actions`** are buttons, or links where they go somewhere, with at most one `primary`. They wrap below the title when they don't fit beside it.
 - **`caption`** is a few small, muted words after the actions that say something about them, such as "Open until 12:00". It is never an action.
 
@@ -295,7 +296,7 @@ Shows labelled facts about the one thing that a card is about, such as a goal's 
 
 - **It goes in a `CardBody`.** For a list of things, such as the tasks done on a day, use a fact list.
 - **`label`** is a short noun in sentence case, such as "Target date". No two in one list are the same.
-- **`value`** is short text, such as "Sun 28 Mar", or a link. A link is a plain link element with no class, and the list gives it an underline on hover and the focus ring.
+- **`value`** is short text, such as "Sun 28 Mar", or a link. A link is a plain link element with no class, and the list gives it the focus ring and an underline that always shows, since the values beside it are plain text.
 - For a sentence or more, use a labelled text.
 
 ### Labelled text
