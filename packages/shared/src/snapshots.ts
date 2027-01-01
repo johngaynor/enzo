@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DaySchema, IdSchema, MomentSchema } from "./api.ts";
-import { GoalStatusSchema } from "./goals.ts";
+import { GoalProgressSchema, GoalStatusSchema, GoalWithStatusSchema } from "./goals.ts";
 
 /** A frozen day, week, month or quarter, with its own copy of all it shows. */
 export const SnapshotSchema = z.object({
@@ -133,6 +133,13 @@ export const QuarterlySnapshotContentSchema = z.object({
        * progress. `null` when they are the same.
        */
       targetDateChanged: z.object({ from: DaySchema, to: DaySchema }).nullable(),
+      /**
+       * The deliverables finished before the quarter's first day. The total is the same as
+       * at the end, so it also has those added in the quarter.
+       */
+      progressAtStart: GoalProgressSchema,
+      /** The deliverables finished by the quarter's last day, or by now in the quarter in progress. */
+      progressAtEnd: GoalProgressSchema,
     }),
   ),
 });
@@ -153,7 +160,7 @@ export type QuarterlySnapshot = z.infer<typeof QuarterlySnapshotSchema>;
 
 /**
  * What a monthly snapshot shows: what was due in the month, how much of it was delivered,
- * and the due dates moved in it.
+ * the due dates moved in it, and how each goal stood.
  */
 export const MonthlySnapshotContentSchema = z.object({
   counts: z.object({
@@ -180,6 +187,21 @@ export const MonthlySnapshotContentSchema = z.object({
       from: DaySchema,
       /** The due date as the month ended, or now in the month in progress. */
       to: DaySchema,
+    }),
+  ),
+  /**
+   * How each goal stood as the month ended, or stands now in the month in progress, once,
+   * by target date and then id. One that had ended before the month, and is still as it
+   * was then, is left out.
+   */
+  goals: z.array(
+    GoalWithStatusSchema.pick({
+      id: true,
+      title: true,
+      targetDate: true,
+      status: true,
+      progress: true,
+      pace: true,
     }),
   ),
 });

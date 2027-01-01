@@ -24,6 +24,17 @@ export const columnsGallery: GalleryEntry = {
       ),
     },
     {
+      label: "Main alone",
+      render: () => (
+        <div className="w-full">
+          <Columns>
+            <div className="rounded-xl border p-4 text-ui">Spanish lesson 14</div>
+            <div className="rounded-xl border p-4 text-ui">Call the dentist</div>
+          </Columns>
+        </div>
+      ),
+    },
+    {
       label: "With a side that the phone keeps",
       render: () => (
         <div className="w-full">

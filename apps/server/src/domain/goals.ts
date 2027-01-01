@@ -12,7 +12,7 @@ import {
   type GoalProgress,
   type GoalStatus,
 } from "@enzo/shared";
-import { dateAtStartOf } from "./dateChanges.ts";
+import { type DateChange, dateAtStartOf } from "./dateChanges.ts";
 
 /** How a goal stands on the local day of `now`. It can still be achieved on its target date. */
 export function goalStatus(
@@ -37,7 +37,7 @@ export function goalStatus(
  */
 export function goalAtEndOf(
   goal: Pick<Goal, "targetDate" | "droppedAt" | "achievedOn">,
-  dateChanges: readonly GoalDateChange[],
+  dateChanges: readonly DateChange[],
   day: Day,
   now: Date,
 ): { targetDate: Day; status: GoalStatus; endedOn: Day | null } {
@@ -72,6 +72,21 @@ export function goalProgress(
   deliverables: readonly Pick<DeliverableWithState, "state">[],
 ): GoalProgress {
   const finished = deliverables.filter(({ state }) => state === "finished").length;
+  return { finished, total: deliverables.length };
+}
+
+/**
+ * How many of a goal's deliverables were finished as a day ended, out of all those it
+ * has now, also the ones added after the day.
+ */
+export function progressAtEndOf(
+  deliverables: readonly Pick<Deliverable, "finishedOn">[],
+  day: Day,
+): GoalProgress {
+  // Days written as YYYY-MM-DD sort as text.
+  const finished = deliverables.filter(
+    ({ finishedOn }) => finishedOn !== null && finishedOn <= day,
+  ).length;
   return { finished, total: deliverables.length };
 }
 
