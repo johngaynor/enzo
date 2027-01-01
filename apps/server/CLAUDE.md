@@ -65,13 +65,14 @@ The launchd agent's server gets them from the agent file. `just agent-install` w
 
 ```text
 src/
-  index.ts     the only file that listens on a port or starts the clock. Only it and agent/cli.ts read the environment
+  index.ts     the only file that listens on a port or starts the clock. Only it, agent/cli.ts and seed/cli.ts read the environment
   app.ts       buildApp(options): builds the whole server and returns it without listening
   routes/      one file per resource, each a Fastify plugin: goals.ts, tasks.ts, ...
   domain/      rules as plain functions: no Fastify, no Drizzle, no clock of their own
   db/          the connection, the Drizzle schema, the queries, and migrations/
   jobs/        what runs on the clock, as plain functions that take `now` and the database
   agent/       what makes macOS run the server by itself. cli.ts runs by hand, never in the server
+  seed/        the made-up data of the development database. cli.ts is what `just seed` runs, never in the server
   ai/          the chat. chat.ts is the loop, tools/ what the model may call, model/ one adapter per provider
 ```
 
@@ -216,7 +217,7 @@ Enzo has no accounts, so the network is its lock. A web page open in the same br
 
 ## Logging and stopping
 
-- **Use Fastify's logger, and `request.log` inside a request.** `index.ts` turns it on, and tests leave it off. No `console.log` outside `index.ts` and `agent/cli.ts`.
+- **Use Fastify's logger, and `request.log` inside a request.** `index.ts` turns it on, and tests leave it off. No `console.log` outside `index.ts`, `agent/cli.ts` and `seed/cli.ts`.
 - **Don't log request bodies.** They hold personal data. The default request log, with the method, path, status and time taken, is enough.
 - **The chat logs no question, no answer and no tool's input.** An error's message and stack can hold them, so for an unexpected error it logs only the tool's name and the error's name and code.
 - **`index.ts` stops the server with `close-with-grace`,** which calls `app.close()` on a signal or an uncaught error. Fastify then lets requests in flight finish and runs the `onClose` hooks.
