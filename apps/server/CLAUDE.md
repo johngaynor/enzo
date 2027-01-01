@@ -29,10 +29,12 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/db/schema.ts`      | Every table, and the `moment` column type. After a change, run `npm run db:generate --workspace @enzo/server` and commit the files. |
 | `src/db/meta.ts`        | `getMeta` and `setMeta` on the `app_meta` table. See "Jobs" for when to use it.                                                     |
 | `src/db/backup.ts`      | `backupDatabase`, which makes a copy, `listBackups`, the whole copies, newest first, and `lastBackupAt`, when the newest was made.  |
+| `src/db/snapshots.ts`   | `readDailyContent`, how a day stands in live data, `findDailySnapshot`, how it was saved, and what `runCatchUp` needs to save one.  |
 | `src/domain/backups.ts` | Which night a backup is for, when a night begins, how many copies are kept, and the names of the files.                             |
 | `src/jobs/index.ts`     | `createJobs`, which takes the backup folder and returns the list of jobs. Add each new job to it.                                   |
 | `src/jobs/backup.ts`    | `runBackup`, the nightly copy of the database. Copy its shape for a job that must be `async`.                                       |
-| `src/jobs/carryOver.ts` | `runCarryOver`, which moves unfinished tasks on to today, a day at a time. A route that answers with tasks calls it first.          |
+| `src/jobs/catchUp.ts`   | `runCatchUp`, which carries tasks over and saves the snapshots that are due, a day at a time. See "Routes" for who calls it first.  |
+| `src/jobs/carryOver.ts` | `runCarryOver`, which moves unfinished tasks on to today. Only for a route's own transaction, after a write that may need it.       |
 | `src/jobs/scheduler.ts` | The `Job` type, `runJobs` and `startScheduler`.                                                                                     |
 | `src/routes/health.ts`  | The smallest real route. Copy its shape for a new route file.                                                                       |
 | `src/agent/agent.ts`    | `installAgent`, `removeAgent`, `checkAgent`, given `launchctl`, `plutil`, `fetch` and the clock. `agentFile.ts` fills `enzo.plist`. |
@@ -87,7 +89,8 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 - **Path and query values arrive as text.** Use `z.coerce.number()` and the like in `params` and `querystring`. Bodies are JSON and need no coercion.
 - **Handlers are short and `async`, and return the value.** To change the status, call `reply.code(201)` and then return the value. For a 204, call `reply.code(204)` and return nothing. Don't mix `return` and `reply.send()` in one handler. No rule about goals or days is written in a handler: it goes in `domain`, or in `shared` when the web app needs it too.
 - **All API routes sit under `/api`,** named for the thing: `GET /api/tasks`, `POST /api/tasks`, `PATCH /api/tasks/:id`, `DELETE /api/tasks/:id`. An action that isn't a plain edit gets a verb under the thing, such as `POST /api/tasks/:id/complete`. Each operation is complete by itself and isn't shaped for one screen, because version 2 will call the same ones.
-- **A `GET` never changes anything.** A page on another site can make a browser send one. The one exception is that it may run the carry-over catch-up, `runCarryOver`, which does only what the clock makes due anyway.
+- **A `GET` never changes anything.** A page on another site can make a browser send one. The one exception is that it may run the catch-up, `runCatchUp`, which carries tasks over and saves the snapshots that are due, and so does only what the clock makes due anyway.
+- **Every route that creates, changes or deletes a task, a deliverable or a goal calls `runCatchUp` first,** outside its own transaction. Without it, a change made just after noon would get into the day that is frozen.
 - **No route can change or delete a snapshot.** Don't add one.
 - **Routes that need the time call the `now` they were given,** once per request, and pass the value down.
 
@@ -184,10 +187,10 @@ The web app's examples follow these too.
 
 ## Jobs
 
-- **A job is a plain function,** such as `runCarryOver(db, now)`, listed in `jobs/index.ts` with a name. It has no timers inside and is tested by calling it with a made-up `now`.
+- **A job is a plain function,** such as `runCatchUp(db, now)`, listed in `jobs/index.ts` with a name. It has no timers inside and is tested by calling it with a made-up `now`.
 - **Every job is a catch-up.** It works out what is due as of `now`, and does all of it in order, one day or one period at a time. Running it twice changes nothing the second time. Starting the server after three days off and the stroke of midnight are then the same code.
 - **`index.ts` runs the jobs once before it listens, and the scheduler in `jobs/` runs them again every minute.** It needs no cron package. `buildApp` never starts it, so no test has a timer running.
-- **A route never counts on a job having run.** The tick can be up to a minute late, and later after the computer slept. A route decides whether a day is frozen from `now` and the rule in `shared`, never from whether a snapshot row exists. A route whose answer depends on carry-over calls the same catch-up function first.
+- **A route never counts on a job having run.** The tick can be up to a minute late, and later after the computer slept. A route decides whether a day is frozen from `now` and the rule in `shared`, never from whether a snapshot row exists. A route whose answer depends on carry-over or on a saved snapshot calls the same catch-up, `runCatchUp`, first, and so does every route that changes a task, a deliverable or a goal.
 - **Work out what is due from the data itself where it can be,** such as the newest snapshot saved or the tasks dated before today. Use `app_meta` only when nothing in the data says how far a job has got, and then write the marker in the same transaction as the work. A job does nothing when the clock has gone backwards past its last work.
 - **Do the database work of a job without `await`.** Only a job that must wait on something else, such as the nightly backup, is `async`.
 - **A job that fails is logged and tried again on the next tick.** It must not stop the server.
