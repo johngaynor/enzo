@@ -75,4 +75,6 @@ export {
   type TaskMove,
   TaskMoveSchema,
   TaskSchema,
+  type TaskWithHistory,
+  TaskWithHistorySchema,
 } from "./tasks.ts";
