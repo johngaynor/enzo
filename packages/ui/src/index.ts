@@ -57,5 +57,13 @@ export {
   type ToastProviderProps,
   useToast,
 } from "./components/toast/Toast.tsx";
-export { Camera, ChartNoAxesGantt, ListChecks, Settings2, Target, WifiOff } from "./icons.ts";
+export {
+  Camera,
+  ChartNoAxesGantt,
+  ChevronLeft,
+  ListChecks,
+  Settings2,
+  Target,
+  WifiOff,
+} from "./icons.ts";
 export { cn } from "./lib/cn.ts";

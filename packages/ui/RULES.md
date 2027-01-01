@@ -131,6 +131,7 @@ The top of every screen.
 - **`title`** is the name of the screen, or of the goal it shows.
 - **`eyebrow`** is the small line above the title: a date, a period or the way back, such as "Thu 14 Jan". Leave it out when there is nothing to say.
 - **`actions`** are buttons, or links where they go somewhere, with at most one `primary`. They wrap below the title when they don't fit beside it.
+- **`caption`** is a few small, muted words after the actions that say something about them, such as "Open until 12:00". It is never an action.
 
 ### Columns
 

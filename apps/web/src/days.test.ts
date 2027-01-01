@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { quarterOf, shortDay } from "./days.ts";
+import { quarterOf, shortDay, weekdayDay } from "./days.ts";
 
 describe("shortDay", () => {
   it.each([
@@ -9,6 +9,16 @@ describe("shortDay", () => {
     { day: "2026-12-31", shown: "31 Dec 2026" },
   ])("writes $day as $shown in 2027", ({ day, shown }) => {
     expect(shortDay(day, "2027-01-01")).toBe(shown);
+  });
+});
+
+describe("weekdayDay", () => {
+  it.each([
+    { day: "2027-01-12", shown: "Tue 12 Jan" },
+    { day: "2027-03-14", shown: "Sun 14 Mar" },
+    { day: "2026-12-31", shown: "Thu 31 Dec 2026" },
+  ])("writes $day as $shown in 2027", ({ day, shown }) => {
+    expect(weekdayDay(day, "2027-03-10")).toBe(shown);
   });
 });
 
