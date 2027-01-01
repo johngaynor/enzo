@@ -59,10 +59,12 @@ export {
   useToast,
 } from "./components/toast/Toast.tsx";
 export {
+  Ban,
   Camera,
   ChartNoAxesGantt,
   ChevronLeft,
   ListChecks,
+  Pencil,
   Plus,
   Settings2,
   Target,

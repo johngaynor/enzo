@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Db } from "../db/open.ts";
 import { listTasksSeenOn } from "../db/tasks.ts";
 import { asDaySees } from "../domain/tasks.ts";
-import { runCarryOver } from "../jobs/carryOver.ts";
+import { runCatchUp } from "../jobs/catchUp.ts";
 
 export type DayRouteOptions = {
   db: Db;
@@ -27,7 +27,7 @@ export const dayRoutes: FastifyPluginAsyncZod<DayRouteOptions> = async (app, opt
     async (request) => {
       const { day } = request.params;
       const moment = now();
-      runCarryOver(db, moment);
+      runCatchUp(db, moment);
       const found = listTasksSeenOn(db, day);
       return {
         day,

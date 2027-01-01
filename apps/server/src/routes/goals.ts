@@ -33,6 +33,7 @@ import {
   momentDropped,
   targetDateChange,
 } from "../domain/goals.ts";
+import { runCatchUp } from "../jobs/catchUp.ts";
 
 export type GoalRouteOptions = {
   db: Db;
@@ -98,6 +99,9 @@ function readGoal(db: Queryable, id: number, now: Date): GoalDetail {
  * /api/goals: create a goal, list them, read one, edit it, drop it, restore it
  * and delete it. A goal is always given with its status, progress and pace, and
  * one that is answered alone also has its deliverables and target date changes.
+ *
+ * Every route that changes a goal first catches up on what is due, outside its own
+ * transaction, so that the change can't get into a day that is frozen.
  */
 export const goalRoutes: FastifyPluginAsyncZod<GoalRouteOptions> = async (app, options) => {
   const { db, now } = options;
@@ -107,6 +111,7 @@ export const goalRoutes: FastifyPluginAsyncZod<GoalRouteOptions> = async (app, o
     { schema: { body: NewGoalSchema, response: { 201: GoalDetailSchema } } },
     async (request, reply) => {
       const moment = now();
+      runCatchUp(db, moment);
       reply.code(201);
       return goalDetail(db, addGoal(db, request.body), moment);
     },
@@ -132,6 +137,7 @@ export const goalRoutes: FastifyPluginAsyncZod<GoalRouteOptions> = async (app, o
 
   app.patch("/:id", { schema: { ...oneGoal, body: EditGoalSchema } }, async (request) => {
     const moment = now();
+    runCatchUp(db, moment);
     return inTransaction(db, (tx) => {
       const goal = goalOrRefuse(tx, request.params.id);
       const change = targetDateChange(goal, request.body, moment);
@@ -145,6 +151,7 @@ export const goalRoutes: FastifyPluginAsyncZod<GoalRouteOptions> = async (app, o
 
   app.post("/:id/drop", { schema: oneGoal }, async (request) => {
     const moment = now();
+    runCatchUp(db, moment);
     return inTransaction(db, (tx) => {
       const goal = goalOrRefuse(tx, request.params.id);
       saveGoalDroppedAt(tx, goal.id, momentDropped(goal, moment));
@@ -154,6 +161,7 @@ export const goalRoutes: FastifyPluginAsyncZod<GoalRouteOptions> = async (app, o
 
   app.post("/:id/restore", { schema: oneGoal }, async (request) => {
     const moment = now();
+    runCatchUp(db, moment);
     return inTransaction(db, (tx) => {
       const goal = goalOrRefuse(tx, request.params.id);
       saveGoalDroppedAt(tx, goal.id, null);
@@ -165,6 +173,7 @@ export const goalRoutes: FastifyPluginAsyncZod<GoalRouteOptions> = async (app, o
     "/:id",
     { schema: { params: GoalParams, response: { 204: z.undefined() } } },
     async (request, reply) => {
+      runCatchUp(db, now());
       if (!deleteGoal(db, request.params.id)) {
         throw noSuchGoal();
       }

@@ -1,15 +1,29 @@
-import { Plus } from "lucide-react";
+import { Ban, Pencil, Plus } from "lucide-react";
 import type { GalleryEntry } from "../../gallery/entry.ts";
 import { Button } from "../button/Button.tsx";
 import { List, ListRow } from "../list-row/ListRow.tsx";
+import { Menu } from "../menu/Menu.tsx";
 import { ProgressBar } from "../progress-bar/ProgressBar.tsx";
 import { StatusLabel } from "../status-label/StatusLabel.tsx";
 import { Card, CardBody, CardGrid, CardNote } from "./Card.tsx";
 
+/** The menu of a goal's card. Its items do nothing here. */
+function GoalMenu({ title }: { title: string }) {
+  return (
+    <Menu
+      label={`Open the menu for ${title}`}
+      items={[
+        { label: "Edit goal", icon: <Pencil />, onSelect: () => {} },
+        { label: "Drop goal", icon: <Ban />, onSelect: () => {} },
+      ]}
+    />
+  );
+}
+
 export const cardGallery: GalleryEntry = {
   name: "Card",
   summary:
-    "The box a screen's content sits in, with an optional title, caption, status and footer.",
+    "The box a screen's content sits in, with an optional title, caption, status, actions and footer.",
   examples: [
     {
       label: "Title and caption, with lines that reach the edges",
@@ -94,7 +108,7 @@ export const cardGallery: GalleryEntry = {
       ),
     },
     {
-      label: "A grid of cards, each with a linked title, a status and a note",
+      label: "A grid of cards, each with a linked title, a status, a menu and a note",
       render: () => (
         <div className="w-full">
           <CardGrid>
@@ -102,6 +116,7 @@ export const cardGallery: GalleryEntry = {
               title={<a href="#half-marathon">Run a half marathon</a>}
               caption="by 28 Mar"
               status={<StatusLabel status="on-pace" />}
+              actions={<GoalMenu title="Run a half marathon" />}
             >
               <CardBody>
                 <CardNote>To prove I can train for something for three months.</CardNote>
@@ -112,6 +127,7 @@ export const cardGallery: GalleryEntry = {
               title={<a href="#spanish">Pass the Spanish B1 exam</a>}
               caption="by 12 Jun"
               status={<StatusLabel status="off-pace" />}
+              actions={<GoalMenu title="Pass the Spanish B1 exam" />}
             >
               <CardBody>
                 <CardNote>To talk with Lucía's family in their own language.</CardNote>

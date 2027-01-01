@@ -7,15 +7,20 @@ import {
   type GoalWithStatus,
 } from "@enzo/shared";
 import {
+  Ban,
   Button,
   Card,
   CardBody,
   CardGrid,
   CardNote,
+  Confirmation,
   EmptyState,
+  ErrorMessage,
   List,
   ListRow,
+  Menu,
   PageHeader,
+  Pencil,
   Plus,
   ProgressBar,
   StatusLabel,
@@ -23,8 +28,9 @@ import {
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { useReachable } from "../api/connection.ts";
 import { deliverableQueries, useCreateDeliverable } from "../api/deliverables.ts";
-import { goalQueries, useCreateGoal } from "../api/goals.ts";
+import { goalQueries, useCreateGoal, useDropGoal, useEditGoal } from "../api/goals.ts";
 import { UnreachableError } from "../api/http.ts";
 import { dayRange, quarterOf, shortDay } from "../days.ts";
 import { DeliverableDialog } from "./DeliverableDialog.tsx";
@@ -87,15 +93,33 @@ type ActiveGoalProps = {
   deliverables: DeliverableWithState[];
   today: Day;
   onAddDeliverable: () => void;
+  onEdit: () => void;
+  onDrop: () => void;
 };
 
-function ActiveGoal({ goal, deliverables, today, onAddDeliverable }: ActiveGoalProps) {
+function ActiveGoal({
+  goal,
+  deliverables,
+  today,
+  onAddDeliverable,
+  onEdit,
+  onDrop,
+}: ActiveGoalProps) {
   const { why, progress, pace } = goal;
   return (
     <Card
       title={<GoalLink goal={goal} />}
       caption={`by ${shortDay(goal.targetDate, today)}`}
       status={pace && <StatusLabel status={paces[pace]} />}
+      actions={
+        <Menu
+          label={`Open the menu for ${goal.title}`}
+          items={[
+            { label: "Edit goal", icon: <Pencil />, onSelect: onEdit },
+            { label: "Drop goal", icon: <Ban />, onSelect: onDrop },
+          ]}
+        />
+      }
       footer={
         <Button variant="ghost" onClick={onAddDeliverable}>
           <Plus />
@@ -122,16 +146,22 @@ function ActiveGoal({ goal, deliverables, today, onAddDeliverable }: ActiveGoalP
   );
 }
 
-/** Why the thing wasn't added, or may not have been, as one sentence or two. */
-function addingFailed(thing: "goal" | "deliverable", error: Error): string {
+/** Why a write failed: the server's own sentence, or `unanswered` when no answer came. */
+function whyFailed(error: Error, unanswered: string): string {
   // This is read once the server is back. What was sent may have reached it, and only its answer been lost.
-  return error instanceof UnreachableError
-    ? `The server didn't answer, so this ${thing} may already be saved. Check the list before you add it again.`
-    : error.message;
+  return error instanceof UnreachableError ? unanswered : error.message;
 }
 
+type FormProps = {
+  open: boolean;
+  today: Day;
+  /** Called as each save is sent. */
+  onSend: () => void;
+  onClose: () => void;
+};
+
 /** The dialog that adds a goal. It stays open until the server has saved it. */
-function AddGoal({ open, onClose, today }: { open: boolean; onClose: () => void; today: Day }) {
+function AddGoal({ open, today, onSend, onClose }: FormProps) {
   const create = useCreateGoal();
   return (
     <GoalDialog
@@ -140,25 +170,32 @@ function AddGoal({ open, onClose, today }: { open: boolean; onClose: () => void;
       submitLabel="Add goal"
       today={today}
       pending={create.isPending}
-      error={create.error ? addingFailed("goal", create.error) : undefined}
-      onSave={(goal) => create.mutate(goal, { onSuccess: onClose })}
+      error={
+        create.error
+          ? whyFailed(
+              create.error,
+              "The server didn't answer, so this goal may already be saved. Check the list before you add it again.",
+            )
+          : undefined
+      }
+      onSave={(goal) => {
+        onSend();
+        create.mutate(goal, { onSuccess: onClose });
+      }}
       onClose={onClose}
     />
   );
 }
 
-type AddDeliverableProps = {
-  open: boolean;
-  onClose: () => void;
+type AddDeliverableProps = FormProps & {
   /** The goal that is picked at first. */
   goalId: number;
   /** The goals to pick from. */
   goals: GoalWithStatus[];
-  today: Day;
 };
 
 /** The dialog that adds a deliverable. It stays open until the server has saved it. */
-function AddDeliverable({ open, onClose, goalId, goals, today }: AddDeliverableProps) {
+function AddDeliverable({ open, today, onSend, onClose, goalId, goals }: AddDeliverableProps) {
   const create = useCreateDeliverable();
   return (
     <DeliverableDialog
@@ -169,12 +206,64 @@ function AddDeliverable({ open, onClose, goalId, goals, today }: AddDeliverableP
       goals={goals}
       today={today}
       pending={create.isPending}
-      error={create.error ? addingFailed("deliverable", create.error) : undefined}
-      onSave={(deliverable) => create.mutate(deliverable, { onSuccess: onClose })}
+      error={
+        create.error
+          ? whyFailed(
+              create.error,
+              "The server didn't answer, so this deliverable may already be saved. Check the list before you add it again.",
+            )
+          : undefined
+      }
+      onSave={(deliverable) => {
+        onSend();
+        create.mutate(deliverable, { onSuccess: onClose });
+      }}
       onClose={onClose}
     />
   );
 }
+
+/** The dialog that edits a goal, filled in with how it is. It stays open until the server has saved it. */
+function EditGoal({ goal, open, today, onSend, onClose }: FormProps & { goal: GoalWithStatus }) {
+  const edit = useEditGoal();
+  return (
+    <GoalDialog
+      open={open}
+      title="Edit goal"
+      submitLabel="Save goal"
+      start={goal}
+      today={today}
+      pending={edit.isPending}
+      error={
+        edit.error
+          ? whyFailed(
+              edit.error,
+              "The server didn't answer, so this change may already be saved. You can save it again.",
+            )
+          : undefined
+      }
+      onSave={({ title, why, targetDate }) => {
+        onSend();
+        // Only what was changed is sent, since this list may be older than what the
+        // server has. What the last try sent goes too, as it may have been saved.
+        const sent = edit.variables ?? {};
+        edit.mutate(
+          {
+            id: goal.id,
+            ...("title" in sent || title !== goal.title ? { title } : {}),
+            ...("why" in sent || why !== (goal.why || null) ? { why } : {}),
+            ...("targetDate" in sent || targetDate !== goal.targetDate ? { targetDate } : {}),
+          },
+          { onSuccess: onClose },
+        );
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
+/** A dialog about one goal. The goal is kept as it was picked, since its card may go meanwhile. */
+type Picked = { goal?: GoalWithStatus; open: boolean };
 
 /** Every goal: the active ones as cards, then the ones that are over, in a card for each status. */
 export function GoalsScreen() {
@@ -190,6 +279,19 @@ export function GoalsScreen() {
     open: false,
     opening: 0,
   });
+  const [editing, setEditing] = useState<Picked & { opening: number }>({ open: false, opening: 0 });
+  const [dropping, setDropping] = useState<Picked>({ open: false });
+  const reachable = useReachable();
+  const drop = useDropGoal();
+  // Why a drop failed, until the next write. It isn't read from `drop`, which
+  // forgets a drop that still waits when another goal is dropped.
+  const [dropError, setDropError] = useState<Error>();
+  const clearDropError = () => setDropError(undefined);
+
+  const dropGoal = (goal: GoalWithStatus) => {
+    clearDropError();
+    drop.mutateAsync(goal.id).catch(setDropError);
+  };
 
   return (
     <>
@@ -206,9 +308,18 @@ export function GoalsScreen() {
           </Button>
         }
       />
+      {dropError ? (
+        <ErrorMessage>
+          {whyFailed(
+            dropError,
+            "The server didn't answer, so the goal may already be dropped. Check the list before you drop it again.",
+          )}
+        </ErrorMessage>
+      ) : null}
       <AddGoal
         key={`goal-${adding.opening}`}
         open={adding.open}
+        onSend={clearDropError}
         onClose={() => setAdding(({ opening }) => ({ open: false, opening }))}
         today={today}
       />
@@ -216,12 +327,36 @@ export function GoalsScreen() {
         <AddDeliverable
           key={`deliverable-${addingTo.opening}`}
           open={addingTo.open}
+          onSend={clearDropError}
           onClose={() => setAddingTo((last) => ({ ...last, open: false }))}
           goalId={addingTo.goalId}
           goals={active}
           today={today}
         />
       )}
+      {editing.goal ? (
+        <EditGoal
+          key={`edit ${editing.opening}`}
+          goal={editing.goal}
+          open={editing.open}
+          onSend={clearDropError}
+          onClose={() => setEditing((now) => ({ ...now, open: false }))}
+          today={today}
+        />
+      ) : null}
+      {dropping.goal ? (
+        <Confirmation
+          // It shows over the whole page, so it makes way for the unreachable screen.
+          open={dropping.open && reachable}
+          onOpenChange={(open) => setDropping((now) => ({ ...now, open }))}
+          title="Drop this goal?"
+          confirmLabel="Drop goal"
+          destructive={false}
+          onConfirm={() => dropping.goal && dropGoal(dropping.goal)}
+        >
+          {`${dropping.goal.title} leaves the active list and stays in the records as dropped.`}
+        </Confirmation>
+      ) : null}
       {active.length > 0 ? (
         <CardGrid>
           {active.map((goal) => (
@@ -237,6 +372,10 @@ export function GoalsScreen() {
                   goalId: goal.id,
                 }))
               }
+              onEdit={() =>
+                setEditing(({ opening }) => ({ goal, open: true, opening: opening + 1 }))
+              }
+              onDrop={() => setDropping({ goal, open: true })}
             />
           ))}
         </CardGrid>

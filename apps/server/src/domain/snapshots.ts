@@ -1,21 +1,18 @@
-import {
-  type DailySnapshotContent,
-  type Day,
-  dayOf,
-  isDayOpen,
-  type Task,
-  type TaskMove,
-} from "@enzo/shared";
+import { type DailySnapshotContent, type Day, dayOf, type Task, type TaskMove } from "@enzo/shared";
 import { NotFoundError } from "./errors.ts";
 import { isNewer } from "./tasks.ts";
 
 type DailyTask = DailySnapshotContent["tasks"][number];
 
-/** Refuses a day that hasn't come yet at `now`, and one that is frozen. */
-export function refuseDayWithoutSnapshot(day: Day, now: Date): void {
-  // A day to come counts as open. Days written as YYYY-MM-DD sort as text.
-  if (day > dayOf(now) || !isDayOpen(day, now)) {
-    throw new NotFoundError("There is no snapshot of that day.");
+export function noSuchSnapshot(): NotFoundError {
+  return new NotFoundError("There is no snapshot of that day.");
+}
+
+/** Refuses a day that hasn't come yet at `now`. */
+export function refuseDayToCome(day: Day, now: Date): void {
+  // Days written as YYYY-MM-DD sort as text.
+  if (day > dayOf(now)) {
+    throw noSuchSnapshot();
   }
 }
 

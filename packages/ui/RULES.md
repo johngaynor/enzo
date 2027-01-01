@@ -96,6 +96,7 @@ Groups a screen's content under a heading.
 - **A `title` that is a link** is a plain link element with no class. The card gives it an underline on hover and the focus ring.
 - **`caption`** is a count, a date or a `FrozenMark`, such as "2 of 6 done". It is never an action.
 - **`status`** is a `StatusLabel`, which stands after the caption. Leave it out when the thing has no status.
+- **`actions`** is a `Menu` for the thing that the card shows, such as a goal. It keeps the top right corner at every width, and the title, caption and status wrap beside it.
 - **Text and other loose content go in a `CardBody`,** which has the card's padding.
 - **A `CardNote`** is a muted paragraph in a `CardBody`, for the thing's context in John's own words, such as a goal's why.
 - **Several cards of one kind go in a `CardGrid`,** such as the active goals. It sets them side by side where each has at least 480px, and in one column otherwise. Cards of different kinds go one under the other, without it.
@@ -285,20 +286,21 @@ Says why the server refused something, beside what John was doing, such as a sav
 
 - **`children`** is the server's own sentence, as it came. When no answer came, it is the screen's own, and says what may have happened.
 - **It is the last thing in the body of a dialog,** under the fields. It goes when John saves again.
+- **Where no dialog is open any more,** as after a refused drop, it goes under the `PageHeader`, above the content. It stays until the next write.
 - **What is wrong with one field** is that field's `error` instead.
 - **It looks like a field's error,** words with an icon in `destructive`, and a screen reader announces it when it shows.
 - It is never a toast, since a toast goes by itself.
 
 ### Menu
 
-Holds the actions of a row behind one small button at its end.
+Holds the actions of a row or a card behind one small button at its end.
 
 - **Use it for two or more actions** on one thing, such as a task. One action alone is a button.
-- **`label`** names the button after its row, such as "Open the menu for Run 6 miles". Only a screen reader hears it.
+- **`label`** names the button after its row, or after the card's title, such as "Open the menu for Run 6 miles". Only a screen reader hears it.
 - **An item is a verb with its object,** such as "Edit task", with an icon from Lucide. Its `onSelect` runs once, and the menu closes.
 - **The `destructive` item is the last one,** and there is at most one. It brings its own bin icon, and a hairline parts it from the items above.
 - **A destructive item opens a confirmation and never deletes at once.**
-- It goes in the `after` of a `ListRow`, and its list opens inwards from the end of the row.
+- It goes in the `after` of a `ListRow` or the `actions` of a `Card`, and its list opens inwards from the end of the row.
 
 ### Tabs
 
