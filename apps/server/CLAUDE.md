@@ -39,7 +39,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/routes/health.ts`  | The smallest real route. Copy its shape for a new route file.                                                                       |
 | `src/agent/agent.ts`    | `installAgent`, `removeAgent`, `checkAgent`, given `launchctl`, `plutil`, `fetch` and the clock. `agentFile.ts` fills `enzo.plist`. |
 | `src/db/tokenUses.ts`   | `addTokenUse`, which saves what one call to the model used. Deleting a conversation keeps these rows.                               |
-| `src/ai/chat.ts`        | `answerQuestion`, the chat's loop. It takes the model, the tools, `now` and a recorder, and knows nothing of HTTP or the database.  |
+| `src/ai/chat.ts`        | `answerQuestion`, the chat's loop. It takes the model, tools, instructions, `now` and a recorder, and knows no HTTP or database.    |
 | `src/ai/model/model.ts` | `ChatModel`, which every provider supplies, Enzo's shapes for a conversation and a tool request, and `ModelError`.                  |
 | `src/ai/model/`         | `createAnthropicModel` in `anthropic.ts`, and `createScriptedModel`, the stand-in for tests of the chat. See "The chat's model".    |
 | `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, for what the model may call, with its two marks. Copy `getDay.ts` beside it for a new tool.        |

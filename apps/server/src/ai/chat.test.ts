@@ -125,7 +125,11 @@ describe("answerQuestion", () => {
 
     expect(calls).toEqual([call(900, 20), call(1200, 34)]);
     expect(answers).toEqual([
-      { text: "Let me look.\n\nBoth are on pace.", source: null, state: "finished" },
+      {
+        text: "Let me look.\n\nBoth are on pace.",
+        source: "From: Run a marathon, and Learn to sail",
+        state: "finished",
+      },
     ]);
 
     expect(events).toEqual([
