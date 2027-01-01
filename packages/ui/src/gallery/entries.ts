@@ -6,6 +6,7 @@ import { datePickerGallery } from "../components/date-picker/DatePicker.gallery.
 import { emptyStateGallery } from "../components/empty-state/EmptyState.gallery.tsx";
 import { fullPageMessageGallery } from "../components/full-page-message/FullPageMessage.gallery.tsx";
 import { listRowGallery } from "../components/list-row/ListRow.gallery.tsx";
+import { menuGallery } from "../components/menu/Menu.gallery.tsx";
 import { pageHeaderGallery } from "../components/page-header/PageHeader.gallery.tsx";
 import { pageLayoutGallery } from "../components/page-layout/PageLayout.gallery.tsx";
 import { progressBarGallery } from "../components/progress-bar/ProgressBar.gallery.tsx";
@@ -36,6 +37,7 @@ export const entries: GalleryEntry[] = [
   textAreaGallery,
   selectGallery,
   datePickerGallery,
+  menuGallery,
   tabsGallery,
   toastGallery,
 ];
