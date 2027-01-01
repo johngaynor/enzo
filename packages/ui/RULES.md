@@ -48,6 +48,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 
 - Spacing is Tailwind's 4px scale.
 - `rounded-lg` for buttons, inputs and navigation items, `rounded-sm` for checkboxes, badges and chart bars, and `rounded-xl` for cards and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-md` is for a choice inside Tabs, and `shadow-ring` is the thin edge of the picked one.
 - Cards have a `border` hairline. Only menus, dialogs and sheets take `shadow-overlay`.
 
 ## Components
@@ -142,6 +143,17 @@ Shows one task, deliverable or goal in a list. A `ListRow` always sits inside a 
 - **`before`** is for a drag handle and a checkbox. **`after`** is for a button or a status. The caller brings these controls, and each works by keyboard and is named after its row: "Move Run 6 miles".
 - **`finished`** mutes the title. It is never the only sign, so the row's box is checked too, or its status says so.
 
+### Setting row
+
+Shows one setting: its name and caption on the left, and its control on the right, or below them where both don't fit.
+
+- **It goes straight into a `Card` with a title,** not in a `CardBody` or a `List`, since it has its own padding and hairline.
+- **`name`** is the setting in a few words, in sentence case, such as "Export". A long one wraps.
+- **`caption`** is one plain sentence on what the setting does. Leave it out when the name says it all.
+- **`children`** is the one control, or a `StatusLabel` or plain text where there is nothing to change.
+- **The caller names the control for a screen reader,** since the row doesn't. A button's own label does, such as "Export data". Any other control takes the setting's name as its label.
+- For a task, deliverable or goal, use a list row.
+
 ### Progress bar
 
 Shows how many of a set are finished, such as the deliverables of a goal.
@@ -171,3 +183,13 @@ Picks one from a short list, such as the goal that a deliverable belongs to.
 - **`placeholder`** says what to pick while nothing is picked, such as "Pick a goal". It never stands in for the label.
 - **A choice that may stay empty** has an option that says so, such as "None", since a pick can't be cleared.
 - It fills a form, and at the end of a row it is as wide as its content, so it needs no `className` for either. A `className` goes around the label and the control together.
+
+### Tabs
+
+Switches between two to four views or looks that all show at once, such as Dark and Light. One is always picked.
+
+- **`label`** names the set, such as "Period". Only a screen reader hears it.
+- **Each choice is one word** in sentence case, such as "Weekly".
+- **`onValueChange`** gets the new value. A screen that keeps its view in the address changes it there.
+- It shows no panel of its own. The screen shows what the picked choice stands for.
+- To start an action, use a button. To go to another screen, use the navigation.
