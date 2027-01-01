@@ -5,6 +5,44 @@ import { renderApp } from "../test/renderApp.tsx";
 
 const health = { ok: true, today: "2027-03-10", todayIsOpen: true };
 
+describe("the screens that stand in for another", () => {
+  it.each([
+    {
+      name: "loading",
+      path: "/",
+      answer: () => new Promise(() => {}),
+      titles: [],
+      text: "Loading…",
+    },
+    {
+      name: "error",
+      path: "/",
+      answer: Response.json({ error: "Broken", code: "internal" }, { status: 500 }),
+      titles: ["Something went wrong"],
+      text: "Broken",
+    },
+    {
+      name: "not found",
+      path: "/nowhere",
+      answer: health,
+      titles: ["Not found"],
+      text: "Nothing lives at this address.",
+    },
+  ])("shows the $name screen in Enzo's look, inside the navigation", async (row) => {
+    renderApp({ path: row.path, answers: { "/api/health": row.answer } });
+
+    const text = await screen.findByText(row.text);
+    expect([...document.querySelectorAll("h1")].map((title) => title.textContent)).toEqual(
+      row.titles,
+    );
+    expect(text.closest('[data-slot="card"] > [data-slot="empty-state"]')).not.toBeNull();
+    expect(screen.getByRole("main").contains(text)).toBe(true);
+    const rail = document.querySelector('[data-slot="page-layout-rail"]');
+    expect(rail).not.toBeNull();
+    expect(rail?.closest("[hidden]")).toBeNull();
+  });
+});
+
 describe("the error screen", () => {
   it("shows when the server answers with an error, and loads again on request", async () => {
     const failure = Response.json({ error: "Broken", code: "internal" }, { status: 500 });
@@ -23,7 +61,7 @@ describe("the error screen", () => {
     renderApp({ path: "/", answers: { "/api/health": { ok: true } } });
 
     expect(await screen.findByText("Something went wrong")).toBeTruthy();
-    expect(screen.queryByText("Can't reach Enzo's server")).toBeNull();
+    expect(screen.queryByText("Can't reach the Mac Studio")).toBeNull();
   });
 });
 

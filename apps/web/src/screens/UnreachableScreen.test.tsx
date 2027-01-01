@@ -9,7 +9,7 @@ import { LOOK_AGAIN_MS } from "./UnreachableScreen.tsx";
 const health = { ok: true, today: "2027-03-10", todayIsOpen: true };
 const noAnswer = new TypeError("Failed to fetch");
 const anything = { parse: (data: unknown) => data };
-const unreachable = "Can't reach Enzo's server";
+const unreachable = "Can't reach the Mac Studio";
 
 /** Whether the text is on the page and not inside something hidden. */
 function showing(text: string): boolean {
@@ -17,7 +17,71 @@ function showing(text: string): boolean {
   return element !== null && element.closest("[hidden]") === null;
 }
 
+/** A time on a made-up day, on the app's clock. */
+const at = (hours: number, minutes: number) => new Date(2027, 2, 10, hours, minutes);
+
 describe("when the server can't be reached", () => {
+  it("shows the brand, the message, a way to try again and the time, and nothing else", async () => {
+    renderApp({ path: "/", now: at(9, 41), answers: { "/api/health": noAnswer } });
+
+    await screen.findByRole("heading", { level: 1, name: unreachable });
+    const main = screen.getByRole("main");
+    expect(main.textContent).toBe(
+      [
+        "Enzo",
+        unreachable,
+        "Enzo's data lives there, so nothing is shown until it connects. Away from home, check that the private network is on.",
+        "Try again",
+        "Last tried 09:41",
+      ].join(""),
+    );
+    expect(main.querySelector("svg.lucide-wifi-off")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Try again" }).classList).toContain("bg-primary");
+  });
+
+  it("says when it last tried, by the button and by itself", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let clock = at(9, 41);
+      renderApp({ path: "/", now: () => clock, answers: { "/api/health": noAnswer } });
+      await screen.findByText("Last tried 09:41");
+
+      clock = at(14, 5);
+      await act(async () => {});
+      expect(screen.getByText("Last tried 09:41")).toBeTruthy();
+      await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(await screen.findByText("Last tried 14:05")).toBeTruthy();
+
+      clock = at(0, 7);
+      await act(() => vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS));
+      expect(await screen.findByText("Last tried 00:07")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("counts a try that reached the server but left something else unanswered", async () => {
+    let clock = at(9, 41);
+    const { queryClient } = renderApp({
+      path: "/",
+      now: () => clock,
+      answers: { "/api/health": health, "/api/goals": noAnswer },
+    });
+    await waitFor(() => expect(showing("Today is 2027-03-10.")).toBe(true));
+    const goals = new QueryObserver(queryClient, {
+      queryKey: ["goals"],
+      queryFn: () => getJson("/api/goals", anything),
+    });
+    const stopWatching = goals.subscribe(() => {});
+    await screen.findByText("Last tried 09:41");
+
+    clock = at(14, 5);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("Last tried 14:05")).toBeTruthy();
+    stopWatching();
+  });
+
   it("says so on the first load, and opens the screen once the server is back", async () => {
     const { server } = renderApp({ path: "/", answers: { "/api/health": noAnswer } });
 

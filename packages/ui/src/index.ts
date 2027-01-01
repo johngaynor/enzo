@@ -5,6 +5,10 @@ export { Columns, type ColumnsProps } from "./components/columns/Columns.tsx";
 export { DatePicker, type DatePickerProps } from "./components/date-picker/DatePicker.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
 export {
+  FullPageMessage,
+  type FullPageMessageProps,
+} from "./components/full-page-message/FullPageMessage.tsx";
+export {
   List,
   type ListProps,
   ListRow,
@@ -29,5 +33,5 @@ export {
   type ToastProviderProps,
   useToast,
 } from "./components/toast/Toast.tsx";
-export { Camera, ChartNoAxesGantt, ListChecks, Settings2, Target } from "./icons.ts";
+export { Camera, ChartNoAxesGantt, ListChecks, Settings2, Target, WifiOff } from "./icons.ts";
 export { cn } from "./lib/cn.ts";
