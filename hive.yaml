@@ -35,3 +35,9 @@ automerge-except:
   - REVIEW.md
   - .claude/
   - .mcp.json
+
+# The prototypes of Enzo's screens, on claude.ai. A card links one screen as
+# this link with `#artboard-Name`, such as `#artboard-Today`. Phone versions end
+# in `Phone`, such as `#artboard-TodayPhone`.
+design:
+  prototypes: https://claude.ai/artifact/A54n4ZgPuWWzqgScwpnwdN
