@@ -42,3 +42,14 @@ build:
 # Run the server as it runs on the Mac Studio.
 start:
     npm run start
+
+# Have macOS run Enzo from this checkout whenever you are logged in, or replace
+# the agent that does. It builds nothing, so run `just build` first.
+[no-exit-message]
+agent-install:
+    @cd apps/server && node --import tsx src/agent/cli.ts install "$(command -v node)"
+
+# Stop that agent and delete its file. Enzo's data stays.
+[no-exit-message]
+agent-remove:
+    @cd apps/server && node --import tsx src/agent/cli.ts remove
