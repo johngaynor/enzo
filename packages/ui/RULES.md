@@ -34,7 +34,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
 - **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
 - **Data is ink.** One series is `mark` on `mark-muted`. `baseline-band` is your own usual range, `tick` draws scales, and `needle` is the one position mark on a chart. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
-- **`border` is a decorative hairline.** `input` is the edge of a control.
+- **`border` is a decorative hairline.** `input` is the edge of a control, and the underline of a link in a detail list.
 
 ## Type
 
@@ -296,7 +296,7 @@ Shows labelled facts about the one thing that a card is about, such as a goal's 
 
 - **It goes in a `CardBody`.** For a list of things, such as the tasks done on a day, use a fact list.
 - **`label`** is a short noun in sentence case, such as "Target date". No two in one list are the same.
-- **`value`** is short text, such as "Sun 28 Mar", or a link. A link is a plain link element with no class, and the list gives it an underline on hover and the focus ring.
+- **`value`** is short text, such as "Sun 28 Mar", or a link. A link is a plain link element with no class, and the list gives it the focus ring and an underline that always shows, since the values beside it are plain text.
 - For a sentence or more, use a labelled text.
 
 ### Labelled text
