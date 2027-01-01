@@ -51,6 +51,20 @@ export const NewStressRatingSchema = z.object({
 });
 export type NewStressRating = z.infer<typeof NewStressRatingSchema>;
 
+/** What GET /api/stress-ratings/week/:day answers: how stressful a week was. */
+export const StressWeekSchema = z.object({
+  /** The Monday of the week. */
+  firstDay: DaySchema,
+  /** The Sunday of the week. */
+  lastDay: DaySchema,
+  /** How many ratings were made in the week. */
+  count: z.number().int().nonnegative(),
+  /** The lowest level among them. `null` when there are none, and so is the highest. */
+  lowest: StressRatingSchema.shape.level.nullable(),
+  highest: StressRatingSchema.shape.level.nullable(),
+});
+export type StressWeek = z.infer<typeof StressWeekSchema>;
+
 /** The part of a session that falls on one day, with the day and the week that it counts for. */
 export type SessionPart = { day: Day; week: Period; startedAt: string; endedAt: string };
 

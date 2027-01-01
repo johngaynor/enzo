@@ -151,6 +151,8 @@ export {
   type SessionPart,
   type StressRating,
   StressRatingSchema,
+  type StressWeek,
+  StressWeekSchema,
   splitSession,
   type WorkSession,
   WorkSessionSchema,

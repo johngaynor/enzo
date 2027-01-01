@@ -1,18 +1,42 @@
-import { DaySchema, NewStressRatingSchema, StressRatingSchema } from "@enzo/shared";
+import {
+  DaySchema,
+  isDay,
+  NewStressRatingSchema,
+  periodOf,
+  StressRatingSchema,
+  StressWeekSchema,
+} from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { type Db, inTransaction } from "../db/open.ts";
 import { addStressRating, listStressRatings } from "../db/stressRatings.ts";
 import { dayBounds } from "../domain/days.ts";
+import { stressRange } from "../domain/stressRatings.ts";
 
 export type StressRatingRouteOptions = {
   db: Db;
   now: () => Date;
 };
 
+/** Any day of a week whose Monday and Sunday can both be written as YYYY-MM-DD. */
+const WeekParams = z.object({
+  // A pipe and not a second refine, which would run on text that isn't a day
+  // too, and `periodOf` throws on that.
+  day: DaySchema.pipe(
+    z.string().refine((day) => {
+      const { firstDay, lastDay } = periodOf("weekly", day);
+      return isDay(firstDay) && isDay(lastDay);
+    }, "A day's week must be within the years 0000 to 9999"),
+  ),
+});
+
 /**
  * /api/stress-ratings: save a rating, which is always made now, and list those
  * of one day, newest first. No snapshot holds ratings, so nothing catches up first.
+ *
+ * GET /week/:day takes any day of a week, also one to come. It gives the week's
+ * Monday and Sunday, how many ratings were made in it, and the lowest and the
+ * highest level, which are `null` when there are none.
  */
 export const stressRatingRoutes: FastifyPluginAsyncZod<StressRatingRouteOptions> = async (
   app,
@@ -43,6 +67,18 @@ export const stressRatingRoutes: FastifyPluginAsyncZod<StressRatingRouteOptions>
     async (request) => {
       const { from, until } = dayBounds(request.query.day);
       return listStressRatings(db, from.toISOString(), until.toISOString());
+    },
+  );
+
+  app.get(
+    "/week/:day",
+    { schema: { params: WeekParams, response: { 200: StressWeekSchema } } },
+    async (request) => {
+      const { firstDay, lastDay } = periodOf("weekly", request.params.day);
+      const { from } = dayBounds(firstDay);
+      const { until } = dayBounds(lastDay);
+      const ratings = listStressRatings(db, from.toISOString(), until.toISOString());
+      return { firstDay, lastDay, ...stressRange(ratings) };
     },
   );
 };
