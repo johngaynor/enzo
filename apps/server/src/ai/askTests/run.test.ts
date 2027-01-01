@@ -1,6 +1,8 @@
+import type { ChatErrorKind } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
 import { addGoal } from "../../db/goals.ts";
 import { openTestDatabase } from "../../testApp.ts";
+import { errorEvent } from "../chat.ts";
 import { chatInstructions } from "../instructions.ts";
 import type { ChatModel, ToolRequest } from "../model/model.ts";
 import { createScriptedModel, type ScriptedStep } from "../model/scripted.ts";
@@ -26,6 +28,12 @@ async function ask(
     }
   }
   return { results, end };
+}
+
+/** What John reads when a question ends in an error, whose words are the chat's to choose. */
+function messageOf(kind: ChatErrorKind): string {
+  const event = errorEvent(kind);
+  return event.type === "error" ? event.message : expect.fail("Not an error");
 }
 
 /** A made-up question that any answer with "yes" in it passes. */
@@ -80,7 +88,7 @@ describe("askAll", () => {
     ]);
 
     expect(results.map(({ passed, answer, problems }) => ({ passed, answer, problems }))).toEqual([
-      { passed: false, answer: undefined, problems: ["Enzo can't reach the model."] },
+      { passed: false, answer: undefined, problems: [messageOf("unreachable")] },
       {
         passed: false,
         answer: undefined,
@@ -160,7 +168,7 @@ describe("the printed lines", () => {
     expect(results.map(resultLines)).toEqual([
       ["PASS  3. Question 3?", "    Yes.", "", "    All of it."],
       ["FAIL 12. Question 12?", "    No.", "    Missing: yes", "    Must not say: no"],
-      ["FAIL 13. Question 13?", "    The model didn't accept Enzo's key."],
+      ["FAIL 13. Question 13?", `    ${messageOf("bad_key")}`],
     ]);
   });
 
