@@ -3,6 +3,7 @@ export { Card, CardBody, type CardBodyProps, type CardProps } from "./components
 export { Checkbox, type CheckboxProps } from "./components/checkbox/Checkbox.tsx";
 export { Columns, type ColumnsProps } from "./components/columns/Columns.tsx";
 export { DatePicker, type DatePickerProps } from "./components/date-picker/DatePicker.tsx";
+export { Dialog, type DialogProps } from "./components/dialog/Dialog.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
 export {
   FullPageMessage,
@@ -14,6 +15,7 @@ export {
   ListRow,
   type ListRowProps,
 } from "./components/list-row/ListRow.tsx";
+export { Menu, type MenuItem, type MenuProps } from "./components/menu/Menu.tsx";
 export { PageHeader, type PageHeaderProps } from "./components/page-header/PageHeader.tsx";
 export {
   PageLayout,

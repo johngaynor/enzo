@@ -1,7 +1,7 @@
 import type { EditTask, TaskMove } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
 import { ConflictError } from "./errors.ts";
-import { moveByHand, refuseChangedDay, withHistory } from "./tasks.ts";
+import { dayCompleted, moveByHand, refuseChangedDay, withHistory } from "./tasks.ts";
 
 const TASK = {
   id: 1,
@@ -30,6 +30,15 @@ const AT_ONE_MOMENT: TaskMove[] = [
   { ...MOVE, id: 1, fromDay: "2027-03-03" },
   { ...MOVE, id: 2, fromDay: "2027-03-02" },
 ];
+
+describe("dayCompleted", () => {
+  it.each([
+    ["today for one that isn't done", null, "2027-03-10"],
+    ["the first day for one that is done", "2027-03-09", "2027-03-09"],
+  ])("is %s", (_what, doneOn, day) => {
+    expect(dayCompleted({ doneOn }, new Date(2027, 2, 10, 23, 59, 59))).toBe(day);
+  });
+});
 
 describe("withHistory", () => {
   it.each<[string, TaskMove[], number, string | null]>([

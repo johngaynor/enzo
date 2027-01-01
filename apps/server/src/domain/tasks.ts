@@ -1,5 +1,17 @@
-import type { EditTask, Task, TaskMove, TaskWithHistory } from "@enzo/shared";
+import {
+  type Day,
+  dayOf,
+  type EditTask,
+  type Task,
+  type TaskMove,
+  type TaskWithHistory,
+} from "@enzo/shared";
 import { ConflictError } from "./errors.ts";
+
+/** The day to record when a task is completed at `now`. One done already keeps its first. */
+export function dayCompleted(task: Pick<Task, "doneOn">, now: Date): Day {
+  return task.doneOn ?? dayOf(now);
+}
 
 /** Whether `move` was made after `other`. Of two at the same moment, the one with the higher id was. */
 function isNewer(move: TaskMove, other: TaskMove): boolean {

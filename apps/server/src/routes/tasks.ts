@@ -19,12 +19,19 @@ import {
   findTask,
   listTasks,
   nextPosition,
+  saveTaskDoneOn,
   saveTaskPosition,
   type TaskAndMoves,
   updateTask,
 } from "../db/tasks.ts";
 import { NotFoundError } from "../domain/errors.ts";
-import { changesDay, moveByHand, refuseChangedDay, withHistory } from "../domain/tasks.ts";
+import {
+  changesDay,
+  dayCompleted,
+  moveByHand,
+  refuseChangedDay,
+  withHistory,
+} from "../domain/tasks.ts";
 
 export type TaskRouteOptions = {
   db: Db;
@@ -32,6 +39,12 @@ export type TaskRouteOptions = {
 };
 
 const TaskParams = z.object({ id: z.coerce.number().pipe(IdSchema) });
+
+/** What every route that answers with one saved task takes and gives. */
+const oneTask = {
+  params: TaskParams,
+  response: { 200: TaskWithHistorySchema },
+};
 
 /** Which list is asked for: one day's, or the unplanned tasks. */
 const TaskListQuery = z
@@ -73,8 +86,8 @@ function readTasks(db: Queryable, day: Day | null): TaskWithHistory[] {
 /**
  * /api/tasks: create a task, list those of one day or the unplanned ones, put a
  * day's tasks in order, edit a task, which also moves it to another day or to
- * unplanned, and delete one. A task is always given with how many times it was
- * carried over and the day it was last moved from by hand.
+ * unplanned, complete it, reopen it and delete it. A task is always given with
+ * how many times it was carried over and the day it was last moved from by hand.
  */
 export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, options) => {
   const { db, now } = options;
@@ -142,6 +155,23 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
         return readTask(tx, task.id);
       });
     },
+  );
+
+  app.post("/:id/complete", { schema: oneTask }, async (request) => {
+    const moment = now();
+    return inTransaction(db, (tx) => {
+      const { task } = taskOrRefuse(tx, request.params.id);
+      saveTaskDoneOn(tx, task.id, dayCompleted(task, moment));
+      return readTask(tx, task.id);
+    });
+  });
+
+  app.post("/:id/reopen", { schema: oneTask }, async (request) =>
+    inTransaction(db, (tx) => {
+      const { task } = taskOrRefuse(tx, request.params.id);
+      saveTaskDoneOn(tx, task.id, null);
+      return readTask(tx, task.id);
+    }),
   );
 
   app.delete(
