@@ -563,4 +563,40 @@ describe("checking a task off on Yesterday", () => {
     await screen.findByText(frozenText);
     expectFrozen(`${noAnswer} The daily snapshot shows whether it was saved.`);
   });
+
+  it.each([
+    { name: "a refused check-off", title: "Call the dentist", answered: true, isOpen: true },
+    { name: "an unanswered check-off", title: "Call the dentist", answered: false, isOpen: true },
+    { name: "an unanswered reopening", title: "Run 5 miles", answered: false, isOpen: false },
+  ])("says no more of $name on the next day, with isOpen $isOpen", async (row) => {
+    let clock = at(9, 0);
+    const { server } = await openYesterday(list([ran, dentist, moved]), () => clock);
+    const answer = row.answered ? frozen() : new TypeError("Failed to fetch");
+    server.answers["POST /api/tasks/1/complete"] = answer;
+    server.answers["POST /api/tasks/8/reopen"] = answer;
+    await press(row.title);
+    if (!row.answered) {
+      await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    }
+    await screen.findByRole("alert");
+
+    // The page was left open, and comes back into view on Thursday.
+    server.answers[`/api/days/${TODAY}`] = {
+      day: TODAY,
+      isOpen: row.isOpen,
+      tasks: [task({ id: 4, title: "Read 20 pages", day: TODAY })],
+    } satisfies DayList;
+    clock = at(24 + 9, 0);
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1 }).previousElementSibling?.textContent).toBe(
+        "TodayWed 10 Mar",
+      ),
+    );
+    expect(texts("list-row-title")).toEqual(row.isOpen ? ["Read 20 pages"] : []);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });

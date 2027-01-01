@@ -46,8 +46,13 @@ function whereNow({ state, day }: DayTask, yesterday: Day, today: Day): string |
   return day === today ? "Also on today's list" : `Also on the list for ${weekdayDay(day, today)}`;
 }
 
-/** A check-off or a reopening that failed, and the title of its task. */
-type Failure = { error: Error; title: string; done: "checked off" | "reopened" };
+/** A check-off or a reopening that failed, the title of its task, and the day whose list it was pressed on. */
+type Failure = {
+  error: Error;
+  title: string;
+  done: "checked off" | "reopened";
+  day: Day | null;
+};
 
 /** How yesterday stands so far, and when it freezes. */
 function SoFarCard({ snapshot, today }: { snapshot: DailySnapshot; today: Day }) {
@@ -97,14 +102,19 @@ export function YesterdayScreen() {
   const [failures, setFailures] = useState<Failure[]>([]);
   const addFailure = (failure: Failure) => setFailures((others) => [...others, failure]);
   const complete = useCompleteTask({
-    onFailed: (error, { task }) => addFailure({ error, title: task.title, done: "checked off" }),
+    onFailed: (error, { task, day }) =>
+      addFailure({ error, title: task.title, done: "checked off", day }),
   });
   const reopen = useReopenTask({
-    onFailed: (error, { task }) => addFailure({ error, title: task.title, done: "reopened" }),
+    onFailed: (error, { task, day }) =>
+      addFailure({ error, title: task.title, done: "reopened", day }),
   });
   // Worded for what shows now, since the day can freeze after a write failed. Each line is there once.
+  // At midnight the screen moves on to the next day, whose list and snapshot say nothing of these writes.
   const place = isOpen ? "list" : "daily snapshot";
-  const lines = failures.map(({ error, title, done }) => writeFailed(error, title, done, place));
+  const lines = failures
+    .filter(({ day }) => day === yesterday)
+    .map(({ error, title, done }) => writeFailed(error, title, done, place));
   const cardFailures = <CardFailures lines={[...new Set(lines)]} />;
 
   let content = (
