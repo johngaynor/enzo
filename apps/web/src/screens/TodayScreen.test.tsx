@@ -1151,6 +1151,16 @@ describe("editing a task from Today", () => {
       unplanned: [],
       says: [],
     },
+    {
+      name: "only a new title, for a task moved elsewhere meanwhile",
+      editing: dentist,
+      title: "Call the physio",
+      answered: "2027-03-12",
+      sent: { title: "Call the physio" },
+      planned: ["Spanish lesson 14"],
+      unplanned: [],
+      says: [],
+    },
   ])("shows the task where the server put it: $name", async (row) => {
     const { editing, title, option, picked, answered, undone } = row;
     const { server, user, saveMove, moves, settled } = await openMoves(

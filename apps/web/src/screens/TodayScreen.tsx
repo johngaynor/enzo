@@ -237,7 +237,12 @@ export function TodayScreen() {
           open={editing.open}
           today={today}
           onSend={() => setFailures([])}
-          onSaved={sayMoved}
+          onSaved={(saved, edit) => {
+            // Without a day it moved nothing, though the task may have been moved elsewhere meanwhile.
+            if (edit.fields.day !== undefined) {
+              sayMoved(saved, edit);
+            }
+          }}
           onClose={() => setEditing((last) => ({ ...last, open: false }))}
         />
       ) : null}
