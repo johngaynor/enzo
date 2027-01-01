@@ -154,15 +154,15 @@ function chooseSettings(
 
 /**
  * Whether a server that listens on one of these hosts may answer at the other.
- * So for two ways to say "this computer", and for a private name and an address,
- * since the name may lead to that address.
+ * So for two ways to say "this computer", and for any other name, since it may
+ * lead to either address.
  */
 function mayBeSameHost(one: string, other: string): boolean {
   const [first, second] = [plainHost(one), plainHost(other)];
-  if (first === second) return true;
   const isLocal = (host: string) => LOCAL_HOSTS.some((local) => local === host);
-  if (isLocal(first) || isLocal(second)) return isLocal(first) && isLocal(second);
-  return !isAddress(first) || !isAddress(second);
+  if (first === second || (isLocal(first) && isLocal(second))) return true;
+  const isKnown = (host: string) => isLocal(host) || isOneAddress(host);
+  return !isKnown(first) || !isKnown(second);
 }
 
 /** A host as a URL has it, where an IPv6 address has brackets and only one spelling. */
@@ -172,9 +172,9 @@ function plainHost(host: string): string {
   return URL.canParse(url) ? new URL(url).hostname : name;
 }
 
-/** Whether a host from `plainHost` is an address and not a name. */
-function isAddress(host: string): boolean {
-  return host.startsWith("[") || isIPv4(host);
+/** Whether a host from `plainHost` is an address, and not a name or an IPv4 address in IPv6 form. */
+function isOneAddress(host: string): boolean {
+  return isIPv4(host) || (host.startsWith("[") && !host.startsWith("[::ffff:"));
 }
 
 /** Stops the agent and deletes its file, whichever of the two is there. Leaves the data. */

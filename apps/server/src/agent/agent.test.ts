@@ -199,6 +199,18 @@ describe("installAgent", () => {
         address: { host: "localhost", port: 4317 },
       },
       {
+        name: "a name that may lead to this Mac",
+        installed: {},
+        env: { ENZO_HOST: "enzo.localhost" },
+        address: { host: "enzo.localhost", port: 4317 },
+      },
+      {
+        name: "this Mac's IPv4 address written as an IPv6 one",
+        installed: {},
+        env: { ENZO_HOST: "::ffff:127.0.0.1" },
+        address: { host: "::ffff:127.0.0.1", port: 4317 },
+      },
+      {
         name: "another spelling of the same address",
         installed: { ENZO_HOST: "fd7a:115c:a1e0:0:0:0:0:7" },
         env: { ENZO_HOST: "fd7a:115c:a1e0::7" },
