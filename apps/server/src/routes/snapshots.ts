@@ -4,6 +4,7 @@ import {
   DaySchema,
   freezesAt,
   isDayOpen,
+  MonthlySnapshotSchema,
   periodFreezesAt,
   periodOf,
   WeeklySnapshotSchema,
@@ -17,10 +18,13 @@ import {
   findWeeklySnapshot,
   listSnapshotStarts,
   readDailyContent,
+  readMonthlyContent,
   readWeeklyContent,
 } from "../db/snapshots.ts";
 import {
-  isWeekFrozen,
+  isPeriodFrozen,
+  monthAsOf,
+  noSuchMonthlySnapshot,
   noSuchSnapshot,
   noSuchWeeklySnapshot,
   refuseDayToCome,
@@ -55,6 +59,11 @@ const DayParams = z.object({ day: DaySchema });
  * deliverables that slipped in the week, from live data, which leaves out a deleted
  * one. From then on it gives the week as it was saved, whatever was changed or
  * deleted since. A week before the first one saved has none.
+ *
+ * GET /monthly/:day takes any day of a month. It gives this month so far, and last
+ * month until it freezes at noon on the 1st: the deliverables due in it, judged as its
+ * last day ended, from live data, which leaves out a deleted one. A month that is
+ * frozen has none, since months aren't saved yet.
  */
 export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async (app, options) => {
   const { db, now } = options;
@@ -92,7 +101,9 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
     const moment = now();
     runCatchUp(db, moment);
     const mondays = listSnapshotStarts(db, "weekly");
-    return { weeks: mondays.filter((monday) => isWeekFrozen(periodOf("weekly", monday), moment)) };
+    return {
+      weeks: mondays.filter((monday) => isPeriodFrozen(periodOf("weekly", monday), moment)),
+    };
   });
 
   app.get(
@@ -114,6 +125,26 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
         isFrozen,
         freezesAt: periodFreezesAt(week).toISOString(),
         content,
+      };
+    },
+  );
+
+  app.get(
+    "/monthly/:day",
+    { schema: { params: DayParams, response: { 200: MonthlySnapshotSchema } } },
+    async (request) => {
+      const moment = now();
+      runCatchUp(db, moment);
+      const { month, isFrozen } = monthAsOf(request.params.day, moment);
+      if (isFrozen) {
+        throw noSuchMonthlySnapshot();
+      }
+      return {
+        kind: "monthly" as const,
+        periodStart: month.firstDay,
+        isFrozen,
+        freezesAt: periodFreezesAt(month).toISOString(),
+        content: readMonthlyContent(db, month),
       };
     },
   );

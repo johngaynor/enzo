@@ -88,6 +88,10 @@ const texts = (slot: string, part?: ParentNode) =>
 const labels = (slot: string, part: ParentNode) =>
   all(slot, part).map((element) => element.getAttribute("aria-label"));
 
+/** The labels of the tabs that are picked. */
+const pickedTabs = () =>
+  [...document.querySelectorAll('[aria-pressed="true"]')].map((tab) => tab.textContent);
+
 /** What each row shows, in order. Its bars and target are what a screen reader hears. */
 const rows = () =>
   all("timeline-row").map((row) => ({
@@ -309,18 +313,19 @@ describe("the Timeline screen", () => {
     expect(texts("timeline-month")).toEqual(["April", "May", "June"]);
     expect(all("timeline-today")).toEqual([]);
     expect(bars()).toEqual([[], ["Finish the book, Thu 1 Apr to Wed 30 Jun"]]);
-    expect(router.state.location.search).toEqual({ keep: "yes", period: "2027-04-01" });
+    const kept = { keep: "yes", scale: "quarter" };
+    expect(router.state.location.search).toEqual({ ...kept, period: "2027-04-01" });
 
     await userEvent.click(screen.getByRole("link", { name: BEFORE }));
 
     await screen.findByText("Jan to Mar 2027");
-    expect(router.state.location.search).toEqual({ keep: "yes", period: "2027-01-01" });
+    expect(router.state.location.search).toEqual({ ...kept, period: "2027-01-01" });
 
     await userEvent.click(screen.getByRole("link", { name: BEFORE }));
 
     await screen.findByText("Oct to Dec 2026");
     expect(screen.getByText("Quarter 4, 2026")).toBeDefined();
-    expect(router.state.location.search).toEqual({ keep: "yes", period: "2026-10-01" });
+    expect(router.state.location.search).toEqual({ ...kept, period: "2026-10-01" });
 
     const { href } = router.state.location;
     unmount();
@@ -329,22 +334,119 @@ describe("the Timeline screen", () => {
     expect(texts("timeline-month")).toEqual(["October", "November", "December"]);
   });
 
-  it("goes back to the current quarter, and takes the period out of the address", async () => {
-    const path = "/timeline?period=2027-05-20&keep=yes";
+  it("steps a month at a time, and starts a goal's line on the month's first day", async () => {
+    const goals = [
+      marathon,
+      goal({ id: 7, title: "Order a passport", targetDate: "2027-01-20", pace: null }),
+    ];
+    const path = "/timeline?scale=month&keep=yes";
+    const { router } = await openTimeline(goals, [], january, path);
+    const bars = () => rows().map((row) => row.bars);
+    const kept = { keep: "yes", scale: "month" };
+    expect(texts("stepper")).toEqual(["January 2027"]);
+    expect(bars()).toEqual([
+      ["Run a half marathon, Fri 1 Jan to Fri 12 Mar"],
+      ["Order a passport, Fri 1 Jan to Wed 20 Jan"],
+    ]);
+
+    await userEvent.click(screen.getByRole("link", { name: "Show the month after" }));
+
+    await screen.findByText("February 2027");
+    expect(bars()).toEqual([["Run a half marathon, Mon 1 Feb to Fri 12 Mar"], []]);
+    expect(router.state.location.search).toEqual({ ...kept, period: "2027-02-01" });
+
+    await userEvent.click(screen.getByRole("link", { name: "Show the month before" }));
+
+    await screen.findByText("January 2027");
+    expect(router.state.location.search).toEqual({ ...kept, period: "2027-01-01" });
+
+    await userEvent.click(screen.getByRole("link", { name: "Show the month before" }));
+
+    await screen.findByText("December 2026");
+    expect(router.state.location.search).toEqual({ ...kept, period: "2026-12-01" });
+  });
+
+  it.each([
+    {
+      from: "the current period",
+      search: "?keep=yes",
+      kept: { keep: "yes" },
+      eyebrow: "Quarter 1, 2027",
+      quarter: "Jan to Mar 2027",
+      months: ["January", "February", "March"],
+      month: "January 2027",
+      weeks: ["1 Jan", "4 Jan", "11 Jan", "18 Jan", "25 Jan"],
+    },
+    {
+      from: "the period in the address",
+      search: "?period=2027-05-20&keep=yes",
+      kept: { period: "2027-05-20", keep: "yes" },
+      eyebrow: "Quarter 2, 2027",
+      quarter: "Apr to Jun 2027",
+      months: ["April", "May", "June"],
+      month: "May 2027",
+      // The first and the last week have too few days in May for a name.
+      weeks: ["", "3 May", "10 May", "17 May", "24 May", ""],
+    },
+  ])("changes the scale of $from, and keeps it in the address", async (row) => {
+    const expectQuarter = () => {
+      expect(pickedTabs()).toEqual(["Quarter"]);
+      expect(texts("stepper")).toEqual([row.quarter]);
+      expect(texts("timeline-month")).toEqual(row.months);
+      expect(texts("timeline-week")).toEqual([]);
+    };
+    const expectMonth = () => {
+      expect(pickedTabs()).toEqual(["Month"]);
+      expect(texts("stepper")).toEqual([row.month]);
+      expect(texts("timeline-week")).toEqual(row.weeks);
+      expect(texts("timeline-month")).toEqual([]);
+      expect(screen.getByText(row.eyebrow)).toBeDefined();
+    };
+    const path = `/timeline${row.search}`;
+    const first = await openTimeline([marathon], [], january, path);
+    expectQuarter();
+    const tabs = within(screen.getByRole("group", { name: "Scale" })).getAllByRole("button");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Month", "Quarter"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Month" }));
+
+    await screen.findByText(row.month);
+    expectMonth();
+    expect(first.router.state.location.search).toEqual({ ...row.kept, scale: "month" });
+
+    const { href } = first.router.state.location;
+    first.unmount();
+    const { router } = await openTimeline([marathon], [], january, href);
+    expectMonth();
+
+    await userEvent.click(screen.getByRole("button", { name: "Quarter" }));
+
+    await screen.findByText(row.quarter);
+    expectQuarter();
+    expect(router.state.location.search).toEqual({ ...row.kept, scale: "quarter" });
+  });
+
+  it.each([
+    { scale: "quarter", shown: "Apr to Jun 2027", current: "Jan to Mar 2027" },
+    { scale: "month", shown: "May 2027", current: "January 2027" },
+  ])("goes back to the current $scale, and takes the period out of the address", async (row) => {
+    const path = `/timeline?scale=${row.scale}&period=2027-05-20&keep=yes`;
     const { router } = await openTimeline([marathon], [], january, path);
-    expect(texts("stepper")).toEqual(["Apr to Jun 2027"]);
+    expect(texts("stepper")).toEqual([row.shown]);
     const link = screen.getByRole("link", { name: "Go to today" });
     expect(link.getAttribute("aria-current")).toBeNull();
 
     await userEvent.click(link);
 
-    await screen.findByText("Jan to Mar 2027");
+    await screen.findByText(row.current);
     expect(texts("timeline-today-day")).toEqual(["Today, Thu 14 Jan"]);
-    expect(router.state.location.href).toBe("/timeline?keep=yes");
+    expect(router.state.location.href).toBe(`/timeline?scale=${row.scale}&keep=yes`);
   });
 
   it.each([
     "/timeline",
+    "/timeline?scale=",
+    "/timeline?scale=abc",
     "/timeline?period=",
     "/timeline?period=abc",
     "/timeline?period=2027-02-30",
@@ -352,21 +454,27 @@ describe("the Timeline screen", () => {
   ])("shows the current quarter at %s", async (path) => {
     await openTimeline([marathon], [], january, path);
 
+    expect(pickedTabs()).toEqual(["Quarter"]);
     expect(texts("stepper")).toEqual(["Jan to Mar 2027"]);
     expect(screen.getByText("Quarter 1, 2027")).toBeDefined();
     expect(screen.getByRole("link", { name: "Go to today" })).toBeDefined();
   });
 
   it.each([
-    { period: "0001-02-01", shown: "Jan to Mar 1", disabled: BEFORE, link: AFTER },
-    { period: "9999-11-15", shown: "Oct to Dec 9999", disabled: AFTER, link: BEFORE },
-  ])("can't step past the last years it can draw, from $period", async (row) => {
-    await openTimeline([marathon], [], january, `/timeline?period=${row.period}`);
+    { scale: "quarter", period: "0001-02-01", shown: "Jan to Mar 1", ends: "before" },
+    { scale: "quarter", period: "9999-11-15", shown: "Oct to Dec 9999", ends: "after" },
+    { scale: "month", period: "0001-01-15", shown: "January 1", ends: "before" },
+    { scale: "month", period: "9999-12-15", shown: "December 9999", ends: "after" },
+  ])("can't step past the last years it can draw, from the $scale of $period", async (row) => {
+    const { scale, period, shown, ends } = row;
+    await openTimeline([marathon], [], january, `/timeline?scale=${scale}&period=${period}`);
 
-    expect(texts("stepper")).toEqual([row.shown]);
-    const button = screen.getByRole<HTMLButtonElement>("button", { name: row.disabled });
+    expect(texts("stepper")).toEqual([shown]);
+    const disabled = `Show the ${scale} ${ends}`;
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: disabled });
     expect(button.disabled).toBe(true);
-    expect(screen.getByRole("link", { name: row.link })).toBeDefined();
+    const link = `Show the ${scale} ${ends === "before" ? "after" : "before"}`;
+    expect(screen.getByRole("link", { name: link })).toBeDefined();
   });
 
   it.each([
