@@ -60,6 +60,11 @@ export { ProgressBar, type ProgressBarProps } from "./components/progress-bar/Pr
 export { QuickAdd, type QuickAddProps } from "./components/quick-add/QuickAdd.tsx";
 export { Select, type SelectProps } from "./components/select/Select.tsx";
 export { SettingRow, type SettingRowProps } from "./components/setting-row/SettingRow.tsx";
+export {
+  SortableList,
+  type SortableListItem,
+  type SortableListProps,
+} from "./components/sortable-list/SortableList.tsx";
 export { StatusLabel, type StatusLabelProps } from "./components/status-label/StatusLabel.tsx";
 export { Tabs, type TabsOption, type TabsProps } from "./components/tabs/Tabs.tsx";
 export { TextArea, type TextAreaProps } from "./components/text-area/TextArea.tsx";

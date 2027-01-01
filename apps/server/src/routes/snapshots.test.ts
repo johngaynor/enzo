@@ -1,7 +1,14 @@
 import { ApiErrorSchema } from "@enzo/shared";
 import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
-import { deliverables, goals, snapshots, taskMoves, tasks } from "../db/schema.ts";
+import {
+  deliverableDateChanges,
+  deliverables,
+  goals,
+  snapshots,
+  taskMoves,
+  tasks,
+} from "../db/schema.ts";
 import { buildTestApp } from "../testApp.ts";
 
 const YESTERDAY = "2027-03-10";
@@ -264,7 +271,7 @@ describe("GET /api/snapshots/weekly/:day", () => {
         isFrozen: false,
         freezesAt: new Date(2027, 2, 15, 12, 0).toISOString(),
         content: {
-          counts: { planned: 5, done: 2 },
+          counts: { planned: 5, done: 2, deliverablesFinished: 0 },
           days: [
             { day: "2027-03-08", planned: 0, done: 0 },
             { day: "2027-03-09", planned: 1, done: 1 },
@@ -274,9 +281,57 @@ describe("GET /api/snapshots/weekly/:day", () => {
             { day: LATER, planned: 0, done: 0 },
             { day: "2027-03-14", planned: 0, done: 0 },
           ],
+          deliverablesFinished: [],
+          deliverablesMovedForward: [],
+          deliverablesSlipped: [],
         },
       });
     }
+    await app.close();
+  });
+
+  it("keeps the deliverables of a frozen day that are deleted since, and names others as they are now", async () => {
+    const { app, db } = await buildTestApp({ now: () => NOON });
+    db.insert(goals).values({ id: 1, title: "Run a marathon", targetDate: "2027-09-01" }).run();
+    const deliverable = { goalId: 1, startDate: "2027-03-08", dueDate: "2027-03-20" };
+    db.insert(deliverables)
+      .values([
+        { ...deliverable, id: 1, title: "A 10 km run", finishedOn: YESTERDAY },
+        { ...deliverable, id: 2, title: "New shoes" },
+        { ...deliverable, id: 3, title: "A half marathon" },
+      ])
+      .run();
+    const done = { title, day: YESTERDAY, doneOn: YESTERDAY };
+    db.insert(tasks)
+      .values([
+        { ...done, position: 0, deliverableId: 2 },
+        { ...done, position: 1, deliverableId: 3 },
+      ])
+      .run();
+    // The first read saves Wednesday, which is frozen from noon.
+    await readWeekly(app, TODAY);
+
+    for (const id of [1, 2]) {
+      const deleted = await app.inject({ method: "DELETE", url: `/api/deliverables/${id}` });
+      expect(deleted.statusCode).toBe(204);
+    }
+    const renamed = await app.inject({
+      method: "PATCH",
+      url: "/api/deliverables/3",
+      payload: { title: "A fast half marathon" },
+    });
+    expect(renamed.statusCode).toBe(200);
+
+    const { content } = await readWeekly(app, TODAY);
+    expect(content.counts.deliverablesFinished).toBe(1);
+    expect(content.deliverablesFinished).toEqual([
+      { id: 1, title: "A 10 km run", finishedOn: YESTERDAY },
+    ]);
+    expect(content.deliverablesMovedForward).toEqual([
+      { id: 2, title: "New shoes", tasksDone: 1 },
+      { id: 3, title: "A fast half marathon", tasksDone: 1 },
+      { id: 1, title: "A 10 km run", tasksDone: 0 },
+    ]);
     await app.close();
   });
 
@@ -296,6 +351,125 @@ describe("GET /api/snapshots/weekly/:day", () => {
     }
     await app.close();
   });
+
+  it("lists each deliverable that slipped so far once, by start date and then id", async () => {
+    const { app, db } = await buildTestApp({ now: () => NINE });
+    db.insert(goals)
+      .values([
+        { id: 1, title: "Run a marathon", targetDate: "2027-09-01" },
+        {
+          id: 2,
+          title: "Learn the cello",
+          targetDate: "2027-06-30",
+          droppedAt: "2027-03-02T09:00:00.000Z",
+        },
+      ])
+      .run();
+    const early = { goalId: 1, startDate: "2027-03-01" };
+    db.insert(deliverables)
+      .values([
+        { id: 1, goalId: 1, title, startDate: "2027-03-05", dueDate: YESTERDAY },
+        { id: 2, title: "A 10 km run", ...early, dueDate: "2027-03-20" },
+        { id: 3, title: "New shoes", ...early, dueDate: "2027-03-20" },
+        { id: 4, title: "A half marathon", ...early, dueDate: "2027-03-16" },
+        {
+          id: 5,
+          goalId: 2,
+          title: "Play a scale",
+          startDate: "2027-02-20",
+          dueDate: "2027-03-08",
+        },
+      ])
+      .run();
+    // The newer change has the lower id.
+    db.insert(deliverableDateChanges)
+      .values([
+        {
+          deliverableId: 4,
+          oldDate: TOMORROW,
+          newDate: "2027-03-16",
+          changedAt: new Date(2027, 2, 11, 8, 0).toISOString(),
+        },
+        {
+          deliverableId: 4,
+          oldDate: "2027-03-09",
+          newDate: TOMORROW,
+          changedAt: new Date(2027, 2, 10, 8, 0).toISOString(),
+        },
+      ])
+      .run();
+    const moved = await app.inject({
+      method: "PATCH",
+      url: "/api/deliverables/2",
+      payload: { dueDate: "2027-03-27" },
+    });
+    expect(moved.statusCode).toBe(200);
+
+    expect((await readWeekly(app, TODAY)).content.deliverablesSlipped).toEqual([
+      { id: 5, title: "Play a scale", dueDateMoved: null, becameOverdueOn: "2027-03-09" },
+      {
+        id: 2,
+        title: "A 10 km run",
+        dueDateMoved: { from: "2027-03-20", to: "2027-03-27" },
+        becameOverdueOn: null,
+      },
+      {
+        id: 4,
+        title: "A half marathon",
+        dueDateMoved: { from: "2027-03-09", to: "2027-03-16" },
+        becameOverdueOn: YESTERDAY,
+      },
+      { id: 1, title, dueDateMoved: null, becameOverdueOn: TODAY },
+    ]);
+    await app.close();
+  });
+
+  it.each<[string, "PATCH" | "POST", string, object?]>([
+    ["moving one that became overdue", "PATCH", "1", { dueDate: "2027-03-22" }],
+    ["moving one that was moved already", "PATCH", "2", { dueDate: "2027-04-01" }],
+    ["moving one that hadn't slipped", "PATCH", "3", { dueDate: "2027-03-27" }],
+    ["finishing one that became overdue", "POST", "1/finish"],
+  ])(
+    "keeps what slipped last week as it was on Monday morning: %s",
+    async (_what, method, path, payload) => {
+      const { app, db } = await buildTestApp({ now: () => new Date(2027, 2, 15, 11, 59) });
+      db.insert(goals).values({ id: 1, title: "Run a marathon", targetDate: "2027-09-01" }).run();
+      const common = { goalId: 1, startDate: "2027-03-01" };
+      db.insert(deliverables)
+        .values([
+          { id: 1, title, ...common, dueDate: YESTERDAY },
+          { id: 2, title: "A 10 km run", ...common, dueDate: "2027-03-25" },
+          { id: 3, title: "New shoes", ...common, dueDate: "2027-03-20" },
+        ])
+        .run();
+      db.insert(deliverableDateChanges)
+        .values({
+          deliverableId: 2,
+          oldDate: "2027-03-20",
+          newDate: "2027-03-25",
+          changedAt: new Date(2027, 2, 9, 9, 0).toISOString(),
+        })
+        .run();
+      const slipped = [
+        { id: 1, title, dueDateMoved: null, becameOverdueOn: TODAY },
+        {
+          id: 2,
+          title: "A 10 km run",
+          dueDateMoved: { from: "2027-03-20", to: "2027-03-25" },
+          becameOverdueOn: null,
+        },
+      ];
+      const lastWeek = async () =>
+        (await readWeekly(app, "2027-03-14")).content.deliverablesSlipped;
+      expect(await lastWeek()).toEqual(slipped);
+
+      const changed = await app.inject({ method, url: `/api/deliverables/${path}`, payload });
+      expect(changed.statusCode).toBe(200);
+
+      expect(await lastWeek()).toEqual(slipped);
+      await app.close();
+    },
+  );
 
   it.each([
     ["next week", "2027-03-15", NINE],

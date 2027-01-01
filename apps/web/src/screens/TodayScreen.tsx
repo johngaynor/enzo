@@ -12,10 +12,11 @@ import {
   ListRow,
   PageHeader,
   QuickAdd,
+  SortableList,
 } from "@enzo/ui";
 import { useIsMutating, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useBlocker } from "@tanstack/react-router";
-import { type ReactNode, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { UnreachableError } from "../api/http.ts";
 import {
@@ -24,6 +25,7 @@ import {
   useCreateTask,
   useMoveTask,
   useReopenTask,
+  useReorderTasks,
 } from "../api/tasks.ts";
 import { weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
@@ -50,16 +52,21 @@ function addingFailed(error: Error, title: string): string {
     : error.message;
 }
 
+/** What couldn't be done, and why: what John `did`, such as "reopened Run 6 miles", and how it `failed`. */
+function failureLine(error: Error, did: string, failed: string): string {
+  // This is read once the server is back. What was sent may have reached it, and only its answer been lost.
+  return error instanceof UnreachableError
+    ? `The server didn't answer when you ${did}. The list shows whether it was saved.`
+    : `${failed}. ${error.message}`;
+}
+
 /** What couldn't be done to a task, and why. */
 function writeFailed(
   error: Error,
   title: string,
   done: "checked off" | "reopened" | "moved",
 ): string {
-  // This is read once the server is back. What was sent may have reached it, and only its answer been lost.
-  return error instanceof UnreachableError
-    ? `The server didn't answer when you ${done} ${title}. The list shows whether it was saved.`
-    : `${title} couldn't be ${done}. ${error.message}`;
+  return failureLine(error, `${done} ${title}`, `${title} couldn't be ${done}`);
 }
 
 type CardName = "tasks" | "unplanned";
@@ -81,31 +88,9 @@ function CardFailures({ failures }: { failures: Failure[] }) {
   ) : null;
 }
 
-type TaskRowProps = {
-  task: TaskWithHistory;
-  detail: string;
-  onCheckedChange: (checked: boolean) => void;
-  /** What stands at the end of the row. */
-  after?: ReactNode;
-};
-
-/** One task with its box, in either card. */
-function TaskRow({ task, detail, onCheckedChange, after }: TaskRowProps) {
-  const isDone = task.doneOn !== null;
-  return (
-    <ListRow
-      title={task.title}
-      detail={detail}
-      finished={isDone}
-      before={<Checkbox label={task.title} checked={isDone} onCheckedChange={onCheckedChange} />}
-      after={after}
-    />
-  );
-}
-
 /**
- * Today's tasks in John's order, to check off and add to, then the ones with no
- * day, to put on today, and until noon the way to yesterday's.
+ * Today's tasks in John's order, to add to, check off and reorder, then the ones
+ * with no day, to put on today, and until noon the way to yesterday's.
  */
 export function TodayScreen() {
   const { now, look } = useNow();
@@ -140,19 +125,33 @@ export function TodayScreen() {
   const move = useMoveTask({
     onFailed: (error, { task }) => addFailure("unplanned", writeFailed(error, task.title, "moved")),
   });
+  const reorder = useReorderTasks({
+    onFailed: (error) =>
+      addFailure(
+        "tasks",
+        failureLine(error, "changed the order", "The new order couldn't be saved"),
+      ),
+  });
 
-  /** What a task's row needs in the list of a day, or in the unplanned one for `null`. */
+  /** What a task's row shows in the list of a day, or in the unplanned one for `null`. */
   const rowOf = (task: TaskWithHistory, day: Day | null) => ({
-    task,
+    title: task.title,
     detail: detailOf(
       task,
       task.deliverableId === null ? undefined : deliverableTitles.get(task.deliverableId),
       today,
     ),
-    onCheckedChange: (checked: boolean) => {
-      setFailures([]);
-      (checked ? complete : reopen).mutate({ task, day, today });
-    },
+    finished: task.doneOn !== null,
+    before: (
+      <Checkbox
+        label={task.title}
+        checked={task.doneOn !== null}
+        onCheckedChange={(checked) => {
+          setFailures([]);
+          (checked ? complete : reopen).mutate({ task, day, today });
+        }}
+      />
+    ),
   });
 
   const create = useCreateTask();
@@ -240,17 +239,24 @@ export function TodayScreen() {
       {total > 0 ? (
         <Card title="Tasks" caption={`${done} of ${total} done`}>
           <CardFailures failures={failuresIn("tasks")} />
-          <List>
-            {tasks.map((task) => (
-              <TaskRow key={task.id} {...rowOf(task, today)} />
-            ))}
-            {adding && (
-              <ListRow
-                title={adding.title}
-                before={<Checkbox label={adding.title} checked={false} disabled />}
-              />
-            )}
-          </List>
+          <SortableList
+            items={tasks.map((task) => ({
+              id: task.id,
+              name: task.title,
+              row: rowOf(task, today),
+            }))}
+            onReorder={(taskIds) => {
+              setFailures([]);
+              reorder.mutate({ day: today, taskIds });
+            }}
+            // While it shows, no row can be moved: the server refuses an order without the new task.
+            pending={
+              adding && {
+                title: adding.title,
+                before: <Checkbox label={adding.title} checked={false} disabled />,
+              }
+            }
+          />
         </Card>
       ) : (
         <Card>
@@ -273,7 +279,7 @@ export function TodayScreen() {
           <CardFailures failures={failuresIn("unplanned")} />
           <List>
             {unplanned.map((task) => (
-              <TaskRow
+              <ListRow
                 key={task.id}
                 {...rowOf(task, null)}
                 after={

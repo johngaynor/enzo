@@ -1,4 +1,10 @@
-import { type Day, type NewTask, type TaskWithHistory, TaskWithHistorySchema } from "@enzo/shared";
+import {
+  type Day,
+  type NewTask,
+  type ReorderTasks,
+  type TaskWithHistory,
+  TaskWithHistorySchema,
+} from "@enzo/shared";
 import {
   hashKey,
   type QueryClient,
@@ -201,6 +207,29 @@ export function useCompleteTask(options: TaskWriteOptions<TaskCheckOff> = {}) {
 /** Opens a task that was checked off. Its list shows it at once. */
 export function useReopenTask(options: TaskWriteOptions<TaskCheckOff> = {}) {
   return useCheckOff("reopen", () => null, options);
+}
+
+/** Puts a day's tasks in a new order. The day's list shows it at once. */
+export function useReorderTasks(options: TaskWriteOptions<ReorderTasks> = {}) {
+  return useTaskWrite<ReorderTasks>({
+    ...options,
+    send: (input) =>
+      sendJson("/api/tasks/reorder", z.array(TaskWithHistorySchema), {
+        method: "POST",
+        body: input,
+      }),
+    changes: ({ day, taskIds }) => {
+      // The list may have changed since the order was made. A task that isn't in it goes last.
+      const place = ({ id }: TaskWithHistory) =>
+        taskIds.includes(id) ? taskIds.indexOf(id) : taskIds.length;
+      return [
+        {
+          queryKey: taskQueries.day(day).queryKey,
+          change: (tasks) => tasks.toSorted((a, b) => place(a) - place(b)),
+        },
+      ];
+    },
+  });
 }
 
 /** An unplanned task, and the day to put it on. */
