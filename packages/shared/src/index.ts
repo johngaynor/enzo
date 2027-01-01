@@ -12,6 +12,16 @@ export {
   TitleInputSchema,
 } from "./api.ts";
 export { type LastBackup, LastBackupSchema } from "./backups.ts";
+export {
+  type ChatErrorKind,
+  ChatErrorKindSchema,
+  type ChatEvent,
+  ChatEventSchema,
+  type ChatMessage,
+  ChatMessageSchema,
+  type ChatQuestion,
+  ChatQuestionSchema,
+} from "./chat.ts";
 export { type Day, dayAfter, dayBefore, dayOf, freezesAt, isDay, isDayOpen } from "./days.ts";
 export {
   type Deliverable,
