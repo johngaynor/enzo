@@ -125,6 +125,7 @@ export {
 export { Tabs, type TabsOption, type TabsProps } from "./components/tabs/Tabs.tsx";
 export { TextArea, type TextAreaProps } from "./components/text-area/TextArea.tsx";
 export { TextField, type TextFieldProps } from "./components/text-field/TextField.tsx";
+export { TimeClock, type TimeClockProps } from "./components/time-clock/TimeClock.tsx";
 export { Timeline, type TimelineProps } from "./components/timeline/Timeline.tsx";
 export {
   type ToastOptions,
@@ -144,12 +145,15 @@ export {
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Download,
   ListChecks,
   MessageSquare,
   Pencil,
+  Play,
   Plus,
   Settings2,
+  Square,
   Target,
   Trash2,
   WifiOff,

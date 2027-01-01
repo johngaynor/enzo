@@ -29,7 +29,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot. `muted` is the ground of a question in a chat.
 - **Text has two levels:** `foreground` for names, values and headings, and `muted-foreground` for labels, dates, context and finished work. Nothing lighter.
 - **`primary` is ink, not the accent.** It fills the one primary button on a screen, a checked box, the picked day in a date picker and the pressed rating in a rating row.
-- **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status. The one other meaning of red is on the `Dial`, where `needle` is effort near the limit.
+- **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the running work session, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status. The one other meaning of red is on the `Dial`, where `needle` is effort near the limit.
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
 - **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
@@ -42,7 +42,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - Numbers are tabular everywhere, which the base styles set.
 - `text-ui` is the working size: 13px in compact and 14px in comfortable. `text-xs` (12px) is the floor.
 - `text-sm` (14px) is for what is read and typed in a chat, in both densities. Only the chat components use it.
-- `text-display` (56px) is the one headline figure of a record, and `text-display-sm` (44px) is the same below 768px. `text-figure` (26px) is one of several figures. All three are semibold, and only `Figure` uses them.
+- `text-display` (56px) is the one headline figure of a record or of a time clock, and `text-display-sm` (44px) is the same below 768px. `text-figure` (26px) is one of several figures. All three are semibold, and only `Figure` uses them.
 - One page title per screen (`text-2xl font-semibold`), with card headings at `text-lg font-semibold`. The one exception is the `h1` of a `FullPageMessage`, which is `text-lg font-semibold` too.
 - Weights are 400, 500 and 600 only.
 
@@ -82,7 +82,7 @@ Puts the navigation around a screen: a rail on the left from 768px wide, and a t
 
 - **Every screen sits in one.** The web app's shell renders it once, around whichever screen is open.
 - **It shows the `Dial` before the word "Enzo",** at 24px in the rail and 20px in the phone's top bar. The dial revs once when the app opens, and a screen never adds another.
-- **`items` are the places John goes every day,** such as Today and Goals. Four at most, so that the tabs fit a phone.
+- **`items` are the places John goes every day,** such as Today and Goals. Five at most, so that the tabs fit a phone.
 - **`footItems` are for the rest,** such as Settings. They sit at the foot of the rail, and on the phone as icons at the top right.
 - **A label is one word** in sentence case, and its icon is from Lucide.
 - **An app imports its icons from `@enzo/ui`,** never from `lucide-react`. Add one that is missing to `src/icons.ts` and `src/index.ts`.
@@ -193,7 +193,8 @@ Says what state something is in, by an icon and its word. The caller says which 
 - **A goal that is over** is `achieved`, `missed` when its date passed without it, or `dropped` when it was given up on purpose.
 - **A deliverable** is `upcoming` before its dates begin, `in-progress` during them, `overdue` when they have passed and it isn't finished, and `finished` once it is done.
 - **`connected`** is for the connection to the Mac Studio, never for a goal or deliverable.
-- Off pace and Overdue are amber, never `destructive`. The ring of In progress is `brand`, and its word is not.
+- **`clocked-in`** is for a work session that is running, with when it began as its `detail`: "Clocked in since 13:05". A clock that isn't running has no status label.
+- Off pace and Overdue are amber, never `destructive`. The ring of In progress and of Clocked in is `brand`, and the words are not.
 - **`detail`** is a short fact after the word, most often a date: "Finished 2 Jan". Leave it out when the row shows the date already.
 - It is not a control. For an action, use a button.
 
@@ -317,12 +318,23 @@ Compares the days of a week, each as a bar of what was done out of what was plan
 
 Shows a count large over its label, such as "14 of 24" over "Tasks done".
 
-- **`size="large"`** is for the one headline of a record, such as a snapshot. The default is for one of several side by side.
+- **`size="large"`** is for the one headline of a record, such as a snapshot, and a `TimeClock` brings its own. The default is for one of several side by side.
 - **`value`** is written by the caller, as "14 of 24" or a number. Pass "–" when it is empty.
 - **`label`** says what is counted, in sentence case, such as "Tasks done". Under the headline of a record it may read on from the value in lower case: "4 of 6" over "tasks done".
 - **`eyebrow`** is the small line above the value. It names the record and its period, such as "Weekly snapshot · 4 to 10 Jan". Leave it out when there is nothing to say.
 - **It is data, so it is ink,** and takes no state colour.
 - **Several figures of one record go in a `FigureRow`,** such as the counts of a day. It sets them side by side, each at least 132px wide, and wraps those that don't fit.
+
+### Time clock
+
+Shows whether John is clocked in and the time worked, as one large figure, with the button that clocks in or out at its right, or below it where both don't fit.
+
+- **It goes straight into a `Card`,** not in a `CardBody`, since it has padding of its own. A screen has one.
+- **`status`** is a `StatusLabel` `clocked-in` while a session runs. Otherwise it is plain text with no icon, which the clock mutes: "Clocked out at 17:50" or "Not clocked in".
+- **`value`** is a length in hours and minutes, always with two digits for the minutes, such as "1h 05m" or "0h 45m". Pass "–" when there is none.
+- **`label`** reads on from the value in lower case: "this session · 5h 12m today", "worked today, in 2 sessions" or "no sessions today".
+- **`action`** is one `Button` with its icon: "Clock in" with `Play`, or "Clock out" with `Square`. It is `primary` where clocking is what the screen is for, and disabled while a press is being saved and for a moment after, so that a double press doesn't undo itself.
+- **It is data, so it is ink.** Only the ring of the status is red, and no length is good or bad.
 
 ### Fact list
 

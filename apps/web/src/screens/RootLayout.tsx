@@ -1,6 +1,7 @@
 import {
   Camera,
   ChartNoAxesGantt,
+  Clock,
   ListChecks,
   MessageSquare,
   PageLayout,
@@ -40,6 +41,12 @@ const items: NavigationItem[] = [
     label: "Timeline",
     icon: <ChartNoAxesGantt />,
     link: <Link to="/timeline" activeOptions={exact} />,
+  },
+  {
+    id: "work",
+    label: "Work",
+    icon: <Clock />,
+    link: <Link to="/work" activeOptions={exact} />,
   },
   {
     id: "snapshots",
