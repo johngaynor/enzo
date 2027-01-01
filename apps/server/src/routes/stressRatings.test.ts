@@ -115,6 +115,87 @@ describe("GET /api/stress-ratings", () => {
   });
 });
 
+// March 10 has frozen, and its ratings can still be corrected.
+const AFTER_FREEZE = new Date(2027, 2, 11, 12, 1);
+const RATED_AT = new Date(2027, 2, 10, 14, 20).toISOString();
+
+describe("PATCH /api/stress-ratings/:id", () => {
+  const TIRED = { level: 4, note: "Tired" };
+  const NO_NOTE = { level: 4, note: null };
+
+  it.each([
+    ["only the level", TIRED, { level: 2 }, { level: 2, note: "Tired" }],
+    ["only the level of one with no note", NO_NOTE, { level: 2 }, { level: 2, note: null }],
+    [
+      "only the note of one with no note",
+      NO_NOTE,
+      { note: "  A late call " },
+      { level: 4, note: "A late call" },
+    ],
+    ["both", TIRED, { level: 1, note: "Rested" }, { level: 1, note: "Rested" }],
+    ["a null note", TIRED, { note: null }, NO_NOTE],
+    ["a note of only spaces", TIRED, { note: "   " }, NO_NOTE],
+    ["nothing at all", TIRED, {}, TIRED],
+    [
+      "a time of its own",
+      TIRED,
+      { level: 2, ratedAt: "2027-03-01T09:00:00.000Z" },
+      { level: 2, note: "Tired" },
+    ],
+  ])("edits a rating with %s, and keeps its time", async (_what, before, payload, after) => {
+    const { app, db } = await buildTestApp({ now: () => AFTER_FREEZE });
+    const other = { id: 2, level: 3, ratedAt: RATED_AT, note: "No lunch" };
+    db.insert(stressRatings)
+      .values([{ id: 1, ratedAt: RATED_AT, ...before }, other])
+      .run();
+    const response = await app.inject({ method: "PATCH", url: `${ROUTE}/1`, payload });
+    const edited = { id: 1, ratedAt: RATED_AT, ...after };
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(edited);
+    expect(db.select().from(stressRatings).all()).toEqual([edited, other]);
+    await app.close();
+  });
+});
+
+describe("DELETE /api/stress-ratings/:id", () => {
+  it("deletes the rating, and leaves the others as they are", async () => {
+    const { app, db } = await buildTestApp({ now: () => AFTER_FREEZE });
+    const deleted = { id: 1, level: 4, ratedAt: RATED_AT, note: "Tired" };
+    const sameDay = { id: 2, level: 3, ratedAt: RATED_AT, note: null };
+    const nextDay = { ...sameDay, id: 3, ratedAt: new Date(2027, 2, 11, 9, 0).toISOString() };
+    db.insert(stressRatings).values([deleted, sameDay, nextDay]).run();
+    const response = await app.inject({ method: "DELETE", url: `${ROUTE}/1` });
+    const list = await app.inject({ method: "GET", url: `${ROUTE}?day=2027-03-10` });
+
+    expect(response.statusCode).toBe(204);
+    expect(response.body).toBe("");
+    expect(list.json()).toEqual([sameDay]);
+    expect(db.select().from(stressRatings).all()).toEqual([sameDay, nextDay]);
+    await app.close();
+  });
+});
+
+describe("a missing rating", () => {
+  it.each([
+    ["one to edit", "PATCH", { level: 2 }],
+    ["one to delete", "DELETE", undefined],
+  ] as const)("is answered with 404: %s", async (_what, method, payload) => {
+    const { app, db } = await buildTestApp();
+    const saved = { id: 1, level: 4, ratedAt: RATED_AT, note: "Tired" };
+    db.insert(stressRatings).values(saved).run();
+    const response = await app.inject({ method, url: `${ROUTE}/2`, payload });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({
+      error: "There is no rating with that number.",
+      code: "not_found",
+    });
+    expect(db.select().from(stressRatings).all()).toEqual([saved]);
+    await app.close();
+  });
+});
+
 describe("bad input", () => {
   it.each([
     ["no level", "POST", "", {}, "/level"],
@@ -128,15 +209,30 @@ describe("bad input", () => {
     ["a week by a day that isn't real", "GET", "/week/2027-02-31", undefined, "/day"],
     ["a week that starts before year 0000", "GET", "/week/0000-01-01", undefined, "/day"],
     ["a week that ends after year 9999", "GET", "/week/9999-12-31", undefined, "/day"],
+    ["an edit to a level below 1", "PATCH", "/1", { level: 0 }, "/level"],
+    ["an edit to a level above 5", "PATCH", "/1", { level: 6 }, "/level"],
+    ["an edit to a level that isn't whole", "PATCH", "/1", { level: 2.5 }, "/level"],
+    ["an edit to a level sent as text", "PATCH", "/1", { level: "4" }, "/level"],
+    ["an edit to no level", "PATCH", "/1", { level: null }, "/level"],
+    ["editing id 0", "PATCH", "/0", { level: 2 }, "/id"],
+    ["editing a negative id", "PATCH", "/-1", { level: 2 }, "/id"],
+    ["editing an id that isn't whole", "PATCH", "/1.5", { level: 2 }, "/id"],
+    ["editing an id that isn't a number", "PATCH", "/seven", { level: 2 }, "/id"],
+    ["deleting id 0", "DELETE", "/0", undefined, "/id"],
+    ["deleting a negative id", "DELETE", "/-1", undefined, "/id"],
+    ["deleting an id that isn't whole", "DELETE", "/1.5", undefined, "/id"],
+    ["deleting an id that isn't a number", "DELETE", "/seven", undefined, "/id"],
   ] as const)("is refused with 400: %s", async (_what, method, rest, payload, path) => {
     const { app, db } = await buildTestApp();
+    const saved = { id: 1, level: 4, ratedAt: RATED_AT, note: "Tired" };
+    db.insert(stressRatings).values(saved).run();
     const response = await app.inject({ method, url: `${ROUTE}${rest}`, payload });
 
     expect(response.statusCode).toBe(400);
     const body = ApiErrorSchema.parse(response.json());
     expect(body.code).toBe("invalid_input");
     expect(body.issues?.map((issue) => issue.path)).toEqual([path]);
-    expect(db.select().from(stressRatings).all()).toEqual([]);
+    expect(db.select().from(stressRatings).all()).toEqual([saved]);
     await app.close();
   });
 });
