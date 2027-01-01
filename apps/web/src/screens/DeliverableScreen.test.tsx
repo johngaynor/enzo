@@ -1,15 +1,19 @@
 import type {
+  ApiError,
+  DayList,
   DeliverableDetail,
   DeliverableWithState,
+  EditTask,
   GoalWithStatus,
   TaskWithHistory,
 } from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { deliverableQueries } from "../api/deliverables.ts";
 import { goalQueries } from "../api/goals.ts";
 import { taskQueries } from "../api/tasks.ts";
-import { renderApp } from "../test/renderApp.tsx";
+import { renderApp, type StubRequest } from "../test/renderApp.tsx";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -47,6 +51,9 @@ function deliverable(own: Partial<DeliverableDetail> = {}): DeliverableDetail {
   };
 }
 
+/** A deliverable as the list of them all has it. */
+const listed = ({ dateChanges, tasks, ...rest }: DeliverableDetail): DeliverableWithState => rest;
+
 type OwnTask = Pick<TaskWithHistory, "id" | "title" | "day"> & Partial<TaskWithHistory>;
 
 /** A made-up task of that deliverable, open unless the test says otherwise. */
@@ -68,12 +75,14 @@ async function openDeliverable(
   shown: DeliverableDetail,
   tasks: TaskWithHistory[] = [],
   now: Date | (() => Date) = january,
+  others: DeliverableDetail[] = [],
 ) {
   const app = renderApp({
     path: `/deliverables/${shown.id}`,
     now,
     answers: {
       [`/api/deliverables/${shown.id}`]: shown,
+      "/api/deliverables": [shown, ...others].map(listed),
       "/api/tasks": tasks,
       "/api/goals": [spanish, marathon],
     },
@@ -110,6 +119,8 @@ const groups = () =>
         [...texts("list-row-title", row), ...texts("list-row-detail", row)].join(", "),
       ),
     ]);
+
+const never = () => new Promise<never>(() => {});
 
 describe("the Deliverable screen", () => {
   it.each<{ name: string; own: Partial<DeliverableDetail>; status: string; about: string[] }>([
@@ -166,6 +177,7 @@ describe("the Deliverable screen", () => {
     expect(addresses(card)).toEqual([["Run a half marathon", "/goals/5"]]);
 
     expect(server.requests.map(({ path, search }) => path + search).sort()).toEqual([
+      "/api/deliverables",
       "/api/deliverables/34",
       "/api/goals",
       "/api/tasks?deliverableId=34",
@@ -198,7 +210,7 @@ describe("the Deliverable screen", () => {
 
     const boxes = within(card).getAllByRole("checkbox");
     expect(boxes).toHaveLength(7);
-    expect(boxes.every((box) => box.getAttribute("aria-disabled") === "true")).toBe(true);
+    expect(boxes.some((box) => box.getAttribute("aria-disabled") === "true")).toBe(false);
     const done = ["Run 6 miles", "Pick a route", "Run 5 miles", "Run 4 miles"];
     for (const name of done) {
       expect(within(card).getByRole("checkbox", { name, checked: true })).toBeTruthy();
@@ -209,8 +221,7 @@ describe("the Deliverable screen", () => {
     );
     expect(muted.map((title) => title.textContent)).toEqual(done);
 
-    // There is nothing to press yet, and the phone keeps the side column, after the tasks.
-    expect(within(screen.getByRole("main")).queryByRole("button")).toBeNull();
+    // The phone keeps the side column, after the tasks.
     const side = cardOf("About").closest("aside");
     expect(side?.contains(card)).toBe(false);
     expect(side?.classList.contains("hidden")).toBe(false);
@@ -240,23 +251,23 @@ describe("the Deliverable screen", () => {
 
   it("opens without waiting for the lists that the cache holds, and asks for them again", async () => {
     const shown = deliverable();
-    const { dateChanges, tasks, ...listed } = shown;
     const { server, queryClient } = renderApp({
       path: "/goals",
       now: january,
       answers: {
         "/api/goals": [marathon],
-        "/api/deliverables": [listed],
+        "/api/deliverables": [listed(shown)],
         "/api/deliverables/34": shown,
         "/api/tasks": [task({ id: 1, title: "Run 6 miles", day: "2027-01-14" })],
       },
     });
     const link = await screen.findByRole("link", { name: shown.title });
     await queryClient.query(taskQueries.deliverable(34));
-    const never = new Promise(() => {});
-    server.answers["/api/tasks"] = never;
-    server.answers["/api/goals"] = never;
-    for (const queries of [taskQueries, goalQueries]) {
+    const lists = ["/api/tasks", "/api/goals", "/api/deliverables"];
+    for (const list of lists) {
+      server.answers[list] = never;
+    }
+    for (const queries of [taskQueries, goalQueries, deliverableQueries]) {
       await queryClient.invalidateQueries({ queryKey: queries.all(), refetchType: "none" });
     }
     const before = server.requests.length;
@@ -267,9 +278,7 @@ describe("the Deliverable screen", () => {
     expect(groups()).toEqual([["Planned", ["Run 6 miles, Thu 14 Jan"]]]);
     expect(within(cardOf("About")).getByRole("link").textContent).toBe(marathon.title);
     const asked = () => new Set(server.requests.slice(before).map(({ path }) => path));
-    await waitFor(() =>
-      expect(asked()).toEqual(new Set(["/api/deliverables/34", "/api/goals", "/api/tasks"])),
-    );
+    await waitFor(() => expect(asked()).toEqual(new Set(["/api/deliverables/34", ...lists])));
   });
 
   it("moves a done task to those done earlier once its day is over", async () => {
@@ -331,12 +340,403 @@ describe("the Deliverable screen", () => {
   });
 });
 
+/** An answer that the server holds back until the test releases it. */
+function held() {
+  let release: (answer: unknown) => void = () => {};
+  const promise = new Promise<unknown>((resolve) => {
+    release = resolve;
+  });
+  return { answer: () => promise, release };
+}
+
+const refusal = (error: string, code: string, status: number) =>
+  Response.json({ error, code } satisfies ApiError, { status });
+const frozen = () => refusal("That day is frozen.", "day_frozen", 409);
+
+const stretch = task({ id: 6, title: "Stretch", day: "2027-01-13" });
+const ran5 = task({ id: 5, title: "Run 5 miles", day: "2027-01-13", doneOn: "2027-01-13" });
+const ran6 = task({ id: 4, title: "Run 6 miles", day: "2027-01-14", doneOn: "2027-01-14" });
+const run7 = task({ id: 7, title: "Run 7 miles", day: "2027-01-14" });
+const run8 = task({ id: 3, title: "Run 8 miles", day: "2027-01-16" });
+const massage = task({ id: 2, title: "Book a massage", day: null });
+const route = task({ id: 1, title: "Pick a route", day: null, doneOn: "2027-01-14" });
+/** In the order the API gives. */
+const seven = [stretch, ran5, ran6, run7, run8, massage, route];
+const race = deliverable({ id: 33, title: "Run a 15 km race" });
+
+/** What `groups` gives for those seven. */
+const before = {
+  Planned: [
+    "Stretch, Wed 13 Jan",
+    "Run 6 miles, Thu 14 Jan",
+    "Run 7 miles, Thu 14 Jan",
+    "Run 8 miles, Sat 16 Jan",
+  ],
+  Unplanned: ["Book a massage, No day", "Pick a route, No day"],
+  "Done earlier": ["Run 5 miles, Wed 13 Jan"],
+};
+
+const button = (name: string) => screen.getByRole("button", { name });
+const alerts = () => screen.queryAllByRole("alert").map((alert) => alert.textContent);
+
+/** Opens the deliverable with a server that saves each edit, as the real one does. */
+async function openToChange(tasks = seven) {
+  const app = await openDeliverable(deliverable(), tasks, january, [race]);
+  const { answers, requests } = app.server;
+  const user = userEvent.setup();
+  let saved = tasks;
+  answers["/api/tasks"] = () => saved.filter(({ deliverableId }) => deliverableId === 34);
+  for (const { id } of tasks) {
+    answers[`PATCH /api/tasks/${id}`] = ({ body }: StubRequest) => {
+      saved = saved.map((other) => (other.id === id ? { ...other, ...(body as EditTask) } : other));
+      return saved.find((other) => other.id === id);
+    };
+  }
+  const pick = async (title: string, item: string) => {
+    await user.click(button(`Open the menu for ${title}`));
+    await user.click(await screen.findByRole("menuitem", { name: item }));
+  };
+  return {
+    ...app,
+    user,
+    pick,
+    press: (title: string) => user.click(screen.getByRole("checkbox", { name: title })),
+    /** Picks "Delete task" on a row, and gives the confirmation that it opens. */
+    askToDelete: async (title: string) => {
+      await pick(title, "Delete task");
+      return screen.findByRole("alertdialog", { name: "Delete this task?" });
+    },
+    forget: (gone: TaskWithHistory) => {
+      saved = saved.filter(({ id }) => id !== gone.id);
+    },
+    writes: () =>
+      requests
+        .filter(({ method }) => method !== "GET")
+        .map(({ method, path, body }) => [`${method} ${path}`, body]),
+  };
+}
+
+/** Checks the whole Tasks card: these of the seven are done, the others open, in these groups. */
+function expectTasks(done: TaskWithHistory[], shown: Partial<typeof before> = before) {
+  expect(groups()).toEqual(Object.entries(shown));
+  const card = cardOf("Tasks");
+  for (const row of all("list-row", card)) {
+    const [title] = all("list-row-title", row);
+    const name = title?.textContent ?? "";
+    const isDone = done.some((each) => each.title === name);
+    const box = within(row).getByRole("checkbox", { name });
+    expect([name, box.getAttribute("aria-checked")]).toEqual([name, String(isDone)]);
+    expect([name, title?.classList.contains("text-muted-foreground")]).toEqual([name, isDone]);
+  }
+  expect(texts("card-caption", card)).toEqual([`${done.length} of 7 done`]);
+}
+
+describe("checking a deliverable's task off", () => {
+  const { Planned, Unplanned } = before;
+
+  it.each([
+    { name: "ticks one of today", pressed: run7, done: [ran5, ran6, run7, route] },
+    { name: "ticks one of a later day", pressed: run8, done: [ran5, ran6, run8, route] },
+    {
+      name: "ticks an open one of yesterday",
+      pressed: stretch,
+      doneOn: "2027-01-13",
+      done: [stretch, ran5, ran6, route],
+      shown: {
+        Planned: Planned.slice(1),
+        Unplanned,
+        "Done earlier": ["Stretch, Wed 13 Jan", "Run 5 miles, Wed 13 Jan"],
+      },
+    },
+    { name: "ticks an unplanned one", pressed: massage, done: [ran5, ran6, massage, route] },
+    { name: "unticks one of today", pressed: ran6, done: [ran5, route] },
+    { name: "unticks an unplanned one", pressed: route, done: [ran5, ran6] },
+    {
+      name: "unticks one done yesterday",
+      pressed: ran5,
+      done: [ran6, route],
+      shown: {
+        Planned: ["Stretch, Wed 13 Jan", "Run 5 miles, Wed 13 Jan", ...Planned.slice(1)],
+        Unplanned,
+      },
+    },
+  ])("$name, and shows it before the server answers", async (row) => {
+    const { pressed, doneOn = "2027-01-14", done, shown } = row;
+    const { queryClient, server, press, writes } = await openToChange();
+    const action = pressed.doneOn === null ? "complete" : "reopen";
+    const path = `POST /api/tasks/${pressed.id}/${action}`;
+    server.answers[path] = never;
+    expectTasks([ran5, ran6, route]);
+
+    await press(pressed.title);
+
+    await waitFor(() => expectTasks(done, shown));
+    expect(writes()).toEqual([[path, pressed.day === null ? undefined : { day: pressed.day }]]);
+    const cached = queryClient.getQueryData(taskQueries.deliverable(34).queryKey);
+    expect(cached?.find(({ id }) => id === pressed.id)).toEqual({
+      ...pressed,
+      doneOn: action === "complete" ? doneOn : null,
+    });
+  });
+
+  type Opened = Awaited<ReturnType<typeof openToChange>>;
+  const press =
+    (title: string) =>
+    (app: Opened): Promise<unknown> =>
+      app.press(title);
+
+  it.each([
+    {
+      name: "a check-off",
+      path: `POST /api/tasks/${run7.id}/complete`,
+      write: press("Run 7 miles"),
+      answer: frozen,
+      meanwhile: [ran5, ran6, run7, route],
+      line: "Run 7 miles couldn't be checked off. That day is frozen.",
+    },
+    {
+      name: "a reopen",
+      path: `POST /api/tasks/${ran6.id}/reopen`,
+      write: press("Run 6 miles"),
+      answer: frozen,
+      meanwhile: [ran5, route],
+      line: "Run 6 miles couldn't be reopened. That day is frozen.",
+    },
+    {
+      name: "a delete",
+      path: `DELETE /api/tasks/${run7.id}`,
+      write: async ({ user, askToDelete }: Opened) => {
+        await askToDelete("Run 7 miles");
+        await user.click(button("Delete task"));
+      },
+      answer: () => refusal("Something went wrong on the server.", "internal", 500),
+      meanwhile: [ran5, ran6, route],
+      line: "Run 7 miles couldn't be deleted. Something went wrong on the server.",
+    },
+  ])("is as it was after $name that is refused, and says why until the next write", async (row) => {
+    const app = await openToChange();
+    const { answers } = app.server;
+    const refused = held();
+    answers[row.path] = refused.answer;
+    answers[`POST /api/tasks/${massage.id}/complete`] = never;
+
+    await row.write(app);
+    await waitFor(() => expect(app.writes()).toHaveLength(1));
+    await waitFor(() => expectTasks(row.meanwhile));
+    // With no new list from the server, only the screen itself can put it back.
+    answers["/api/tasks"] = never;
+    refused.release(row.answer());
+
+    const alert = await within(cardOf("Tasks")).findByRole("alert");
+    expect(alerts()).toEqual([row.line]);
+    const [list] = all("list", cardOf("Tasks"));
+    expect(list && alert.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await waitFor(() => expectTasks([ran5, ran6, route]));
+
+    await app.press("Book a massage");
+    await waitFor(() => expectTasks([ran5, ran6, massage, route]));
+    expect(alerts()).toEqual([]);
+  });
+
+  const carried = { ...run7, carryOverCount: 1 };
+
+  it.each([
+    { on: "the deliverable", opened: "/", pressedAt: "/deliverables/34", shownAt: "/" },
+    { on: "Today", opened: "/deliverables/34", pressedAt: "/", day: "Thu 14 Jan" },
+    { on: "Yesterday", opened: "/deliverables/34", pressedAt: "/yesterday", day: "Wed 13 Jan" },
+  ])("shows a tick on $on in the other list too, before the server answers", async (row) => {
+    const { opened, pressedAt, shownAt = opened, day } = row;
+    const yesterday: DayList = {
+      day: "2027-01-13",
+      isOpen: true,
+      tasks: [{ ...carried, state: "open" }],
+    };
+    const { router, server } = renderApp({
+      path: opened,
+      now: january,
+      answers: {
+        "/api/tasks": ({ search }: StubRequest) => (search === "?unplanned=true" ? [] : [carried]),
+        "/api/days/2027-01-13": yesterday,
+        "/api/deliverables": [listed(deliverable())],
+        "/api/deliverables/34": deliverable(),
+        "/api/goals": [marathon],
+        "/api/settings": [],
+        [`POST /api/tasks/${carried.id}/complete`]: never,
+      },
+    });
+    const titles: Record<string, string> = {
+      "/": "Today",
+      "/yesterday": "Yesterday",
+      "/deliverables/34": "Complete a 10-mile run",
+    };
+    const arrive = (path: string) =>
+      screen.findByRole("heading", { level: 1, name: titles[path] ?? "" });
+    const box = (checked: boolean) =>
+      screen.findByRole("checkbox", { name: "Run 7 miles", checked });
+    await arrive(opened);
+    await box(false);
+    act(() => router.history.push(pressedAt));
+    await arrive(pressedAt);
+    // With no new list from the server, only the cache can show it.
+    server.answers["/api/tasks"] = never;
+
+    await userEvent.click(await box(false));
+    await box(true);
+    act(() => router.history.push(shownAt));
+    await arrive(shownAt);
+
+    await box(true);
+    if (day) {
+      const heading = day === "Wed 13 Jan" ? "Done earlier" : "Planned";
+      expect(groups()).toEqual([[heading, [`Run 7 miles, ${day}`]]]);
+    }
+  });
+});
+
+describe("editing a deliverable's task", () => {
+  const dialog = () => screen.queryByRole("dialog", { name: "Edit task" });
+
+  it.each([
+    { name: "a planned", title: "Run 7 miles" },
+    { name: "an unplanned", title: "Book a massage" },
+    { name: "a done earlier", title: "Run 5 miles" },
+  ])("has a menu to edit or delete $name task, and not to move it", async ({ title }) => {
+    const { user } = await openToChange();
+
+    await user.click(button(`Open the menu for ${title}`));
+
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual(["Edit task", "Delete task"]);
+  });
+
+  it.each([
+    {
+      name: "under its new day",
+      select: "Day",
+      from: "Thu 14 Jan",
+      to: "Fri 15 Jan",
+      sent: { day: "2027-01-15" },
+      planned: before.Planned.with(2, "Run 7 miles, Fri 15 Jan"),
+      caption: "3 of 7 done",
+    },
+    {
+      name: "no more once it has another deliverable",
+      select: "Deliverable (optional)",
+      from: "Complete a 10-mile run",
+      to: "Run a 15 km race",
+      sent: { deliverableId: 33 },
+      planned: before.Planned.toSpliced(2, 1),
+      caption: "3 of 6 done",
+    },
+  ])("shows the saved task $name", async ({ select, from, to, sent, planned, caption }) => {
+    const { user, pick, writes } = await openToChange();
+    await pick("Run 7 miles", "Edit task");
+    await screen.findByRole("dialog", { name: "Edit task" });
+    const box = screen.getByRole("combobox", { name: select });
+    expect(box.textContent).toBe(from);
+    const option = (name: string) =>
+      waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name })));
+    act(() => box.focus());
+    await user.keyboard("{Enter}");
+    await option(from);
+    await user.keyboard("{ArrowDown}");
+    await option(to);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+
+    await user.click(button("Save task"));
+
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(writes()).toEqual([[`PATCH /api/tasks/${run7.id}`, sent]]);
+    expect(groups()).toEqual(Object.entries({ ...before, Planned: planned }));
+    expect(texts("card-caption", cardOf("Tasks"))).toEqual([caption]);
+    expect(all("toast")).toEqual([]);
+  });
+
+  it("stays on the screen while the dialog holds an unsaved change", async () => {
+    const { user, router, server, pick, writes } = await openToChange();
+    Object.assign(server.answers, { "/api/settings": [], "/api/backups": { lastBackupAt: null } });
+    await pick("Run 7 miles", "Edit task");
+    await screen.findByRole("dialog", { name: "Edit task" });
+    const title = screen.getByRole("textbox", { name: "Title" });
+    await user.type(title, " slowly");
+
+    // Not awaited, since a blocked navigation may never settle.
+    void router.navigate({ to: "/settings" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(router.state.location.pathname).toBe("/deliverables/34");
+    expect(title).toHaveProperty("value", "Run 7 miles slowly");
+
+    await user.click(button("Cancel"));
+    await waitFor(() => expect(dialog()).toBeNull());
+    await act(() => router.navigate({ to: "/settings" }));
+    expect(router.state.location.pathname).toBe("/settings");
+    expect(writes()).toEqual([]);
+  });
+});
+
+describe("deleting a deliverable's task", () => {
+  const closed = () => waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+  it("asks first, and takes the row out once the server has answered", async () => {
+    const { server, user, askToDelete, forget, writes } = await openToChange();
+    const answer = held();
+    server.answers[`DELETE /api/tasks/${run7.id}`] = answer.answer;
+
+    const question = await askToDelete("Run 7 miles");
+    expect(texts("confirmation-text", question)).toEqual([
+      "Run 7 miles will be deleted. Past snapshots do not change.",
+    ]);
+    await user.click(button("Cancel"));
+    await closed();
+    expect(writes()).toEqual([]);
+
+    await askToDelete("Run 7 miles");
+    await user.click(button("Delete task"));
+    await closed();
+    await waitFor(() => expect(writes()).toEqual([[`DELETE /api/tasks/${run7.id}`, undefined]]));
+    expectTasks([ran5, ran6, route]);
+
+    forget(run7);
+    answer.release(204);
+    const planned = before.Planned.toSpliced(2, 1);
+    await waitFor(() => expect(groups()).toEqual(Object.entries({ ...before, Planned: planned })));
+    expect(texts("card-caption", cardOf("Tasks"))).toEqual(["3 of 6 done"]);
+    expect(alerts()).toEqual([]);
+  });
+
+  it("still says why one couldn't be deleted when no task is left, and no more of an earlier write", async () => {
+    const { server, user, press, askToDelete, forget } = await openToChange([run7]);
+    server.answers[`POST /api/tasks/${run7.id}/complete`] = frozen();
+    server.answers[`DELETE /api/tasks/${run7.id}`] = refusal(
+      "There is no task with that number.",
+      "not_found",
+      404,
+    );
+    await press("Run 7 miles");
+    await waitFor(() => expect(alerts()).toHaveLength(1));
+
+    await askToDelete("Run 7 miles");
+    forget(run7);
+    await user.click(button("Delete task"));
+
+    await screen.findByText("No tasks yet.");
+    const card = cardOf("Tasks");
+    const alert = await within(card).findByRole("alert");
+    expect(alerts()).toEqual([
+      "Run 7 miles couldn't be deleted. There is no task with that number.",
+    ]);
+    const [empty] = all("empty-state", card);
+    expect(empty && alert.compareDocumentPosition(empty)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+});
+
 describe("a deliverable that doesn't exist", () => {
   it("shows the not found screen", async () => {
     // The server has an empty list of tasks for it, and no 404.
     const { server } = renderApp({
       path: "/deliverables/99999",
-      answers: { "/api/tasks": [], "/api/goals": [marathon] },
+      answers: { "/api/tasks": [], "/api/goals": [marathon], "/api/deliverables": [] },
     });
 
     await screen.findByRole("heading", { level: 1, name: "Not found" });
@@ -345,10 +745,7 @@ describe("a deliverable that doesn't exist", () => {
 
   it("shows the not found screen once it is deleted, though it was open before", async () => {
     const user = userEvent.setup();
-    const shown = deliverable();
-    const { dateChanges, tasks, ...listed } = shown;
-    const { router, server } = await openDeliverable(shown);
-    server.answers["/api/deliverables"] = [listed] satisfies DeliverableWithState[];
+    const { router, server } = await openDeliverable(deliverable());
     server.answers["DELETE /api/deliverables/34"] = () => {
       server.answers["/api/deliverables"] = [];
       delete server.answers["/api/deliverables/34"];

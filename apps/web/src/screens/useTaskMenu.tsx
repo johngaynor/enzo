@@ -31,6 +31,12 @@ export type TaskMenuOptions = {
   deliverables: EditTaskDialogProps["deliverables"];
   /** The day whose own tasks the screen lists. A move to it needs no toast, since the list shows it. */
   shownDay?: Day;
+  /**
+   * Whether the screen lists its tasks whatever their day, as a deliverable's does.
+   * The menu then has no items that move a task, since "Edit task" changes its day,
+   * and an edit needs no toast, since the list shows the new day.
+   */
+  listsEveryDay?: boolean;
   /** Whether nothing can be changed any more. It closes what is open. */
   frozen?: boolean;
   /** Called before each write. */
@@ -51,6 +57,7 @@ export function useTaskMenu({
   today,
   deliverables,
   shownDay,
+  listsEveryDay = false,
   frozen = false,
   onWrite,
   onFailed,
@@ -119,12 +126,7 @@ export function useTaskMenu({
     onFailed: (error, { task, day }) => onFailed(writeFailed(error, task.title, "deleted"), day),
   });
 
-  const itemsOf = (task: TaskWithHistory): MenuItem[] => [
-    {
-      label: "Edit task",
-      icon: <Pencil />,
-      onSelect: () => setEditing(({ opening }) => ({ task, open: true, opening: opening + 1 })),
-    },
+  const movesOf = (task: TaskWithHistory): MenuItem[] => [
     ...(task.day === null
       ? [{ label: "Plan for today", icon: <CalendarCheck />, onSelect: () => moveTo(task, today) }]
       : []),
@@ -143,6 +145,14 @@ export function useTaskMenu({
       : [
           { label: "Move to unplanned", icon: <CalendarOff />, onSelect: () => moveTo(task, null) },
         ]),
+  ];
+  const itemsOf = (task: TaskWithHistory): MenuItem[] => [
+    {
+      label: "Edit task",
+      icon: <Pencil />,
+      onSelect: () => setEditing(({ opening }) => ({ task, open: true, opening: opening + 1 })),
+    },
+    ...(listsEveryDay ? [] : movesOf(task)),
     {
       label: "Delete task",
       destructive: true,
@@ -162,7 +172,7 @@ export function useTaskMenu({
           onSend={onWrite}
           onSaved={(saved, edit) => {
             // Without a day it moved nothing, though the task may have been moved elsewhere meanwhile.
-            if (edit.fields.day !== undefined) {
+            if (edit.fields.day !== undefined && !listsEveryDay) {
               sayMoved(saved, edit);
             }
           }}
