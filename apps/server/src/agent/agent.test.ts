@@ -9,7 +9,7 @@ import {
   type LaunchctlResult,
   removeAgent,
 } from "./agent.ts";
-import { agentFile, agentPaths } from "./agentFile.ts";
+import { agentFile } from "./agentFile.ts";
 
 const OK: LaunchctlResult = { code: 0, output: "" };
 const NOT_FOUND: LaunchctlResult = { code: 113, output: "Could not find service\n" };
@@ -24,14 +24,22 @@ const OLD_FILE = "the old agent file";
 
 let home: string;
 let repoDir: string;
-let paths: ReturnType<typeof agentPaths>;
+/**
+ * Where launchd and the README say things are. Written out here and not taken from
+ * `agentPaths`, since macOS starts nothing at login from any other folder.
+ */
+let paths: { dataDir: string; logFile: string; agentFile: string };
 
 /** An empty home folder, and a checkout with the web app built. */
 function startAfresh() {
   const root = mkdtempSync(join(tmpdir(), "enzo-agent-"));
   home = join(root, "Sam & Alex");
   repoDir = join(root, "enzo");
-  paths = agentPaths(home);
+  paths = {
+    dataDir: join(home, ".enzo"),
+    logFile: join(home, ".enzo", "enzo.log"),
+    agentFile: join(home, "Library", "LaunchAgents", "local.enzo.server.plist"),
+  };
   mkdirSync(home);
   mkdirSync(join(repoDir, "apps", "web", "dist"), { recursive: true });
   writeFileSync(join(repoDir, "apps", "web", "dist", "index.html"), "<!doctype html>");
