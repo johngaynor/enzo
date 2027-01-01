@@ -284,6 +284,27 @@ describe("runCatchUp", () => {
         .values({ ...run, goalId: 1, startDate: "2027-02-10" })
         .run();
       db.insert(tasks).values({ title, day: "2027-02-26", position: 0 }).run();
+      const at = (day: string, hour: number) => new Date(`${day}T${hour}:00:00`).toISOString();
+      db.insert(workSessions)
+        .values([
+          { startedAt: at("2027-02-10", 10), endedAt: at("2027-02-10", 13) },
+          { startedAt: at("2027-03-31", 10), endedAt: at("2027-03-31", 12) },
+          { startedAt: at("2027-04-01", 10), endedAt: at("2027-04-01", 11) },
+        ])
+        .run();
+      db.insert(hoursTargets)
+        .values([
+          { hoursPerWeek: 40, appliesFrom: "2027-02-08" },
+          { hoursPerWeek: 32, appliesFrom: "2027-03-29" },
+          { hoursPerWeek: null, appliesFrom: "2027-04-12" },
+        ])
+        .run();
+      db.insert(stressRatings)
+        .values([
+          { level: 4, ratedAt: at("2027-02-10", 13), note: "Two deadlines" },
+          { level: 2, ratedAt: at("2027-04-01", 11), note: null },
+        ])
+        .run();
 
       runCatchUp(db, new Date(2027, 4, 1, 12, 0));
 
@@ -333,6 +354,66 @@ describe("runCatchUp", () => {
           frozenAt: new Date(2027, 4, 1, 12, 0).toISOString(),
           content: EMPTY_MONTH,
         }),
+      ]);
+
+      /** The work row of a month with work on one day only, and a target for each of its weeks. */
+      const workRow = (
+        workedOn: string,
+        hours: number,
+        targets: [monday: string, hoursPerWeek: number | null][],
+        ratings: object[],
+      ) => {
+        const month = periodOf("monthly", workedOn);
+        const workedMs = hours * 3_600_000;
+        return {
+          id: expect.any(Number),
+          kind: "monthly",
+          periodStart: month.firstDay,
+          frozenAt: periodFreezesAt(month).toISOString(),
+          content: {
+            days: daysIn(month).map((day) => ({ day, workedMs: day === workedOn ? workedMs : 0 })),
+            workedMs,
+            hoursTargets: targets.map(([firstDay, hoursPerWeek]) => ({ firstDay, hoursPerWeek })),
+            ratings,
+          },
+        };
+      };
+      expect(after.workSnapshots.filter(({ kind }) => kind === "monthly")).toEqual([
+        workRow(
+          "2027-02-10",
+          3,
+          [
+            ["2027-02-01", null],
+            ["2027-02-08", 40],
+            ["2027-02-15", 40],
+            ["2027-02-22", 40],
+          ],
+          [{ level: 4, ratedAt: at("2027-02-10", 13) }],
+        ),
+        workRow(
+          "2027-03-31",
+          2,
+          [
+            ["2027-03-01", 40],
+            ["2027-03-08", 40],
+            ["2027-03-15", 40],
+            ["2027-03-22", 40],
+            ["2027-03-29", 32],
+          ],
+          [],
+        ),
+        workRow(
+          "2027-04-01",
+          1,
+          [
+            ["2027-03-29", 32],
+            ["2027-04-05", 32],
+            ["2027-04-12", null],
+            ["2027-04-19", null],
+            ["2027-04-26", null],
+          ],
+          [{ level: 2, ratedAt: at("2027-04-01", 11) }],
+        ),
       ]);
 
       runCatchUp(db, secondRun);
@@ -457,6 +538,15 @@ describe("runCatchUp", () => {
       nextDay: "2027-03-01",
     },
     {
+      kind: "monthly",
+      table: "work_snapshots",
+      from: "2027-02-26",
+      now: new Date(2027, 2, 3, 12, 0),
+      all: END_OF_FEBRUARY,
+      savedBefore: 4,
+      nextDay: "2027-03-01",
+    },
+    {
       kind: "quarterly",
       table: "snapshots",
       from: "2028-12-30",
@@ -468,12 +558,14 @@ describe("runCatchUp", () => {
   ])(
     "saves a $kind snapshot, all of it or none, before it carries over or saves the next day: $table fails",
     ({ kind, table, from, now, all, savedBefore, nextDay }) => {
-      /** The Monday of each week that is saved, by its plans and by its work. */
-      const savedWeeks = () => {
+      /** The kind and first day of each week and month that is saved, by its plans and by its work. */
+      const savedPeriods = () => {
         const { snapshots: plans, workSnapshots: work } = rows();
+        const nameOf = (row: { kind: string; periodStart: string }) =>
+          `${row.kind} ${row.periodStart}`;
         return {
-          plans: plans.filter((row) => row.kind === "weekly").map((row) => row.periodStart),
-          work: work.map((row) => row.periodStart),
+          plans: plans.filter((row) => ["weekly", "monthly"].includes(row.kind)).map(nameOf),
+          work: work.map(nameOf),
         };
       };
       db.insert(tasks).values({ title, day: from, position: 0 }).run();
@@ -485,7 +577,7 @@ describe("runCatchUp", () => {
 
       expect(() => runCatchUp(db, now)).toThrow();
       expect(rows().snapshots).toEqual(all.slice(0, savedBefore));
-      expect(savedWeeks().work).toEqual(savedWeeks().plans);
+      expect(savedPeriods().work).toEqual(savedPeriods().plans);
       expect(rows().tasks).toEqual([expect.objectContaining({ day: nextDay })]);
 
       db.$client.exec("drop trigger made_up_failure");
@@ -493,7 +585,7 @@ describe("runCatchUp", () => {
       expect(rows().snapshots.map(({ id: _id, ...row }) => row)).toEqual(
         all.map(({ id: _id, ...row }) => row),
       );
-      expect(savedWeeks().work).toEqual(savedWeeks().plans);
+      expect(savedPeriods().work).toEqual(savedPeriods().plans);
     },
   );
 

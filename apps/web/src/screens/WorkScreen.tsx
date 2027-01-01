@@ -9,6 +9,7 @@ import {
   ListRowValue,
   PageHeader,
   Play,
+  Plus,
   Square,
   StatusLabel,
   TimeClock,
@@ -21,6 +22,7 @@ import { useClockIn, useClockOut, workSessionQueries } from "../api/workSessions
 import { dayAndTime, timeOf, weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
 import { lengthText, minutesBetween, minutesToday } from "../workTime.ts";
+import { AddSession } from "./AddSession.tsx";
 import { useWriteFailures } from "./useWriteFailures.ts";
 
 /** How often the screen asks for the sessions again, for a press on another device. */
@@ -102,6 +104,8 @@ export function WorkScreen() {
     refetchInterval: ASK_EVERY_MS,
   });
   const { failures, clearFailures, showFailure } = useWriteFailures();
+  // `opening` counts the times the dialog was opened, so that each starts afresh.
+  const [adding, setAdding] = useState({ open: false, opening: 0 });
   const clockIn = useClockIn();
   const clockOut = useClockOut();
   const saving = clockIn.isPending || clockOut.isPending;
@@ -155,6 +159,13 @@ export function WorkScreen() {
       {failures.map((line) => (
         <ErrorMessage key={line}>{line}</ErrorMessage>
       ))}
+      <AddSession
+        key={`add ${adding.opening}`}
+        open={adding.open}
+        today={today}
+        onSend={clearFailures}
+        onClose={() => setAdding(({ opening }) => ({ open: false, opening }))}
+      />
       <Card>
         <TimeClock
           {...readClock(sessions, running, now)}
@@ -184,6 +195,15 @@ export function WorkScreen() {
       <Card
         title="Today's sessions"
         caption={sessions.length === 0 ? undefined : sessionCount(sessions.length)}
+        footer={
+          <Button
+            variant="ghost"
+            onClick={() => setAdding(({ opening }) => ({ open: true, opening: opening + 1 }))}
+          >
+            <Plus />
+            Add session
+          </Button>
+        }
       >
         {sessions.length === 0 ? (
           <EmptyState>No sessions today.</EmptyState>

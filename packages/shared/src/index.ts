@@ -125,6 +125,8 @@ export {
   type MonthlySnapshotMonths,
   MonthlySnapshotMonthsSchema,
   MonthlySnapshotSchema,
+  type MonthlySnapshotWork,
+  MonthlySnapshotWorkSchema,
   type QuarterlySnapshot,
   type QuarterlySnapshotContent,
   QuarterlySnapshotContentSchema,

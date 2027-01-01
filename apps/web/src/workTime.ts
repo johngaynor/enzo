@@ -1,4 +1,5 @@
-import { localDate, type WorkSession } from "@enzo/shared";
+import { type Day, localDate, type NewWorkSession, type WorkSession } from "@enzo/shared";
+import { momentAt } from "./days.ts";
 
 const wholeMinutes = (moment: Date) => Math.floor(moment.getTime() / 60_000);
 
@@ -22,6 +23,18 @@ export function minutesToday(
     start < midnight ? midnight : start,
     endedAt === null ? now : new Date(endedAt),
   );
+}
+
+/**
+ * Whether some of a finished session is on today, as the server's list of a day has
+ * it. One that began earlier and ended at today's 00:00 isn't.
+ */
+export function touchesToday(
+  { startedAt, endedAt }: Pick<NewWorkSession, "startedAt" | "endedAt">,
+  today: Day,
+): boolean {
+  const midnight = momentAt(today, "00:00");
+  return new Date(startedAt) >= midnight || new Date(endedAt) > midnight;
 }
 
 /** A length as Enzo writes it, such as "1h 05m", "0h 45m" or "26h 10m". */

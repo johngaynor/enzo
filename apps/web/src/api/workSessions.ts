@@ -1,4 +1,4 @@
-import { type Day, WorkSessionSchema } from "@enzo/shared";
+import { type Day, type NewWorkSession, WorkSessionSchema } from "@enzo/shared";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { getJson, sendJson } from "./http.ts";
@@ -23,6 +23,16 @@ export function useClockIn() {
   return useMutation({
     mutationFn: () =>
       sendJson("/api/work-sessions/clock-in", WorkSessionSchema, { method: "POST" }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: workSessionQueries.all() }),
+  });
+}
+
+/** Adds a finished session by hand. It stays pending as `useClockIn` does. */
+export function useAddWorkSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NewWorkSession) =>
+      sendJson("/api/work-sessions", WorkSessionSchema, { method: "POST", body: input }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: workSessionQueries.all() }),
   });
 }

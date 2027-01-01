@@ -3,6 +3,7 @@ import {
   dayAndTime,
   dayOrToday,
   dayRange,
+  momentAt,
   momentWithYear,
   quarterOf,
   slipBetween,
@@ -30,6 +31,28 @@ describe("dayOrToday", () => {
     { day: "2027-01-04", shown: "Mon 4 Jan" },
   ])("writes $day as $shown on 1 January 2027", ({ day, shown }) => {
     expect(dayOrToday(day, "2027-01-01")).toBe(shown);
+  });
+});
+
+describe("momentAt", () => {
+  beforeEach(() => {
+    vi.stubEnv("TZ", "America/New_York");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    { what: "a winter day", day: "2027-01-14", time: "13:05", moment: "2027-01-14T18:05:00.000Z" },
+    { what: "its midnight", day: "2027-01-14", time: "00:00", moment: "2027-01-14T05:00:00.000Z" },
+    {
+      what: "a day with 23 hours",
+      day: "2027-03-14",
+      time: "13:05",
+      moment: "2027-03-14T17:05:00.000Z",
+    },
+  ])("is the local time $time on $what", ({ day, time, moment }) => {
+    expect(momentAt(day, time).toISOString()).toBe(moment);
   });
 });
 
