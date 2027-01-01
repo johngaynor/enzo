@@ -7,6 +7,7 @@ import {
   daysIn,
   isDayOpen,
   type MonthlySnapshotContent,
+  MonthlySnapshotContentSchema,
   type Period,
   type QuarterlySnapshotContent,
   type WeeklySnapshotContent,
@@ -31,8 +32,21 @@ import type { Queryable } from "./open.ts";
 import { deliverables, snapshots, taskMoves, tasks } from "./schema.ts";
 import { listTasksLinkedTo } from "./tasks.ts";
 
-/** The kinds of snapshot that are saved so far. */
-type SavedKind = "daily" | "weekly";
+/** What the snapshots of each kind show, for the kinds that are saved so far. */
+export type SavedContent = {
+  daily: DailySnapshotContent;
+  weekly: WeeklySnapshotContent;
+  monthly: MonthlySnapshotContent;
+};
+
+type SavedKind = keyof SavedContent;
+
+/** The kinds of period longer than a day that are saved so far. */
+export type SavedPeriodKind = Exclude<SavedKind, "daily">;
+
+const PERIOD_CONTENT_SCHEMAS: {
+  [Kind in SavedPeriodKind]: { parse(content: unknown): SavedContent[Kind] };
+} = { weekly: WeeklySnapshotContentSchema, monthly: MonthlySnapshotContentSchema };
 
 /** The first day of the latest period of a kind that has a saved snapshot, or undefined when none has. */
 export function newestSnapshotStart(db: Queryable, kind: SavedKind): Day | undefined {
@@ -105,10 +119,14 @@ export function findDailySnapshot(db: Queryable, day: Day): DailySnapshotContent
   return row && DailySnapshotContentSchema.parse(row.content);
 }
 
-/** What the saved snapshot of the week from a Monday shows, or undefined when the week has none. */
-export function findWeeklySnapshot(db: Queryable, monday: Day): WeeklySnapshotContent | undefined {
-  const row = findSnapshot(db, "weekly", monday);
-  return row && WeeklySnapshotContentSchema.parse(row.content);
+/** What the saved snapshot of the period from its first day shows, or undefined when it has none. */
+export function findPeriodSnapshot<Kind extends SavedPeriodKind>(
+  db: Queryable,
+  kind: Kind,
+  firstDay: Day,
+): SavedContent[Kind] | undefined {
+  const row = findSnapshot(db, kind, firstDay);
+  return row && PERIOD_CONTENT_SCHEMAS[kind].parse(row.content);
 }
 
 function findSnapshot(db: Queryable, kind: SavedKind, periodStart: Day) {
@@ -174,13 +192,13 @@ export function readMonthlyContent(
   return monthlyContent(listGoalsWithDateChanges(db), listDeliverables(db), month, now);
 }
 
-/** Saves the snapshot of a day or a week. The database refuses a second one of the same period. */
+/** Saves the snapshot of a day or a longer period. The database refuses a second one of the same period. */
 export function addSnapshot<Kind extends SavedKind>(
   db: Queryable,
   kind: Kind,
   periodStart: Day,
   frozenAt: string,
-  content: { daily: DailySnapshotContent; weekly: WeeklySnapshotContent }[Kind],
+  content: SavedContent[Kind],
 ): void {
   db.insert(snapshots).values({ kind, periodStart, frozenAt, content }).run();
 }
