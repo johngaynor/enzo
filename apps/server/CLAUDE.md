@@ -40,8 +40,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/agent/agent.ts`    | `installAgent`, `removeAgent`, `checkAgent`, given `launchctl`, `plutil`, `fetch` and the clock. `agentFile.ts` fills `enzo.plist`. |
 | `src/ai/chat.ts`        | `answerQuestion`, the chat's loop. It takes the model, the tools, the instructions and `now`, and knows nothing of HTTP.            |
 | `src/ai/model/model.ts` | `ChatModel`, which every provider supplies, Enzo's shapes for a conversation and a tool request, and `ModelError`.                  |
-| `src/ai/model/scripted.ts` | `createScriptedModel`, the stand-in that replays a script. Every test of the chat uses it.                                       |
-| `src/ai/model/choose.ts` | `chooseModel`, the one place that picks the model. With no provider set up, it is the stand-in.                                    |
+| `src/ai/model/`         | `createScriptedModel`, the stand-in that every test of the chat uses, and `chooseModel`, the one place that picks the model.        |
 | `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, for what the model may call. `app.ts` passes the list, which is empty for now.                     |
 | `src/testApp.ts`        | `buildTestApp`, `openTestDatabase` and `TEST_NOW`, for tests. It sits in `src` so that tests beside the code can import it.         |
 
