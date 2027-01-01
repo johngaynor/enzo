@@ -67,6 +67,10 @@ export {
 } from "./settings.ts";
 export { type Snapshot, SnapshotSchema } from "./snapshots.ts";
 export {
+  type DayList,
+  DayListSchema,
+  type DayTask,
+  DayTaskSchema,
   type EditTask,
   EditTaskSchema,
   type NewTask,

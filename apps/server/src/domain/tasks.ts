@@ -1,5 +1,6 @@
 import {
   type Day,
+  type DayTask,
   dayAfter,
   dayOf,
   type EditTask,
@@ -38,6 +39,32 @@ export function withHistory(task: Task, moves: TaskMove[]): TaskWithHistory {
   return { ...task, carryOverCount, movedFrom: lastLeft?.fromDay ?? null };
 }
 
+/**
+ * A task as the list of `day` shows it at `now`. It is planned for that day or
+ * was carried over from it. The moves are the task's own, in any order. Only
+ * those made before it was first carried over from the day count as its history.
+ */
+export function asDaySees(task: Task, moves: TaskMove[], day: Day, now: Date): DayTask {
+  let firstOver: TaskMove | undefined;
+  for (const move of moves) {
+    const isOver = move.reason === "carry_over" && move.fromDay === day;
+    if (isOver && (!firstOver || isNewer(firstOver, move))) {
+      firstOver = move;
+    }
+  }
+  const over = firstOver;
+  const movesBefore = over ? moves.filter((move) => isNewer(over, move)) : moves;
+  return { ...withHistory(task, movesBefore), state: stateOn(task, day, now) };
+}
+
+/** How a task stands on the list of `day`, which it is planned for or was carried over from. */
+function stateOn(task: Pick<Task, "day" | "doneOn">, day: Day, now: Date): DayTask["state"] {
+  if (task.day === day) {
+    return task.doneOn === null ? "open" : "done";
+  }
+  return task.doneOn === null && isDayOpen(day, now) ? "open" : "moved";
+}
+
 /** Whether an edit gives a task another day, or takes its day away. */
 export function changesDay(
   task: Pick<Task, "day">,
@@ -67,7 +94,10 @@ export function moveByCarryOver(
   return { fromDay: day, toDay: dayAfter(day), reason: "carry_over", movedAt };
 }
 
-/** Refuses to put a task on a day that is frozen at `now`. Unplanned, which is `null`, never is. */
+/**
+ * Refuses a day that is frozen at `now`, for a write that puts a task on it, takes
+ * one off it or reorders it. Unplanned, which is `null`, is never frozen.
+ */
 export function refuseFrozenDay(day: Day | null, now: Date): void {
   if (day !== null && !isDayOpen(day, now)) {
     throw new ConflictError("That day is frozen.", "day_frozen");
