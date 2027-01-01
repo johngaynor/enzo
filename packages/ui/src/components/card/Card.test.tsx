@@ -26,6 +26,18 @@ describe("Card", () => {
     expect(html).not.toContain("card-caption");
   });
 
+  it("shows a count of zero, with or without a title", () => {
+    expect(renderToStaticMarkup(<Card title="Tasks" caption={0} />)).toMatch(
+      /<\/h2><div[^>]*>0<\/div>/,
+    );
+    expect(renderToStaticMarkup(<Card caption={0} />)).toMatch(/<div[^>]*>0<\/div>/);
+  });
+
+  it.each([undefined, null, false, ""])("has no heading row when both are %j", (nothing) => {
+    const html = renderToStaticMarkup(<Card title={nothing} caption={nothing} />);
+    expect(html).toMatch(/^<section[^>]*><\/section>$/);
+  });
+
   it("puts content straight in an unpadded box when it has no title and no caption", () => {
     const html = renderToStaticMarkup(
       <Card>

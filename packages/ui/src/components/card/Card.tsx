@@ -8,6 +8,11 @@ export type CardProps = Omit<ComponentProps<"section">, "title"> & {
   caption?: ReactNode;
 };
 
+/** Whether React would show anything for it. A count of 0 is shown. */
+function isGiven(node: ReactNode): boolean {
+  return node != null && typeof node !== "boolean" && node !== "";
+}
+
 /**
  * The box a screen's content sits in, from shadcn/ui's card, with Enzo's look.
  * Content put straight into it reaches its edges. `CardBody` gives it padding.
@@ -23,13 +28,13 @@ export function Card({ title, caption, className, children, ...props }: CardProp
       )}
       {...props}
     >
-      {title || caption ? (
+      {isGiven(title) || isGiven(caption) ? (
         <div
           data-slot="card-header"
           className="flex flex-wrap items-center justify-between gap-3 px-3 py-3 md:px-4"
         >
-          {title ? <h2 className="text-lg font-semibold">{title}</h2> : null}
-          {caption ? (
+          {isGiven(title) ? <h2 className="text-lg font-semibold">{title}</h2> : null}
+          {isGiven(caption) ? (
             <div data-slot="card-caption" className="text-xs text-muted-foreground only:ml-auto">
               {caption}
             </div>
