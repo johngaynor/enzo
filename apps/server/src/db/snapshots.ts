@@ -19,8 +19,8 @@ import {
   weeklyContent,
 } from "../domain/snapshots.ts";
 import {
+  listDeliverables,
   listDeliverablesFinishedOn,
-  listDeliverablesWithDateChanges,
   listDeliverableTitles,
 } from "./deliverables.ts";
 import { listGoalsWithDateChanges } from "./goals.ts";
@@ -130,7 +130,7 @@ export function readWeeklyContent(db: Queryable, week: Period, now: Date): Weekl
   const named = found.flatMap(({ content }) => (content ? deliverablesNamedIn(content) : []));
   const ids = new Set(named.map(({ id }) => id));
   const today = dayOf(now);
-  const slipped = listDeliverablesWithDateChanges(db).flatMap(
+  const slipped = listDeliverables(db).flatMap(
     ({ deliverable, dateChanges }) => slipOf(deliverable, dateChanges, week, today) ?? [],
   );
   return weeklyContent(found, listDeliverableTitles(db, [...ids]), slipped);

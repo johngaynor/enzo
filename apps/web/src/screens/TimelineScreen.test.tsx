@@ -1,5 +1,5 @@
 import type { DeliverableWithState, GoalWithStatus } from "@enzo/shared";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "../test/renderApp.tsx";
@@ -28,7 +28,7 @@ type OwnDeliverable = Partial<DeliverableWithState> &
 
 /** A made-up deliverable. */
 function deliverable(own: OwnDeliverable): DeliverableWithState {
-  return { finishedOn: null, notes: null, dueAfterGoalTarget: false, ...own };
+  return { finishedOn: null, notes: null, dueAfterGoalTarget: false, movedFrom: null, ...own };
 }
 
 const marathon = goal({ id: 5, title: "Run a half marathon", targetDate: "2027-03-12" });
@@ -40,6 +40,8 @@ const longRun = deliverable({
   dueDate: "2027-02-14",
   state: "in_progress",
 });
+/** What a screen reader hears for the bar of `longRun`. */
+const longRunBar = "Complete a 10-mile run, in progress, Mon 4 Jan to Sun 14 Feb";
 const passport = goal({
   id: 3,
   title: "Renew the passport",
@@ -56,13 +58,20 @@ const photos = deliverable({
   state: "in_progress",
 });
 
+const BEFORE = "Show the quarter before";
+const AFTER = "Show the quarter after";
+
+/** Thu 14 Jan 2027, in the first quarter. */
+const january = new Date(2027, 0, 14, 9, 0);
+
 async function openTimeline(
   goals: GoalWithStatus[],
   deliverables: DeliverableWithState[] = [],
-  now: Date | (() => Date) = new Date(2027, 0, 14, 9, 0),
+  now: Date | (() => Date) = january,
+  path = "/timeline",
 ) {
   const app = renderApp({
-    path: "/timeline",
+    path,
     now,
     answers: { "/api/goals": goals, "/api/deliverables": deliverables },
   });
@@ -250,11 +259,114 @@ describe("the Timeline screen", () => {
     ]);
   });
 
+  it.each([
+    {
+      from: "a day in the quarter",
+      movedFrom: "2027-02-07",
+      heard: ", moved from Sun 7 Feb",
+      marks: [0, 1],
+    },
+    { from: "no day", movedFrom: null, heard: "", marks: [0, 0] },
+    {
+      from: "a day before the quarter",
+      movedFrom: "2026-12-20",
+      heard: ", moved from Sun 20 Dec 2026",
+      marks: [0, 0],
+    },
+  ])("says where a due date moved from, and marks it in the quarter: $from", async (row) => {
+    await openTimeline([marathon], [{ ...longRun, movedFrom: row.movedFrom }]);
+
+    expect(rows().map(({ bars }) => bars)).toEqual([
+      ["Run a half marathon, Fri 1 Jan to Fri 12 Mar"],
+      [`Complete a 10-mile run, in progress, Mon 4 Jan to Sun 14 Feb${row.heard}`],
+    ]);
+    const marks = all("timeline-row").map((each) => all("timeline-moved-from", each).length);
+    expect(marks).toEqual(row.marks);
+    const isNamed = texts("timeline-legend-item").includes("Due date before it moved");
+    expect(isNamed).toBe(row.marks.includes(1));
+  });
+
   it("shows the quarter that the clock is in", async () => {
     await openTimeline([marathon], [], new Date(2027, 4, 5, 9, 0));
 
     expect(screen.getByText("Quarter 2, 2027")).toBeDefined();
     expect(texts("timeline-month")).toEqual(["April", "May", "June"]);
+  });
+
+  it("steps a quarter at a time, and keeps the quarter in the address", async () => {
+    const goals = [
+      marathon,
+      goal({ id: 7, title: "Finish the book", targetDate: "2027-06-30", pace: null }),
+    ];
+    const { router, unmount } = await openTimeline(goals, [], january, "/timeline?keep=yes");
+    const bars = () => rows().map((row) => row.bars);
+    expect(texts("stepper")).toEqual(["Jan to Mar 2027"]);
+
+    await userEvent.click(screen.getByRole("link", { name: AFTER }));
+
+    await screen.findByText("Apr to Jun 2027");
+    expect(screen.getByText("Quarter 2, 2027")).toBeDefined();
+    expect(texts("timeline-month")).toEqual(["April", "May", "June"]);
+    expect(all("timeline-today")).toEqual([]);
+    expect(bars()).toEqual([[], ["Finish the book, Thu 1 Apr to Wed 30 Jun"]]);
+    expect(router.state.location.search).toEqual({ keep: "yes", period: "2027-04-01" });
+
+    await userEvent.click(screen.getByRole("link", { name: BEFORE }));
+
+    await screen.findByText("Jan to Mar 2027");
+    expect(router.state.location.search).toEqual({ keep: "yes", period: "2027-01-01" });
+
+    await userEvent.click(screen.getByRole("link", { name: BEFORE }));
+
+    await screen.findByText("Oct to Dec 2026");
+    expect(screen.getByText("Quarter 4, 2026")).toBeDefined();
+    expect(router.state.location.search).toEqual({ keep: "yes", period: "2026-10-01" });
+
+    const { href } = router.state.location;
+    unmount();
+    await openTimeline(goals, [], january, href);
+    expect(texts("stepper")).toEqual(["Oct to Dec 2026"]);
+    expect(texts("timeline-month")).toEqual(["October", "November", "December"]);
+  });
+
+  it("goes back to the current quarter, and takes the period out of the address", async () => {
+    const path = "/timeline?period=2027-05-20&keep=yes";
+    const { router } = await openTimeline([marathon], [], january, path);
+    expect(texts("stepper")).toEqual(["Apr to Jun 2027"]);
+    const link = screen.getByRole("link", { name: "Go to today" });
+    expect(link.getAttribute("aria-current")).toBeNull();
+
+    await userEvent.click(link);
+
+    await screen.findByText("Jan to Mar 2027");
+    expect(texts("timeline-today-day")).toEqual(["Today, Thu 14 Jan"]);
+    expect(router.state.location.href).toBe("/timeline?keep=yes");
+  });
+
+  it.each([
+    "/timeline",
+    "/timeline?period=",
+    "/timeline?period=abc",
+    "/timeline?period=2027-02-30",
+    "/timeline?period=0000-05-01",
+  ])("shows the current quarter at %s", async (path) => {
+    await openTimeline([marathon], [], january, path);
+
+    expect(texts("stepper")).toEqual(["Jan to Mar 2027"]);
+    expect(screen.getByText("Quarter 1, 2027")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Go to today" })).toBeDefined();
+  });
+
+  it.each([
+    { period: "0001-02-01", shown: "Jan to Mar 1", disabled: BEFORE, link: AFTER },
+    { period: "9999-11-15", shown: "Oct to Dec 9999", disabled: AFTER, link: BEFORE },
+  ])("can't step past the last years it can draw, from $period", async (row) => {
+    await openTimeline([marathon], [], january, `/timeline?period=${row.period}`);
+
+    expect(texts("stepper")).toEqual([row.shown]);
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: row.disabled });
+    expect(button.disabled).toBe(true);
+    expect(screen.getByRole("link", { name: row.link })).toBeDefined();
   });
 
   it.each([
@@ -305,14 +417,35 @@ describe("the Timeline screen", () => {
   });
 
   it.each([
-    { what: "goal", name: marathon.title, path: "/goals/5" },
-    { what: "deliverable", name: longRun.title, path: "/deliverables/34" },
-  ])("opens a $what from its name", async ({ name, path }) => {
+    { what: "goal", part: "name", name: marathon.title, path: "/goals/5" },
+    { what: "deliverable", part: "name", name: longRun.title, path: "/deliverables/34" },
+    { what: "deliverable", part: "bar", name: longRunBar, path: "/deliverables/34" },
+  ])("opens a $what from its $part", async ({ name, path }) => {
     const { router } = await openTimeline([marathon], [longRun]);
 
     await userEvent.click(screen.getByRole("link", { name }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(path));
+  });
+
+  it("opens a deliverable from its bar by keyboard, after its name", async () => {
+    const { router } = await openTimeline([marathon], [longRun]);
+
+    act(() => screen.getByRole("link", { name: longRun.title }).focus());
+    await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: longRunBar }));
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/deliverables/34"));
+  });
+
+  it("has no link in a goal's row but its name", async () => {
+    await openTimeline([marathon], [longRun]);
+
+    const [goalRow] = all("timeline-row");
+    expect(labels("timeline-bar", goalRow as HTMLElement)).toHaveLength(1);
+    const links = within(goalRow as HTMLElement).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([marathon.title]);
   });
 
   it.each([

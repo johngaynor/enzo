@@ -8,6 +8,7 @@ const answers = {
   "/api/goals": [],
   "/api/tasks": [],
   "/api/deliverables": [],
+  "/api/days/2027-03-09": { day: "2027-03-09", isOpen: true, tasks: [] },
 };
 const nothingYet = "Nothing to show here yet.";
 
@@ -40,10 +41,8 @@ const titles = () => [...document.querySelectorAll("h1")].map((title) => title.t
 
 describe("the placeholder screens", () => {
   it.each([
-    { path: "/yesterday", title: "Yesterday" },
     { path: "/goals/12", title: "Goal" },
     { path: "/deliverables/34", title: "Deliverable" },
-    { path: "/settings", title: "Settings" },
   ])("shows $title and an empty state at $path", async ({ path, title }) => {
     const { server } = renderApp({ path, answers });
 
