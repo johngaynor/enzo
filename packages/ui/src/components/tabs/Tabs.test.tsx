@@ -65,7 +65,7 @@ describe("Tabs", () => {
     expect(onValueChange.mock.calls).toEqual(calls);
   });
 
-  it("shows the focus ring, fits a finger and fills a phone's width in equal parts", () => {
+  it("shows the focus ring, fits a finger and fills a phone's width with room for every label", () => {
     const { row, choices } = render();
     // Not `md:w-auto`, which a card or a screen would stretch to its full width.
     expect(classesOf(row)).toEqual(expect.arrayContaining(["w-full", "md:w-fit"]));
@@ -77,10 +77,11 @@ describe("Tabs", () => {
           "focus-visible:ring-ring",
           "pointer-coarse:min-h-11",
           "flex-1",
-          "min-w-0",
           "md:flex-none",
         ]),
       );
+      // It would let a long label lose its padding, where the row is only as wide as its choices.
+      expect(classes).not.toContain("min-w-0");
     }
   });
 
