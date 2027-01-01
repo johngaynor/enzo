@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ApiErrorSchema } from "@enzo/shared";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { snapshots, tasks, workSessions } from "../db/schema.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 import { createJobs } from "../jobs/index.ts";
@@ -93,6 +93,10 @@ describe("POST /api/work-sessions", () => {
   const NOW = new Date(2027, 2, 12, 9, 0);
   type Times = { startedAt: string; endedAt: string | null };
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("adds a session to a day that is frozen, and leaves its snapshot as it is", async () => {
     const { app, db } = await buildTestApp({ now: () => NOW });
     const day = "2027-03-10";
@@ -173,6 +177,21 @@ describe("POST /api/work-sessions", () => {
     const listed = (await app.inject({ method: "GET", url: `${URL}?day=${day}` })).json();
     expect(listed).toHaveLength(before.length + 1);
     expect(listed).toEqual(expect.arrayContaining([...before, added]));
+    await app.close();
+  });
+
+  it("still lists each day after one was added with a mistyped year", async () => {
+    // West of UTC, this start is on a local day before the year 0, which no Day can be.
+    vi.stubEnv("TZ", "America/New_York");
+    const { app } = await buildTestApp({ now: () => NOW });
+    const sent = { startedAt: "0000-01-01T00:00:00.000Z", endedAt: "2026-12-30T13:00:00.000Z" };
+    const response = await app.inject({ method: "POST", url: URL, payload: sent });
+    const inside = await app.inject({ method: "GET", url: `${URL}?day=2000-01-01` });
+    const after = await app.inject({ method: "GET", url: `${URL}?day=2027-03-10` });
+
+    expect(response.statusCode).toBe(201);
+    expect(inside.json()).toEqual([{ id: 1, ...sent }]);
+    expect(after.json()).toEqual([]);
     await app.close();
   });
 

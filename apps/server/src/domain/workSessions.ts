@@ -1,4 +1,4 @@
-import { type Day, dayOf, type NewWorkSession, splitSession, type WorkSession } from "@enzo/shared";
+import { type Day, dayOf, type NewWorkSession, type WorkSession } from "@enzo/shared";
 import { ConflictError } from "./errors.ts";
 
 /** Refuses a clock in while a session runs, so that there is one running session at most. */
@@ -61,10 +61,13 @@ export function touchesDay(
   day: Day,
   now: Date,
 ): boolean {
-  // At midnight exactly, a running session has no part yet on the day that starts.
-  const runsToday =
-    session.endedAt === null &&
-    Date.parse(session.startedAt) <= now.getTime() &&
-    day === dayOf(now);
-  return runsToday || splitSession(session, now).some((part) => part.day === day);
+  const start = Date.parse(session.startedAt);
+  // The last moment of a finished session is just before its end, and that of a running one is now.
+  const last = session.endedAt === null ? now.getTime() : Date.parse(session.endedAt) - 1;
+  // Not split at each midnight: a mistyped year can make a session thousands of years long, or
+  // start it before the year 0, whose days splitSession can't read. They still sort first as text.
+  const firstDay = dayOf(new Date(start));
+  // A session with no length, or a running one that the clock has gone back past, is on its first day.
+  const lastDay = dayOf(new Date(Math.max(start, last)));
+  return firstDay <= day && day <= lastDay;
 }
