@@ -41,7 +41,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - One family, Inter. `font-mono` is for timestamps and identifiers only.
 - Numbers are tabular everywhere, which the base styles set.
 - `text-ui` is the working size: 13px in compact and 14px in comfortable. `text-xs` (12px) is the floor.
-- One page title per screen (`text-2xl font-semibold`), with card headings at `text-lg font-semibold`.
+- One page title per screen (`text-2xl font-semibold`), with card headings at `text-lg font-semibold`. The one exception is the `h1` of a `FullPageMessage`, which is `text-lg font-semibold` too.
 - Weights are 400, 500 and 600 only.
 
 ## Space and shape
@@ -105,6 +105,18 @@ Says that a card or a screen has nothing to show.
 - **One plain sentence** saying what there is none of, with a full stop: "No tasks planned for today." No praise and no nudge.
 - **At most one `action`,** the next useful step. When it goes somewhere, such as "Open goals", it is a link styled with `buttonVariants()`.
 - It goes straight into a `Card`, not in a `CardBody`, since it has padding of its own.
+- **A screen that is loading or has failed uses it too.** Loading says "Loading…" and has no `PageHeader`. A failed screen says the error's own message, with "Try again" as its action.
+
+### FullPageMessage
+
+Says why no screen can be shown, in the centre of the whole window. The one use today is when the Mac Studio can't be reached.
+
+- **It stands in place of the page layout,** never inside it, and brings the word "Enzo" and the page's `main` itself. For one screen that can't be shown, use an `EmptyState` inside the layout.
+- **`icon`** is from Lucide, such as `WifiOff`.
+- **`title`** says what has happened in a few words, such as "Can't reach the Mac Studio". It is the page's one `h1`, at `text-lg` and not the `text-2xl` of a page title.
+- **`children`** is a sentence or two on what that means and what to check.
+- **`action`** is the one thing to do about it, a `primary` button such as "Try again".
+- **`caption`** is a small last line that holds a time, such as "Last tried 09:41".
 
 ### PageHeader
 

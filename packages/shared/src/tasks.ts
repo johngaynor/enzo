@@ -28,6 +28,15 @@ export const TaskMoveSchema = z.object({
 });
 export type TaskMove = z.infer<typeof TaskMoveSchema>;
 
+/** A task as the API gives it, with what is worked out from its task moves. */
+export const TaskWithHistorySchema = TaskSchema.extend({
+  /** How many times it was carried over to the next day. */
+  carryOverCount: z.number().int().nonnegative(),
+  /** The day it was last moved from by hand, or `null` if it never left one that way. */
+  movedFrom: DaySchema.nullable(),
+});
+export type TaskWithHistory = z.infer<typeof TaskWithHistorySchema>;
+
 /** What is sent to create a task. */
 export const NewTaskSchema = z.object({
   title: TitleInputSchema,

@@ -141,7 +141,7 @@ describe("the navigation", () => {
     server.answers["/api/health"] = new TypeError("Failed to fetch");
     await act(() => queryClient.invalidateQueries());
 
-    await screen.findByRole("heading", { level: 1, name: "Can't reach Enzo's server" });
+    await screen.findByRole("heading", { level: 1, name: "Can't reach the Mac Studio" });
     for (const name of ["rail", "tabBar", "topBar"] as const) {
       expect(part(name).closest("[hidden]")).not.toBeNull();
     }

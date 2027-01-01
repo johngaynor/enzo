@@ -1,0 +1,186 @@
+import { ApiErrorSchema, type NewTask } from "@enzo/shared";
+import { describe, expect, it } from "vitest";
+import type { Db } from "../db/open.ts";
+import { deliverables, goals, taskMoves, tasks } from "../db/schema.ts";
+import { buildTestApp } from "../testApp.ts";
+
+const DAY = "2027-03-10";
+const OTHER_DAY = "2027-03-11";
+const EMPTY_DAY = "2027-03-12";
+
+function addRace(db: Db): void {
+  db.insert(goals).values({ title: "Run a marathon", targetDate: "2027-10-17" }).run();
+  db.insert(deliverables)
+    .values({
+      title: "Finish a 10 km race",
+      goalId: 1,
+      startDate: "2027-03-01",
+      dueDate: "2027-04-30",
+    })
+    .run();
+}
+
+describe("POST /api/tasks", () => {
+  const SAVED = [
+    { title: "Stretch", day: DAY, position: 0 },
+    { title: "Buy shoes", day: DAY, position: 4 },
+    { title: "Call the dentist", day: OTHER_DAY, position: 7 },
+    { title: "Read a book", position: 2 },
+    { title: "Find a route", position: 9, deliverableId: 1 },
+  ];
+
+  it.each<[string, typeof SAVED, Partial<NewTask>, number]>([
+    ["a day, the first task of all", [], { day: DAY }, 0],
+    ["only a title, the first task of all", [], {}, 0],
+    ["a day that has tasks, and a deliverable", SAVED, { day: DAY, deliverableId: 1 }, 5],
+    ["a day that has none", SAVED, { day: EMPTY_DAY }, 0],
+    ["only a title, after other unplanned ones", SAVED, {}, 10],
+    ["an empty day, and a deliverable", SAVED, { day: null, deliverableId: 1 }, 10],
+  ])("saves a task last in its list: %s", async (_what, saved, fields, position) => {
+    const { app, db } = await buildTestApp();
+    addRace(db);
+    for (const task of saved) {
+      db.insert(tasks).values(task).run();
+    }
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/tasks",
+      payload: { title: "Run 5 km", ...fields },
+    });
+    const filter = fields.day ? `day=${fields.day}` : "unplanned=true";
+    const list = await app.inject({ method: "GET", url: `/api/tasks?${filter}` });
+
+    expect(created.statusCode).toBe(201);
+    expect(created.json()).toEqual({
+      id: saved.length + 1,
+      title: "Run 5 km",
+      day: null,
+      deliverableId: null,
+      ...fields,
+      doneOn: null,
+      position,
+      carryOverCount: 0,
+      movedFrom: null,
+    });
+    expect(list.json().at(-1)).toEqual(created.json());
+    await app.close();
+  });
+
+  it("answers 404 for a deliverable that doesn't exist, and saves nothing", async () => {
+    const { app, db } = await buildTestApp();
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/tasks",
+      payload: { title: "Run 5 km", day: DAY, deliverableId: 1 },
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({
+      error: "There is no deliverable with that number.",
+      code: "not_found",
+    });
+    expect(db.select().from(tasks).all()).toEqual([]);
+    await app.close();
+  });
+});
+
+describe("GET /api/tasks", () => {
+  it.each([
+    ["a day's tasks, done ones too", `day=${DAY}`, [3, 2, 4, 1]],
+    ["the unplanned tasks, those of a deliverable too", "unplanned=true", [7, 6, 8]],
+    ["nothing for a day with no tasks", `day=${EMPTY_DAY}`, []],
+  ])("gives %s, by position and then id", async (_what, filter, ids) => {
+    const { app, db } = await buildTestApp();
+    addRace(db);
+    const title = "Run 5 km";
+    db.insert(tasks)
+      .values([
+        { id: 1, title, day: DAY, position: 2 },
+        { id: 4, title, day: DAY, position: 1 },
+        { id: 2, title, day: DAY, position: 1, doneOn: DAY },
+        { id: 3, title, day: DAY, position: 0, deliverableId: 1 },
+        { id: 5, title, day: OTHER_DAY, position: 0 },
+        { id: 8, title, position: 1 },
+        { id: 6, title, position: 1, deliverableId: 1 },
+        { id: 7, title, position: 0 },
+      ])
+      .run();
+    const response = await app.inject({ method: "GET", url: `/api/tasks?${filter}` });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().map((task: { id: number }) => task.id)).toEqual(ids);
+    await app.close();
+  });
+
+  it("gives an empty list when no task is unplanned", async () => {
+    const { app } = await buildTestApp();
+    const response = await app.inject({ method: "GET", url: "/api/tasks?unplanned=true" });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual([]);
+    await app.close();
+  });
+
+  it("gives each task what its own moves say", async () => {
+    const { app, db } = await buildTestApp();
+    const title = "Run 5 km";
+    db.insert(tasks)
+      .values([
+        { id: 1, title, day: DAY, position: 0 },
+        { id: 2, title, day: DAY, position: 1 },
+        { id: 3, title, position: 0 },
+      ])
+      .run();
+    const movedAt = "2027-03-09T09:00:00.000Z";
+    const carried = { fromDay: "2027-03-09", toDay: DAY, reason: "carry_over", movedAt } as const;
+    const byHand = { toDay: DAY, reason: "by_hand", movedAt } as const;
+    db.insert(taskMoves)
+      .values([
+        { ...carried, taskId: 1 },
+        { ...byHand, taskId: 2, fromDay: "2027-03-05" },
+        { ...carried, taskId: 1 },
+        { ...carried, taskId: 3 },
+        { ...byHand, taskId: 3, fromDay: "2027-03-06", toDay: null },
+      ])
+      .run();
+    const day = await app.inject({ method: "GET", url: `/api/tasks?day=${DAY}` });
+    const unplanned = await app.inject({ method: "GET", url: "/api/tasks?unplanned=true" });
+
+    expect(day.json()).toEqual([
+      expect.objectContaining({ id: 1, carryOverCount: 2, movedFrom: null }),
+      expect.objectContaining({ id: 2, carryOverCount: 0, movedFrom: "2027-03-05" }),
+    ]);
+    expect(unplanned.json()).toEqual([
+      expect.objectContaining({ id: 3, carryOverCount: 1, movedFrom: "2027-03-06" }),
+    ]);
+    await app.close();
+  });
+});
+
+describe("bad input", () => {
+  const title = "Run 5 km";
+
+  it.each([
+    ["a blank title", "POST", "", { title: "   " }],
+    ["a new one on a day that isn't real", "POST", "", { title, day: "2027-02-31" }],
+    ["a new one for deliverable 0", "POST", "", { title, deliverableId: 0 }],
+    ["a new one for a negative deliverable id", "POST", "", { title, deliverableId: -1 }],
+    ["a new one for a deliverable id that isn't whole", "POST", "", { title, deliverableId: 1.5 }],
+    ["a new one for a deliverable id sent as text", "POST", "", { title, deliverableId: "1" }],
+    ["a list with no filter", "GET", "", undefined],
+    ["the list of a day that isn't real", "GET", "?day=2027-02-31", undefined],
+    ["a list with both filters", "GET", `?day=${DAY}&unplanned=true`, undefined],
+    ["a list with unplanned set to false", "GET", "?unplanned=false", undefined],
+    ["a list with unplanned left empty", "GET", "?unplanned=", undefined],
+    ["a day's list with unplanned set to false", "GET", `?day=${DAY}&unplanned=false`, undefined],
+  ] as const)("is refused with 400: %s", async (_what, method, rest, payload) => {
+    const { app, db } = await buildTestApp();
+    addRace(db);
+    const response = await app.inject({ method, url: `/api/tasks${rest}`, payload });
+
+    expect(response.statusCode).toBe(400);
+    expect(ApiErrorSchema.parse(response.json()).code).toBe("invalid_input");
+    expect(db.select().from(tasks).all()).toEqual([]);
+    await app.close();
+  });
+});

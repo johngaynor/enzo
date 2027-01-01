@@ -16,6 +16,7 @@ import { exportRoutes } from "./routes/export.ts";
 import { goalRoutes } from "./routes/goals.ts";
 import { healthRoutes } from "./routes/health.ts";
 import { settingRoutes } from "./routes/settings.ts";
+import { taskRoutes } from "./routes/tasks.ts";
 
 export type AppOptions = {
   /** The database, already opened and migrated. The app closes it when it closes. */
@@ -68,6 +69,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(exportRoutes, { prefix: "/api/export", db, now });
   await app.register(goalRoutes, { prefix: "/api/goals", db, now });
   await app.register(deliverableRoutes, { prefix: "/api/deliverables", db, now });
+  await app.register(taskRoutes, { prefix: "/api/tasks", db });
   await app.register(settingRoutes, { prefix: "/api/settings", db });
   await app.register(backupRoutes, { prefix: "/api/backups", backupDir });
 
