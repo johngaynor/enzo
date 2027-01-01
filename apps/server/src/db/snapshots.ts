@@ -162,12 +162,16 @@ export function readQuarterlyContent(
 }
 
 /**
- * What the monthly snapshot of a month shows, worked out from live data. It has the
- * deliverables there are now, with their titles as they are now, and judges them as
- * the month's last day ended.
+ * What the monthly snapshot of a month shows at `now`, worked out from live data. It has
+ * the goals and deliverables there are now, with their titles as they are now, and judges
+ * them as the month's last day ended, or at `now` in the month in progress.
  */
-export function readMonthlyContent(db: Queryable, month: Period): MonthlySnapshotContent {
-  return monthlyContent(listDeliverables(db), month);
+export function readMonthlyContent(
+  db: Queryable,
+  month: Period,
+  now: Date,
+): MonthlySnapshotContent {
+  return monthlyContent(listGoalsWithDateChanges(db), listDeliverables(db), month, now);
 }
 
 /** Saves the snapshot of a day or a week. The database refuses a second one of the same period. */

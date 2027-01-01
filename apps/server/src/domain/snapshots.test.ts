@@ -1,13 +1,15 @@
 import {
   type DailySnapshotContent,
-  type DeliverableDateChange,
   type Goal,
   type GoalDateChange,
+  type GoalPace,
+  type GoalStatus,
   periodOf,
   type Task,
   type TaskMove,
 } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
+import type { DateChange } from "./dateChanges.ts";
 import { dailyContent, monthlyContent, quarterlyContent, weeklyContent } from "./snapshots.ts";
 
 const DAY_BEFORE = "2027-03-09";
@@ -301,11 +303,9 @@ describe("monthlyContent", () => {
   const [APRIL_1, APRIL_8] = ["2027-04-01", "2027-04-08"];
   const APRIL_1_MIDNIGHT = new Date(2027, 3, 1, 0, 0).toISOString();
 
-  /** The changes that take a due date through these days, each made at the moment beside it. */
-  function changes(from: string, ...to: [day: string, at: string][]): DeliverableDateChange[] {
+  /** The changes that take a date through these days, each made at the moment beside it. */
+  function changes(from: string, ...to: [day: string, at: string][]): DateChange[] {
     return to.map(([newDate, changedAt], index) => ({
-      id: index + 1,
-      deliverableId: 1,
       oldDate: to[index - 1]?.[0] ?? from,
       newDate,
       changedAt,
@@ -316,7 +316,7 @@ describe("monthlyContent", () => {
 
   type Moved = { from: string; to: string };
 
-  it.each<[string, Due, DeliverableDateChange[], Due | null, Moved | null]>([
+  it.each<[string, Due, DateChange[], Due | null, Moved | null]>([
     [
       "finished on the last day",
       { dueDate: MARCH_20, finishedOn: MARCH_31 },
@@ -402,19 +402,127 @@ describe("monthlyContent", () => {
     "judges a deliverable as the month's last day ended: %s",
     (_what, now, dateChanges, then, moved) => {
       const run = { id: 1, title: "A 10 km run" };
+      const deliverable = { ...run, goalId: 1, startDate: "2027-03-01", ...now };
 
       expect(
         monthlyContent(
-          [{ deliverable: { ...run, ...now }, dateChanges }],
+          [],
+          [{ deliverable, dateChanges }],
           periodOf("monthly", DAY),
+          new Date(2027, 3, 1, 9, 0),
         ),
       ).toEqual({
         counts: { due: then ? 1 : 0, delivered: then?.finishedOn ? 1 : 0 },
         deliverablesDue: then ? [{ ...run, ...then }] : [],
         dueDatesMoved: moved ? [{ ...run, ...moved }] : [],
+        goals: [],
       });
     },
   );
+
+  const MARATHON = {
+    id: 1,
+    title: "Run a marathon",
+    targetDate: "2027-09-01",
+    droppedAt: null,
+    achievedOn: null,
+  };
+  const [JANUARY_31, FEBRUARY_28] = ["2027-01-31", "2027-02-28"];
+  const [MARCH_1, MARCH_5, APRIL_20] = ["2027-03-01", "2027-03-05", "2027-04-20"];
+
+  it.each<[string, Partial<Goal>, DateChange[], GoalStatus | null]>([
+    ["leaves out one achieved on the day before", { achievedOn: FEBRUARY_28 }, [], null],
+    ["leaves out one dropped on the day before", { droppedAt: at(0, 23, 59) }, [], null],
+    ["leaves out one missed on the day before", { targetDate: FEBRUARY_28 }, [], null],
+    [
+      "leaves out one missed before and moved to another day before the month",
+      { targetDate: FEBRUARY_28 },
+      changes(JANUARY_31, [FEBRUARY_28, at(2, 9)]),
+      null,
+    ],
+    ["has one achieved on the 1st", { achievedOn: MARCH_1 }, [], "achieved"],
+    ["has one dropped at the first moment of the 1st", { droppedAt: at(1, 0) }, [], "dropped"],
+    ["has one missed in the month", { targetDate: MARCH_5 }, [], "missed"],
+    [
+      "has one missed before and then achieved",
+      { targetDate: FEBRUARY_28, achievedOn: MARCH_5 },
+      [],
+      "achieved",
+    ],
+    [
+      "has one achieved before and then dropped",
+      { achievedOn: FEBRUARY_28, droppedAt: at(5, 9) },
+      [],
+      "dropped",
+    ],
+    [
+      "has one missed before, moved into the month and missed again",
+      { targetDate: MARCH_5 },
+      changes(FEBRUARY_28, [MARCH_5, at(2, 9)]),
+      "missed",
+    ],
+    [
+      "has one missed before and moved to a day after the month",
+      { targetDate: APRIL_20 },
+      changes(FEBRUARY_28, [APRIL_20, at(5, 9)]),
+      "active",
+    ],
+  ])("%s, in the month in progress and once it has ended", (_what, fields, dateChanges, status) => {
+    const goal = { ...MARATHON, ...fields };
+    const { id, title, targetDate } = goal;
+    const progress = { finished: 0, total: 0 };
+
+    for (const now of [new Date(2027, 2, 10, 9, 0), new Date(2027, 3, 1, 9, 0)]) {
+      const content = monthlyContent([{ goal, dateChanges }], [], periodOf("monthly", DAY), now);
+      expect(content.goals).toEqual(
+        status ? [{ id, title, targetDate, status, progress, pace: null }] : [],
+      );
+    }
+  });
+
+  it.each<[string, Date, GoalStatus, GoalPace]>([
+    [
+      "active and on pace to the last second of it",
+      new Date(2027, 2, 31, 23, 59, 59),
+      "active",
+      "on_pace",
+    ],
+    ["missed and off pace from midnight", new Date(2027, 3, 1, 0, 0), "missed", "off_pace"],
+    ["missed and off pace days later", new Date(2027, 3, 5, 9, 0), "missed", "off_pace"],
+  ])("gives a goal with all due on the month's last day as %s", (_what, now, status, pace) => {
+    const cello = { ...MARATHON, id: 2, title: "Learn the cello", targetDate: "2027-04-02" };
+    const marathon = { ...MARATHON, targetDate: MARCH_31 };
+    const due = [marathon, cello].map(({ id, targetDate }) => ({
+      deliverable: {
+        id,
+        goalId: id,
+        title: "A first step",
+        startDate: MARCH_1,
+        dueDate: targetDate,
+        finishedOn: null,
+      },
+      dateChanges: [],
+    }));
+    const progress = { finished: 0, total: 1 };
+
+    const content = monthlyContent(
+      [marathon, cello].map((goal) => ({ goal, dateChanges: [] })),
+      due,
+      periodOf("monthly", DAY),
+      now,
+    );
+    expect(content.goals).toEqual([
+      { id: 1, title: "Run a marathon", targetDate: MARCH_31, status, progress, pace },
+      {
+        id: 2,
+        title: "Learn the cello",
+        targetDate: "2027-04-02",
+        status: "active",
+        progress,
+        pace: "on_pace",
+      },
+    ]);
+  });
 });
 
 describe("quarterlyContent", () => {

@@ -12,7 +12,7 @@ import {
   type GoalProgress,
   type GoalStatus,
 } from "@enzo/shared";
-import { dateAtStartOf } from "./dateChanges.ts";
+import { type DateChange, dateAtStartOf } from "./dateChanges.ts";
 
 /** How a goal stands on the local day of `now`. It can still be achieved on its target date. */
 export function goalStatus(
@@ -37,7 +37,7 @@ export function goalStatus(
  */
 export function goalAtEndOf(
   goal: Pick<Goal, "targetDate" | "droppedAt" | "achievedOn">,
-  dateChanges: readonly GoalDateChange[],
+  dateChanges: readonly DateChange[],
   day: Day,
   now: Date,
 ): { targetDate: Day; status: GoalStatus; endedOn: Day | null } {
