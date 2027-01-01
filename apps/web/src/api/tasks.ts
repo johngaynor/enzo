@@ -16,6 +16,7 @@ import { z } from "zod";
 import { deliverableQueries } from "./deliverables.ts";
 import { goalQueries } from "./goals.ts";
 import { getJson, sendJson } from "./http.ts";
+import { refreshOpenSnapshots } from "./snapshots.ts";
 
 export const taskQueries = {
   all: () => ["tasks"] as const,
@@ -133,11 +134,12 @@ function useTaskWrite<Input, Saved = TaskWithHistory>({
       if (queryClient.isMutating({ mutationKey: taskQueries.all() }) > 1) {
         return;
       }
-      await Promise.all(
-        [taskQueries, deliverableQueries, goalQueries].map((queries) =>
+      await Promise.all([
+        ...[taskQueries, deliverableQueries, goalQueries].map((queries) =>
           queryClient.invalidateQueries({ queryKey: queries.all() }),
         ),
-      );
+        refreshOpenSnapshots(queryClient),
+      ]);
     },
   });
 }

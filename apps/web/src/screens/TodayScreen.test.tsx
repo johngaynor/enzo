@@ -1,8 +1,16 @@
-import type { ApiError, DeliverableWithState, TaskWithHistory } from "@enzo/shared";
+import {
+  type ApiError,
+  type DailySnapshot,
+  type Day,
+  type DeliverableWithState,
+  freezesAt,
+  type TaskWithHistory,
+} from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { goalQueries } from "../api/goals.ts";
+import { snapshotQueries } from "../api/snapshots.ts";
 import { taskQueries } from "../api/tasks.ts";
 import { type RenderAppOptions, renderApp, type StubRequest } from "../test/renderApp.tsx";
 
@@ -954,6 +962,19 @@ describe("moving a task from Today", () => {
   });
 });
 
+/** What the API gives for a day with nothing on it. */
+const snapshotOf = (day: Day, isFrozen: boolean): DailySnapshot => ({
+  kind: "daily",
+  periodStart: day,
+  isFrozen,
+  freezesAt: freezesAt(day).toISOString(),
+  content: {
+    counts: { planned: 0, done: 0, carriedOver: 0, movedByHand: 0, deliverablesFinished: 0 },
+    tasks: [],
+    deliverablesFinished: [],
+  },
+});
+
 /** Opens Today with two tasks in each card, to delete one of them. */
 async function openToDelete() {
   const app = await openMoves([dentist, lesson], [passport, partner]);
@@ -1009,6 +1030,11 @@ describe("deleting a task from Today", () => {
     const { server, queryClient, user, askToDelete, closed, writes, settled } =
       await openToDelete();
     queryClient.setQueryData(goalQueries.list().queryKey, []);
+    // Another screen has read today's snapshot so far, and the frozen one of the day before yesterday.
+    const openDay = snapshotQueries.daily("2027-03-10").queryKey;
+    const frozenDay = snapshotQueries.daily("2027-03-08").queryKey;
+    queryClient.setQueryData(openDay, snapshotOf("2027-03-10", false));
+    queryClient.setQueryData(frozenDay, snapshotOf("2027-03-08", true));
     const answer = held();
     server.answers[`DELETE /api/tasks/${deleted.id}`] = answer.answer;
     const deliverableReads = () =>
@@ -1031,6 +1057,8 @@ describe("deleting a task from Today", () => {
     await settled();
     expect(deliverableReads()).toBe(2);
     expect(queryClient.getQueryState(goalQueries.list().queryKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(openDay)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(frozenDay)?.isInvalidated).toBe(false);
     expect(writes()).toHaveLength(1);
     expect(alerts()).toEqual([]);
   });
