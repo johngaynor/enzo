@@ -257,18 +257,51 @@ describe("the Timeline screen", () => {
     expect(texts("timeline-month")).toEqual(["April", "May", "June"]);
   });
 
-  it("moves on to the new day and its quarter within a minute of midnight", async () => {
+  it.each([
+    { server: "moves on with it", minutesBehind: 0 },
+    { server: "is a moment behind", minutesBehind: 1 },
+  ])("moves on to the new day when the server $server", async ({ minutesBehind }) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
+    const book = goal({ id: 7, title: "Finish the book", targetDate: "2027-04-30" });
+    const chapter = deliverable({
+      id: 12,
+      goalId: 7,
+      title: "Chapter 6 draft",
+      startDate: "2027-03-15",
+      dueDate: "2027-03-31",
+      state: "in_progress",
+    });
     let clock = new Date(2027, 2, 31, 23, 59);
-    await openTimeline([marathon], [], () => clock);
+    const { server } = await openTimeline([book], [chapter], () => clock);
+    const statuses = () => rows().map(({ name, status }) => [name, status]);
+    const before = [
+      ["Finish the book", "On pace"],
+      ["Chapter 6 draft", "In progress"],
+    ];
     expect(texts("timeline-today-day")).toEqual(["Today, Wed 31 Mar"]);
+    expect(statuses()).toEqual(before);
 
-    clock = new Date(2027, 3, 1, 0, 0);
-    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    const passMinute = async () => {
+      clock = new Date(clock.getTime() + 60_000);
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+    };
+    for (let minute = 0; minute < minutesBehind; minute++) {
+      await passMinute();
+      expect(statuses()).toEqual(before);
+    }
+    server.answers["/api/goals"] = [{ ...book, pace: "off_pace" }];
+    server.answers["/api/deliverables"] = [{ ...chapter, state: "overdue" }];
+    await passMinute();
 
     expect(texts("timeline-today-day")).toEqual(["Today, Thu 1 Apr"]);
     expect(screen.getByText("Quarter 2, 2027")).toBeDefined();
     expect(texts("timeline-month")).toEqual(["April", "May", "June"]);
+    await waitFor(() =>
+      expect(statuses()).toEqual([
+        ["Finish the book", "Off pace"],
+        ["Chapter 6 draft", "Overdue"],
+      ]),
+    );
   });
 
   it.each([
