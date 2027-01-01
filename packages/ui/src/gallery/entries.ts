@@ -3,6 +3,7 @@ import { cardGallery } from "../components/card/Card.gallery.tsx";
 import { checkboxGallery } from "../components/checkbox/Checkbox.gallery.tsx";
 import { columnsGallery } from "../components/columns/Columns.gallery.tsx";
 import { confirmationGallery } from "../components/confirmation/Confirmation.gallery.tsx";
+import { countListGallery } from "../components/count-list/CountList.gallery.tsx";
 import { datePickerGallery } from "../components/date-picker/DatePicker.gallery.tsx";
 import { dayBarsGallery } from "../components/day-bars/DayBars.gallery.tsx";
 import { detailListGallery } from "../components/detail-list/DetailList.gallery.tsx";
@@ -53,6 +54,7 @@ export const entries: GalleryEntry[] = [
   dayBarsGallery,
   figureGallery,
   factListGallery,
+  countListGallery,
   detailListGallery,
   labelledTextGallery,
   textFieldGallery,

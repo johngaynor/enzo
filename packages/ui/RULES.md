@@ -288,6 +288,16 @@ Shows a paragraph to read under a small label, such as a goal's why.
 - **`label`** is a word or two in sentence case, such as "Why".
 - **`children`** is the text in John's own words. Leave the whole part out when there is none.
 
+### Count list
+
+Shows a few counts to read, one under the other, such as how yesterday stands so far. Each is a muted label with its count at the right.
+
+- **Use it in a `CardBody` of a narrow card,** such as one in the side column. For the counts of a record side by side, use figures. For things with names, such as the tasks done, use a fact list.
+- **It brings no heading.** The card's `title` says what the counts are of.
+- **A `label`** says what is counted, in sentence case, such as "Carried over to Thu 14 Jan". No two in a list are the same.
+- **A `count`** is a number. The list writes 0 as an en dash itself.
+- **`caption`** is one small, muted sentence under the counts that says something about them all, such as "Freezes Thu 14 Jan, 12:00." Leave it out when there is nothing to say.
+
 ### Text field
 
 Asks for one line of text, such as the title of a task.
