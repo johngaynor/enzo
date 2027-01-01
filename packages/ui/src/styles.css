@@ -1,0 +1,40 @@
+/*
+ * The one stylesheet an app imports: `import "@enzo/ui/styles.css"`.
+ * It brings Tailwind, the Inter font files, Enzo's tokens and the base rules.
+ * The app needs the @tailwindcss/vite plugin to compile it.
+ */
+@import "tailwindcss";
+
+/* Inter ships inside the app. Nothing loads from outside. */
+@import "@fontsource-variable/inter/opsz.css";
+
+@import "./tokens/theme.css";
+
+/* Tailwind reads the class names used by the components in this package. */
+@source "./";
+
+/* `dark:` follows a `dark` class on <html>, as in shadcn/ui. */
+@custom-variant dark (&:is(.dark *));
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 100%;
+    /* Counts, dates and figures line up in columns everywhere. */
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-size: var(--ui-text);
+    line-height: var(--ui-leading);
+  }
+}

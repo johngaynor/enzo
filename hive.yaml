@@ -30,6 +30,7 @@ automerge-except:
   - CLAUDE.md
   - apps/server/CLAUDE.md
   - apps/web/CLAUDE.md
+  - packages/ui/CLAUDE.md
   - packages/ui/RULES.md
   - REVIEW.md
   - .claude/
