@@ -5,6 +5,7 @@ import { GoalDateChangeSchema, GoalSchema } from "./goals.ts";
 import { SettingSchema } from "./settings.ts";
 import { SnapshotSchema } from "./snapshots.ts";
 import { TaskMoveSchema, TaskSchema } from "./tasks.ts";
+import { HoursTargetSchema, StressRatingSchema, WorkSessionSchema } from "./work.ts";
 
 /** A small fact the server keeps about itself, which is found by its key and has no id. */
 export const AppMetaSchema = z.object({
@@ -22,6 +23,9 @@ export const ExportSchema = z.object({
   deliverableDateChanges: z.array(DeliverableDateChangeSchema),
   tasks: z.array(TaskSchema),
   taskMoves: z.array(TaskMoveSchema),
+  workSessions: z.array(WorkSessionSchema),
+  hoursTargets: z.array(HoursTargetSchema),
+  stressRatings: z.array(StressRatingSchema),
   snapshots: z.array(SnapshotSchema),
   settings: z.array(SettingSchema),
   appMeta: z.array(AppMetaSchema),

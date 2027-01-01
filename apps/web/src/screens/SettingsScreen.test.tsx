@@ -495,6 +495,9 @@ describe("the export", () => {
         movedAt: MOMENT,
       },
     ],
+    workSessions: [{ id: 1, startedAt: MOMENT, endedAt: "2027-03-09T12:30:00.000Z" }],
+    hoursTargets: [{ id: 1, hoursPerWeek: 37.5, appliesFrom: "2027-03-08" }],
+    stressRatings: [{ id: 1, level: 4, ratedAt: MOMENT, note: "Three calls in a row" }],
     snapshots: [
       {
         id: 1,
