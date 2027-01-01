@@ -37,6 +37,7 @@ const answers = {
     tasks: [],
   },
   "/api/days/2027-03-09": { day: "2027-03-09", isOpen: true, tasks: [] },
+  "/api/work-sessions": [],
   "/api/backups": { lastBackupAt: null },
 };
 
@@ -87,8 +88,9 @@ describe("the navigation", () => {
     await screen.findByRole("heading", { level: 1 });
 
     const names = (name: Part) => links(name).map((link) => link.textContent);
-    expect(names("rail")).toEqual(["Today", "Goals", "Timeline", "Snapshots", "Chat", "Settings"]);
-    expect(names("tabBar")).toEqual(["Today", "Goals", "Timeline", "Snapshots"]);
+    const main = ["Today", "Goals", "Timeline", "Work", "Snapshots"];
+    expect(names("rail")).toEqual([...main, "Chat", "Settings"]);
+    expect(names("tabBar")).toEqual(main);
     expect(names("topBar")).toEqual(["Chat", "Settings"]);
   });
 
@@ -96,12 +98,14 @@ describe("the navigation", () => {
     { from: "rail", item: "Today", path: "/" },
     { from: "rail", item: "Goals", path: "/goals" },
     { from: "rail", item: "Timeline", path: "/timeline" },
+    { from: "rail", item: "Work", path: "/work" },
     { from: "rail", item: "Snapshots", path: "/snapshots" },
     { from: "rail", item: "Chat", path: "/chat" },
     { from: "rail", item: "Settings", path: "/settings" },
     { from: "tabBar", item: "Today", path: "/" },
     { from: "tabBar", item: "Goals", path: "/goals" },
     { from: "tabBar", item: "Timeline", path: "/timeline" },
+    { from: "tabBar", item: "Work", path: "/work" },
     { from: "tabBar", item: "Snapshots", path: "/snapshots" },
     { from: "topBar", item: "Chat", path: "/chat" },
     { from: "topBar", item: "Settings", path: "/settings" },
@@ -128,6 +132,7 @@ describe("the navigation", () => {
     { path: "/deliverables/34", title: "Complete a 10-mile run", expected: mainItem("Goals") },
     { path: "/deliverables/abc", title: "Not found", expected: mainItem("Goals") },
     { path: "/timeline", title: "Timeline", expected: mainItem("Timeline") },
+    { path: "/work", title: "Work", expected: mainItem("Work") },
     { path: "/snapshots", title: "Snapshots", expected: mainItem("Snapshots") },
     {
       path: "/chat",

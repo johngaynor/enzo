@@ -14,6 +14,7 @@ import { Route as ChatRouteImport } from "./routes/chat.tsx";
 import { Route as SettingsRouteImport } from "./routes/settings.tsx";
 import { Route as SnapshotsRouteImport } from "./routes/snapshots.tsx";
 import { Route as TimelineRouteImport } from "./routes/timeline.tsx";
+import { Route as WorkRouteImport } from "./routes/work.tsx";
 import { Route as YesterdayRouteImport } from "./routes/yesterday.tsx";
 import { Route as DeliverablesDeliverableIdRouteImport } from "./routes/deliverables.$deliverableId.tsx";
 import { Route as GoalsIndexRouteImport } from "./routes/goals/index.tsx";
@@ -44,6 +45,11 @@ const TimelineRoute = TimelineRouteImport.update({
   path: "/timeline",
   getParentRoute: () => rootRouteImport,
 } as any);
+const WorkRoute = WorkRouteImport.update({
+  id: "/work",
+  path: "/work",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const YesterdayRoute = YesterdayRouteImport.update({
   id: "/yesterday",
   path: "/yesterday",
@@ -72,6 +78,7 @@ export interface FileRoutesByFullPath {
   "/settings": typeof SettingsRoute;
   "/snapshots": typeof SnapshotsRoute;
   "/timeline": typeof TimelineRoute;
+  "/work": typeof WorkRoute;
   "/yesterday": typeof YesterdayRoute;
   "/deliverables/$deliverableId": typeof DeliverablesDeliverableIdRoute;
   "/goals/$goalId": typeof GoalsGoalIdRoute;
@@ -83,6 +90,7 @@ export interface FileRoutesByTo {
   "/settings": typeof SettingsRoute;
   "/snapshots": typeof SnapshotsRoute;
   "/timeline": typeof TimelineRoute;
+  "/work": typeof WorkRoute;
   "/yesterday": typeof YesterdayRoute;
   "/deliverables/$deliverableId": typeof DeliverablesDeliverableIdRoute;
   "/goals/$goalId": typeof GoalsGoalIdRoute;
@@ -95,6 +103,7 @@ export interface FileRoutesById {
   "/settings": typeof SettingsRoute;
   "/snapshots": typeof SnapshotsRoute;
   "/timeline": typeof TimelineRoute;
+  "/work": typeof WorkRoute;
   "/yesterday": typeof YesterdayRoute;
   "/deliverables/$deliverableId": typeof DeliverablesDeliverableIdRoute;
   "/goals/$goalId": typeof GoalsGoalIdRoute;
@@ -108,6 +117,7 @@ export interface FileRouteTypes {
     | "/settings"
     | "/snapshots"
     | "/timeline"
+    | "/work"
     | "/yesterday"
     | "/deliverables/$deliverableId"
     | "/goals/$goalId"
@@ -119,6 +129,7 @@ export interface FileRouteTypes {
     | "/settings"
     | "/snapshots"
     | "/timeline"
+    | "/work"
     | "/yesterday"
     | "/deliverables/$deliverableId"
     | "/goals/$goalId"
@@ -130,6 +141,7 @@ export interface FileRouteTypes {
     | "/settings"
     | "/snapshots"
     | "/timeline"
+    | "/work"
     | "/yesterday"
     | "/deliverables/$deliverableId"
     | "/goals/$goalId"
@@ -142,6 +154,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute;
   SnapshotsRoute: typeof SnapshotsRoute;
   TimelineRoute: typeof TimelineRoute;
+  WorkRoute: typeof WorkRoute;
   YesterdayRoute: typeof YesterdayRoute;
   DeliverablesDeliverableIdRoute: typeof DeliverablesDeliverableIdRoute;
   GoalsGoalIdRoute: typeof GoalsGoalIdRoute;
@@ -185,6 +198,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof TimelineRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/work": {
+      id: "/work";
+      path: "/work";
+      fullPath: "/work";
+      preLoaderRoute: typeof WorkRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/yesterday": {
       id: "/yesterday";
       path: "/yesterday";
@@ -222,6 +242,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SnapshotsRoute: SnapshotsRoute,
   TimelineRoute: TimelineRoute,
+  WorkRoute: WorkRoute,
   YesterdayRoute: YesterdayRoute,
   DeliverablesDeliverableIdRoute: DeliverablesDeliverableIdRoute,
   GoalsGoalIdRoute: GoalsGoalIdRoute,
