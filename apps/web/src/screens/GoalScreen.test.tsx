@@ -33,6 +33,7 @@ function deliverable(own: OwnDeliverable): DeliverableWithState {
     notes: null,
     state: "in_progress",
     dueAfterGoalTarget: false,
+    movedFrom: null,
     ...own,
   };
 }
