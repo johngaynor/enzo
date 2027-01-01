@@ -2,7 +2,9 @@ import {
   type Day,
   type EditWorkSession,
   type NewWorkSession,
+  periodOf,
   WorkSessionSchema,
+  WorkWeekSchema,
 } from "@enzo/shared";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -17,6 +19,15 @@ export const workSessionQueries = {
       queryFn: ({ signal }) =>
         getJson(`/api/work-sessions?day=${day}`, z.array(WorkSessionSchema), signal),
     }),
+  /** The time worked in the week that holds a day, and the hours target that applied to it. */
+  week: (day: Day) => {
+    const { firstDay } = periodOf("weekly", day);
+    return queryOptions({
+      queryKey: [...workSessionQueries.all(), "week", firstDay],
+      queryFn: ({ signal }) =>
+        getJson(`/api/work-sessions/week/${firstDay}`, WorkWeekSchema, signal),
+    });
+  },
 };
 
 /**

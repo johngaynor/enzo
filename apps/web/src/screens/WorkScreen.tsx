@@ -1,9 +1,13 @@
-import { dayOf, type WorkSession } from "@enzo/shared";
+import { type Day, dayOf, type WorkSession, type WorkWeek } from "@enzo/shared";
 import {
   Button,
   Card,
+  CardBody,
+  Columns,
+  DayBars,
   EmptyState,
   ErrorMessage,
+  Figure,
   List,
   ListRow,
   ListRowValue,
@@ -12,18 +16,29 @@ import {
   Pencil,
   Play,
   Plus,
+  ProgressBar,
   Square,
   StatusLabel,
   TimeClock,
   type TimeClockProps,
 } from "@enzo/ui";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { HttpError } from "../api/http.ts";
 import { useClockIn, useClockOut, workSessionQueries } from "../api/workSessions.ts";
-import { timeOf, weekdayDay } from "../days.ts";
+import { dayRange, timeOf, weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
-import { lengthText, minutesBetween, minutesToday, sessionTitle, startText } from "../workTime.ts";
+import {
+  dayLengthText,
+  lengthText,
+  minutesBetween,
+  minutesToday,
+  sessionTitle,
+  startText,
+  targetBarEnd,
+  targetText,
+  weekMinutes,
+} from "../workTime.ts";
 import { AddSession } from "./AddSession.tsx";
 import { useSessionActions } from "./useSessionActions.tsx";
 import { useWriteFailures } from "./useWriteFailures.ts";
@@ -43,15 +58,17 @@ const REST_MS = 500;
 
 const sessionCount = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
 
-/** What the clock says of today's sessions, of which `running` is the one with no end. */
+/**
+ * What the clock says of today's sessions, of which `running` is the one with no end.
+ * `workedMinutes` is how much of them all is on today.
+ */
 function readClock(
   sessions: WorkSession[],
   running: WorkSession | undefined,
+  workedMinutes: number,
   now: Date,
 ): Pick<TimeClockProps, "status" | "value" | "label"> {
-  const workedToday = lengthText(
-    sessions.reduce((sum, session) => sum + minutesToday(session, now), 0),
-  );
+  const workedToday = lengthText(workedMinutes);
 
   if (running) {
     const start = new Date(running.startedAt);
@@ -109,7 +126,55 @@ function SessionRow({ session, now, onEdit, onDelete }: SessionRowProps) {
   );
 }
 
-/** The timeclock, with the button that clocks in or out, and the sessions that today's total is made of. */
+/**
+ * The hours of the week that holds today, in all and on each day, beside its target if
+ * it has one. Today's are the clock's own, so that the two always say the same.
+ */
+function WeekCard({ week, current }: { week: WorkWeek; current: { today: Day; minutes: number } }) {
+  const { today } = current;
+  const { firstDay, lastDay, hoursTarget } = week;
+  const { days, total } = weekMinutes(week, current);
+  const worked = lengthText(total);
+  let value = total === 0 ? "–" : worked;
+  if (hoursTarget !== null) {
+    value = `${worked} of ${targetText(hoursTarget)}`;
+  }
+
+  return (
+    <Card title="This week" caption={dayRange(firstDay, lastDay, today)}>
+      <CardBody>
+        <Figure
+          value={value}
+          label={hoursTarget === null ? "worked this week" : "worked against the weekly target"}
+        />
+        {hoursTarget === null ? null : (
+          <ProgressBar
+            label="Hours worked this week"
+            done={total}
+            target={hoursTarget * 60}
+            total={targetBarEnd(hoursTarget) * 60}
+            valueText={value}
+          />
+        )}
+        <DayBars
+          size="small"
+          label="Hours worked"
+          days={days.map(({ day, minutes }) => ({
+            day,
+            amount: minutes,
+            text: dayLengthText(minutes),
+          }))}
+          today={today}
+        />
+      </CardBody>
+    </Card>
+  );
+}
+
+/**
+ * The timeclock, with the button that clocks in or out, and the sessions that today's
+ * total is made of. This week's hours stand at the side, and below them on the phone.
+ */
 export function WorkScreen() {
   const { now } = useNow(LOOK_EVERY_MS);
   const today = dayOf(now);
@@ -117,6 +182,8 @@ export function WorkScreen() {
     ...workSessionQueries.day(today),
     refetchInterval: ASK_EVERY_MS,
   });
+  const week = useQuery({ ...workSessionQueries.week(today), refetchInterval: ASK_EVERY_MS });
+  const workedToday = sessions.reduce((sum, session) => sum + minutesToday(session, now), 0);
   const { failures, clearFailures, showFailure } = useWriteFailures();
   // `opening` counts the times the dialog was opened, so that each starts afresh.
   const [adding, setAdding] = useState({ open: false, opening: 0 });
@@ -199,61 +266,69 @@ export function WorkScreen() {
         onClose={() => setAdding(({ opening }) => ({ open: false, opening }))}
       />
       {dialogs}
-      <Card>
-        <TimeClock
-          {...readClock(sessions, running, now)}
-          action={
-            running ? (
-              <Button
-                variant="primary"
-                disabled={clockOff}
-                onClick={() => press(clockOut.mutateAsync(), "clocked out")}
-              >
-                <Square />
-                Clock out
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                disabled={clockOff}
-                onClick={() => press(clockIn.mutateAsync(), "clocked in")}
-              >
-                <Play />
-                Clock in
-              </Button>
-            )
-          }
-        />
-      </Card>
-      <Card
-        title="Today's sessions"
-        caption={sessions.length === 0 ? undefined : sessionCount(sessions.length)}
-        footer={
-          <Button
-            variant="ghost"
-            onClick={() => setAdding(({ opening }) => ({ open: true, opening: opening + 1 }))}
-          >
-            <Plus />
-            Add session
-          </Button>
+      <Columns
+        keepSide
+        side={
+          // After a failed read a query still holds its old answer, so go by its status.
+          week.isSuccess && <WeekCard week={week.data} current={{ today, minutes: workedToday }} />
         }
       >
-        {sessions.length === 0 ? (
-          <EmptyState>No sessions today.</EmptyState>
-        ) : (
-          <List>
-            {sessions.map((session) => (
-              <SessionRow
-                key={session.id}
-                session={session}
-                now={now}
-                onEdit={() => edit(session)}
-                onDelete={() => askToDelete(session)}
-              />
-            ))}
-          </List>
-        )}
-      </Card>
+        <Card>
+          <TimeClock
+            {...readClock(sessions, running, workedToday, now)}
+            action={
+              running ? (
+                <Button
+                  variant="primary"
+                  disabled={clockOff}
+                  onClick={() => press(clockOut.mutateAsync(), "clocked out")}
+                >
+                  <Square />
+                  Clock out
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  disabled={clockOff}
+                  onClick={() => press(clockIn.mutateAsync(), "clocked in")}
+                >
+                  <Play />
+                  Clock in
+                </Button>
+              )
+            }
+          />
+        </Card>
+        <Card
+          title="Today's sessions"
+          caption={sessions.length === 0 ? undefined : sessionCount(sessions.length)}
+          footer={
+            <Button
+              variant="ghost"
+              onClick={() => setAdding(({ opening }) => ({ open: true, opening: opening + 1 }))}
+            >
+              <Plus />
+              Add session
+            </Button>
+          }
+        >
+          {sessions.length === 0 ? (
+            <EmptyState>No sessions today.</EmptyState>
+          ) : (
+            <List>
+              {sessions.map((session) => (
+                <SessionRow
+                  key={session.id}
+                  session={session}
+                  now={now}
+                  onEdit={() => edit(session)}
+                  onDelete={() => askToDelete(session)}
+                />
+              ))}
+            </List>
+          )}
+        </Card>
+      </Columns>
     </>
   );
 }

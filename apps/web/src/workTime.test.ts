@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { lengthText, minutesBetween, minutesToday, touchesToday } from "./workTime.ts";
+import {
+  dayLengthText,
+  lengthText,
+  minutesBetween,
+  minutesToday,
+  targetBarEnd,
+  targetText,
+  touchesToday,
+  weekMinutes,
+} from "./workTime.ts";
 
 /** A time on Thu 14 Jan, or on another day of that month. */
 const at = (hours: number, minutes: number, seconds = 0, date = 14) =>
@@ -47,5 +56,54 @@ describe("lengthText", () => {
     { minutes: 1570, text: "26h 10m" },
   ])("writes $minutes minutes as $text", ({ minutes, text }) => {
     expect(lengthText(minutes)).toBe(text);
+  });
+});
+
+describe("dayLengthText", () => {
+  it.each([
+    { minutes: 485, text: "8h 05" },
+    { minutes: 45, text: "0h 45" },
+  ])("writes $minutes minutes as $text", ({ minutes, text }) => {
+    expect(dayLengthText(minutes)).toBe(text);
+  });
+});
+
+describe("weekMinutes", () => {
+  // Together they are 12 minutes and 20 seconds, which alone would round to 12.
+  const days = [
+    { day: "2027-01-11", workedMs: 4 * 60_000 + 40_000 },
+    { day: "2027-01-12", workedMs: 2 * 60_000 + 40_000 },
+    { day: "2027-01-13", workedMs: 20_000 },
+    { day: "2027-01-14", workedMs: 4 * 60_000 + 40_000 },
+    { day: "2027-01-15", workedMs: 0 },
+    { day: "2027-01-16", workedMs: 0 },
+    { day: "2027-01-17", workedMs: 0 },
+  ];
+
+  it.each([
+    { what: "a week that is over", current: undefined, minutes: [5, 3, 0, 5, 0, 0, 0], total: 13 },
+    {
+      what: "a week with today's minutes from the clock",
+      current: { today: "2027-01-14", minutes: 4 },
+      minutes: [5, 3, 0, 4, 0, 0, 0],
+      total: 12,
+    },
+  ])("rounds each day and adds up what it gives, for $what", ({ current, minutes, total }) => {
+    expect(weekMinutes({ days }, current)).toEqual({
+      days: days.map(({ day }, index) => ({ day, minutes: minutes[index] })),
+      total,
+    });
+  });
+});
+
+describe("an hours target", () => {
+  it.each([
+    { hours: 40, text: "40h", end: 50 },
+    { hours: 45, text: "45h", end: 50 },
+    { hours: 50, text: "50h", end: 60 },
+    { hours: 37.5, text: "37h 30m", end: 40 },
+  ])("of $hours reads $text, on a bar that ends at $end", ({ hours, text, end }) => {
+    expect(targetText(hours)).toBe(text);
+    expect(targetBarEnd(hours)).toBe(end);
   });
 });
