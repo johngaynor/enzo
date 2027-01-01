@@ -4,9 +4,10 @@ import { runMigrations } from "../db/migrate.ts";
 import { closeDatabase, type Db, openDatabase } from "../db/open.ts";
 import { seed } from "./seed.ts";
 
-// What `just seed` runs. Like index.ts and agent/cli.ts, it reads the real computer
-// and prints. It reads only the home folder, and no ENZO_* setting or argument, so
-// that it always fills the database of `just dev` and can never reach real data.
+// What `just seed` runs. Like index.ts, agent/cli.ts and ai/askTests/cli.ts, it reads
+// the real computer and prints. It reads only the home folder, and no ENZO_* setting
+// or argument, so that it always fills the database of `just dev` and can never reach
+// real data.
 
 /** Why it failed, on one line. Drizzle puts its SQL in the message and the real reason in the cause. */
 function reasonFor(error: unknown): string {

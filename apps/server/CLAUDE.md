@@ -74,7 +74,7 @@ The launchd agent's server gets them from the agent file. `just agent-install` w
 
 ```text
 src/
-  index.ts     the only file that listens on a port or starts the clock. Only it, agent/cli.ts and seed/cli.ts read the environment
+  index.ts     the only file that listens on a port or starts the clock. Only it and the files named cli.ts read the environment
   app.ts       buildApp(options): builds the whole server and returns it without listening
   routes/      one file per resource, each a Fastify plugin: goals.ts, tasks.ts, ...
   domain/      rules as plain functions: no Fastify, no Drizzle, no clock of their own
@@ -83,6 +83,7 @@ src/
   agent/       what makes macOS run the server by itself. cli.ts runs by hand, never in the server
   seed/        the made-up data of the development database. cli.ts is what `just seed` runs, never in the server
   ai/          the chat. chat.ts is the loop, tools/ what the model may call, model/ one adapter per provider
+               askTests/ is what `just ask-tests` asks the real model. Its cli.ts runs by hand, never in the server
 ```
 
 A request moves one way: a route checks the input, calls `domain` or `db`, and returns the result. `domain` never imports from `routes` or `db`. `db` never imports from `routes`. Only files in `db/` import Drizzle or `better-sqlite3`.
@@ -110,7 +111,7 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 - **Routes that need the time call the `now` they were given,** once per request, and pass the value down.
 - **`POST /api/chat` streams server-sent events.** It returns a Node `Readable`, and each event is one `data:` line of JSON and a blank line. Fastify doesn't check a stream against the response schema, so the route checks each event with `ChatEventSchema` itself. Bad input is a plain 400, but once the stream has begun the status is 200, and a failure is an `error` event.
 - **The chat's conversations are saved, and the client never sends them.** It sends a question and the id of its conversation, or none to start one, and the stream's first event is that id. The question is saved before the stream begins, and the answer however it ends, as `finished`, `stopped` or `failed`. `src/db/conversations.ts` has the queries, and `src/domain/conversations.ts` has the limit of 40 turns and what the model is given of earlier ones, which is always all of them.
-- **Every call to the model gets a row in `token_uses`,** also one that failed, with its counts empty.
+- **Every call to the model gets a row in `token_uses`,** also one that failed, with its counts empty. Only `just ask-tests` saves none: it prints the tokens it used.
 - **`POST /api/chat` calls `runCatchUp` once, before it asks the model,** since a day's tasks depend on carry-over. No tool calls it, so nothing that the model asks for writes. What the model is told first, with today's date, is `chatInstructions` in `src/ai/instructions.ts`.
 - **Every chat tool carries two marks:** `access`, which is `read` or `write`, and `data`, which is `plans` or `work`. `toolsFor` refuses a tool that writes, which stops the server at start, and keeps one that reads work from a model that sends data off the Mac Studio. `app.ts` passes every tool through it.
 - **The server builds an answer's source line** from the tools that ran and didn't fail. The model never writes it.
@@ -123,6 +124,7 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 - **Only `ai/model/anthropic.ts` imports `@anthropic-ai/sdk`,** and everything particular to Claude stays in it: the length limit, the effort, the stop reasons, the errors, and the thinking that must go back with a tool's results.
 - **No error of the SDK's leaves the adapter,** not even as a `cause`, since its message can quote the question or the key.
 - **A test of the adapter passes its own `fetch`,** and plays recorded shapes with made-up content. Every other test uses a scripted model, and `buildTestApp` uses `createStandIn()` unless the test passes one.
+- **Only `just ask-tests` asks the real model about made-up data, by hand.** It asks the questions in `ai/askTests/questions.ts` about the data in `data.ts` beside them, which shares nothing with `seed/`. It refuses to run on the stand-in, which `chooseModel` marks with `isStandIn`. When you change that data, change the checks with it: each question must keep one right answer.
 
 ## How a feature fits together
 
@@ -239,7 +241,7 @@ Enzo has no accounts, so the network is its lock. A web page open in the same br
 
 ## Logging and stopping
 
-- **Use Fastify's logger, and `request.log` inside a request.** `index.ts` turns it on, and tests leave it off. No `console.log` outside `index.ts`, `agent/cli.ts` and `seed/cli.ts`.
+- **Use Fastify's logger, and `request.log` inside a request.** `index.ts` turns it on, and tests leave it off. No `console.log` outside `index.ts` and the files named `cli.ts`, in `agent/`, `seed/` and `ai/askTests/`.
 - **Don't log request bodies.** They hold personal data. The default request log, with the method, path, status and time taken, is enough.
 - **The chat logs no question, no answer and no tool's input.** An error's message and stack can hold them, so for an unexpected error it logs only the tool's name and the error's name and code.
 - **`index.ts` stops the server with `close-with-grace`,** which calls `app.close()` on a signal or an uncaught error. Fastify then lets requests in flight finish and runs the `onClose` hooks.
