@@ -41,11 +41,12 @@ import {
   useEditGoal,
 } from "../api/goals.ts";
 import { UnreachableError } from "../api/http.ts";
-import { dayRange, quarterOf, shortDay } from "../days.ts";
+import { quarterOf, shortDay } from "../days.ts";
 import { DeliverableDialog } from "./DeliverableDialog.tsx";
+import { DeliverableRow } from "./DeliverableRow.tsx";
 import { fieldsToSend } from "./fieldsToSend.ts";
 import { GoalDialog } from "./GoalDialog.tsx";
-import { paces, states } from "./statuses.ts";
+import { paces } from "./statuses.ts";
 
 const route = getRouteApi("/goals/");
 
@@ -61,64 +62,6 @@ function GoalLink({ goal }: { goal: GoalWithStatus }) {
     <Link to="/goals/$goalId" params={{ goalId: goal.id }}>
       {goal.title}
     </Link>
-  );
-}
-
-type DeliverableRowProps = {
-  deliverable: DeliverableWithState;
-  today: Day;
-  /** Whether it is being finished or reopened now. */
-  busy: boolean;
-  /** Called with whether John wants it finished. */
-  onFinishedChange: (finished: boolean) => void;
-  onEdit: () => void;
-  onDelete: () => void;
-};
-
-function DeliverableRow({
-  deliverable,
-  today,
-  busy,
-  onFinishedChange,
-  onEdit,
-  onDelete,
-}: DeliverableRowProps) {
-  const { id, title, startDate, dueDate, finishedOn, state, dueAfterGoalTarget } = deliverable;
-  const dates = dayRange(startDate, dueDate, today);
-  return (
-    <ListRow
-      before={
-        // It shows what the server last said, so it changes only once the lists are read again.
-        <Checkbox
-          label={title}
-          checked={state === "finished"}
-          disabled={busy}
-          onCheckedChange={onFinishedChange}
-        />
-      }
-      title={
-        <Link to="/deliverables/$deliverableId" params={{ deliverableId: id }}>
-          {title}
-        </Link>
-      }
-      detail={dueAfterGoalTarget ? `${dates} · Due after the goal's target date` : dates}
-      finished={state === "finished"}
-      after={
-        <>
-          <StatusLabel
-            status={states[state]}
-            detail={finishedOn ? shortDay(finishedOn, today) : undefined}
-          />
-          <Menu
-            label={`Open the menu for ${title}`}
-            items={[
-              { label: "Edit deliverable", icon: <Pencil />, onSelect: onEdit },
-              { label: "Delete deliverable", destructive: true, onSelect: onDelete },
-            ]}
-          />
-        </>
-      }
-    />
   );
 }
 
@@ -205,10 +148,32 @@ function ActiveGoal({
               key={deliverable.id}
               deliverable={deliverable}
               today={today}
-              busy={isBusy(deliverable)}
-              onFinishedChange={(finished) => onFinishedChange(deliverable, finished)}
-              onEdit={() => onEditDeliverable(deliverable)}
-              onDelete={() => onDeleteDeliverable(deliverable)}
+              before={
+                // It shows what the server last said, so it changes only once the lists are read again.
+                <Checkbox
+                  label={deliverable.title}
+                  checked={deliverable.state === "finished"}
+                  disabled={isBusy(deliverable)}
+                  onCheckedChange={(finished) => onFinishedChange(deliverable, finished)}
+                />
+              }
+              menu={
+                <Menu
+                  label={`Open the menu for ${deliverable.title}`}
+                  items={[
+                    {
+                      label: "Edit deliverable",
+                      icon: <Pencil />,
+                      onSelect: () => onEditDeliverable(deliverable),
+                    },
+                    {
+                      label: "Delete deliverable",
+                      destructive: true,
+                      onSelect: () => onDeleteDeliverable(deliverable),
+                    },
+                  ]}
+                />
+              }
             />
           ))}
         </List>

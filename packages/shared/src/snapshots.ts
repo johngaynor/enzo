@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DaySchema, IdSchema, MomentSchema } from "./api.ts";
-import { GoalStatusSchema, GoalWithStatusSchema } from "./goals.ts";
+import { GoalProgressSchema, GoalStatusSchema, GoalWithStatusSchema } from "./goals.ts";
 
 /** A frozen day, week, month or quarter, with its own copy of all it shows. */
 export const SnapshotSchema = z.object({
@@ -133,6 +133,13 @@ export const QuarterlySnapshotContentSchema = z.object({
        * progress. `null` when they are the same.
        */
       targetDateChanged: z.object({ from: DaySchema, to: DaySchema }).nullable(),
+      /**
+       * The deliverables finished before the quarter's first day. The total is the same as
+       * at the end, so it also has those added in the quarter.
+       */
+      progressAtStart: GoalProgressSchema,
+      /** The deliverables finished by the quarter's last day, or by now in the quarter in progress. */
+      progressAtEnd: GoalProgressSchema,
     }),
   ),
 });

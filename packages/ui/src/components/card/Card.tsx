@@ -7,7 +7,7 @@ export type CardProps = Omit<ComponentProps<"section">, "title"> & {
   title?: ReactNode;
   /** A count or a date, on the right of the heading row. */
   caption?: ReactNode;
-  /** A `StatusLabel`, after the caption. */
+  /** A `StatusLabel` after the caption, or two, such as a goal's status and its pace. */
   status?: ReactNode;
   /** A `Menu` for the thing that the card shows, at the end of the heading row. */
   actions?: ReactNode;

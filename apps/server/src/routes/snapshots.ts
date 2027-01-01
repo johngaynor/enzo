@@ -72,9 +72,10 @@ const DayParams = z.object({ day: DaySchema });
  *
  * GET /quarterly/:day takes any day of a quarter. It gives how each goal stands in this
  * quarter so far, and how each stood as last quarter ended until that freezes at noon on
- * the first day of this one, both worked out from live data. Goals have their titles as
- * they are now, and a deleted one is left out. No quarter is saved yet, so one that is
- * frozen has none.
+ * the first day of this one, both worked out from live data. Each goal has its progress as
+ * the quarter began and as it ended, or now, out of the deliverables it has now. Goals have
+ * their titles as they are now, and a deleted one is left out. No quarter is saved yet, so
+ * one that is frozen has none.
  */
 export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async (app, options) => {
   const { db, now } = options;

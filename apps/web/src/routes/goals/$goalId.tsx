@@ -1,5 +1,7 @@
 import { IdSchema } from "@enzo/shared";
 import { createFileRoute, notFound } from "@tanstack/react-router";
+import { goalQueries } from "../../api/goals.ts";
+import { orNotFound } from "../../api/http.ts";
 import { GoalScreen } from "../../screens/GoalScreen.tsx";
 
 export const Route = createFileRoute("/goals/$goalId")({
@@ -14,5 +16,9 @@ export const Route = createFileRoute("/goals/$goalId")({
     stringify: ({ goalId }) => ({ goalId: String(goalId) }),
   },
   staticData: { navigationItem: "goals" },
+  loader: async ({ context, params }) => {
+    // No `staleTime: "static"`, which would open a deleted goal from the cache.
+    await orNotFound(context.queryClient.query(goalQueries.detail(params.goalId)));
+  },
   component: GoalScreen,
 });

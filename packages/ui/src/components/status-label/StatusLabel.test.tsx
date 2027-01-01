@@ -13,6 +13,7 @@ type Row = {
 };
 
 const rows: Row[] = [
+  { status: "active", word: "Active", icon: Circle, color: "text-muted-foreground" },
   { status: "on-pace", word: "On pace", icon: CircleCheck, color: "text-state-on-track" },
   { status: "off-pace", word: "Off pace", icon: TriangleAlert, color: "text-state-off-track" },
   { status: "upcoming", word: "Upcoming", icon: Circle, color: "text-muted-foreground" },
