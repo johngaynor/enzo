@@ -63,3 +63,15 @@ Starts an action.
 - **`size="icon"`** is a square button holding one icon, and needs an `aria-label`.
 - The label is a verb with its object. A button never holds a value, a date or a count.
 - To go somewhere, use a link. A button does something.
+
+### Page layout
+
+Puts the navigation around a screen: a rail on the left from 768px wide, and a tab bar with a top bar below that.
+
+- **Every screen sits in one.** The web app's shell renders it once, around whichever screen is open.
+- **`items` are the places John goes every day,** such as Today and Goals. Four at most, so that the tabs fit a phone.
+- **`footItems` are for the rest,** such as Settings. They sit at the foot of the rail, and on the phone as icons at the top right.
+- **A label is one word** in sentence case, and its icon is from Lucide.
+- **`link` is a link element with an address** and no content, class or `aria-current` of its own. The layout adds those.
+- **`current` is the id of the item that the screen belongs to.** Leave it out when the screen belongs to none, such as a page that isn't found.
+- **A screen brings no outer padding or width,** since the layout gives both, with the gap between the screen's parts.
