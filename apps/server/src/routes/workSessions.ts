@@ -1,7 +1,14 @@
-import { DaySchema, IdSchema, NewWorkSessionSchema, WorkSessionSchema } from "@enzo/shared";
+import {
+  DaySchema,
+  EditWorkSessionSchema,
+  IdSchema,
+  NewWorkSessionSchema,
+  type WorkSession,
+  WorkSessionSchema,
+} from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
-import { type Db, inTransaction } from "../db/open.ts";
+import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import {
   addWorkSession,
   deleteWorkSession,
@@ -9,6 +16,7 @@ import {
   findWorkSession,
   listWorkSessions,
   saveWorkSessionEndedAt,
+  updateWorkSession,
 } from "../db/workSessions.ts";
 import { NotFoundError } from "../domain/errors.ts";
 import {
@@ -16,6 +24,7 @@ import {
   refuseInFuture,
   refuseOverlap,
   refuseSecondClockIn,
+  refuseSessionEdit,
   runningOrRefuse,
   touchesDay,
 } from "../domain/workSessions.ts";
@@ -25,13 +34,23 @@ export type WorkSessionRouteOptions = {
   now: () => Date;
 };
 
+const WorkSessionParams = z.object({ id: z.coerce.number().pipe(IdSchema) });
+
+function sessionOrRefuse(db: Queryable, id: number): WorkSession {
+  const found = findWorkSession(db, id);
+  if (!found) {
+    throw new NotFoundError("There is no work session with that number.");
+  }
+  return found;
+}
+
 /**
  * /api/work-sessions: clock in, which starts a session, clock out, which ends
  * the running one, add a finished session by hand, list the sessions that touch a
- * day, each with its real start and end, and delete one, finished or running. A
- * session can be added or deleted also on a day that is frozen. No route catches
- * up on what is due first, since sessions are part of neither carry-over nor any
- * snapshot.
+ * day, each with its real start and end, edit the start or the end of one, and
+ * delete one, both finished or running. A session can be added, edited or deleted
+ * also on a day that is frozen. No route catches up on what is due first, since
+ * sessions are part of neither carry-over nor any snapshot.
  */
 export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> = async (
   app,
@@ -89,20 +108,33 @@ export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> =
     },
   );
 
-  app.delete(
+  app.patch(
     "/:id",
     {
       schema: {
-        params: z.object({ id: z.coerce.number().pipe(IdSchema) }),
-        response: { 204: z.undefined() },
+        params: WorkSessionParams,
+        body: EditWorkSessionSchema,
+        response: { 200: WorkSessionSchema },
       },
     },
+    async (request) => {
+      const moment = now();
+      const edit = request.body;
+      return inTransaction(db, (tx) => {
+        const session = sessionOrRefuse(tx, request.params.id);
+        refuseSessionEdit(session, edit, listWorkSessions(tx), moment);
+        updateWorkSession(tx, session.id, edit);
+        return sessionOrRefuse(tx, session.id);
+      });
+    },
+  );
+
+  app.delete(
+    "/:id",
+    { schema: { params: WorkSessionParams, response: { 204: z.undefined() } } },
     async (request, reply) => {
       inTransaction(db, (tx) => {
-        const session = findWorkSession(tx, request.params.id);
-        if (!session) {
-          throw new NotFoundError("There is no work session with that number.");
-        }
+        const session = sessionOrRefuse(tx, request.params.id);
         deleteWorkSession(tx, session.id);
       });
       reply.code(204);

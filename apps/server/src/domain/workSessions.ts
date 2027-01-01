@@ -1,4 +1,11 @@
-import { type Day, dayOf, type NewWorkSession, type WorkSession } from "@enzo/shared";
+import {
+  type Day,
+  dayOf,
+  type EditWorkSession,
+  isEndOnOrAfterStart,
+  SESSION_END_BEFORE_START,
+  type WorkSession,
+} from "@enzo/shared";
 import { ConflictError } from "./errors.ts";
 
 /** Refuses a clock in while a session runs, so that there is one running session at most. */
@@ -24,9 +31,11 @@ export function momentEnded(session: Pick<WorkSession, "startedAt">, now: Date):
   return new Date(Math.max(now.getTime(), Date.parse(session.startedAt))).toISOString();
 }
 
-/** Refuses a session that ends later than `now`, as does any that starts later. */
-export function refuseInFuture(session: NewWorkSession, now: Date): void {
-  if (Date.parse(session.endedAt) > now.getTime()) {
+/** Refuses a new session, or an edit of one, that sends a time later than `now`. */
+export function refuseInFuture(sent: EditWorkSession, now: Date): void {
+  const isLater = (time: string | undefined) =>
+    time !== undefined && Date.parse(time) > now.getTime();
+  if (isLater(sent.startedAt) || isLater(sent.endedAt)) {
     throw new ConflictError("A session can't be in the future.", "session_in_future");
   }
 }
@@ -36,19 +45,47 @@ export function refuseInFuture(session: NewWorkSession, now: Date): void {
  * other ends. A running one counts as ending at `now`.
  */
 export function refuseOverlap(
-  session: NewWorkSession,
+  session: Pick<WorkSession, "startedAt" | "endedAt">,
   others: readonly Pick<WorkSession, "startedAt" | "endedAt">[],
   now: Date,
 ): void {
+  const endOf = ({ endedAt }: Pick<WorkSession, "endedAt">) =>
+    endedAt === null ? now.getTime() : Date.parse(endedAt);
   const start = Date.parse(session.startedAt);
-  const end = Date.parse(session.endedAt);
-  const overlaps = others.some((other) => {
-    const otherEnd = other.endedAt === null ? now.getTime() : Date.parse(other.endedAt);
-    return start < otherEnd && Date.parse(other.startedAt) < end;
-  });
+  const end = endOf(session);
+  const overlaps = others.some(
+    (other) => start < endOf(other) && Date.parse(other.startedAt) < end,
+  );
   if (overlaps) {
     throw new ConflictError("This session overlaps another one.", "session_overlap");
   }
+}
+
+/**
+ * Refuses an edit that would end a session before it starts, that sends a time
+ * later than `now`, or that would make the session overlap another, in that order.
+ * `sessions` is every saved one, and the edited one isn't compared with itself. An
+ * edit with neither time changes nothing, so it is never refused.
+ */
+export function refuseSessionEdit(
+  session: WorkSession,
+  edit: EditWorkSession,
+  sessions: readonly WorkSession[],
+  now: Date,
+): void {
+  if (edit.startedAt === undefined && edit.endedAt === undefined) {
+    return;
+  }
+  const edited = {
+    startedAt: edit.startedAt ?? session.startedAt,
+    endedAt: edit.endedAt ?? session.endedAt,
+  };
+  if (!isEndOnOrAfterStart(edited)) {
+    throw new ConflictError(SESSION_END_BEFORE_START, "end_before_start");
+  }
+  refuseInFuture(edit, now);
+  const others = sessions.filter((other) => other.id !== session.id);
+  refuseOverlap(edited, others, now);
 }
 
 /**
