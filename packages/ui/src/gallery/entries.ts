@@ -16,6 +16,7 @@ import { figureGallery } from "../components/figure/Figure.gallery.tsx";
 import { frozenRecordGallery } from "../components/frozen-record/FrozenRecord.gallery.tsx";
 import { fullPageMessageGallery } from "../components/full-page-message/FullPageMessage.gallery.tsx";
 import { labelledTextGallery } from "../components/labelled-text/LabelledText.gallery.tsx";
+import { levelMeterGallery } from "../components/level-meter/LevelMeter.gallery.tsx";
 import { listRowGallery } from "../components/list-row/ListRow.gallery.tsx";
 import { menuGallery } from "../components/menu/Menu.gallery.tsx";
 import { noteGallery } from "../components/note/Note.gallery.tsx";
@@ -55,6 +56,7 @@ export const entries: GalleryEntry[] = [
   sortableListGallery,
   settingRowGallery,
   progressBarGallery,
+  levelMeterGallery,
   frozenRecordGallery,
   timelineGallery,
   dayBarsGallery,
