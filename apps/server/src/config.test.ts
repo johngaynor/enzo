@@ -44,20 +44,32 @@ describe("readConfig", () => {
     }
   });
 
-  it("keeps development copies in the development data folder, whatever the shell has set", () => {
+  it("gives development its own address and data folder, whatever the shell has set", () => {
     const { scripts } = JSON.parse(
       readFileSync(new URL("../package.json", import.meta.url), "utf8"),
     ) as { scripts: { dev: string } };
     // Runs the real script, with a `tsx` that only prints the settings it was given.
-    const fakeTsx = `tsx() { printf '%s\\n%s' "$ENZO_DATA_DIR" "$ENZO_BACKUP_DIR"; }`;
+    const fakeTsx = `tsx() { printf '%s\\n' "$ENZO_DATA_DIR" "$ENZO_BACKUP_DIR" "$ENZO_HOST" "$ENZO_PORT"; }`;
     const printed = execFileSync("/bin/sh", ["-c", `${fakeTsx}\n${scripts.dev}`], {
       encoding: "utf8",
-      env: { HOME: home, ENZO_BACKUP_DIR: join("/", "made-up", "other-drive", "copies") },
+      env: {
+        HOME: home,
+        ENZO_BACKUP_DIR: join("/", "made-up", "other-drive", "copies"),
+        ENZO_HOST: "100.64.0.7",
+        ENZO_PORT: "8080",
+      },
     });
-    const [ENZO_DATA_DIR, ENZO_BACKUP_DIR] = printed.split("\n");
-    const config = readConfig({ ENZO_DATA_DIR, ENZO_BACKUP_DIR }, home);
+    const [ENZO_DATA_DIR, ENZO_BACKUP_DIR, ENZO_HOST, ENZO_PORT] = printed.split("\n");
+    const config = readConfig({ ENZO_DATA_DIR, ENZO_BACKUP_DIR, ENZO_HOST, ENZO_PORT }, home);
 
     expect(config.backupDir).toBe(join(home, ".enzo-dev", "backups"));
+    expect(config.host).toBe("127.0.0.1");
+    expect(config.port).toBe(4318);
+
+    // The web app's proxy must reach this same server. Read as text, since server never imports web.
+    const viteConfig = readFileSync(new URL("../../web/vite.config.ts", import.meta.url), "utf8");
+    const proxied = /"\/api": "([^"]+)"/.exec(viteConfig)?.[1];
+    expect(proxied).toBe(`http://${config.host}:${config.port}`);
   });
 
   it("adds the listening address and the extra names to the allowed hosts", () => {
