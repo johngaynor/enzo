@@ -213,7 +213,7 @@ const errors = () => texts("field-error");
 /** Opens Today with these tasks. The answer to a new task waits for `answer`. */
 async function openToAdd(tasks: TaskWithHistory[]) {
   const { server, router } = await openToday(tasks);
-  let answer: (response: Response) => void = () => {};
+  let answer: (response: Response | Error) => void = () => {};
   server.answers["POST /api/tasks"] = () =>
     new Promise((resolve) => {
       answer = resolve;
@@ -222,7 +222,7 @@ async function openToAdd(tasks: TaskWithHistory[]) {
     server,
     router,
     user: userEvent.setup(),
-    answer: (response: Response) => answer(response),
+    answer: (response: Response | Error) => answer(response),
     posts: () => server.requests.filter(({ method }) => method === "POST"),
   };
 }
@@ -362,17 +362,24 @@ describe("adding a task for today", () => {
     ]);
   });
 
-  it("gives the title back after no answer, and says that it may be saved", async () => {
-    const { server, user } = await openToAdd([lesson]);
-    server.answers["POST /api/tasks"] = new TypeError("Failed to fetch");
+  it.each([
+    { name: "gives the title back", since: "", left: "Call the dentist" },
+    { name: "keeps what was typed since", since: "Order a desk lamp", left: "Order a desk lamp" },
+  ])("names the task that may be saved after no answer, and $name", async ({ since, left }) => {
+    const { user, answer } = await openToAdd([lesson]);
     await user.type(field(), "Call the dentist{Enter}");
+    await screen.findByRole("checkbox", { name: "Call the dentist" });
+    if (since) {
+      await user.type(field(), since);
+    }
+    answer(new TypeError("Failed to fetch"));
 
     await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
-    await waitFor(() => expect(field().value).toBe("Call the dentist"));
+    await waitFor(() => expect(field().value).toBe(left));
     expect(errors()).toEqual([
-      "The server didn't answer, so this task may already be saved. Check the list before you add it again.",
+      `The server didn't answer, so "Call the dentist" may already be saved. Check the list before you add it again.`,
     ]);
   });
 });

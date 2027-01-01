@@ -32,11 +32,12 @@ function detailOf(task: TaskWithHistory, deliverable: string | undefined, today:
   return parts.filter(Boolean).join(" · ");
 }
 
-/** Why the task wasn't added, or may not have been, as one sentence or two. */
-function addingFailed(error: Error): string {
+/** Why the task with this title wasn't added, or may not have been, as one sentence or two. */
+function addingFailed(error: Error, title: string): string {
   // This is read once the server is back. What was sent may have reached it, and only its answer been lost.
+  // It names the task, since the field may hold another title by then.
   return error instanceof UnreachableError
-    ? "The server didn't answer, so this task may already be saved. Check the list before you add it again."
+    ? `The server didn't answer, so "${title}" may already be saved. Check the list before you add it again.`
     : error.message;
 }
 
@@ -87,8 +88,8 @@ export function TodayScreen() {
   let addError: string | undefined;
   if (submittedBlank && !draft.trim()) {
     addError = "Enter a title.";
-  } else if (create.error) {
-    addError = addingFailed(create.error);
+  } else if (create.isError) {
+    addError = addingFailed(create.error, create.variables.title);
   }
 
   return (
