@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { goalStatus } from "./goals.ts";
+import { goalStatus, momentDropped } from "./goals.ts";
 
 const GOAL = { targetDate: "2027-10-17", droppedAt: null, achievedOn: null };
 const DROPPED_AT = "2027-05-01T09:00:00.000Z";
@@ -41,5 +41,14 @@ describe("goalStatus", () => {
     ],
   ])("is %s", (_what, goal, now, status) => {
     expect(goalStatus(goal, now)).toBe(status);
+  });
+});
+
+describe("momentDropped", () => {
+  it.each([
+    ["now for a goal that isn't dropped", null, LONG_AFTER.toISOString()],
+    ["the first moment for one that is", DROPPED_AT, DROPPED_AT],
+  ])("is %s", (_what, droppedAt, moment) => {
+    expect(momentDropped({ droppedAt }, LONG_AFTER)).toBe(moment);
   });
 });
