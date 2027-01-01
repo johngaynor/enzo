@@ -14,6 +14,18 @@ export const DeliverableSchema = z.object({
 });
 export type Deliverable = z.infer<typeof DeliverableSchema>;
 
+/** How a deliverable stands today. */
+export const DeliverableStateSchema = z.enum(["upcoming", "in_progress", "overdue", "finished"]);
+export type DeliverableState = z.infer<typeof DeliverableStateSchema>;
+
+/** A deliverable as the API gives it, with what is worked out about it at that moment. */
+export const DeliverableWithStateSchema = DeliverableSchema.extend({
+  state: DeliverableStateSchema,
+  /** Whether it is due later than its goal's target date, which is allowed. */
+  dueAfterGoalTarget: z.boolean(),
+});
+export type DeliverableWithState = z.infer<typeof DeliverableWithStateSchema>;
+
 /** One time that a deliverable's due date was changed. */
 export const DeliverableDateChangeSchema = z.object({
   id: IdSchema,
