@@ -22,12 +22,14 @@ const on = {
   "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
   "/api/tasks": [task],
   "/api/deliverables": [],
+  "/api/settings": [],
 };
 /** The same, while it isn't. */
 const off = {
   "/api/health": noAnswer,
   "/api/tasks": noAnswer,
   "/api/deliverables": noAnswer,
+  "/api/settings": noAnswer,
 };
 const anything = { parse: (data: unknown) => data };
 const unreachable = "Can't reach the Mac Studio";
