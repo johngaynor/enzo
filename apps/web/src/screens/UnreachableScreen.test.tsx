@@ -24,6 +24,8 @@ const on = {
   "/api/deliverables": [],
   "/api/settings": [],
   "/api/goals": [],
+  // No snapshot of the week.
+  "/api/snapshots/weekly/2027-03-08": 404,
 };
 /** The same, while it isn't. */
 const off = {
@@ -32,6 +34,7 @@ const off = {
   "/api/deliverables": noAnswer,
   "/api/settings": noAnswer,
   "/api/goals": noAnswer,
+  "/api/snapshots/weekly/2027-03-08": noAnswer,
 };
 const anything = { parse: (data: unknown) => data };
 const unreachable = "Can't reach the Mac Studio";
