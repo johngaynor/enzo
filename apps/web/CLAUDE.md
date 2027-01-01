@@ -17,7 +17,8 @@ The web app is a client-only single-page app. Fastify is Enzo's only server. The
 
 ```text
 apps/web/src/
-  main.tsx           makes the QueryClient and the router, then renders
+  main.tsx           starts the look, makes the QueryClient and the router, then renders
+  look.ts            this device's mode and density: reads, applies and saves them
   router.tsx         createAppRouter(context, history?), which tests call too
   routeTree.gen.ts   generated. Commit it, never edit it
   routes/            one file per URL, kept thin
@@ -154,7 +155,7 @@ export function useCreateGoal() {
 ## Screens
 
 - **A screen is built only from `@enzo/ui` components,** with no `className`, inline style or CSS file in `apps/web`.
-- **The look comes from one import,** `@enzo/ui/styles.css` in `main.tsx`, compiled by the `@tailwindcss/vite` plugin. Dark is the default, set by `class="dark"` on `<html>` in `index.html`.
+- **The look comes from one import,** `@enzo/ui/styles.css` in `main.tsx`, compiled by the `@tailwindcss/vite` plugin. Dark is the default, set by `class="dark"` on `<html>` in `index.html`. `look.ts` then applies the mode and density saved on this device. Change them only through its `saveMode` and `saveDensity`.
 - **A screen takes its data through hooks and passes plain values to `ui` components.** `ui` components never see a query, a route or an Enzo type.
 
 ## Tests
