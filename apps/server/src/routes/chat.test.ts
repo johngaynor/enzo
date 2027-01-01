@@ -1,11 +1,27 @@
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { ApiErrorSchema, type ChatEvent, ChatEventSchema } from "@enzo/shared";
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { chatInstructions } from "../ai/instructions.ts";
 import { createAnthropicModel } from "../ai/model/anthropic.ts";
-import type { ChatModel } from "../ai/model/model.ts";
+import type { ChatModel, ModelRequest } from "../ai/model/model.ts";
 import { createScriptedModel, type ScriptedStep } from "../ai/model/scripted.ts";
-import { buildTestApp } from "../testApp.ts";
+import { defineChatTool } from "../ai/tools/tool.ts";
+import { runMigrations } from "../db/migrate.ts";
+import { openDatabase } from "../db/open.ts";
+import { deliverables, goals, tasks } from "../db/schema.ts";
+import { runCatchUp } from "../jobs/catchUp.ts";
+import { buildTestApp, TEST_NOW } from "../testApp.ts";
 
 const HELLO = { conversation: [], question: "hello" };
+
+/** What the last tools said, as the model got it, read back from their text. */
+function lastResults(request: ModelRequest | undefined): unknown[] {
+  const last = request?.conversation.at(-1);
+  return last?.from === "tools" ? last.results.map(({ text }) => JSON.parse(text)) : [];
+}
 
 /** Reads a whole stream of server-sent events, and checks the shape of each. */
 function eventsIn(body: string): ChatEvent[] {
@@ -58,6 +74,118 @@ describe("POST /api/chat", () => {
         { from: "enzo", text: "3 of 5 are finished.", toolRequests: [] },
         { from: "john", text: "What is left?" },
       ],
+    ]);
+    await app.close();
+  });
+
+  it("offers the model its three tools, and instructions with the day on its own clock", async () => {
+    const now = new Date(2027, 3, 2, 9, 0);
+    const model = createScriptedModel([{ text: ["Two."] }]);
+    const { app } = await buildTestApp({ model, now: () => now });
+    await app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
+
+    expect(model.requests[0]?.tools.map(({ name }) => name)).toEqual([
+      "list_goals",
+      "get_goal",
+      "get_day",
+    ]);
+    expect(model.requests[0]?.instructions).toBe(chatInstructions(now));
+    expect(model.requests[0]?.instructions).toContain("Today is Fri 2 Apr, written 2027-04-02.");
+    await app.close();
+  });
+
+  it.each([
+    ["offers a tool that reads work to a model on the Mac Studio", false, ["read_hours"]],
+    ["keeps a tool that reads work from a model that sends data out", true, []],
+  ])("%s", async (_what, sendsDataOut, offered) => {
+    const readHours = defineChatTool({
+      name: "read_hours",
+      description: "Reads made-up hours.",
+      access: "read",
+      data: "work",
+      input: z.strictObject({}),
+      status: () => "Reading your hours",
+      run: () => ({ text: "40", source: "your hours" }),
+    });
+    const scripted = createScriptedModel([{ text: ["Two."] }]);
+    const { app } = await buildTestApp({
+      model: { ...scripted, sendsDataOut },
+      tools: [readHours],
+    });
+    await app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
+
+    expect(scripted.requests).toHaveLength(1);
+    expect(scripted.requests[0]?.tools.map(({ name }) => name)).toEqual(offered);
+    await app.close();
+  });
+
+  it("answers from the tools, says which it read, and leaves the database file as it was", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "enzo-chat-")), "enzo.db");
+    const db = openDatabase(path);
+    runMigrations(db);
+    const title = "Run a half marathon";
+    db.insert(goals).values({ title, targetDate: "2027-06-01" }).run();
+    db.insert(deliverables)
+      .values({ goalId: 1, title: "Run 10 km", startDate: "2027-03-01", dueDate: "2027-04-15" })
+      .run();
+    db.insert(tasks)
+      .values({ title: "Run 8 km", deliverableId: 1, day: "2027-03-09", position: 0 })
+      .run();
+    // What the clock has made due is saved first, so that only the chat could write after it.
+    runCatchUp(db, TEST_NOW);
+    const readFiles = () => [readFileSync(path), readFileSync(`${path}-wal`)];
+    const before = readFiles();
+    const model = createScriptedModel([
+      { toolRequests: [{ id: "a", tool: "list_goals", input: {} }] },
+      { toolRequests: [{ id: "b", tool: "get_goal", input: { id: 1 } }] },
+      { text: ["0 of 1 is finished."] },
+    ]);
+    const { app } = await buildTestApp({ db, model });
+    const response = await app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
+
+    expect(eventsIn(response.body)).toEqual([
+      { type: "status", text: "Reading your goals" },
+      { type: "status", text: "Reading Run a half marathon" },
+      { type: "text", text: "0 of 1 is finished." },
+      {
+        type: "done",
+        message: {
+          from: "enzo",
+          text: "0 of 1 is finished.",
+          source: "From: your goals, and the deliverables of Run a half marathon",
+        },
+      },
+    ]);
+    expect(lastResults(model.requests[1])).toEqual([
+      { goals: [expect.objectContaining({ id: 1, title, progress: "0 of 1" })] },
+    ]);
+    expect(lastResults(model.requests[2])).toEqual([
+      expect.objectContaining({
+        title,
+        deliverables: [
+          expect.objectContaining({ openTasks: [{ title: "Run 8 km", day: "2027-03-10" }] }),
+        ],
+      }),
+    ]);
+    const after = readFiles();
+    expect(after.map((bytes, index) => before[index]?.equals(bytes))).toEqual([true, true]);
+    await app.close();
+  });
+
+  it("has a task left unfinished yesterday on today's list, though no job ran", async () => {
+    const model = createScriptedModel([
+      { toolRequests: [{ id: "a", tool: "get_day", input: { day: "2027-03-10" } }] },
+      { text: ["One task."] },
+    ]);
+    const { app, db } = await buildTestApp({ model });
+    db.insert(tasks).values({ title: "Run 8 km", day: "2027-03-09", position: 0 }).run();
+    await app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
+
+    expect(lastResults(model.requests[1])).toEqual([
+      {
+        day: "2027-03-10",
+        tasks: [expect.objectContaining({ title: "Run 8 km", timesCarriedOver: 1 })],
+      },
     ]);
     await app.close();
   });

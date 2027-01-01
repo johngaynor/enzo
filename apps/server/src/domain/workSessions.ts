@@ -1,4 +1,4 @@
-import { type Day, dayOf, splitSession, type WorkSession } from "@enzo/shared";
+import { type Day, dayOf, type NewWorkSession, type WorkSession } from "@enzo/shared";
 import { ConflictError } from "./errors.ts";
 
 /** Refuses a clock in while a session runs, so that there is one running session at most. */
@@ -24,6 +24,33 @@ export function momentEnded(session: Pick<WorkSession, "startedAt">, now: Date):
   return new Date(Math.max(now.getTime(), Date.parse(session.startedAt))).toISOString();
 }
 
+/** Refuses a session that ends later than `now`, as does any that starts later. */
+export function refuseInFuture(session: NewWorkSession, now: Date): void {
+  if (Date.parse(session.endedAt) > now.getTime()) {
+    throw new ConflictError("A session can't be in the future.", "session_in_future");
+  }
+}
+
+/**
+ * Refuses a session that overlaps one of the others: each starts before the
+ * other ends. A running one counts as ending at `now`.
+ */
+export function refuseOverlap(
+  session: NewWorkSession,
+  others: readonly Pick<WorkSession, "startedAt" | "endedAt">[],
+  now: Date,
+): void {
+  const start = Date.parse(session.startedAt);
+  const end = Date.parse(session.endedAt);
+  const overlaps = others.some((other) => {
+    const otherEnd = other.endedAt === null ? now.getTime() : Date.parse(other.endedAt);
+    return start < otherEnd && Date.parse(other.startedAt) < end;
+  });
+  if (overlaps) {
+    throw new ConflictError("This session overlaps another one.", "session_overlap");
+  }
+}
+
 /**
  * Whether some of a session falls on a local day. One that ends at midnight
  * isn't on the day that starts then. A running one is on each day from its
@@ -34,10 +61,13 @@ export function touchesDay(
   day: Day,
   now: Date,
 ): boolean {
-  // At midnight exactly, a running session has no part yet on the day that starts.
-  const runsToday =
-    session.endedAt === null &&
-    Date.parse(session.startedAt) <= now.getTime() &&
-    day === dayOf(now);
-  return runsToday || splitSession(session, now).some((part) => part.day === day);
+  const start = Date.parse(session.startedAt);
+  // The last moment of a finished session is just before its end, and that of a running one is now.
+  const last = session.endedAt === null ? now.getTime() : Date.parse(session.endedAt) - 1;
+  // Not split at each midnight: a mistyped year can make a session thousands of years long, or
+  // start it before the year 0, whose days splitSession can't read. They still sort first as text.
+  const firstDay = dayOf(new Date(start));
+  // A session with no length, or a running one that the clock has gone back past, is on its first day.
+  const lastDay = dayOf(new Date(Math.max(start, last)));
+  return firstDay <= day && day <= lastDay;
 }

@@ -80,6 +80,8 @@ async function* playRounds(options: AnswerOptions): AsyncGenerator<ChatEvent> {
   ];
   /** All the text of the question so far, as John sees it. */
   let answer = "";
+  /** What the tools have read so far, each once, in the order asked for. */
+  const sources = new Set<string>();
 
   for (let round = 1; round <= MAX_ROUNDS; round += 1) {
     if (signal.aborted) {
@@ -133,7 +135,7 @@ async function* playRounds(options: AnswerOptions): AsyncGenerator<ChatEvent> {
         yield errorEvent("failed");
         return;
       }
-      yield { type: "done", message: { from: "enzo", text: answer } };
+      yield { type: "done", message: { from: "enzo", text: answer, source: sourceLine(sources) } };
       return;
     }
     if (end.toolRequests.length === 0) {
@@ -146,16 +148,34 @@ async function* playRounds(options: AnswerOptions): AsyncGenerator<ChatEvent> {
       break;
     }
 
-    const results = yield* runTools(end.toolRequests, options);
+    const ran = yield* runTools(end.toolRequests, options);
+    for (const { source } of ran) {
+      if (source !== undefined) {
+        sources.add(source);
+      }
+    }
     conversation = [
       ...conversation,
       { from: "enzo", text: roundText, toolRequests: end.toolRequests },
-      { from: "tools", results },
+      { from: "tools", results: ran.map(({ result }) => result) },
     ];
   }
 
   yield errorEvent("too_many_rounds");
 }
+
+/** Where an answer came from, such as "From: your goals, and your tasks for Wed 10 Mar". */
+function sourceLine(sources: ReadonlySet<string>): string | undefined {
+  const all = [...sources];
+  const last = all.pop();
+  if (last === undefined) {
+    return undefined;
+  }
+  return all.length === 0 ? `From: ${last}` : `From: ${all.join(", ")}, and ${last}`;
+}
+
+/** What one request gave: what the model reads, and what was read, unless the tool failed. */
+type Ran = { result: ToolResult; source?: string };
 
 /** A request whose input is checked, or why it can't run. */
 type Prepared = { tool: ChatTool; input: unknown; status: string } | { failure: string };
@@ -164,11 +184,11 @@ type Prepared = { tool: ChatTool; input: unknown; status: string } | { failure: 
 async function* runTools(
   requests: readonly ToolRequest[],
   options: AnswerOptions,
-): AsyncGenerator<ChatEvent, ToolResult[]> {
-  const { tools, now, signal, log } = options;
+): AsyncGenerator<ChatEvent, Ran[]> {
+  const { now, signal, log } = options;
   const ready: { request: ToolRequest; prepared: Prepared }[] = [];
   for (const request of requests) {
-    const prepared = await prepare(request, tools, log);
+    const prepared = await prepare(request, options);
     if (signal.aborted) {
       return [];
     }
@@ -182,16 +202,17 @@ async function* runTools(
   }
 
   return Promise.all(
-    ready.map(async ({ request, prepared }) => {
+    ready.map(async ({ request, prepared }): Promise<Ran> => {
       const requestId = request.id;
       if ("failure" in prepared) {
-        return { requestId, text: prepared.failure, failed: true };
+        return { result: { requestId, text: prepared.failure, failed: true } };
       }
       const { tool, input } = prepared;
       try {
-        return { requestId, text: await tool.run(input, now), failed: false };
+        const { text, source } = await tool.run(input, now);
+        return { result: { requestId, text, failed: false }, source };
       } catch (error) {
-        return { requestId, text: failureText(tool, error, log), failed: true };
+        return { result: { requestId, text: failureText(tool, error, log), failed: true } };
       }
     }),
   );
@@ -199,8 +220,7 @@ async function* runTools(
 
 async function prepare(
   request: ToolRequest,
-  tools: readonly ChatTool[],
-  log: ChatLog,
+  { tools, now, log }: AnswerOptions,
 ): Promise<Prepared> {
   const tool = tools.find(({ name }) => name === request.tool);
   if (!tool) {
@@ -211,7 +231,7 @@ async function prepare(
     if (!checked.success) {
       return { failure: `The input isn't valid: ${describeIssues(checked.error)}` };
     }
-    return { tool, input: checked.data, status: tool.status(checked.data) };
+    return { tool, input: checked.data, status: tool.status(checked.data, now) };
   } catch (error) {
     return { failure: failureText(tool, error, log) };
   }

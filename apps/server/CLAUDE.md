@@ -26,7 +26,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/config.ts`         | `readConfig`, the one check of the settings below.                                                                                  |
 | `src/db/open.ts`        | `openDatabase`, `closeDatabase`, `pingDatabase`, `inTransaction`, and the `Db` and `Queryable` types.                               |
 | `src/db/migrate.ts`     | `runMigrations`, which applies the migrations safely at start.                                                                      |
-| `src/db/schema.ts`      | Every table, and the `moment` column type. After a change, run `npm run db:generate --workspace @enzo/server` and commit the files. |
+| `src/db/schema.ts`      | Tables and `moment`. After a change, run `npm run db:generate --workspace @enzo/server` and commit. No packages? See "Database".    |
 | `src/db/meta.ts`        | `getMeta` and `setMeta` on the `app_meta` table. See "Jobs" for when to use it.                                                     |
 | `src/db/backup.ts`      | `backupDatabase`, which makes a copy, `listBackups`, the whole copies, newest first, and `lastBackupAt`, when the newest was made.  |
 | `src/db/snapshots.ts`   | `readDailyContent`, `readWeeklyContent`, `readMonthlyContent`, `readQuarterlyContent` (live), `find…Snapshot` (saved), and more.    |
@@ -41,7 +41,8 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/ai/chat.ts`        | `answerQuestion`, the chat's loop. It takes the model, the tools, the instructions and `now`, and knows nothing of HTTP.            |
 | `src/ai/model/model.ts` | `ChatModel`, which every provider supplies, Enzo's shapes for a conversation and a tool request, and `ModelError`.                  |
 | `src/ai/model/`         | `createAnthropicModel` in `anthropic.ts`, and `createScriptedModel`, the stand-in for tests of the chat. See "The chat's model".    |
-| `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, for what the model may call. `app.ts` passes the list, which is empty for now.                     |
+| `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, for what the model may call, with its two marks. Copy `getDay.ts` beside it for a new tool.        |
+| `src/ai/tools/index.ts` | `createTools`, the list of every tool. Add each new one to it. `toolsFor` checks the marks and gives the tools a model may have.    |
 | `src/testApp.ts`        | `buildTestApp`, `openTestDatabase` and `TEST_NOW`, for tests. It sits in `src` so that tests beside the code can import it.         |
 
 The error shape, its codes and the health shape are in `packages/shared/src/api.ts`. The rules for weeks, months and quarters, such as `periodOf` and `periodFreezesAt`, are in `packages/shared/src/periods.ts`. `splitSession`, which says the day and the week that each part of a work session counts for, is in `packages/shared/src/work.ts`.
@@ -107,6 +108,9 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 - **No route can change or delete a snapshot.** Don't add one.
 - **Routes that need the time call the `now` they were given,** once per request, and pass the value down.
 - **`POST /api/chat` streams server-sent events.** It returns a Node `Readable`, and each event is one `data:` line of JSON and a blank line. Fastify doesn't check a stream against the response schema, so the route checks each event with `ChatEventSchema` itself. Bad input is a plain 400, but once the stream has begun the status is 200, and a failure is an `error` event.
+- **`POST /api/chat` calls `runCatchUp` once, before it asks the model,** since a day's tasks depend on carry-over. No tool calls it, so nothing that the model asks for writes. What the model is told first, with today's date, is `chatInstructions` in `src/ai/instructions.ts`.
+- **Every chat tool carries two marks:** `access`, which is `read` or `write`, and `data`, which is `plans` or `work`. `toolsFor` refuses a tool that writes, which stops the server at start, and keeps one that reads work from a model that sends data off the Mac Studio. `app.ts` passes every tool through it.
+- **The server builds an answer's source line** from the tools that ran and didn't fail. The model never writes it.
 - **The server never sends a question to the model again by itself.** Only the client asking again does. When the client goes away, the route aborts the signal that the model was given.
 - **`GET /api/chat/status` says which model answers,** and whether questions leave the Mac Studio. It never says anything about the key.
 
@@ -201,7 +205,7 @@ The web app's examples follow these too.
 - **Any change that touches more than one row or table runs in one `inTransaction(db, (tx) => ...)`.** Inside it, call the query functions with `tx`. The function must not be `async`: the types refuse one, because the driver would throw, undo what ran before the first `await`, and then save the rest outside any transaction. Carry-over, freezing and saving a snapshot are each one transaction.
 - **Queries are functions in `db/` that take a `Queryable` as their first argument,** which is the database or a transaction. Routes and jobs call those functions and don't build queries themselves. Always pass values as parameters, which Drizzle does unless raw SQL is written with string joins.
 - **The Drizzle schema is the server's own.** The types the web app sees come from the Zod schemas in `shared`, and the `response` schema on each route proves that a row fits them. Don't export Drizzle types out of `db/`, apart from the `Db` and `Queryable` handles that other folders pass along. `just lint` refuses an import of Drizzle or the driver outside `db/`.
-- **Migrations are SQL files made by `npm run db:generate --workspace @enzo/server` and kept in the repo.** The server applies them with `runMigrations` at start, before it listens. Never use `drizzle-kit push`, and never edit a migration that has been merged: add a new one.
+- **Migrations are SQL files made by `npm run db:generate --workspace @enzo/server` and kept in the repo.** The server applies them with `runMigrations` at start, before it listens. Never use `drizzle-kit push`, and never edit a migration that has been merged: add a new one. The command also works in a git worktree with no packages, so install nothing for it: `scripts/db-generate.mjs` then runs the `drizzle-kit` of the repo's main folder on the worktree's schema. It refuses, and writes nothing, when the main folder has no `drizzle-kit`, or another version than the one that the worktree's `package.json` pins.
 - **Your migration must be the newest.** Drizzle applies only migrations newer than the last one a database has had, so one merged late with an older time is skipped. After updating your branch from main, if main gained a migration, delete your own migration file, its snapshot and its line in `meta/_journal.json`, and generate it again. `runMigrations` refuses to start when one was skipped.
 - **To change a column, Drizzle rebuilds the table,** and dropping the old table would delete the rows that point at it. `runMigrations` turns foreign keys off while migrations run, checks every reference afterwards, and turns them on again. Never run a migration any other way, and read each generated file before committing it.
 - **Close the database in an `onClose` hook,** so a clean stop finishes writing the WAL file.

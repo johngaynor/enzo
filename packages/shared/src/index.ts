@@ -33,7 +33,11 @@ export {
   isDay,
   isDayOpen,
   localDate,
+  monthNames,
   parts,
+  shortDay,
+  shortMonthNames,
+  weekdayDay,
 } from "./days.ts";
 export {
   type Deliverable,
@@ -146,10 +150,14 @@ export {
   TaskWithHistorySchema,
 } from "./tasks.ts";
 export {
+  type EditStressRating,
+  EditStressRatingSchema,
   type HoursTarget,
   HoursTargetSchema,
   type NewStressRating,
   NewStressRatingSchema,
+  type NewWorkSession,
+  NewWorkSessionSchema,
   type SessionPart,
   type StressRating,
   StressRatingSchema,

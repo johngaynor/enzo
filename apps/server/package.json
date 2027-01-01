@@ -7,7 +7,7 @@
     "dev": "ENZO_DATA_DIR=$HOME/.enzo-dev ENZO_BACKUP_DIR= ENZO_ANTHROPIC_KEY_FILE= ENZO_HOST= ENZO_PORT=4318 tsx watch src/index.ts",
     "start": "node --import tsx src/index.ts",
     "typecheck": "tsc --noEmit -p .",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "node ../../scripts/db-generate.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.25.0",
