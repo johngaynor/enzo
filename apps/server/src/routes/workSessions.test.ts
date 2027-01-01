@@ -270,6 +270,62 @@ describe("POST /api/work-sessions", () => {
   });
 });
 
+describe("DELETE /api/work-sessions/:id", () => {
+  it("deletes only that session, also on a day that is frozen", async () => {
+    // March 10 froze at noon on March 11.
+    const { app, db } = await buildTestApp({ now: () => new Date(2027, 2, 12, 9, 0) });
+    const early = { id: 1, startedAt: at(10, 7), endedAt: at(10, 8) };
+    const mistake = { id: 2, startedAt: at(10, 9), endedAt: at(10, 12) };
+    const late = { id: 3, startedAt: at(10, 13), endedAt: at(10, 17) };
+    db.insert(workSessions).values([early, mistake, late]).run();
+    const deleted = await app.inject({ method: "DELETE", url: "/api/work-sessions/2" });
+    const list = await app.inject({ method: "GET", url: "/api/work-sessions?day=2027-03-10" });
+
+    expect(deleted.statusCode).toBe(204);
+    expect(deleted.body).toBe("");
+    expect(list.json()).toEqual([early, late]);
+    await app.close();
+  });
+
+  it("deletes a running session, so that a clock in starts a new one", async () => {
+    const { app, db } = await buildTestApp({ now: () => new Date(2027, 2, 10, 9, 0) });
+    await app.inject(CLOCK_IN);
+    const deleted = await app.inject({ method: "DELETE", url: "/api/work-sessions/1" });
+    const next = await app.inject(CLOCK_IN);
+    const running = { id: 2, startedAt: at(10, 9), endedAt: null };
+
+    expect(deleted.statusCode).toBe(204);
+    expect(next.statusCode).toBe(201);
+    expect(next.json()).toEqual(running);
+    expect(db.select().from(workSessions).all()).toEqual([running]);
+    await app.close();
+  });
+
+  const NO_SUCH_SESSION = {
+    error: "There is no work session with that number.",
+    code: "not_found",
+  };
+  const INVALID = expect.objectContaining({ code: "invalid_input" });
+
+  it.each([
+    ["an id that doesn't exist", "2", 404, NO_SUCH_SESSION],
+    ["id 0", "0", 400, INVALID],
+    ["a negative id", "-1", 400, INVALID],
+    ["an id that isn't whole", "1.5", 400, INVALID],
+    ["an id that isn't a number", "seven", 400, INVALID],
+  ])("refuses %s, and deletes nothing", async (_what, id, status, refusal) => {
+    const { app, db } = await buildTestApp({ now: () => new Date(2027, 2, 10, 9, 0) });
+    const saved = { id: 1, startedAt: at(9, 9), endedAt: at(9, 17) };
+    db.insert(workSessions).values(saved).run();
+    const response = await app.inject({ method: "DELETE", url: `/api/work-sessions/${id}` });
+
+    expect(response.statusCode).toBe(status);
+    expect(ApiErrorSchema.parse(response.json())).toEqual(refusal);
+    expect(db.select().from(workSessions).all()).toEqual([saved]);
+    await app.close();
+  });
+});
+
 describe("GET /api/work-sessions", () => {
   it("gives the day's sessions by start and then id, with their real times", async () => {
     const { app, db } = await buildTestApp({ now: () => new Date(2027, 2, 12, 9, 0) });
