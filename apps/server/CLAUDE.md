@@ -26,7 +26,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/config.ts`         | `readConfig`, the one check of the settings below.                                                                                  |
 | `src/db/open.ts`        | `openDatabase`, `closeDatabase`, `pingDatabase`, `inTransaction`, and the `Db` and `Queryable` types.                               |
 | `src/db/migrate.ts`     | `runMigrations`, which applies the migrations safely at start.                                                                      |
-| `src/db/schema.ts`      | The Drizzle schema. After changing it, run `npm run db:generate --workspace @enzo/server` and commit the new migration.             |
+| `src/db/schema.ts`      | Every table, and the `moment` column type. After a change, run `npm run db:generate --workspace @enzo/server` and commit the files. |
 | `src/db/meta.ts`        | `getMeta` and `setMeta` on the `app_meta` table. See "Jobs" for when to use it.                                                     |
 | `src/jobs/index.ts`     | The list of jobs, empty for now. Add each new job to it.                                                                            |
 | `src/jobs/scheduler.ts` | The `Job` type, `runJobs` and `startScheduler`.                                                                                     |
@@ -137,7 +137,15 @@ export function runNotes(db: Db, now: Date): void {
 }
 ```
 
-The id type, and how days and moments are stored, are for the data model card to decide. Whatever it picks goes in this file and must match the web app's examples.
+### Ids, days and moments
+
+The web app's examples follow these too.
+
+- **An id is a whole number that SQLite hands out,** from 1. Every table with an id uses `autoIncrement`, so a deleted row's id is never used again, and an id copied into an old snapshot can't come to mean a newer row. A setting has no id and is found by its name. Check an id with `IdSchema`.
+- **A day is stored as text in the form `2027-03-10`,** typed as `Day` from `packages/shared/src/days.ts`, and travels over the API as it is. The database doesn't check its form, so check every day that comes in with `DaySchema`.
+- **A moment is stored as whole milliseconds and sent over the API as an ISO string.** The `moment` column type in `src/db/schema.ts` turns one into the other, so code only ever handles the ISO string and a row fits its shared schema as it is. Save one with `now.toISOString()`. The column refuses any other form. Check one with `MomentSchema`.
+
+`src/db/schema.ts` imports only types from `@enzo/shared`, because `drizzle-kit` loads that file by itself.
 
 ## Errors
 

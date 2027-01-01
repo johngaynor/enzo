@@ -31,8 +31,8 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - **`primary` is ink, not the accent.** It fills the one primary button on a screen and a checked box.
 - **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status.
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
-- **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off track is amber, never red.
-- **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person.
+- **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
+- **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected".
 - **Data is ink.** One series is `mark` on `mark-muted`. `baseline-band` is your own usual range, `tick` draws scales, and `needle` is the one position mark on a chart. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
 - **`border` is a decorative hairline.** `input` is the edge of a control.
 
@@ -80,3 +80,15 @@ Splits a screen into what it is for, in the main column, and secondary facts at 
 - **The phone drops the side column,** below 768px, so nothing may be only there. Whatever is in it must also be reachable elsewhere.
 - On a wider window the side column sits to the right of the main one, or below it where both don't fit.
 - A screen with nothing for the side doesn't use it.
+
+### Status label
+
+Says what state something is in, by an icon and its word. The caller says which status it is.
+
+- **A goal that is still running** is `on-pace` or `off-pace`, against its dates.
+- **A goal that is over** is `achieved`, `missed` when its date passed without it, or `dropped` when it was given up on purpose.
+- **A deliverable** is `upcoming` before its dates begin, `in-progress` during them, `overdue` when they have passed and it isn't finished, and `finished` once it is done.
+- **`connected`** is for the connection to the Mac Studio, never for a goal or deliverable.
+- Off pace and Overdue are amber, never `destructive`. The ring of In progress is `brand`, and its word is not.
+- **`detail`** is a short fact after the word, most often a date: "Finished 2 Jan". Leave it out when the row shows the date already.
+- It is not a control. For an action, use a button.
