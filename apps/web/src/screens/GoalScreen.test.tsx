@@ -88,42 +88,42 @@ describe("the Goal screen", () => {
       own: { why: "To see if I can train for months." },
       statuses: ["Active", "On pace"],
       about: ["2 of 5", "Target dateSun 28 Mar", "WhyTo see if I can train for months."],
-      buttons: ["Add deliverable"],
+      buttons: ["Add deliverable", "Edit goal", "Drop goal", "Delete goal"],
     },
     {
       name: "active and off pace, due next year, with no why",
       own: { pace: "off_pace", targetDate: "2028-01-14" },
       statuses: ["Active", "Off pace"],
       about: ["2 of 5", "Target dateFri 14 Jan 2028"],
-      buttons: ["Add deliverable"],
+      buttons: ["Add deliverable", "Edit goal", "Drop goal", "Delete goal"],
     },
     {
       name: "active with no deliverables and an empty why",
       own: { why: "", pace: null, progress: { finished: 0, total: 0 } },
       statuses: ["Active"],
       about: ["0 of 0", "Target dateSun 28 Mar"],
-      buttons: ["Add deliverable"],
+      buttons: ["Add deliverable", "Edit goal", "Drop goal", "Delete goal"],
     },
     {
       name: "achieved",
       own: { status: "achieved", achievedOn: "2027-03-01", progress: { finished: 5, total: 5 } },
       statuses: ["Achieved"],
       about: ["5 of 5", "Target dateSun 28 Mar"],
-      buttons: [],
+      buttons: ["Edit goal", "Delete goal"],
     },
     {
       name: "missed",
       own: { status: "missed", targetDate: "2027-02-28", pace: "off_pace" },
       statuses: ["Missed"],
       about: ["2 of 5", "Target dateSun 28 Feb"],
-      buttons: [],
+      buttons: ["Edit goal", "Delete goal"],
     },
     {
       name: "dropped",
       own: { status: "dropped", droppedAt: "2027-02-01T09:00:00.000Z" },
       statuses: ["Dropped"],
       about: ["2 of 5", "Target dateSun 28 Mar"],
-      buttons: [],
+      buttons: ["Edit goal", "Delete goal"],
     },
   ])("shows how a goal stands that is $name", async ({ own, statuses, about, buttons }) => {
     const { server } = await openGoal(goal(own));
@@ -145,7 +145,10 @@ describe("the Goal screen", () => {
     ]).toEqual(about);
     const inHeader = all("button", all("page-header")[0]);
     expect(inHeader.map(({ textContent }) => textContent)).toEqual(buttons);
-    expect(inHeader.every(({ classList }) => classList.contains("bg-primary"))).toBe(true);
+    const primary = inHeader.filter(({ classList }) => classList.contains("bg-primary"));
+    expect(primary.map(({ textContent }) => textContent)).toEqual(
+      buttons.filter((name) => name === "Add deliverable"),
+    );
     expect(server.requests.map(({ path }) => path)).toEqual(["/api/goals/5", "/api/goals"]);
   });
 
@@ -641,7 +644,225 @@ describe("deleting a deliverable of the goal", () => {
   });
 });
 
-describe("a change to a deliverable of the goal that failed", () => {
+const droppedGoal = goal({ status: "dropped", droppedAt: "2027-03-10T09:00:00.000Z" });
+
+/** Presses a button of the goal's header, which asks first, and gives the question. */
+async function ask(user: User, item: "Drop goal" | "Delete goal") {
+  await user.click(button(item));
+  const title = item === "Drop goal" ? "Drop this goal?" : "Delete this goal?";
+  return screen.findByRole("alertdialog", { name: title });
+}
+
+/** Presses a button of an open question. */
+const answer = (user: User, question: HTMLElement, name: string) =>
+  user.click(within(question).getByRole("button", { name }));
+
+const noQuestion = () => waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+type App = Awaited<ReturnType<typeof openToChange>>;
+
+/** Goes to Settings, as John can at any time. */
+async function goToSettings({ router, server }: App) {
+  server.answers["/api/settings"] = [];
+  server.answers["/api/backups"] = { lastBackupAt: null };
+  void router.navigate({ to: "/settings" });
+  await screen.findByRole("heading", { level: 1, name: "Settings" });
+}
+
+/** Has the server give no goal any more. */
+function forget({ server }: App) {
+  delete server.answers["/api/goals/5"];
+  server.answers["/api/goals"] = [];
+  server.answers["/api/deliverables"] = [];
+}
+
+describe("editing the goal", () => {
+  it("starts from the goal, and shows the new target date and how it moved", async () => {
+    const first = {
+      id: 7,
+      goalId: 5,
+      oldDate: "2027-03-14",
+      newDate: "2027-03-28",
+      changedAt: new Date(2026, 11, 6, 19, 42).toISOString(),
+    };
+    const second = {
+      id: 8,
+      goalId: 5,
+      oldDate: "2027-03-28",
+      newDate: "2027-03-31",
+      changedAt: new Date(2027, 2, 10, 9, 0).toISOString(),
+    };
+    const before = goal({ why: "To see if I can train for months.", dateChanges: [first] });
+    const after = { ...before, targetDate: "2027-03-31", dateChanges: [first, second] };
+    const { user, take, writes } = await openToChange(before);
+    take("PATCH /api/goals/5", after, after);
+
+    await user.click(button("Edit goal"));
+    await screen.findByRole("dialog", { name: "Edit goal" });
+    expect(field("Title")).toHaveProperty("value", before.title);
+    expect(field("Why (optional)")).toHaveProperty("value", before.why);
+    await changeDay(user, "Target date", "Sun 28 Mar", "Wed 31 Mar");
+    await user.click(button("Save goal"));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(writes()).toEqual([["PATCH /api/goals/5", { targetDate: "2027-03-31" }]]);
+    expect(texts("detail-list", cardOf("About"))).toEqual(["Target dateWed 31 Mar"]);
+    expect(texts("date-change-row", cardOf("Date changes"))).toEqual([
+      "Target date moved from 14 Mar to 28 Mar. +14 daysChanged 6 Dec 2026, 19:42",
+      "Target date moved from 28 Mar to 31 Mar. +3 daysChanged 10 Mar 2027, 09:00",
+    ]);
+  });
+
+  it("stays on the screen while the dialog holds an unsaved change", async () => {
+    const app = await openToChange(goal());
+    const { user, router } = app;
+    await user.click(button("Edit goal"));
+    await screen.findByRole("dialog", { name: "Edit goal" });
+    await user.type(field("Title"), " again");
+
+    // Not awaited, since a blocked navigation may never settle.
+    void router.navigate({ to: "/settings" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(router.state.location.pathname).toBe("/goals/5");
+    expect(field("Title")).toHaveProperty("value", "Run a half marathon again");
+
+    await user.click(button("Cancel"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await goToSettings(app);
+  });
+});
+
+describe("dropping the goal", () => {
+  it("asks first, and then shows it as dropped on the same screen", async () => {
+    const { user, router, take, writes } = await openToChange(goal());
+    take("POST /api/goals/5/drop", droppedGoal, droppedGoal);
+
+    const question = await ask(user, "Drop goal");
+    expect(texts("confirmation-text", question)).toEqual([
+      "Run a half marathon leaves the active list and stays in the records as dropped.",
+    ]);
+    await answer(user, question, "Cancel");
+    await noQuestion();
+    expect(writes()).toEqual([]);
+
+    await answer(user, await ask(user, "Drop goal"), "Drop goal");
+    await noQuestion();
+    await waitFor(() => expect(texts("status-label", cardOf("About"))).toEqual(["Dropped"]));
+    expect(screen.queryByRole("button", { name: "Drop goal" })).toBeNull();
+    expect(router.state.location.pathname).toBe("/goals/5");
+    expect(writes()).toEqual([["POST /api/goals/5/drop", undefined]]);
+  });
+});
+
+describe("deleting the goal", () => {
+  it("asks first, and then opens Goals in place of the goal's address", async () => {
+    const app = await openToChange(goal());
+    const { user, router, server, writes } = app;
+    await goToSettings(app);
+    void router.navigate({ to: "/goals/$goalId", params: { goalId: 5 } });
+    await screen.findByRole("heading", { level: 1, name: "Run a half marathon" });
+    server.answers["DELETE /api/goals/5"] = () => {
+      forget(app);
+      return 204;
+    };
+
+    const question = await ask(user, "Delete goal");
+    expect(texts("confirmation-text", question)).toEqual([
+      "Run a half marathon and its 5 deliverables will be deleted. Their tasks stay as standalone tasks.To keep the goal in the records, drop it instead.",
+    ]);
+    await answer(user, question, "Cancel");
+    await noQuestion();
+    expect(writes()).toEqual([]);
+
+    await answer(user, await ask(user, "Delete goal"), "Delete goal");
+    await screen.findByRole("heading", { level: 1, name: "Goals" });
+    await screen.findByText("No active goals.");
+    expect(router.state.location.pathname).toBe("/goals");
+    expect(writes()).toEqual([["DELETE /api/goals/5", undefined]]);
+
+    router.history.back();
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+  });
+
+  it("can drop it instead, and then stays on its screen", async () => {
+    const { user, router, take, writes } = await openToChange(goal());
+    take("POST /api/goals/5/drop", droppedGoal, droppedGoal);
+
+    await answer(user, await ask(user, "Delete goal"), "Drop goal");
+
+    await waitFor(() => expect(texts("status-label", cardOf("About"))).toEqual(["Dropped"]));
+    expect(router.state.location.pathname).toBe("/goals/5");
+    expect(writes()).toEqual([["POST /api/goals/5/drop", undefined]]);
+  });
+
+  it("can't be asked for twice, and leaves John where he went meanwhile", async () => {
+    const app = await openToChange(goal());
+    const { user, router, queryClient, hold } = app;
+    const release = hold("DELETE /api/goals/5", 204);
+    await answer(user, await ask(user, "Delete goal"), "Delete goal");
+    await noQuestion();
+    const inHeader = all("button", all("page-header")[0]);
+    expect(inHeader.map((element) => element.hasAttribute("disabled"))).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+
+    await goToSettings(app);
+    forget(app);
+    release();
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(router.state.location.pathname).toBe("/settings");
+  });
+
+  it("opens Goals though a dialog about one of its deliverables holds an unsaved change", async () => {
+    const app = await openToChange(goal({ deliverables: [race] }));
+    const { user, hold, pick } = app;
+    const release = hold("DELETE /api/goals/5", 204);
+    await answer(user, await ask(user, "Delete goal"), "Delete goal");
+    await noQuestion();
+    await pick(race.title, "Edit deliverable");
+    await screen.findByRole("dialog", { name: "Edit deliverable" });
+    await user.type(field("Title"), " again");
+
+    forget(app);
+    release();
+    await screen.findByText("No active goals.");
+    expect(app.router.state.location.pathname).toBe("/goals");
+  });
+
+  it("shows the not found screen when no answer came and the goal is gone", async () => {
+    const app = await openToChange(goal());
+    const { user, router, server } = app;
+    server.answers["DELETE /api/goals/5"] = () => {
+      forget(app);
+      return new TypeError("Failed to fetch");
+    };
+    await answer(user, await ask(user, "Delete goal"), "Delete goal");
+
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    await user.click(button("Try again"));
+    await screen.findByRole("heading", { level: 1, name: "Not found" });
+    expect(router.state.location.pathname).toBe("/goals/5");
+    expect(screen.queryByText("Run a half marathon")).toBeNull();
+  });
+});
+
+describe("a change to the goal or a deliverable of it that failed", () => {
+  const drop = {
+    does: "a drop of the goal",
+    start: shoes,
+    write: "POST /api/goals/5/drop",
+    item: "Drop goal" as const,
+  };
+  const removeGoal = {
+    does: "a delete of the goal",
+    start: shoes,
+    write: "DELETE /api/goals/5",
+    item: "Delete goal" as const,
+  };
   const finish = { does: "a finish", start: shoes, write: "POST /api/deliverables/25/finish" };
   const reopen = {
     does: "a reopen",
@@ -652,7 +873,30 @@ describe("a change to a deliverable of the goal that failed", () => {
   const refused = { name: "was refused", answers: true, says: refusal.error };
   const unanswered = (says: string) => ({ name: "got no answer", answers: false, says });
 
-  it.each([
+  it.each<{
+    does: string;
+    name: string;
+    start: DeliverableWithState;
+    write: string;
+    /** The button of the goal's header that asks for it. Without one, it is done to the deliverable. */
+    item?: "Drop goal" | "Delete goal";
+    answers: boolean;
+    says: string;
+  }>([
+    { ...drop, ...refused },
+    {
+      ...drop,
+      ...unanswered(
+        "The server didn't answer, so the goal may already be dropped. Check its status before you drop it again.",
+      ),
+    },
+    { ...removeGoal, ...refused },
+    {
+      ...removeGoal,
+      ...unanswered(
+        "The server didn't answer when you deleted the goal. It is still here, so you can delete it again.",
+      ),
+    },
     { ...finish, ...refused },
     {
       ...finish,
@@ -681,7 +925,9 @@ describe("a change to a deliverable of the goal that failed", () => {
       ? Response.json(refusal, { status: 500 })
       : new TypeError("Failed to fetch");
 
-    if (row.write.startsWith("DELETE")) {
+    if (row.item) {
+      await answer(user, await ask(user, row.item), row.item);
+    } else if (row.write.startsWith("DELETE")) {
       await pick(shoes.title, "Delete deliverable");
       await user.click(await screen.findByRole("button", { name: "Delete deliverable" }));
     } else {
