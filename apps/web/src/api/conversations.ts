@@ -59,14 +59,20 @@ function savedTurn(turn: number, question: string, answer: SavedMessage | undefi
   };
 }
 
-/** Deletes the conversation with this id. It stays pending until what the screen shows is up to date. */
-export function useDeleteConversation() {
+/**
+ * Deletes the conversation with this id. It stays pending until what the screen shows is up to
+ * date. `onDeleted` runs for every one, also when another delete was begun meanwhile.
+ */
+export function useDeleteConversation({ onDeleted }: { onDeleted: (id: number) => void }) {
   const queryClient = useQueryClient();
   const chat = root.useRouteContext({ select: (context) => context.chat });
   return useMutation({
     mutationFn: (id: number) =>
       sendJson(`/api/conversations/${id}`, z.void(), { method: "DELETE" }),
-    onSuccess: (_, id) => chat.forget(id),
+    onSuccess: (_, id) => {
+      chat.forget(id);
+      onDeleted(id);
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: conversationQueries.all() }),
   });
 }

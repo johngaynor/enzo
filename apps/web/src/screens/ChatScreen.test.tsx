@@ -100,6 +100,15 @@ function saved(id: number, turns: SavedTurn[]): ConversationDetail {
   };
 }
 
+/** An answer of the server that comes only when the test gives it. */
+function lateAnswer() {
+  let give: (answer: unknown) => void = () => {};
+  const promise = new Promise<unknown>((resolve) => {
+    give = resolve;
+  });
+  return { answer: () => promise, give: (answer: unknown) => give(answer) };
+}
+
 /** Two saved conversations: 5, and 4 from the day before. */
 const twoSaved: Answers = {
   "/api/conversations": [
@@ -422,6 +431,44 @@ describe("the past conversations", () => {
     expect(await within(conversation()).findByText("By 1 June.")).toBeTruthy();
     expect(within(conversation()).getAllByText("Two.")).toHaveLength(1);
   });
+
+  it("show what was asked on the other device before the next question here", async () => {
+    const { stream, server } = await openChat(twoSaved, "/chat/5");
+    await ask("Why?");
+    server.answers["/api/conversations/5"] = saved(5, [
+      ["How close am I?", finished("3 of 5 are finished.")],
+      ["And by when?", finished("By 1 June.")],
+      ["Why?"],
+    ]);
+    await stream().send({ type: "conversation", id: 5, turn: 3 });
+    await stream().send(done("You planned it so."));
+
+    await within(conversation()).findByText("By 1 June.");
+    const shown = [...(conversation().firstElementChild?.children ?? [])].map(
+      (part) => part.textContent,
+    );
+    expect(shown).toEqual([
+      "How close am I?",
+      "3 of 5 are finished.",
+      "And by when?",
+      "By 1 June.",
+      "Why?",
+      "You planned it so.",
+    ]);
+  });
+
+  it("open also when a new conversation is saved while they load", async () => {
+    const { stream, server, address } = await openChat(twoSaved);
+    const loaded = lateAnswer();
+    server.answers["/api/conversations/5"] = loaded.answer;
+    await ask("What is left?");
+    await userEvent.click(within(side()).getByRole("link", { name: "How close am I?" }));
+    await stream().send({ type: "conversation", id: 7, turn: 1 });
+    loaded.give(twoSaved["/api/conversations/5"]);
+
+    expect(await within(conversation()).findByText("3 of 5 are finished.")).toBeTruthy();
+    expect(address()).toBe("/chat/5");
+  });
 });
 
 describe("deleting a conversation", () => {
@@ -455,7 +502,67 @@ describe("deleting a conversation", () => {
     expect(deleted()).toEqual(["/api/conversations/5"]);
     expect(await screen.findByText(/^Nothing asked yet\./)).toBeTruthy();
     expect(box().value).toBe("");
-    expect(rows()).toEqual([["What are my goals?", "Today"]]);
+    await waitFor(() => expect(rows()).toEqual([["What are my goals?", "Today"]]));
+  });
+
+  it("leads to an empty one also when John asked in another before, which goes on", async () => {
+    const { address, sent, abandoned } = await openChat(
+      { ...twoSaved, "DELETE /api/conversations/4": 204 },
+      "/chat/5",
+    );
+    await ask("What is left?");
+    await userEvent.click(within(side()).getByRole("link", { name: "What are my goals?" }));
+    await within(conversation()).findByText("There are two.");
+    await confirm(await pressBin("What are my goals?"));
+
+    await waitFor(() => expect(address()).toBe("/chat"));
+    expect(await screen.findByText(/^Nothing asked yet\./)).toBeTruthy();
+    expect(abandoned()).toEqual([false]);
+
+    await ask("hello");
+    expect(sent().at(-1)).toEqual({ question: "hello" });
+  });
+
+  it("leaves the open one behind when another is deleted before the server has answered", async () => {
+    const gone = lateAnswer();
+    const { address } = await openChat(
+      {
+        ...twoSaved,
+        "DELETE /api/conversations/5": gone.answer,
+        "DELETE /api/conversations/4": 204,
+      },
+      "/chat/5",
+    );
+    await confirm(await pressBin("How close am I?"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await confirm(await pressBin("What are my goals?"));
+    gone.give(204);
+
+    await waitFor(() => expect(address()).toBe("/chat"));
+  });
+
+  it("doesn't call John back from the conversation that is loading by then", async () => {
+    const gone = lateAnswer();
+    const loaded = lateAnswer();
+    const { address, server } = await openChat(
+      { ...twoSaved, "DELETE /api/conversations/5": gone.answer },
+      "/chat/5",
+    );
+    await userEvent.type(box(), "And by");
+    await confirm(await pressBin("How close am I?"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    server.answers["/api/conversations/4"] = loaded.answer;
+    await userEvent.click(within(side()).getByRole("link", { name: "What are my goals?" }));
+    gone.give(204);
+    // The list is read again once the delete is answered.
+    const listReads = () =>
+      server.requests.filter(({ path }) => path === "/api/conversations").length;
+    await waitFor(() => expect(listReads()).toBe(2));
+    loaded.give(twoSaved["/api/conversations/4"]);
+
+    expect(await within(conversation()).findByText("There are two.")).toBeTruthy();
+    expect(address()).toBe("/chat/4");
+    expect(box().value).toBe("And by");
   });
 
   it("leaves the open one when it is another, and works from the dialog", async () => {

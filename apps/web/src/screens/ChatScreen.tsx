@@ -17,8 +17,8 @@ import {
   Plus,
 } from "@enzo/ui";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
+import { useCallback, useEffect, useState } from "react";
 import { type ChatTurn, EMPTY, useChat } from "../api/chat.ts";
 import { useReachable } from "../api/connection.ts";
 import {
@@ -61,7 +61,8 @@ function Turn({ turn, onAskAgain }: { turn: ChatTurn; onAskAgain?: () => void })
 /**
  * The conversation at the address. The live one shows while its answer is written, and until
  * the server has a later turn, such as one asked on the other device. Otherwise it is the
- * server's copy, which the loader has read.
+ * server's copy, which the loader has read. With no id in the address it is an empty one, or the
+ * one begun there that is about to get its address.
  */
 function useConversation(conversationId: number | undefined) {
   const { chat, live } = useChat();
@@ -71,12 +72,13 @@ function useConversation(conversationId: number | undefined) {
     select: savedConversation,
   });
   const showsLive =
-    conversationId === undefined ||
-    (live.id === conversationId &&
-      (live.turns.at(-1)?.state === "answering" ||
-        saved === undefined ||
-        saved.lastTurn <= live.lastTurn));
-  // There is neither only for a moment, on the way to a new conversation.
+    conversationId === undefined
+      ? live.isNew
+      : live.id === conversationId &&
+        (live.turns.at(-1)?.state === "answering" ||
+          saved === undefined ||
+          saved.lastTurn <= live.lastTurn);
+  // With an address there is neither only for a moment, on the way to a new conversation.
   const conversation = showsLive ? live : (saved ?? EMPTY);
   return { chat, conversation, gone: error instanceof HttpError && error.status === 404 };
 }
@@ -87,9 +89,9 @@ export function ChatScreen() {
   const { chat, conversation, gone } = useConversation(conversationId);
   const { data: conversations } = useSuspenseQuery(conversationQueries.list());
   const navigate = useNavigate();
+  const router = useRouter();
   const reachable = useReachable();
   const { now } = useNow();
-  const remove = useDeleteConversation();
   const { failures, clearFailures, showFailure } = useWriteFailures();
   const [draft, setDraft] = useState("");
   const [listOpen, setListOpen] = useState(false);
@@ -98,10 +100,29 @@ export function ChatScreen() {
     open: false,
   });
 
-  /** The address as it is now, for a delete that is answered after John has moved on. */
-  const openId = useRef(conversationId);
+  /** Whether John is at this conversation's address, and not on the way to another. */
+  const isAt = useCallback(
+    (id: number | undefined) =>
+      router.latestLocation.pathname ===
+      router.buildLocation({ to: "/chat/{-$conversationId}", params: { conversationId: id } })
+        .pathname,
+    [router],
+  );
+
+  const remove = useDeleteConversation({
+    onDeleted: (id) => {
+      if (isAt(id)) {
+        setDraft("");
+        void navigate({
+          to: "/chat/{-$conversationId}",
+          params: { conversationId: undefined },
+          replace: true,
+        });
+      }
+    },
+  });
+
   useEffect(() => {
-    openId.current = conversationId;
     // The router shows a screen it has shown before while its loader runs, so this can come after
     // the loader has found that the conversation is gone.
     chat.remember(gone ? undefined : conversationId);
@@ -110,7 +131,8 @@ export function ChatScreen() {
   // A new conversation gets its address once the server has saved its first question.
   const newId = conversationId === undefined ? conversation.id : undefined;
   useEffect(() => {
-    if (newId !== undefined) {
+    // John may have chosen another screen or conversation that is still loading.
+    if (newId !== undefined && isAt(undefined)) {
       void navigate({
         to: "/chat/{-$conversationId}",
         params: { conversationId: newId },
@@ -118,7 +140,7 @@ export function ChatScreen() {
         resetScroll: false,
       });
     }
-  }, [navigate, newId]);
+  }, [navigate, isAt, newId]);
 
   const { turns } = conversation;
   const last = turns.at(-1);
@@ -134,18 +156,7 @@ export function ChatScreen() {
 
   const deleteConversation = ({ id }: ConversationSummary) =>
     showFailure(
-      remove.mutateAsync(id, {
-        onSuccess: () => {
-          if (openId.current === id) {
-            setDraft("");
-            void navigate({
-              to: "/chat/{-$conversationId}",
-              params: { conversationId: undefined },
-              replace: true,
-            });
-          }
-        },
-      }),
+      remove.mutateAsync(id),
       "The server didn't answer, so the conversation may already be deleted. Check the list before you delete it again.",
     );
 

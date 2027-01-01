@@ -3,7 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import type { Connection } from "./connection.ts";
-import { conversationQueries } from "./conversations.ts";
+import { conversationQueries, savedConversation } from "./conversations.ts";
 import { HttpError, sendForStream, UnreachableError } from "./http.ts";
 
 const root = getRouteApi("__root__");
@@ -30,7 +30,7 @@ export type ChatTurn = {
 
 /** A conversation as the screen shows it, whether it was just asked in or only saved. */
 export type ChatConversation = {
-  /** Tells it from any other, and stays the same when a new one gets its `id`. */
+  /** Stays the same when a new one gets its `id`. Every new one has the same. */
   key: string;
   /** The server's number for it. Unknown until the server answers the first question. */
   id?: number;
@@ -38,6 +38,8 @@ export type ChatConversation = {
   turns: readonly ChatTurn[];
   /** The number of its last turn on the server. A question asked again counts twice there. */
   lastTurn: number;
+  /** Whether it was begun here and hasn't been open at its own address yet. */
+  isNew?: boolean;
 };
 
 /** What shows before anything is asked. */
@@ -94,6 +96,9 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
   };
 
   const remember = (conversationId: number | undefined) => {
+    if (live.isNew && conversationId !== undefined && conversationId === live.id) {
+      show({ ...live, isNew: false });
+    }
     if (conversationId !== lastOpen) {
       lastOpen = conversationId;
       tell();
@@ -143,12 +148,30 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
     show(EMPTY);
   };
 
+  /** Puts the turns that were asked on the other device meanwhile before the one just asked. */
+  const catchUp = async (conversationId: number, turn: number) => {
+    const asked = live.turns.at(-1)?.id;
+    const detail = await queryClient
+      .query(conversationQueries.detail(conversationId))
+      .catch(() => undefined);
+    const last = live.turns.at(-1);
+    if (detail && last && last.id === asked) {
+      const messages = detail.messages.filter((message) => message.turn < turn);
+      show({ ...live, turns: [...savedConversation({ ...detail, messages }).turns, last] });
+    }
+  };
+
   const take = (event: ChatEvent) => {
     switch (event.type) {
-      case "conversation":
+      case "conversation": {
+        const missedSome = event.turn > live.lastTurn + 1;
         show({ ...live, id: event.id, lastTurn: event.turn });
         refresh();
+        if (missedSome) {
+          void catchUp(event.id, event.turn);
+        }
         break;
+      }
       case "text":
         change({ answer: (live.turns.at(-1)?.answer ?? "") + event.text, status: undefined });
         break;
@@ -176,7 +199,11 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
       status: WORKING,
       state: "answering",
     };
-    show({ ...conversation, turns: [...conversation.turns, turn] });
+    show({
+      ...conversation,
+      turns: [...conversation.turns, turn],
+      isNew: conversation.id === undefined,
+    });
 
     try {
       const body: ChatQuestion = { conversationId: conversation.id, question };
@@ -209,7 +236,8 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
       return () => listeners.delete(listener);
     },
     send: (question, conversation) => {
-      if (!current || conversation.key !== live.key) {
+      // Two new ones have the same key, and only one of them can be without an id.
+      if (!current || conversation.key !== live.key || conversation.id !== live.id) {
         void ask(conversation, question);
       }
     },
