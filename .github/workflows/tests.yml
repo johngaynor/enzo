@@ -16,5 +16,4 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - uses: extractions/setup-just@v4
-      - run: just lint
       - run: just test

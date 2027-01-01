@@ -1,8 +1,11 @@
 # Enzo's commands. `just test` is what hive and the pull request check run.
 
-# Install, check the types, then run the tests. With no areas, all of them run.
+# Install, check formatting, lint rules and the import rules between packages,
+# check the types, then run the tests. The lint and the types cover the whole
+# repo, whatever the areas. With no areas, all of the tests run.
 # Areas: web, server, ui, shared. Example: `just test server shared`.
 test *areas: install
+    npm run lint
     npm run typecheck
     npx --no-install vitest run {{ if areas == "" { "" } else { "--project " + replace(areas, " ", " --project ") } }}
 
