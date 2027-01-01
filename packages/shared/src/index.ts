@@ -91,6 +91,8 @@ export {
   type QuarterlySnapshot,
   type QuarterlySnapshotContent,
   QuarterlySnapshotContentSchema,
+  type QuarterlySnapshotQuarters,
+  QuarterlySnapshotQuartersSchema,
   QuarterlySnapshotSchema,
   type Snapshot,
   SnapshotSchema,
