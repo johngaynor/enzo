@@ -105,7 +105,10 @@ export const WeeklySnapshotSchema = z.object({
 });
 export type WeeklySnapshot = z.infer<typeof WeeklySnapshotSchema>;
 
-/** What a monthly snapshot shows: what was due in the month, and how much of it was delivered. */
+/**
+ * What a monthly snapshot shows: what was due in the month, how much of it was delivered,
+ * and the due dates moved in it.
+ */
 export const MonthlySnapshotContentSchema = z.object({
   counts: z.object({
     /** How many deliverables are due in the month. */
@@ -119,6 +122,18 @@ export const MonthlySnapshotContentSchema = z.object({
       dueDate: DaySchema,
       /** `null` for one that wasn't finished by the end of the month. */
       finishedOn: DaySchema.nullable(),
+    }),
+  ),
+  /**
+   * Each deliverable whose due date was moved in the month, later or earlier, once, by
+   * start date and then id. It needn't be due in the month. One put back isn't there.
+   */
+  dueDatesMoved: z.array(
+    TitledSchema.extend({
+      /** The due date as the month began, or its first one if it was added later. */
+      from: DaySchema,
+      /** The due date as the month ended, or now in the month in progress. */
+      to: DaySchema,
     }),
   ),
 });
