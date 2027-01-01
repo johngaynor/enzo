@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { dayAndTime, dayRange, quarterOf, shortDay, weekdayDay } from "./days.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  dayAndTime,
+  dayRange,
+  momentWithYear,
+  quarterOf,
+  shortDay,
+  slipBetween,
+  weekdayDay,
+} from "./days.ts";
 
 describe("shortDay", () => {
   it.each([
@@ -44,6 +52,37 @@ describe("dayAndTime", () => {
     { moment: new Date(2026, 11, 31, 12, 0), shown: "Thu 31 Dec 2026, 12:00" },
   ])("writes $moment as $shown in 2027", ({ moment, shown }) => {
     expect(dayAndTime(moment, "2027-03-10")).toBe(shown);
+  });
+});
+
+describe("momentWithYear", () => {
+  it.each([
+    { moment: new Date(2026, 11, 6, 19, 42), shown: "6 Dec 2026, 19:42" },
+    { moment: new Date(2027, 2, 14, 9, 5), shown: "14 Mar 2027, 09:05" },
+  ])("writes $moment as $shown", ({ moment, shown }) => {
+    expect(momentWithYear(moment)).toBe(shown);
+  });
+});
+
+describe("slipBetween", () => {
+  // Where the clocks go forward on 14 March 2027, so that day has 23 hours.
+  beforeEach(() => {
+    vi.stubEnv("TZ", "America/New_York");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    { from: "2027-04-14", to: "2027-04-28", slip: "+14 days" },
+    { from: "2027-04-14", to: "2027-04-15", slip: "+1 day" },
+    { from: "2027-04-14", to: "2027-04-13", slip: "−1 day" },
+    { from: "2027-04-14", to: "2027-04-07", slip: "−7 days" },
+    { from: "2026-12-31", to: "2027-01-02", slip: "+2 days" },
+    { from: "2027-03-14", to: "2027-03-15", slip: "+1 day" },
+    { from: "2027-03-21", to: "2027-03-07", slip: "−14 days" },
+  ])("is $slip from $from to $to", ({ from, to, slip }) => {
+    expect(slipBetween(from, to)).toBe(slip);
   });
 });
 

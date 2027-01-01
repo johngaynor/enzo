@@ -22,6 +22,10 @@ export {
   type CountListCount,
   type CountListProps,
 } from "./components/count-list/CountList.tsx";
+export {
+  DateChangeRow,
+  type DateChangeRowProps,
+} from "./components/date-change-row/DateChangeRow.tsx";
 export { DatePicker, type DatePickerProps } from "./components/date-picker/DatePicker.tsx";
 export { DayBars, type DayBarsDay, type DayBarsProps } from "./components/day-bars/DayBars.tsx";
 export {

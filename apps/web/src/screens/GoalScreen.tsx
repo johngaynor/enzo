@@ -4,6 +4,7 @@ import {
   CardBody,
   ChevronRight,
   Columns,
+  DateChangeRow,
   DetailList,
   EmptyState,
   LabelledText,
@@ -15,18 +16,18 @@ import {
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { goalQueries } from "../api/goals.ts";
-import { weekdayDay } from "../days.ts";
+import { momentWithYear, shortDay, slipBetween, weekdayDay } from "../days.ts";
 import { DeliverableRow } from "./DeliverableRow.tsx";
 import { paces } from "./statuses.ts";
 
 const route = getRouteApi("/goals/$goalId");
 
-/** One goal, to read: its deliverables, and what it is and how it stands beside them. */
+/** One goal, to read: its deliverables, and beside them what it is, how it stands and how its target date has moved. */
 export function GoalScreen() {
   const { goalId } = route.useParams();
   const { data: goal } = useSuspenseQuery(goalQueries.detail(goalId));
   const today = dayOf(route.useRouteContext({ select: (context) => context.now })());
-  const { title, why, targetDate, status, progress, pace, deliverables } = goal;
+  const { title, why, targetDate, status, progress, pace, deliverables, dateChanges } = goal;
 
   const about = (
     <Card
@@ -50,6 +51,25 @@ export function GoalScreen() {
     </Card>
   );
 
+  const moves = (
+    <Card title="Date changes">
+      {dateChanges.length > 0 ? (
+        <List>
+          {dateChanges.map(({ id, oldDate, newDate, changedAt }) => (
+            <DateChangeRow
+              key={id}
+              text={`Target date moved from ${shortDay(oldDate, today)} to ${shortDay(newDate, today)}.`}
+              slip={slipBetween(oldDate, newDate)}
+              time={`Changed ${momentWithYear(new Date(changedAt))}`}
+            />
+          ))}
+        </List>
+      ) : (
+        <EmptyState>The target date has not moved.</EmptyState>
+      )}
+    </Card>
+  );
+
   return (
     <>
       <PageHeader
@@ -62,7 +82,15 @@ export function GoalScreen() {
           </>
         }
       />
-      <Columns keepSide side={about}>
+      <Columns
+        keepSide
+        side={
+          <>
+            {about}
+            {moves}
+          </>
+        }
+      >
         {deliverables.length > 0 ? (
           <Card title="Deliverables" caption={`${progress.finished} of ${progress.total} finished`}>
             <List>

@@ -58,6 +58,20 @@ export function dayAndTime(moment: Date, today: Day): string {
   return `${weekdayDay(dayOf(moment), today)}, ${timeOf(moment)}`;
 }
 
+/** A moment's day and time, always with the year, such as "6 Dec 2026, 19:42". */
+export function momentWithYear(moment: Date): string {
+  const day = dayOf(moment);
+  return `${Number(day.slice(8))} ${months[monthIndex(day)]} ${yearOf(day)}, ${timeOf(moment)}`;
+}
+
+/** How far a date moved from one day to another, signed: "+14 days", "+1 day" or "−7 days". */
+export function slipBetween(from: Day, to: Day): string {
+  // A day alone is read as midnight in UTC, where every day has 24 hours.
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+  const count = Math.abs(days);
+  return `${days < 0 ? "−" : "+"}${count} ${count === 1 ? "day" : "days"}`;
+}
+
 /** The calendar quarter that a day is in, such as "Quarter 1, 2027". */
 export function quarterOf(day: Day): string {
   return `Quarter ${quarterNumber(day)}, ${yearOf(day)}`;
