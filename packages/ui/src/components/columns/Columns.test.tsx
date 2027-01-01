@@ -40,6 +40,12 @@ describe("Columns", () => {
     expect(main).not.toContain("hidden");
   });
 
+  it("has the main column alone when there is nothing for the side", () => {
+    const html = renderToStaticMarkup(<Columns>Tasks</Columns>);
+    const [, main] = html.match(/^<div[^>]*><div class="([^"]*)">Tasks<\/div><\/div>$/) ?? [];
+    expect(main?.split(" ")).toEqual(expect.arrayContaining(["flex-col", "gap-4"]));
+  });
+
   it("keeps the side column on the phone with keepSide", () => {
     const { side } = renderClasses(true);
     expect(side).toEqual(expect.arrayContaining(["flex", "min-w-0"]));

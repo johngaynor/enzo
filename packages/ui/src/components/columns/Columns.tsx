@@ -2,8 +2,11 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../../lib/cn.ts";
 
 export type ColumnsProps = ComponentProps<"div"> & {
-  /** Secondary facts. Without `keepSide` the phone drops this column, so nothing may be only here. */
-  side: ReactNode;
+  /**
+   * Secondary facts. Without `keepSide` the phone drops this column, so nothing may be only here.
+   * Without any, the main column stands alone.
+   */
+  side?: ReactNode;
   /** Keeps the side column on the phone, below the main one. */
   keepSide?: boolean;
 };
@@ -21,11 +24,16 @@ export function Columns({ side, keepSide = false, children, className, ...props 
       {...props}
     >
       <div className="flex min-w-0 grow-999 basis-130 flex-col gap-4">{children}</div>
-      <aside
-        className={cn("min-w-0 grow basis-75 flex-col gap-4", keepSide ? "flex" : "hidden md:flex")}
-      >
-        {side}
-      </aside>
+      {side ? (
+        <aside
+          className={cn(
+            "min-w-0 grow basis-75 flex-col gap-4",
+            keepSide ? "flex" : "hidden md:flex",
+          )}
+        >
+          {side}
+        </aside>
+      ) : null}
     </div>
   );
 }
