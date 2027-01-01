@@ -22,6 +22,7 @@ import { settingRoutes } from "./routes/settings.ts";
 import { snapshotRoutes } from "./routes/snapshots.ts";
 import { stressRatingRoutes } from "./routes/stressRatings.ts";
 import { taskRoutes } from "./routes/tasks.ts";
+import { workSessionRoutes } from "./routes/workSessions.ts";
 
 export type AppOptions = {
   /** The database, already opened and migrated. The app closes it when it closes. */
@@ -78,6 +79,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(deliverableRoutes, { prefix: "/api/deliverables", db, now });
   await app.register(taskRoutes, { prefix: "/api/tasks", db, now });
   await app.register(dayRoutes, { prefix: "/api/days", db, now });
+  await app.register(workSessionRoutes, { prefix: "/api/work-sessions", db, now });
   await app.register(stressRatingRoutes, { prefix: "/api/stress-ratings", db, now });
   await app.register(snapshotRoutes, { prefix: "/api/snapshots", db, now });
   await app.register(settingRoutes, { prefix: "/api/settings", db });
