@@ -2,6 +2,7 @@ import { Ban, Check, Circle, CircleCheck, type LucideIcon, TriangleAlert, X } fr
 import { cn } from "../../lib/cn.ts";
 
 type Status =
+  | "active"
   | "on-pace"
   | "off-pace"
   | "upcoming"
@@ -15,6 +16,7 @@ type Status =
 
 /** How each status looks. RULES.md says when to use each. */
 const looks: Record<Status, { word: string; icon: LucideIcon | "ring"; color: string }> = {
+  active: { word: "Active", icon: Circle, color: "text-muted-foreground" },
   "on-pace": { word: "On pace", icon: CircleCheck, color: "text-state-on-track" },
   "off-pace": { word: "Off pace", icon: TriangleAlert, color: "text-state-off-track" },
   upcoming: { word: "Upcoming", icon: Circle, color: "text-muted-foreground" },
