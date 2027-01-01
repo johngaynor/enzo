@@ -48,7 +48,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs, menus, toasts and navigation items, `rounded-sm` for checkboxes, badges and chart bars, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-lg` for buttons, inputs, menus, toasts and navigation items, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
 - `rounded-md` is for a choice inside Tabs or a select's list, and an item in a menu. `shadow-ring` is the thin edge of the picked one in Tabs.
 - Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`.
 
@@ -93,8 +93,12 @@ Puts the navigation around a screen: a rail on the left from 768px wide, and a t
 Groups a screen's content under a heading.
 
 - **`title`** is a short name in sentence case, such as "Tasks". Leave it out only when the page title already names the content.
+- **A `title` that is a link** is a plain link element with no class. The card gives it an underline on hover and the focus ring.
 - **`caption`** is a count, a date or a `FrozenMark`, such as "2 of 6 done". It is never an action.
+- **`status`** is a `StatusLabel`, which stands after the caption. Leave it out when the thing has no status.
 - **Text and other loose content go in a `CardBody`,** which has the card's padding.
+- **A `CardNote`** is a muted paragraph in a `CardBody`, for the thing's context in John's own words, such as a goal's why.
+- **Several cards of one kind go in a `CardGrid`,** such as the active goals. It sets them side by side where each has at least 480px, and in one column otherwise. Cards of different kinds go one under the other, without it.
 - **A list goes straight into the card,** so that its lines run the full width.
 - Never put a card in a card.
 - Its shadow is `shadow-raised`, never `shadow-overlay`.
@@ -152,7 +156,7 @@ Says what state something is in, by an icon and its word. The caller says which 
 
 Shows one task, deliverable or goal in a list. A `ListRow` always sits inside a `List`, which draws the hairlines.
 
-- **`title`** is the thing's name, as text or a link. A long one wraps.
+- **`title`** is the thing's name, as text or a link. A long one wraps. A link is a plain link element with no class, and the row gives it an underline on hover and the focus ring.
 - **`detail`** is one line of context, such as "Carried over 1 time", or a `ProgressBar`.
 - **`before`** is for a drag handle and a checkbox. **`after`** is for a button or a status. The caller brings these controls, and each works by keyboard and is named after its row: "Move Run 6 miles".
 - **`finished`** mutes the title. It is never the only sign, so the row's box is checked too, or its status says so.

@@ -1,6 +1,7 @@
 import { cva } from "class-variance-authority";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../../lib/cn.ts";
+import { titleLink } from "../../lib/titleLink.ts";
 
 export type ListProps = ComponentProps<"ul">;
 
@@ -13,7 +14,7 @@ export function List({ className, ...props }: ListProps) {
  * The title's two looks. They don't go through `cn`, which takes `text-ui` for
  * a colour and drops it when a text colour follows.
  */
-const titleVariants = cva("text-ui wrap-anywhere", {
+const titleVariants = cva(["text-ui wrap-anywhere", titleLink], {
   variants: {
     finished: {
       false: "font-medium text-foreground",
