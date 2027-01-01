@@ -17,7 +17,7 @@ import {
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { Fragment } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { goalQueries } from "../api/goals.ts";
 import { taskQueries, useCompleteTask, useReopenTask } from "../api/tasks.ts";
@@ -64,12 +64,22 @@ export function DeliverableScreen() {
   const { deliverableId } = route.useParams();
   const { data: deliverable } = useSuspenseQuery(deliverableQueries.detail(deliverableId));
   // Not the detail's own, since a write to a task changes the cached lists of tasks.
-  const { data: tasks } = useSuspenseQuery(taskQueries.deliverable(deliverableId));
+  const { data: tasks, refetch } = useSuspenseQuery(taskQueries.deliverable(deliverableId));
   const { data: goals } = useSuspenseQuery(goalQueries.list());
   const { data: deliverables } = useSuspenseQuery(deliverableQueries.list());
   const today = dayOf(useNow().now);
   const { goalId, title, state, startDate, dueDate, finishedOn, notes } = deliverable;
   const done = tasks.filter(({ doneOn }) => doneOn !== null).length;
+
+  // While the screen is open, the day can change, and the server then carries over what was
+  // left open. Checked off with the day it had before, a task would count for that day.
+  const readOn = useRef(today);
+  useEffect(() => {
+    if (readOn.current !== today) {
+      readOn.current = today;
+      void refetch();
+    }
+  }, [today, refetch]);
 
   const { addFailure, failuresIn, clearFailures } = useCardFailures<"tasks">();
   const failures = <CardFailures failures={failuresIn("tasks")} />;

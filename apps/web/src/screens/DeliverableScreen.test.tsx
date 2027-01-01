@@ -540,6 +540,25 @@ describe("checking a deliverable's task off", () => {
 
   const carried = { ...run7, carryOverCount: 1 };
 
+  it("counts one left open overnight for the day it was carried over to", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let clock = new Date(2027, 0, 14, 23, 59, 30);
+    const { server } = await openDeliverable(deliverable(), [run7], () => clock);
+    server.answers["/api/tasks"] = [{ ...carried, day: "2027-01-15" }];
+    server.answers[`POST /api/tasks/${run7.id}/complete`] = never;
+
+    clock = new Date(2027, 0, 15, 0, 0, 30);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    await waitFor(() => expect(groups()).toEqual([["Planned", ["Run 7 miles, Fri 15 Jan"]]]));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Run 7 miles" }));
+
+    await waitFor(() =>
+      expect(server.requests.filter(({ method }) => method === "POST")).toMatchObject([
+        { body: { day: "2027-01-15" } },
+      ]),
+    );
+  });
+
   it.each([
     { on: "the deliverable", opened: "/", pressedAt: "/deliverables/34", shownAt: "/" },
     { on: "Today", opened: "/deliverables/34", pressedAt: "/", day: "Thu 14 Jan" },
