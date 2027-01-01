@@ -32,7 +32,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status.
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
-- **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected".
+- **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
 - **Data is ink.** One series is `mark` on `mark-muted`. `baseline-band` is your own usual range, `tick` draws scales, and `needle` is the one position mark on a chart. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
 - **`border` is a decorative hairline.** `input` is the edge of a control.
 
@@ -48,7 +48,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs, menus, toasts, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow or a detail list, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-lg` for buttons, inputs, menus, toasts, notes, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow or a detail list, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
 - `rounded-md` is for a choice inside Tabs or a select's list, and an item in a menu. `shadow-ring` is the thin edge of the picked one in Tabs.
 - Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`, and a lifted row has `shadow-raised`.
 
@@ -116,6 +116,15 @@ Says that a card or a screen has nothing to show.
 - **A card whose content can't be shown any more uses it too,** such as for a day that is frozen: "Yesterday is frozen. Nothing here can be changed." Its action is a link to where the content is now, such as "Open daily snapshot".
 - **A screen that is loading or has failed uses it too.** Loading says "Loading…" and has no `PageHeader`. A failed screen says the error's own message, with "Try again" as its action.
 
+### Note
+
+Says how a screen works right now, where John would otherwise not know, such as until when yesterday can be changed.
+
+- **One or two plain sentences** of text, each with a full stop: "Yesterday stays open until 12:00 today, then it is frozen."
+- **It goes under the `PageHeader`,** above the cards and never in one, first in the main column of a `Columns`. A screen has one at most.
+- **Leave it out once it is no longer true,** such as when the day is frozen.
+- **For what went wrong** use an `ErrorMessage`, and for what the app just did a toast.
+
 ### FullPageMessage
 
 Says why no screen can be shown, in the centre of the whole window. The one use today is when the Mac Studio can't be reached.
@@ -145,7 +154,7 @@ Splits a screen into what it is for, in the main column, and secondary facts at 
 - **The phone drops the side column,** below 768px, so nothing may be only there. Whatever is in it must also be reachable elsewhere.
 - **`keepSide`** keeps it on the phone, below the main column. Use it where the side column holds what is nowhere else, such as the About card of a goal.
 - On a wider window the side column sits to the right of the main one, or below it where both don't fit.
-- A screen with nothing for the side doesn't use it.
+- **Leave out `side` when there is nothing for it.** The main column then stands alone, which sets a `Note` close above the card it is about. A screen that needs neither doesn't use it.
 
 ### Status label
 
@@ -169,6 +178,15 @@ Shows one task, deliverable or goal in a list. A `ListRow` always sits inside a 
 - **`afterWide`** is for a button before those in `after`, such as "Plan for today". The phone drops it, below 768px, so what it does must also be in the row's menu.
 - **A drag handle** comes from a `SortableList`, never from the caller.
 - **`finished`** mutes the title. It is never the only sign, so the row's box is checked too, or its status says so.
+
+### Date change row
+
+Shows one time that a date was changed, such as a goal's target date: what moved and how far, over when.
+
+- **It goes in a `List`,** one row for each change. Nothing in it can be pressed. For a task, deliverable or goal, use a list row.
+- **`text`** is one sentence with both dates and a full stop: "Target date moved from 14 Mar to 28 Mar."
+- **`slip`** is how far it moved in days, always signed: "+14 days", "+1 day", or "−7 days" for an earlier date, with a minus sign and not a hyphen. It is a fact in the normal text colour, whichever way the date moved, and never takes a state colour.
+- **`time`** is when it was changed, always with its year: "Changed 6 Dec 2026, 19:42".
 
 ### Sortable list
 

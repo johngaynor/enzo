@@ -18,18 +18,20 @@ import {
   FrozenMark,
   List,
   ListRow,
+  Note,
   PageHeader,
 } from "@enzo/ui";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { snapshotQueries } from "../api/snapshots.ts";
-import { taskQueries } from "../api/tasks.ts";
+import { type TaskCheckOff, taskQueries, useCompleteTask, useReopenTask } from "../api/tasks.ts";
 import { dayAndTime, weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
 import { CardFailures, useCardFailures } from "./cardFailures.tsx";
 import { useTaskMenu } from "./useTaskMenu.tsx";
+import { writeFailed } from "./writeFailed.ts";
 
 /** Where a task on yesterday's list is now, or nothing when it is on no other. */
 function whereNow({ state, day }: DayTask, yesterday: Day, today: Day): string | undefined {
@@ -67,8 +69,8 @@ function SoFarCard({ snapshot, today }: { snapshot: DailySnapshot; today: Day })
 }
 
 /**
- * Yesterday's tasks as that day sees them, to edit, move or delete, with its
- * counts so far at the side, until the server says that the day is frozen.
+ * Yesterday's tasks as that day sees them, to check off, edit, move or delete, with
+ * its counts so far at the side, until the server says that the day is frozen.
  */
 export function YesterdayScreen() {
   const { now } = useNow();
@@ -89,15 +91,37 @@ export function YesterdayScreen() {
     }
   }, [isOpen, yesterday, now, refetch]);
 
-  // The screen shows one card at a time, and each says what failed.
-  const { addFailure, failuresIn, clearFailures } = useCardFailures<"tasks">();
-  const failures = <CardFailures failures={failuresIn("tasks")} />;
+  // The screen shows one card at a time, and each says what failed. A failure is kept by the
+  // day it was for: at midnight the screen moves on to the next, whose card says nothing of it.
+  const { addFailure, failuresIn, clearFailures } = useCardFailures<Day | null>();
+  const failures = <CardFailures failures={failuresIn(yesterday)} frozen={!isOpen} />;
+  const addCheckFailure = (
+    error: Error,
+    { task, day }: TaskCheckOff,
+    did: "checked off" | "reopened",
+  ) =>
+    addFailure(
+      day,
+      writeFailed(error, task.title, did),
+      writeFailed(error, task.title, did, "daily snapshot"),
+    );
+  const complete = useCompleteTask({
+    onFailed: (error, input) => addCheckFailure(error, input, "checked off"),
+  });
+  const reopen = useReopenTask({
+    onFailed: (error, input) => addCheckFailure(error, input, "reopened"),
+  });
+  // The day that showed at the last write from the menu, which isn't told of it.
+  const menuDay = useRef(yesterday);
   const { menuOf, dialogs } = useTaskMenu({
     today,
     deliverables,
     frozen: !isOpen,
-    onWrite: clearFailures,
-    onFailed: (line) => addFailure("tasks", line),
+    onWrite: () => {
+      clearFailures();
+      menuDay.current = yesterday;
+    },
+    onFailed: (line) => addFailure(menuDay.current, line),
   });
 
   let content = (
@@ -115,7 +139,17 @@ export function YesterdayScreen() {
               .filter(Boolean)
               .join(" · ")}
             finished={task.state === "done"}
-            before={<Checkbox label={task.title} checked={task.state === "done"} disabled />}
+            before={
+              <Checkbox
+                label={task.title}
+                checked={task.state === "done"}
+                disabled={task.state === "moved"}
+                onCheckedChange={(checked) => {
+                  clearFailures();
+                  (checked ? complete : reopen).mutate({ task, day: yesterday, today });
+                }}
+              />
+            }
             after={menuOf(task)}
           />
         ))}
@@ -172,11 +206,14 @@ export function YesterdayScreen() {
         }
       />
       {dialogs}
-      {soFar ? (
-        <Columns side={<SoFarCard snapshot={soFar} today={today} />}>{content}</Columns>
-      ) : (
-        content
-      )}
+      <Columns side={soFar && <SoFarCard snapshot={soFar} today={today} />}>
+        {isOpen && tasks.length > 0 ? (
+          <Note>
+            {`Yesterday stays open until 12:00 today, then it is frozen. A task checked off here counts for ${weekdayDay(yesterday, today)} and leaves today's list.`}
+          </Note>
+        ) : null}
+        {content}
+      </Columns>
     </>
   );
 }

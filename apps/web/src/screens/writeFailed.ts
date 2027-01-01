@@ -1,14 +1,17 @@
 import { UnreachableError } from "../api/http.ts";
 
+/** What shows whether a write with no answer was saved: a part of the screen, or what it links to. */
+type ShownBy = "list" | "box" | "daily snapshot";
+
 /**
  * What couldn't be done, and why: what John `did`, such as "reopened Run 6 miles", how
- * it `failed`, and the part of the screen that shows how it is now.
+ * it `failed`, and what shows how it is now.
  */
 export function failureLine(
   error: Error,
   did: string,
   failed: string,
-  shownBy: "list" | "box" = "list",
+  shownBy: ShownBy = "list",
 ): string {
   // This is read once the server is back. What was sent may have reached it, and only its answer been lost.
   return error instanceof UnreachableError
@@ -21,6 +24,7 @@ export function writeFailed(
   error: Error,
   title: string,
   done: "checked off" | "reopened" | "moved" | "changed" | "deleted",
+  shownBy?: ShownBy,
 ): string {
-  return failureLine(error, `${done} ${title}`, `${title} couldn't be ${done}`);
+  return failureLine(error, `${done} ${title}`, `${title} couldn't be ${done}`, shownBy);
 }
