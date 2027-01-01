@@ -22,6 +22,7 @@ export default defineConfig({
   server: {
     // In development the web app runs by itself and hands /api to the server.
     // Don't set changeOrigin: the server checks that Origin and Host agree.
-    proxy: { "/api": "http://127.0.0.1:4317" },
+    // The port is the one in the server's `dev` script. The real server has 4317.
+    proxy: { "/api": "http://127.0.0.1:4318" },
   },
 });
