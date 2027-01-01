@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { renderApp } from "../test/renderApp.tsx";
 
-const answers = { "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true } };
+const answers = {
+  "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+  "/api/goals": [],
+};
 const nothingYet = "Nothing to show here yet.";
 
 // Two navigations share the name "Main", and jsdom shows them both, since it
@@ -37,7 +40,6 @@ describe("the placeholder screens", () => {
   it.each([
     { path: "/", title: "Today", requests: 1 },
     { path: "/yesterday", title: "Yesterday", requests: 0 },
-    { path: "/goals", title: "Goals", requests: 0 },
     { path: "/goals/12", title: "Goal", requests: 0 },
     { path: "/deliverables/34", title: "Deliverable", requests: 0 },
     { path: "/timeline", title: "Timeline", requests: 0 },

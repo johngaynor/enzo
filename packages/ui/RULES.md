@@ -48,7 +48,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs, menus, toasts and navigation items, `rounded-sm` for checkboxes, badges and chart bars, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-lg` for buttons, inputs, menus, toasts and navigation items, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
 - `rounded-md` is for a choice inside Tabs or a select's list, and an item in a menu. `shadow-ring` is the thin edge of the picked one in Tabs.
 - Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`.
 
@@ -93,8 +93,12 @@ Puts the navigation around a screen: a rail on the left from 768px wide, and a t
 Groups a screen's content under a heading.
 
 - **`title`** is a short name in sentence case, such as "Tasks". Leave it out only when the page title already names the content.
+- **A `title` that is a link** is a plain link element with no class. The card gives it an underline on hover and the focus ring.
 - **`caption`** is a count, a date or a `FrozenMark`, such as "2 of 6 done". It is never an action.
+- **`status`** is a `StatusLabel`, which stands after the caption. Leave it out when the thing has no status.
 - **Text and other loose content go in a `CardBody`,** which has the card's padding.
+- **A `CardNote`** is a muted paragraph in a `CardBody`, for the thing's context in John's own words, such as a goal's why.
+- **Several cards of one kind go in a `CardGrid`,** such as the active goals. It sets them side by side where each has at least 480px, and in one column otherwise. Cards of different kinds go one under the other, without it.
 - **A list goes straight into the card,** so that its lines run the full width.
 - Never put a card in a card.
 - Its shadow is `shadow-raised`, never `shadow-overlay`.
@@ -152,7 +156,7 @@ Says what state something is in, by an icon and its word. The caller says which 
 
 Shows one task, deliverable or goal in a list. A `ListRow` always sits inside a `List`, which draws the hairlines.
 
-- **`title`** is the thing's name, as text or a link. A long one wraps.
+- **`title`** is the thing's name, as text or a link. A long one wraps. A link is a plain link element with no class, and the row gives it an underline on hover and the focus ring.
 - **`detail`** is one line of context, such as "Carried over 1 time", or a `ProgressBar`.
 - **`before`** is for a drag handle and a checkbox. **`after`** is for a button or a status. The caller brings these controls, and each works by keyboard and is named after its row: "Move Run 6 miles".
 - **`finished`** mutes the title. It is never the only sign, so the row's box is checked too, or its status says so.
@@ -196,7 +200,7 @@ Shows what runs when over a few months, such as a quarter, and where today falls
 - **Use it for things with a first and a last day,** such as deliverables. For how many are finished, use a progress bar.
 - **It goes straight into a `Card`,** not in a `CardBody`, since it has padding of its own.
 - **`label`** says what the timeline shows, such as "Deliverables by date". Only a screen reader hears it. **`heading`** is the text over the names, such as "Deliverables".
-- **Days are text** in the form `2027-03-10`. `from`, `to` and a bar's `start` and `end` are all included. The screen makes sure that each is a real day and that none ends before it starts.
+- **Days are text** in the form `2027-03-10`. `from`, `to` and a bar's `start` and `end` are all included. The screen makes sure that each, and a bar's `movedFrom`, is a real day and that none ends before it starts.
 - **`today`** comes from the screen. It is marked by a `needle` line with its day, and not at all when it is outside the range.
 - **A row's `name`** is text or a link, on one line. A long one is cut, and the whole name must show where the link goes.
 - **`status`** is a `StatusLabel`. The phone hides it, so nothing may be only there.
@@ -205,6 +209,7 @@ Shows what runs when over a few months, such as a quarter, and where today falls
 - **A bar with no `state`** is a thin `tick` line. Use it for the span of a group. Neither the line nor what a screen reader hears says how the group is doing, and the phone hides its `status`, so the screen must say that somewhere else too, such as on the page that the name links to.
 - **A row's `target`** is the one day that it is meant to be reached, such as a goal's target date. It is an ink diamond at the end of that day, and isn't drawn when the day is outside the range. The legend names it when a row has one.
 - **`level`** is for a list in two levels, such as goals over their deliverables: `group` for a row that heads the ones under it, and `item` for each of those. Leave it out where no row heads another. It is only a look, so a screen reader hears one flat list.
+- **A bar's `movedFrom`** is the day it was due before its due date moved. It is an ink tick at the end of that day, heard after the bar's days and named in the legend. Leave it out when the date never moved.
 - **A bar that runs past the range is cut,** with square corners. One outside it isn't drawn, and its row stays.
 - On a narrow window it scrolls sideways inside itself, names included.
 

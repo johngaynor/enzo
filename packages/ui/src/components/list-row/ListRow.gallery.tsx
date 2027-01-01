@@ -4,6 +4,7 @@ import type { GalleryEntry } from "../../gallery/entry.ts";
 import { Button } from "../button/Button.tsx";
 import { Checkbox } from "../checkbox/Checkbox.tsx";
 import { ProgressBar } from "../progress-bar/ProgressBar.tsx";
+import { StatusLabel } from "../status-label/StatusLabel.tsx";
 import { List, ListRow } from "./ListRow.tsx";
 
 /** A task's row with its controls, which the caller of `ListRow` brings. */
@@ -48,6 +49,11 @@ export const listRowGallery: GalleryEntry = {
             <ListRow
               title="Run a half marathon"
               detail={<ProgressBar done={2} total={5} label="Deliverables finished" />}
+            />
+            <ListRow
+              title={<a href="#kitchen">Repaint the kitchen</a>}
+              detail="by 28 Feb · 5 of 5"
+              after={<StatusLabel status="achieved" />}
             />
           </List>
         </div>

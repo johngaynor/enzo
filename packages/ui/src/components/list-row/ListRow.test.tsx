@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { titleLink } from "../../lib/titleLink.ts";
 import { ListRow } from "./ListRow.tsx";
 
 /** The class of the part with this `data-slot`, or undefined when the part isn't there. */
@@ -47,10 +48,28 @@ describe("ListRow", () => {
   });
 
   it.each([
-    { finished: false, look: "text-ui wrap-anywhere font-medium text-foreground" },
-    { finished: true, look: "text-ui wrap-anywhere font-normal text-muted-foreground" },
+    { finished: false, look: "font-medium text-foreground" },
+    { finished: true, look: "font-normal text-muted-foreground" },
   ])("shows the title as $look when finished is $finished", ({ finished, look }) => {
     const html = renderToStaticMarkup(<ListRow title="Run 6 miles" finished={finished} />);
-    expect(classOf(html, "list-row-title")).toBe(look);
+    // React escapes the & of the link's class names.
+    expect(classOf(html, "list-row-title")?.replaceAll("&amp;", "&")).toBe(
+      `text-ui wrap-anywhere ${titleLink} ${look}`,
+    );
+  });
+
+  it("gives a link in its title an underline, the focus ring and a finger's target", () => {
+    const html = renderToStaticMarkup(<ListRow title={<a href="#goal">Run 6 miles</a>} />);
+    const title = classOf(html, "list-row-title")?.replaceAll("&amp;", "&").split(" ");
+    expect(title).toEqual(
+      expect.arrayContaining([
+        "[&_a]:hover:underline",
+        "[&_a]:focus-visible:ring-2",
+        "[&_a]:focus-visible:ring-ring",
+        // A minimum height does nothing on an inline link, so the display is part of it.
+        "pointer-coarse:[&_a]:inline-flex",
+        "pointer-coarse:[&_a]:min-h-11",
+      ]),
+    );
   });
 });
