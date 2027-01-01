@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Made by `just agent-install` from the template in Enzo's repo. Change it there. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.enzo.server</string>
+  <!-- Node itself, and not npm or just, so that a stop signal reaches the server. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>{{node}}</string>
+    <string>--import</string>
+    <string>tsx</string>
+    <string>src/index.ts</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>{{serverDir}}</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>ENZO_DATA_DIR</key>
+    <string>{{dataDir}}</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <!-- Seconds to stop in before it is killed. The server allows itself 10. -->
+  <key>ExitTimeOut</key>
+  <integer>20</integer>
+  <key>StandardOutPath</key>
+  <string>{{logFile}}</string>
+  <key>StandardErrorPath</key>
+  <string>{{logFile}}</string>
+</dict>
+</plist>

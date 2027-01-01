@@ -8,7 +8,8 @@ import { openDatabase } from "./db/open.ts";
 import { createJobs } from "./jobs/index.ts";
 import { runJobs, startScheduler } from "./jobs/scheduler.ts";
 
-// This is the only file that reads the environment, listens, or starts the clock.
+// This is the only file that listens or starts the clock. It reads the environment
+// and prints, as only agent/cli.ts does beside it.
 let config: Config;
 try {
   config = readConfig(process.env, homedir());
