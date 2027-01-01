@@ -26,32 +26,13 @@ import {
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import { withState } from "../domain/deliverables.ts";
 import { NotFoundError } from "../domain/errors.ts";
-import {
-  goalPace,
-  goalProgress,
-  goalStatus,
-  momentDropped,
-  targetDateChange,
-} from "../domain/goals.ts";
+import { momentDropped, targetDateChange, withStatus } from "../domain/goals.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 
 export type GoalRouteOptions = {
   db: Db;
   now: () => Date;
 };
-
-function withStatus(
-  goal: Goal,
-  deliverables: readonly DeliverableWithState[],
-  now: Date,
-): GoalWithStatus {
-  return {
-    ...goal,
-    status: goalStatus(goal, now),
-    progress: goalProgress(deliverables),
-    pace: goalPace(deliverables),
-  };
-}
 
 /** One goal as every route that answers with a single goal gives it. */
 function goalDetail(db: Queryable, goal: Goal, now: Date): GoalDetail {

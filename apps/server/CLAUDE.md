@@ -41,7 +41,8 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/ai/chat.ts`        | `answerQuestion`, the chat's loop. It takes the model, the tools, the instructions and `now`, and knows nothing of HTTP.            |
 | `src/ai/model/model.ts` | `ChatModel`, which every provider supplies, Enzo's shapes for a conversation and a tool request, and `ModelError`.                  |
 | `src/ai/model/`         | `createAnthropicModel` in `anthropic.ts`, and `createScriptedModel`, the stand-in for tests of the chat. See "The chat's model".    |
-| `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, for what the model may call. `app.ts` passes the list, which is empty for now.                     |
+| `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, for what the model may call, with its two marks. Copy `getDay.ts` beside it for a new tool.        |
+| `src/ai/tools/index.ts` | `createTools`, the list of every tool. Add each new one to it. `toolsFor` checks the marks and gives the tools a model may have.    |
 | `src/testApp.ts`        | `buildTestApp`, `openTestDatabase` and `TEST_NOW`, for tests. It sits in `src` so that tests beside the code can import it.         |
 
 The error shape, its codes and the health shape are in `packages/shared/src/api.ts`. The rules for weeks, months and quarters, such as `periodOf` and `periodFreezesAt`, are in `packages/shared/src/periods.ts`. `splitSession`, which says the day and the week that each part of a work session counts for, is in `packages/shared/src/work.ts`.
@@ -107,6 +108,9 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 - **No route can change or delete a snapshot.** Don't add one.
 - **Routes that need the time call the `now` they were given,** once per request, and pass the value down.
 - **`POST /api/chat` streams server-sent events.** It returns a Node `Readable`, and each event is one `data:` line of JSON and a blank line. Fastify doesn't check a stream against the response schema, so the route checks each event with `ChatEventSchema` itself. Bad input is a plain 400, but once the stream has begun the status is 200, and a failure is an `error` event.
+- **`POST /api/chat` calls `runCatchUp` once, before it asks the model,** since a day's tasks depend on carry-over. No tool calls it, so nothing that the model asks for writes. What the model is told first, with today's date, is `chatInstructions` in `src/ai/instructions.ts`.
+- **Every chat tool carries two marks:** `access`, which is `read` or `write`, and `data`, which is `plans` or `work`. `toolsFor` refuses a tool that writes, which stops the server at start, and keeps one that reads work from a model that sends data off the Mac Studio. `app.ts` passes every tool through it.
+- **The server builds an answer's source line** from the tools that ran and didn't fail. The model never writes it.
 - **The server never sends a question to the model again by itself.** Only the client asking again does. When the client goes away, the route aborts the signal that the model was given.
 - **`GET /api/chat/status` says which model answers,** and whether questions leave the Mac Studio. It never says anything about the key.
 
