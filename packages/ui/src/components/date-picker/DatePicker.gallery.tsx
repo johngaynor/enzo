@@ -3,15 +3,15 @@ import type { GalleryEntry } from "../../gallery/entry.ts";
 import { DatePicker } from "./DatePicker.tsx";
 
 /** Holds the picked day, as a screen would, so that a pick shows. */
-function Example({ day, disabled }: { day: string; disabled?: boolean }) {
+function Example({ day, ...props }: { day: string; disabled?: boolean; error?: string }) {
   const [value, setValue] = useState(day);
   return (
     <DatePicker
+      {...props}
       label="Target date"
       today="2027-01-12"
       value={value}
       onValueChange={setValue}
-      disabled={disabled}
     />
   );
 }
@@ -31,6 +31,10 @@ export const datePickerGallery: GalleryEntry = {
     {
       label: "No day picked",
       render: () => <Example day="" />,
+    },
+    {
+      label: "With an error",
+      render: () => <Example day="" error="Pick a target date." />,
     },
     {
       label: "Disabled",

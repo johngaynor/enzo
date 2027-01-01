@@ -34,6 +34,16 @@ export type FieldProps = {
   children: (control: ControlProps) => ReactNode;
 };
 
+/** A sentence that says what is wrong, with its icon. A field's error and `ErrorMessage` share it. */
+export function ErrorLine({ children, ...props }: Omit<ComponentProps<"p">, "className">) {
+  return (
+    <p {...props} className="flex items-start gap-1 text-xs font-medium text-destructive">
+      <CircleAlert aria-hidden="true" strokeWidth={1.75} className="size-4 shrink-0" />
+      {children}
+    </p>
+  );
+}
+
 /**
  * The label, hint and error around a control. Only this package's own controls
  * use it. The ids are set while rendering, where Base UI's field sets them
@@ -65,14 +75,9 @@ export function Field({ id, label, hideLabel, hint, error, className, children }
         </p>
       ) : null}
       {error ? (
-        <p
-          data-slot="field-error"
-          id={errorId}
-          className="flex items-start gap-1 text-xs font-medium text-destructive"
-        >
-          <CircleAlert aria-hidden="true" strokeWidth={1.75} className="size-4 shrink-0" />
+        <ErrorLine data-slot="field-error" id={errorId}>
           {error}
-        </p>
+        </ErrorLine>
       ) : null}
     </div>
   );

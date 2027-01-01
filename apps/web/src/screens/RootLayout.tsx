@@ -7,17 +7,9 @@ import {
   Settings2,
   Target,
 } from "@enzo/ui";
-import {
-  getRouteApi,
-  Link,
-  Outlet,
-  type StaticDataRouteOption,
-  useMatches,
-} from "@tanstack/react-router";
-import { useSyncExternalStore } from "react";
+import { Link, Outlet, type StaticDataRouteOption, useMatches } from "@tanstack/react-router";
+import { useReachable } from "../api/connection.ts";
 import { UnreachableScreen } from "./UnreachableScreen.tsx";
-
-const root = getRouteApi("__root__");
 
 /** An item whose id a route can name in its `staticData`. */
 type NavigationItem = PageLayoutItem & {
@@ -74,8 +66,7 @@ const footItems: NavigationItem[] = [
  * still there afterwards.
  */
 export function RootLayout() {
-  const connection = root.useRouteContext({ select: (context) => context.connection });
-  const reachable = useSyncExternalStore(connection.subscribe, connection.isReachable);
+  const reachable = useReachable();
   const current = useMatches({
     select: (matches) =>
       // An address that matches no route can still match a part of one, such as

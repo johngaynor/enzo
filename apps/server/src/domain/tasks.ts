@@ -21,7 +21,7 @@ export function dayCompleted(listDay: Day | null, now: Date): Day {
 }
 
 /** Whether `move` was made after `other`. Of two at the same moment, the one with the higher id was. */
-function isNewer(move: TaskMove, other: TaskMove): boolean {
+export function isNewer(move: TaskMove, other: TaskMove): boolean {
   // Moments from the database are all written in one form, which sorts as text.
   return move.movedAt === other.movedAt ? move.id > other.id : move.movedAt > other.movedAt;
 }

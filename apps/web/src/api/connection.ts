@@ -1,3 +1,8 @@
+import { getRouteApi } from "@tanstack/react-router";
+import { useSyncExternalStore } from "react";
+
+const root = getRouteApi("__root__");
+
 /**
  * Whether the server could be reached the last time anything asked.
  * The query client marks it unreachable, and the root route shows
@@ -29,4 +34,10 @@ export function createConnection(): Connection {
       return () => listeners.delete(listener);
     },
   };
+}
+
+/** Whether the server can be reached, kept up to date. */
+export function useReachable(): boolean {
+  const connection = root.useRouteContext({ select: (context) => context.connection });
+  return useSyncExternalStore(connection.subscribe, connection.isReachable);
 }

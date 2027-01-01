@@ -5,6 +5,7 @@ export {
   ChartNoAxesGantt,
   ChevronLeft,
   ListChecks,
+  Plus,
   Settings2,
   Target,
   WifiOff,

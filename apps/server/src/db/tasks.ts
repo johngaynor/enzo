@@ -137,6 +137,19 @@ export function listTasksSeenOn(db: Queryable, day: Day): TaskAndMoves[] {
   return selectWithMoves(db, or(inList(day), inArray(tasks.id, carriedOver)), BY_POSITION);
 }
 
+/**
+ * Every task planned for a day, done for it or ever moved from it, each of them
+ * once, by position and then id, whichever day it is on now.
+ */
+export function listTasksLinkedTo(db: Queryable, day: Day): TaskAndMoves[] {
+  const moved = db
+    .select({ taskId: taskMoves.taskId })
+    .from(taskMoves)
+    .where(eq(taskMoves.fromDay, day));
+  const isLinked = or(inList(day), eq(tasks.doneOn, day), inArray(tasks.id, moved));
+  return selectWithMoves(db, isLinked, BY_POSITION);
+}
+
 /** Every task of a deliverable, done ones too: those with a day first, and then the unplanned ones. */
 export function listDeliverableTasks(db: Queryable, deliverableId: number): TaskAndMoves[] {
   return selectWithMoves(db, eq(tasks.deliverableId, deliverableId));

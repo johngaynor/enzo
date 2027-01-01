@@ -5,7 +5,7 @@ import type {
   EditDeliverable,
   NewDeliverable,
 } from "@enzo/shared";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import type { Queryable } from "./open.ts";
 import { deliverableDateChanges, deliverables, goals } from "./schema.ts";
 
@@ -84,6 +84,31 @@ export function findDeliverable(db: Queryable, id: number): DeliverableAndTarget
 export function listDeliverables(db: Queryable, goalId?: number): DeliverableAndTarget[] {
   return selectWithTarget(db)
     .where(goalId === undefined ? undefined : eq(deliverables.goalId, goalId))
+    .orderBy(asc(deliverables.startDate), asc(deliverables.id))
+    .all();
+}
+
+/** The titles of the deliverables with these ids, in no set order. */
+export function listDeliverableTitles(db: Queryable, ids: number[]) {
+  return db
+    .select({ id: deliverables.id, title: deliverables.title })
+    .from(deliverables)
+    .where(inArray(deliverables.id, ids))
+    .all();
+}
+
+/** Every deliverable finished on a day, with its goal, by start date and then id. */
+export function listDeliverablesFinishedOn(db: Queryable, day: Day) {
+  return db
+    .select({
+      id: deliverables.id,
+      title: deliverables.title,
+      dueDate: deliverables.dueDate,
+      goal: { id: goals.id, title: goals.title },
+    })
+    .from(deliverables)
+    .innerJoin(goals, eq(deliverables.goalId, goals.id))
+    .where(eq(deliverables.finishedOn, day))
     .orderBy(asc(deliverables.startDate), asc(deliverables.id))
     .all();
 }
