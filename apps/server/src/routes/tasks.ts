@@ -13,6 +13,7 @@ import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import {
   addTask,
   addTaskMove,
+  deleteTask,
   findTask,
   listTasks,
   nextPosition,
@@ -37,6 +38,10 @@ const TaskListQuery = z
     message: "Ask for one day or for the unplanned tasks",
   });
 
+function noSuchTask(): NotFoundError {
+  return new NotFoundError("There is no task with that number.");
+}
+
 function refuseMissingDeliverable(db: Queryable, id: number): void {
   if (!findDeliverable(db, id)) {
     throw new NotFoundError("There is no deliverable with that number.");
@@ -46,7 +51,7 @@ function refuseMissingDeliverable(db: Queryable, id: number): void {
 function taskOrRefuse(db: Queryable, id: number): TaskAndMoves {
   const found = findTask(db, id);
   if (!found) {
-    throw new NotFoundError("There is no task with that number.");
+    throw noSuchTask();
   }
   return found;
 }
@@ -58,10 +63,10 @@ function readTask(db: Queryable, id: number): TaskWithHistory {
 }
 
 /**
- * /api/tasks: create a task, list those of one day or the unplanned ones, and
- * edit one, which also moves it to another day or to unplanned. A task is
- * always given with how many times it was carried over and the day it was last
- * moved from by hand.
+ * /api/tasks: create a task, list those of one day or the unplanned ones, edit
+ * one, which also moves it to another day or to unplanned, and delete one. A
+ * task is always given with how many times it was carried over and the day it
+ * was last moved from by hand.
  */
 export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, options) => {
   const { db, now } = options;
@@ -113,6 +118,17 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
         }
         return readTask(tx, task.id);
       });
+    },
+  );
+
+  app.delete(
+    "/:id",
+    { schema: { params: TaskParams, response: { 204: z.undefined() } } },
+    async (request, reply) => {
+      if (!deleteTask(db, request.params.id)) {
+        throw noSuchTask();
+      }
+      reply.code(204);
     },
   );
 };
