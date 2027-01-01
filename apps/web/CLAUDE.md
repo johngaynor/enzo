@@ -153,7 +153,7 @@ export function useCreateGoal() {
 - **After a write, invalidate by key prefix and return the promise,** as above. The mutation then stays pending until the screen is right.
 - **A write also invalidates what it changes elsewhere.** Checking off a task changes its deliverable, its goal's progress and the current snapshots.
 - **Checking off, reordering and moving a task update the cache first,** in `onMutate`: cancel the queries, keep the old value, set the new one, and put the old one back in `onError`.
-- **A write that changes a day's list goes through `useTaskWrite` in `api/tasks.ts`,** which takes those steps. It sends the writes one at a time, in order, and reads the list again after the last. A hook gives it `change`, the list with the write in it. When a write fails, it takes back only that one, and keeps the later ones that still wait.
+- **A write that changes a list of tasks goes through `useTaskWrite` in `api/tasks.ts`,** which takes those steps. It sends the writes one at a time, in order, and reads the lists again after the last. A hook gives it `changes`: the key of each list that the write shows in, with `change`, that list with the write in it. Moving a task changes two lists. When a write fails, it takes back only that one, from each of its lists, and keeps the later ones that still wait.
 - **Adding something shows the pending item from the mutation's `variables`,** with no cache writes.
 - **The server decides.** The web app never works out carry-over, freezing, progress or pace itself. It shows what `/api` returns.
 
