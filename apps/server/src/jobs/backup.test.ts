@@ -12,9 +12,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listBackups } from "../db/backup.ts";
+import { addConversation, addQuestion, listConversations } from "../db/conversations.ts";
+import { readEveryTable } from "../db/export.ts";
 import { getMeta, setMeta } from "../db/meta.ts";
 import { runMigrations } from "../db/migrate.ts";
 import { closeDatabase, type Db, openDatabase } from "../db/open.ts";
+import { addTokenUse } from "../db/tokenUses.ts";
 import { runBackup } from "./backup.ts";
 
 let backupDir: string;
@@ -56,12 +59,22 @@ function folderContents() {
 describe("runBackup", () => {
   it("makes the folder and a copy that opens with the rows that were saved", async () => {
     setMeta(db, "made-up", "kept");
+    const at = marchNight(9).toISOString();
+    const { id } = addConversation(db, at);
+    addQuestion(db, id, 1, "What is left?");
+    addTokenUse(db, { calledAt: at, model: "Made up", tokensIn: 1200, tokensOut: 34 });
 
     await runBackup(db, backupDir, new Date(2027, 2, 10, 1, 59));
 
     expect(namesInFolder()).toEqual([marchName(9)]);
     const copy = openDatabase(join(backupDir, marchName(9)));
     expect(getMeta(copy, "made-up")).toBe("kept");
+    expect(listConversations(copy)).toEqual([
+      { id, startedAt: at, firstQuestion: "What is left?" },
+    ]);
+    expect(readEveryTable(copy).tokenUses).toEqual([
+      { id: 1, calledAt: at, model: "Made up", tokensIn: 1200, tokensOut: 34 },
+    ]);
     closeDatabase(copy);
   });
 

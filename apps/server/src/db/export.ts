@@ -2,6 +2,8 @@ import type { Export } from "@enzo/shared";
 import type { Queryable } from "./open.ts";
 import {
   appMeta,
+  conversationMessages,
+  conversations,
   deliverableDateChanges,
   deliverables,
   goalDateChanges,
@@ -12,6 +14,7 @@ import {
   stressRatings,
   taskMoves,
   tasks,
+  tokenUses,
   workSessions,
 } from "./schema.ts";
 
@@ -31,6 +34,9 @@ export function readEveryTable(db: Queryable): Omit<Export, "exportedAt"> {
     hoursTargets: db.select().from(hoursTargets).all(),
     stressRatings: db.select().from(stressRatings).all(),
     snapshots: db.select().from(snapshots).all(),
+    conversations: db.select().from(conversations).all(),
+    conversationMessages: db.select().from(conversationMessages).all(),
+    tokenUses: db.select().from(tokenUses).all(),
     settings: db.select().from(settings).all(),
     appMeta: db.select().from(appMeta).all(),
   };

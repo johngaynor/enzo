@@ -48,6 +48,15 @@ function addRowsToEveryTable(db: Db): void {
     "insert into snapshots (kind, period_start, frozen_at, content) values (?, ?, ?, ?)",
     ...["weekly", "2027-03-08", at, '{"goals":[{"id":1,"title":"Run a marathon"}],"note":null}'],
   );
+  add("insert into conversations (started_at) values (?)", at);
+  add(
+    'insert into conversation_messages (conversation_id, turn, "from", text, source, state) values (?, ?, ?, ?, ?, ?)',
+    ...[1, 1, "enzo", "Two are left.", "From: your goals", "finished"],
+  );
+  add(
+    "insert into token_uses (called_at, model, tokens_in, tokens_out) values (?, ?, ?, ?)",
+    ...[at, "Made up", 1200, 34],
+  );
   add("insert into settings (name, value) values (?, ?)", "week-starts-on", "monday");
   add("insert into app_meta (key, value) values (?, ?)", "carried-over-through", "2027-03-09");
 }
@@ -192,6 +201,19 @@ describe("GET /api/export", () => {
           content: { goals: [{ id: 1, title: "Run a marathon" }], note: null },
         },
       ],
+      conversations: [{ id: 1, startedAt: MOMENT }],
+      conversationMessages: [
+        {
+          id: 1,
+          conversationId: 1,
+          turn: 1,
+          from: "enzo",
+          text: "Two are left.",
+          source: "From: your goals",
+          state: "finished",
+        },
+      ],
+      tokenUses: [{ id: 1, calledAt: MOMENT, model: "Made up", tokensIn: 1200, tokensOut: 34 }],
       settings: [{ name: "week-starts-on", value: "monday" }],
       appMeta: [{ key: "carried-over-through", value: "2027-03-09" }],
     });
@@ -231,12 +253,17 @@ describe("GET /api/export", () => {
       hoursTargets: [],
       stressRatings: [],
       snapshots: [],
+      conversations: [],
+      conversationMessages: [],
+      tokenUses: [],
       settings: [],
       appMeta: [],
     });
     // The check on columns can't pass without a row to look at.
     expect(missingFromExport(db, body)).toEqual([
       "appMeta has no row",
+      "conversationMessages has no row",
+      "conversations has no row",
       "deliverableDateChanges has no row",
       "deliverables has no row",
       "goalDateChanges has no row",
@@ -247,6 +274,7 @@ describe("GET /api/export", () => {
       "stressRatings has no row",
       "taskMoves has no row",
       "tasks has no row",
+      "tokenUses has no row",
       "workSessions has no row",
     ]);
     await app.close();

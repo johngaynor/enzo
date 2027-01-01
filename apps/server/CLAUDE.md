@@ -38,7 +38,9 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/jobs/scheduler.ts` | The `Job` type, `runJobs` and `startScheduler`.                                                                                     |
 | `src/routes/health.ts`  | The smallest real route. Copy its shape for a new route file.                                                                       |
 | `src/agent/agent.ts`    | `installAgent`, `removeAgent`, `checkAgent`, given `launchctl`, `plutil`, `fetch` and the clock. `agentFile.ts` fills `enzo.plist`. |
-| `src/ai/chat.ts`        | `answerQuestion`, the chat's loop. It takes the model, the tools, the instructions and `now`, and knows nothing of HTTP.            |
+| `src/db/conversations.ts` | The queries for conversations and what was said in them. `src/domain/conversations.ts` has the limit and what the model is given. |
+| `src/db/tokenUses.ts`   | `addTokenUse`, which saves what one call to the model used. Deleting a conversation keeps these rows.                               |
+| `src/ai/chat.ts`        | `answerQuestion`, the chat's loop. It takes the model, the tools, `now` and a recorder, and knows nothing of HTTP or the database.  |
 | `src/ai/model/model.ts` | `ChatModel`, which every provider supplies, Enzo's shapes for a conversation and a tool request, and `ModelError`.                  |
 | `src/ai/model/`         | `createScriptedModel`, the stand-in that every test of the chat uses, and `chooseModel`, the one place that picks the model.        |
 | `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, for what the model may call. `app.ts` passes the list, which is empty for now.                     |
@@ -99,6 +101,8 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 - **No route can change or delete a snapshot.** Don't add one.
 - **Routes that need the time call the `now` they were given,** once per request, and pass the value down.
 - **`POST /api/chat` streams server-sent events.** It returns a Node `Readable`, and each event is one `data:` line of JSON and a blank line. Fastify doesn't check a stream against the response schema, so the route checks each event with `ChatEventSchema` itself. Bad input is a plain 400, but once the stream has begun the status is 200, and a failure is an `error` event.
+- **The chat's conversations are saved, and the client never sends them.** It sends a question and the id of its conversation, or none to start one, and the stream's first event is that id. The question is saved before the stream begins, and the answer however it ends, as `finished`, `stopped` or `failed`. `src/domain/conversations.ts` has the limit of 40 turns and what the model is given of earlier ones, which is always all of them.
+- **Every call to the model gets a row in `token_uses`,** also one that failed, with its counts empty.
 - **The server never sends a question to the model again by itself.** Only the client asking again does. When the client goes away, the route aborts the signal that the model was given.
 
 ## How a feature fits together

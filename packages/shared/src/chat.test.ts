@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { ChatEventSchema, ChatMessageSchema, ChatQuestionSchema } from "./chat.ts";
+import {
+  ChatEventSchema,
+  ChatMessageSchema,
+  ChatQuestionSchema,
+  SavedMessageSchema,
+  TokenUseSchema,
+} from "./chat.ts";
 
 const ASKED = { from: "john", text: "How close am I to the half marathon?" };
 const ANSWERED = {
@@ -30,34 +36,65 @@ describe("ChatMessageSchema", () => {
 
 describe("ChatQuestionSchema", () => {
   it.each([
-    ["a first question", { conversation: [], question: "hello" }],
-    ["a question after others", { conversation: [ASKED, ANSWERED], question: "What is left?" }],
+    ["a first question", { question: "hello" }],
+    ["a question after others", { conversationId: 3, question: "What is left?" }],
   ])("accepts %s", (_what, input) => {
     expect(ChatQuestionSchema.parse(input)).toStrictEqual(input);
   });
 
   it("drops the spaces around a question", () => {
-    const sent = { conversation: [], question: "  hello\n" };
-    expect(ChatQuestionSchema.parse(sent).question).toBe("hello");
+    expect(ChatQuestionSchema.parse({ question: "  hello\n" }).question).toBe("hello");
   });
 
   it.each([
-    ["a blank question", { conversation: [], question: "  " }, ["question"]],
-    ["no question", { conversation: [] }, ["question"]],
-    ["no conversation", { question: "hello" }, ["conversation"]],
-    [
-      "a bad message in the conversation",
-      { conversation: [ASKED, { from: "enzo", text: "" }], question: "hello" },
-      ["conversation", 1, "text"],
-    ],
-  ])("refuses %s", (_what, input, path) => {
+    ["a blank question", { question: "  " }, "question"],
+    ["no question", { conversationId: 3 }, "question"],
+    ["an id that no conversation has", { conversationId: 0, question: "hello" }, "conversationId"],
+  ])("refuses %s", (_what, input, field) => {
     const result = ChatQuestionSchema.safeParse(input);
-    expect(result.error?.issues.map((issue) => issue.path)).toEqual([path]);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([[field]]);
+  });
+});
+
+describe("SavedMessageSchema", () => {
+  const QUESTION = { ...ASKED, id: 1, conversationId: 1, turn: 1, source: null, state: null };
+  const ANSWER = { ...ANSWERED, id: 2, conversationId: 1, turn: 1, state: "finished" };
+
+  it.each([
+    ["a question", QUESTION],
+    ["a finished answer", ANSWER],
+    ["an answer that stopped before its first word", { ...ANSWER, text: "", state: "stopped" }],
+  ])("accepts %s", (_what, input) => {
+    expect(SavedMessageSchema.parse(input)).toStrictEqual(input);
+  });
+
+  it.each([
+    ["an empty question", { ...QUESTION, text: "" }, "text"],
+    ["an empty answer that is finished", { ...ANSWER, text: "" }, "text"],
+    ["a question with a state", { ...QUESTION, state: "finished" }, "state"],
+    ["an answer with no state", { ...ANSWER, state: null }, "state"],
+  ])("refuses %s", (_what, input, field) => {
+    const result = SavedMessageSchema.safeParse(input);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([[field]]);
+  });
+});
+
+describe("TokenUseSchema", () => {
+  const USE = { id: 1, calledAt: "2027-03-10T09:00:00.000Z", model: "Made up" };
+
+  it.each([
+    ["both counts", { ...USE, tokensIn: 1200, tokensOut: 0 }, true],
+    ["neither count", { ...USE, tokensIn: null, tokensOut: null }, true],
+    ["one count", { ...USE, tokensIn: 1200, tokensOut: null }, false],
+    ["a count below 0", { ...USE, tokensIn: -1, tokensOut: 0 }, false],
+  ])("with %s is checked", (_what, input, fits) => {
+    expect(TokenUseSchema.safeParse(input).success).toBe(fits);
   });
 });
 
 describe("ChatEventSchema", () => {
   it.each([
+    ["the conversation's id", { type: "conversation", id: 3 }],
     ["some text", { type: "text", text: "3 of 5" }],
     ["a status line", { type: "status", text: "Reading Run a half marathon" }],
     ["the finished answer", { type: "done", message: ANSWERED }],

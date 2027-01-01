@@ -13,6 +13,7 @@ import { badUrlError, notFoundError, setErrorHandling } from "./errorHandler.ts"
 import { addHostCheck, LOCAL_HOSTS } from "./hostCheck.ts";
 import { backupRoutes } from "./routes/backups.ts";
 import { chatRoutes } from "./routes/chat.ts";
+import { conversationRoutes } from "./routes/conversations.ts";
 import { dayRoutes } from "./routes/days.ts";
 import { deliverableRoutes } from "./routes/deliverables.ts";
 import { exportRoutes } from "./routes/export.ts";
@@ -80,7 +81,15 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(snapshotRoutes, { prefix: "/api/snapshots", db, now });
   await app.register(settingRoutes, { prefix: "/api/settings", db });
   await app.register(backupRoutes, { prefix: "/api/backups", backupDir });
-  await app.register(chatRoutes, { prefix: "/api/chat", now, model, tools: [], instructions: "" });
+  await app.register(conversationRoutes, { prefix: "/api/conversations", db });
+  await app.register(chatRoutes, {
+    prefix: "/api/chat",
+    db,
+    now,
+    model,
+    tools: [],
+    instructions: "",
+  });
 
   // The built web app, when there is one.
   const webRoot =

@@ -1,12 +1,31 @@
 import { Readable } from "node:stream";
-import { type ChatEvent, ChatEventSchema, ChatQuestionSchema } from "@enzo/shared";
+import {
+  API_ERROR_CODES,
+  type ChatEvent,
+  ChatEventSchema,
+  type ChatMessage,
+  type ChatQuestion,
+  ChatQuestionSchema,
+} from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
-import { answerQuestion, type ChatLog, errorEvent } from "../ai/chat.ts";
+import { answerQuestion, type ChatLog, type EndedAnswer, errorEvent, factsOf } from "../ai/chat.ts";
 import type { ChatModel } from "../ai/model/model.ts";
 import type { ChatTool } from "../ai/tools/tool.ts";
+import {
+  addAnswer,
+  addConversation,
+  addQuestion,
+  findConversation,
+  listMessages,
+} from "../db/conversations.ts";
+import { type Db, inTransaction } from "../db/open.ts";
+import { addTokenUse } from "../db/tokenUses.ts";
+import { earlierTurns, nextTurn } from "../domain/conversations.ts";
+import { AppError, NotFoundError } from "../domain/errors.ts";
 
 export type ChatRouteOptions = {
+  db: Db;
   now: () => Date;
   model: ChatModel;
   tools: readonly ChatTool[];
@@ -14,44 +33,102 @@ export type ChatRouteOptions = {
 };
 
 /**
- * POST /api/chat: answers a question as a stream of server-sent events, each a
- * ChatEvent. Once the stream has begun the status is 200, so a failure is an
- * `error` event.
+ * POST /api/chat: saves a question, and answers it as a stream of server-sent
+ * events, each a ChatEvent. Once the stream has begun the status is 200, so a
+ * failure is an `error` event. The answer is saved however it ends.
  */
 export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, options) => {
-  const { now, model, tools, instructions } = options;
+  const { db, now, model, tools, instructions } = options;
 
   app.post(
     "/",
     { schema: { body: ChatQuestionSchema, response: { 200: z.custom<Readable>() } } },
     async (request, reply) => {
-      const { conversation, question } = request.body;
+      const moment = now();
+      const { log } = request;
+      const { conversationId, turn, earlier } = saveQuestion(db, request.body, moment, log);
       // Nobody reads the rest once the client has gone, so the model stops too.
       const client = new AbortController();
       reply.raw.once("close", () => client.abort());
 
+      let hasAnswered = false;
+      const answered = (answer: EndedAnswer) => {
+        hasAnswered = true;
+        addAnswer(db, conversationId, turn, answer);
+      };
       const events = answerQuestion({
         model,
         tools,
         instructions,
-        conversation,
-        question,
-        now: now(),
+        conversation: earlier,
+        question: request.body.question,
+        now: moment,
         signal: client.signal,
-        log: request.log,
+        log,
+        recorder: { called: (call) => addTokenUse(db, call), answered },
       });
       reply.header("content-type", "text/event-stream");
       reply.header("cache-control", "no-cache");
-      return Readable.from(asServerSentEvents(events, request.log));
+      const stream = Readable.from(asServerSentEvents(conversationId, events, log));
+      stream.once("close", () => {
+        // A client that left before the loop began: nothing in the loop has run.
+        if (!hasAnswered) {
+          try {
+            answered({ text: "", source: null, state: "stopped" });
+          } catch (error) {
+            log.error(factsOf(error), "A stopped answer couldn't be saved");
+          }
+        }
+      });
+      return stream;
     },
   );
 };
 
-/** Fastify doesn't check a stream against the response schema, so each event is checked here. */
+/**
+ * Saves a question as the next turn of its conversation, or of a new one, and
+ * gives what was said before it. The root's error handler logs an error whole,
+ * and the database's own can hold the question, so a surprise doesn't get there.
+ */
+function saveQuestion(
+  db: Db,
+  { conversationId, question }: ChatQuestion,
+  now: Date,
+  log: ChatLog,
+): { conversationId: number; turn: number; earlier: ChatMessage[] } {
+  try {
+    return inTransaction(db, (tx) => {
+      const conversation =
+        conversationId === undefined
+          ? addConversation(tx, now.toISOString())
+          : findConversation(tx, conversationId);
+      if (!conversation) {
+        throw new NotFoundError("There is no conversation with that number.");
+      }
+      const messages = listMessages(tx, conversation.id);
+      const turn = nextTurn(messages);
+      addQuestion(tx, conversation.id, turn, question);
+      return { conversationId: conversation.id, turn, earlier: earlierTurns(messages) };
+    });
+  } catch (error) {
+    if (error instanceof AppError) {
+      throw error;
+    }
+    log.error(factsOf(error), "A question couldn't be saved");
+    throw new AppError(500, API_ERROR_CODES.internal, "Something went wrong on the server.");
+  }
+}
+
+/**
+ * The conversation's id, then the answer. Fastify doesn't check a stream against
+ * the response schema, so each event is checked here.
+ */
 async function* asServerSentEvents(
+  conversationId: number,
   events: AsyncIterable<ChatEvent>,
   log: ChatLog,
 ): AsyncGenerator<string> {
+  yield asServerSentEvent({ type: "conversation", id: conversationId });
   for await (const event of events) {
     const checked = ChatEventSchema.safeParse(event);
     if (!checked.success) {

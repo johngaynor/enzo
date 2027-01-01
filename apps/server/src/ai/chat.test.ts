@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { NotFoundError } from "../domain/errors.ts";
 import { TEST_NOW } from "../testApp.ts";
-import { type AnswerOptions, answerQuestion } from "./chat.ts";
+import { type AnswerOptions, answerQuestion, type EndedAnswer, type ModelCall } from "./chat.ts";
 import { createScriptedModel, type ScriptedStep } from "./model/scripted.ts";
 import { defineChatTool } from "./tools/tool.ts";
 
@@ -16,12 +16,13 @@ const readGoal = defineChatTool({
   run: ({ title }, now) => `${title}, as of ${now.toISOString()}`,
 });
 
-/** Asks one question and collects what came back, what the model got and what was logged. */
-async function ask(steps: ScriptedStep[], options: Partial<AnswerOptions> = {}) {
+/** Begins one question, and collects what the model got, what was recorded and what was logged. */
+function begin(steps: ScriptedStep[], options: Partial<AnswerOptions> = {}) {
   const model = createScriptedModel(steps);
   const logged: unknown[] = [];
-  const events: ChatEvent[] = [];
-  for await (const event of answerQuestion({
+  const calls: ModelCall[] = [];
+  const answers: EndedAnswer[] = [];
+  const stream = answerQuestion({
     model,
     tools: [readGoal],
     instructions: "Be brief.",
@@ -30,12 +31,29 @@ async function ask(steps: ScriptedStep[], options: Partial<AnswerOptions> = {}) 
     now: TEST_NOW,
     signal: new AbortController().signal,
     log: { error: (details, message) => logged.push({ details, message }) },
+    recorder: { called: (call) => calls.push(call), answered: (answer) => answers.push(answer) },
     ...options,
-  })) {
+  });
+  return { stream, requests: model.requests, logged, calls, answers };
+}
+
+/** Asks one question and collects what came back too. */
+async function ask(steps: ScriptedStep[], options: Partial<AnswerOptions> = {}) {
+  const { stream, ...rest } = begin(steps, options);
+  const events: ChatEvent[] = [];
+  for await (const event of stream) {
     events.push(event);
   }
-  return { events, requests: model.requests, logged };
+  return { events, ...rest };
 }
+
+/** What is recorded of one call to the stand-in. */
+const call = (tokensIn: number | null, tokensOut: number | null): ModelCall => ({
+  calledAt: TEST_NOW.toISOString(),
+  model: "Scripted stand-in",
+  tokensIn,
+  tokensOut,
+});
 
 const asksFor = (tool: string, input: unknown) => ({ toolRequests: [{ id: "a", tool, input }] });
 const answered = (text: string) => ({ type: "done", message: { from: "enzo", text } });
@@ -90,10 +108,18 @@ describe("answerQuestion", () => {
         return `${title}, as of ${now.toISOString()}`;
       },
     });
-    const { events, requests } = await ask(
-      [{ text: ["Let me look."], toolRequests }, { text: ["Both are on pace."] }],
+    const { events, requests, calls, answers } = await ask(
+      [
+        { text: ["Let me look."], toolRequests, tokensIn: 900, tokensOut: 20 },
+        { text: ["Both are on pace."], tokensIn: 1200, tokensOut: 34 },
+      ],
       { tools: [slowFirst] },
     );
+
+    expect(calls).toEqual([call(900, 20), call(1200, 34)]);
+    expect(answers).toEqual([
+      { text: "Let me look.\n\nBoth are on pace.", source: null, state: "finished" },
+    ]);
 
     expect(events).toEqual([
       { type: "text", text: "Let me look." },
@@ -199,13 +225,20 @@ describe("answerQuestion", () => {
   ] satisfies [string, ScriptedStep, string][])(
     "ends in one error and never asks twice when %s",
     async (_what, step, kind) => {
-      const { events, requests } = await ask([step, { text: ["A second answer"] }]);
+      const { events, requests, calls, answers } = await ask([
+        { ...step, tokensIn: 900, tokensOut: 20 },
+        { text: ["A second answer"] },
+      ]);
 
       expect(events).toEqual([
         ...("text" in step ? [{ type: "text", text: "I" }] : []),
         { type: "error", kind, message: expect.any(String) },
       ]);
       expect(requests).toHaveLength(1);
+      // A call that fails or breaks off never gives its counts.
+      const gaveCounts = !("error" in step || "breaksOff" in step);
+      expect(calls).toEqual([gaveCounts ? call(900, 20) : call(null, null)]);
+      expect(answers).toEqual([{ text: "text" in step ? "I" : "", source: null, state: "failed" }]);
     },
   );
 
@@ -244,12 +277,77 @@ describe("answerQuestion", () => {
         return "Too late";
       },
     });
-    const { events, requests } = await ask(
+    const { events, requests, answers } = await ask(
       [asksFor("read_goal", {}), { text: ["A second answer"] }],
       { tools: [leavesDuringRun], signal: caller.signal },
     );
 
     expect(events).toEqual([{ type: "status", text: "Reading" }]);
     expect(requests).toHaveLength(1);
+    expect(answers).toEqual([{ text: "", source: null, state: "stopped" }]);
+  });
+
+  it.each<[string, (stream: AsyncGenerator<ChatEvent>, caller: AbortController) => unknown]>([
+    [
+      "leaves while the model answers",
+      (stream, caller) => {
+        const next = stream.next();
+        caller.abort();
+        return next;
+      },
+    ],
+    ["closes the stream between two events", (stream) => stream.return(undefined)],
+  ])("records the answer as it stood when the caller %s", async (_what, leave) => {
+    const caller = new AbortController();
+    const { stream, calls, answers, logged } = begin([{ text: ["3 of"], waits: true }], {
+      signal: caller.signal,
+    });
+    expect(await stream.next()).toEqual({ done: false, value: { type: "text", text: "3 of" } });
+
+    expect(await leave(stream, caller)).toEqual({ done: true, value: undefined });
+
+    expect(calls).toEqual([call(null, null)]);
+    expect(answers).toEqual([{ text: "3 of", source: null, state: "stopped" }]);
+    expect(logged).toEqual([]);
+  });
+
+  describe("when the recorder fails", () => {
+    const fail = () => {
+      throw surprise;
+    };
+    const facts = { errorName: "Error", errorCode: "SQLITE_ERROR" };
+    const log = { details: facts, message: "What the chat did couldn't be saved" };
+
+    it.each([
+      ["a call", { called: fail, answered: () => {} }],
+      ["the answer", { called: () => {}, answered: fail }],
+    ])("to save %s, ends in an error and logs nothing private", async (_what, recorder) => {
+      const { events, logged } = await ask([{ text: ["On pace."] }], { recorder });
+
+      expect(events).toEqual([
+        { type: "text", text: "On pace." },
+        { type: "error", kind: "failed", message: "Something went wrong on the server." },
+      ]);
+      expect(logged).toEqual([log]);
+    });
+
+    it("asks the model nothing more", async () => {
+      const recorder = { called: fail, answered: () => {} };
+      const { requests } = await ask([asksFor("read_goal", { title: "Learn to sail" })], {
+        recorder,
+      });
+
+      expect(requests).toHaveLength(1);
+    });
+
+    it("throws nothing at a caller who left", async () => {
+      const { stream, logged } = begin([{ text: ["3 of"], waits: true }], {
+        recorder: { called: fail, answered: fail },
+      });
+      await stream.next();
+
+      expect(await stream.return(undefined)).toEqual({ done: true, value: undefined });
+      expect(logged).toEqual([log, log]);
+    });
   });
 });

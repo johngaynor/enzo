@@ -21,6 +21,16 @@ export {
   ChatMessageSchema,
   type ChatQuestion,
   ChatQuestionSchema,
+  type Conversation,
+  type ConversationDetail,
+  ConversationDetailSchema,
+  ConversationSchema,
+  type ConversationSummary,
+  ConversationSummarySchema,
+  type SavedMessage,
+  SavedMessageSchema,
+  type TokenUse,
+  TokenUseSchema,
 } from "./chat.ts";
 export { type Day, dayAfter, dayBefore, dayOf, freezesAt, isDay, isDayOpen } from "./days.ts";
 export {
