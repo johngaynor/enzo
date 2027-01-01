@@ -1,6 +1,8 @@
 import {
+  CheckOffTaskSchema,
   type Day,
   DaySchema,
+  dayOf,
   EditTaskSchema,
   IdSchema,
   NewTaskSchema,
@@ -16,6 +18,7 @@ import {
   addTask,
   addTaskMove,
   deleteTask,
+  deleteTaskMoves,
   findTask,
   listDeliverableTasks,
   listTasks,
@@ -30,8 +33,10 @@ import {
   changesDay,
   dayCompleted,
   moveByHand,
+  movesSinceCarriedOver,
   refuseChangedDay,
   refuseFrozenDay,
+  refuseTaskNotOnDay,
   withHistory,
 } from "../domain/tasks.ts";
 import { runCarryOver } from "../jobs/carryOver.ts";
@@ -43,9 +48,10 @@ export type TaskRouteOptions = {
 
 const TaskParams = z.object({ id: z.coerce.number().pipe(IdSchema) });
 
-/** What every route that answers with one saved task takes and gives. */
-const oneTask = {
+/** What completing a task and reopening it take and give. */
+const checkOff = {
   params: TaskParams,
+  body: CheckOffTaskSchema,
   response: { 200: TaskWithHistorySchema },
 };
 
@@ -100,6 +106,10 @@ function readTasks(db: Queryable, day: Day | null): TaskWithHistory[] {
  * it to another day or to unplanned, complete it, reopen it and delete it. A task
  * is always given with how many times it was carried over and the day it was last
  * moved from by hand.
+ *
+ * Completing and reopening take the day whose list was used. Completed on
+ * yesterday's list, which is open until noon, a task goes back to yesterday and
+ * counts for it. Nothing done on a frozen day is reopened.
  *
  * Every route but the delete first carries over what is due, outside its own
  * transaction, so that it stays saved when the route then refuses. One that can
@@ -196,21 +206,41 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
     },
   );
 
-  app.post("/:id/complete", { schema: oneTask }, async (request) => {
+  app.post("/:id/complete", { schema: checkOff }, async (request) => {
     const moment = now();
+    const day = request.body?.day ?? null;
     runCarryOver(db, moment);
     return inTransaction(db, (tx) => {
-      const { task } = taskOrRefuse(tx, request.params.id);
-      saveTaskDoneOn(tx, task.id, dayCompleted(task, moment));
+      const { task, moves } = taskOrRefuse(tx, request.params.id);
+      refuseFrozenDay(day, moment);
+      if (task.doneOn !== null) {
+        return withHistory(task, moves);
+      }
+      refuseTaskNotOnDay(task, moves, day);
+      const doneOn = dayCompleted(day, moment);
+      if (doneOn !== dayOf(moment)) {
+        // It counts for a day that is over, so it goes back there as if never carried over.
+        updateTask(tx, task.id, { day: doneOn });
+        const undone = movesSinceCarriedOver(moves, doneOn);
+        deleteTaskMoves(
+          tx,
+          undone.map((move) => move.id),
+        );
+      }
+      saveTaskDoneOn(tx, task.id, doneOn);
       return readTask(tx, task.id);
     });
   });
 
-  app.post("/:id/reopen", { schema: oneTask }, async (request) => {
+  app.post("/:id/reopen", { schema: checkOff }, async (request) => {
     const moment = now();
+    const day = request.body?.day ?? null;
     runCarryOver(db, moment);
     return inTransaction(db, (tx) => {
-      const { task } = taskOrRefuse(tx, request.params.id);
+      const { task, moves } = taskOrRefuse(tx, request.params.id);
+      refuseFrozenDay(day, moment);
+      refuseFrozenDay(task.doneOn, moment);
+      refuseTaskNotOnDay(task, moves, day);
       saveTaskDoneOn(tx, task.id, null);
       runCarryOver(tx, moment);
       return readTask(tx, task.id);

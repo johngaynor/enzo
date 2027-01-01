@@ -71,6 +71,11 @@ export function addTaskMove(
   db.insert(taskMoves).values({ taskId, fromDay, toDay, reason, movedAt }).run();
 }
 
+/** Deletes the task moves with these ids. */
+export function deleteTaskMoves(db: Queryable, ids: number[]): void {
+  db.delete(taskMoves).where(inArray(taskMoves.id, ids)).run();
+}
+
 /** Saves the day a task counts as done for, or `null` for one that isn't done. */
 export function saveTaskDoneOn(db: Queryable, id: number, doneOn: Day | null): void {
   db.update(tasks).set({ doneOn }).where(eq(tasks.id, id)).run();
