@@ -53,3 +53,10 @@ export const DailySnapshotSchema = z.object({
   content: DailySnapshotContentSchema,
 });
 export type DailySnapshot = z.infer<typeof DailySnapshotSchema>;
+
+/** What GET /api/snapshots/daily answers. */
+export const DailySnapshotDaysSchema = z.object({
+  /** Every day that has a frozen snapshot, newest first. */
+  days: z.array(DaySchema),
+});
+export type DailySnapshotDays = z.infer<typeof DailySnapshotDaysSchema>;
