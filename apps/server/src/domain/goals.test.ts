@@ -16,6 +16,12 @@ describe("goalStatus", () => {
     ],
     ["missed from midnight after it", GOAL, new Date(2027, 9, 18, 0, 0, 0), "missed"],
     [
+      "achieved before its target date",
+      { ...GOAL, achievedOn: "2027-03-09" },
+      new Date(2027, 2, 10, 9, 0),
+      "achieved",
+    ],
+    [
       "achieved, though the date has passed",
       { ...GOAL, achievedOn: "2027-10-20" },
       LONG_AFTER,

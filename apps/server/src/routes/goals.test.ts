@@ -37,12 +37,16 @@ describe("POST /api/goals, then GET /api/goals/:id", () => {
     await app.close();
   });
 
-  it("answers 404 for a goal that doesn't exist", async () => {
-    const { app } = await buildTestApp();
-    const response = await app.inject({ method: "GET", url: "/api/goals/1" });
+  it("reads the goal that was asked for, and answers 404 for one that doesn't exist", async () => {
+    const { app, db } = await buildTestApp();
+    db.insert(goals).values([ACTIVE, MISSED]).run();
+    const second = await app.inject({ method: "GET", url: "/api/goals/2" });
+    const missing = await app.inject({ method: "GET", url: "/api/goals/3" });
 
-    expect(response.statusCode).toBe(404);
-    expect(response.json()).toEqual({
+    expect(second.statusCode).toBe(200);
+    expect(second.json()).toEqual(expect.objectContaining({ ...MISSED, id: 2 }));
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json()).toEqual({
       error: "There is no goal with that number.",
       code: "not_found",
     });
