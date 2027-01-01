@@ -5,7 +5,6 @@ import {
   CardBody,
   ChevronRight,
   Columns,
-  DateChangeRow,
   DetailList,
   EmptyState,
   ErrorMessage,
@@ -19,7 +18,8 @@ import {
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { goalQueries } from "../api/goals.ts";
-import { momentWithYear, shortDay, slipBetween, weekdayDay } from "../days.ts";
+import { weekdayDay } from "../days.ts";
+import { DateChangesCard } from "./DateChangesCard.tsx";
 import { DeliverableRow } from "./DeliverableRow.tsx";
 import { paces } from "./statuses.ts";
 import { useDeliverableActions } from "./useDeliverableActions.tsx";
@@ -65,25 +65,6 @@ export function GoalScreen() {
     </Card>
   );
 
-  const moves = (
-    <Card title="Date changes">
-      {dateChanges.length > 0 ? (
-        <List>
-          {dateChanges.map(({ id, oldDate, newDate, changedAt }) => (
-            <DateChangeRow
-              key={id}
-              text={`Target date moved from ${shortDay(oldDate, today)} to ${shortDay(newDate, today)}.`}
-              slip={slipBetween(oldDate, newDate)}
-              time={`Changed ${momentWithYear(new Date(changedAt))}`}
-            />
-          ))}
-        </List>
-      ) : (
-        <EmptyState>The target date has not moved.</EmptyState>
-      )}
-    </Card>
-  );
-
   return (
     <>
       <PageHeader
@@ -113,7 +94,7 @@ export function GoalScreen() {
         side={
           <>
             {about}
-            {moves}
+            <DateChangesCard date="Target date" changes={dateChanges} today={today} />
           </>
         }
       >

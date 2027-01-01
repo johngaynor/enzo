@@ -10,6 +10,8 @@ export {
   type CardProps,
   CardStack,
   type CardStackProps,
+  CardSubheading,
+  type CardSubheadingProps,
 } from "./components/card/Card.tsx";
 export { Checkbox, type CheckboxProps } from "./components/checkbox/Checkbox.tsx";
 export { Columns, type ColumnsProps } from "./components/columns/Columns.tsx";

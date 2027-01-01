@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { titleLink } from "../../lib/titleLink.ts";
-import { Card, CardBody, CardGrid, CardNote, CardStack } from "./Card.tsx";
+import { Card, CardBody, CardGrid, CardNote, CardStack, CardSubheading } from "./Card.tsx";
 
 describe("Card", () => {
   it("shows its title as a heading, then its caption, over its content", () => {
@@ -138,6 +138,23 @@ describe("CardNote", () => {
   it("is a muted paragraph", () => {
     expect(renderToStaticMarkup(<CardNote>A whole draft first.</CardNote>)).toMatch(
       /^<p[^>]* class="[^"]*text-muted-foreground[^"]*">A whole draft first\.<\/p>$/,
+    );
+  });
+});
+
+describe("CardSubheading", () => {
+  it("is a small muted h3 in line with the card's padding, with no space above it under a heading row", () => {
+    const html = renderToStaticMarkup(<CardSubheading>Planned</CardSubheading>);
+    const look = html.match(/^<h3 data-slot="card-subheading" class="([^"]*)">Planned<\/h3>$/)?.[1];
+    expect(look?.replaceAll("&amp;", "&").split(" ")).toEqual(
+      expect.arrayContaining([
+        "text-xs",
+        "font-medium",
+        "text-muted-foreground",
+        "px-3",
+        "md:px-4",
+        "[[data-slot=card-header]+&]:pt-0",
+      ]),
     );
   });
 });
