@@ -2,7 +2,7 @@ import {
   type DailySnapshotContent,
   type Day,
   type Deliverable,
-  type DeliverableDateChange,
+  type DeliverableState,
   dayAfter,
   dayBefore,
   dayOf,
@@ -18,9 +18,10 @@ import {
   type TaskMove,
   type WeeklySnapshotContent,
 } from "@enzo/shared";
-import { dueDateAtStartOf, dueDateMovedIn } from "./deliverables.ts";
+import type { DateChange } from "./dateChanges.ts";
+import { deliverableAtStartOf, deliverableState, dueDateMovedIn } from "./deliverables.ts";
 import { NotFoundError } from "./errors.ts";
-import { goalAtEndOf } from "./goals.ts";
+import { goalAtEndOf, goalPace, goalProgress, progressAtEndOf } from "./goals.ts";
 import { isNewer } from "./tasks.ts";
 
 type DailyTask = DailySnapshotContent["tasks"][number];
@@ -240,25 +241,89 @@ export function weeklyContent(
   };
 }
 
+type MonthGoal = {
+  goal: Pick<Goal, "id" | "title" | "targetDate" | "droppedAt" | "achievedOn">;
+  dateChanges: DateChange[];
+};
+
+type MonthDeliverable = Pick<
+  Deliverable,
+  "id" | "goalId" | "title" | "startDate" | "dueDate" | "finishedOn"
+>;
+
+/**
+ * How each goal stood as a month ended, or stands at `now` in the month in progress. One
+ * that had ended before the month, and is still as it was then, is left out.
+ * `deliverables` has them as the month ended.
+ */
+function goalsIn(
+  goals: MonthGoal[],
+  deliverables: MonthDeliverable[],
+  month: Period,
+  now: Date,
+): MonthlySnapshotContent["goals"] {
+  // A month freezes on the day after its last, when what was due on the last is overdue.
+  const freezes = periodFreezesAt(month);
+  const moment = now.getTime() < freezes.getTime() ? now : freezes;
+
+  const states = new Map<number, { state: DeliverableState }[]>();
+  for (const deliverable of deliverables) {
+    const own = states.get(deliverable.goalId) ?? [];
+    own.push({ state: deliverableState(deliverable, moment) });
+    states.set(deliverable.goalId, own);
+  }
+
+  return goals
+    .flatMap(({ goal, dateChanges }) => {
+      const { id, title } = goal;
+      const before = goalAtEndOf(goal, dateChanges, dayBefore(month.firstDay), now);
+      const { targetDate, status } = goalAtEndOf(goal, dateChanges, month.lastDay, now);
+      const hadEnded =
+        before.status !== "active" &&
+        before.status === status &&
+        // Days written as YYYY-MM-DD sort as text.
+        (status !== "missed" || targetDate < month.firstDay);
+      if (hadEnded) {
+        return [];
+      }
+      const own = states.get(id) ?? [];
+      return [{ id, title, targetDate, status, progress: goalProgress(own), pace: goalPace(own) }];
+    })
+    .sort((a, b) => a.targetDate.localeCompare(b.targetDate) || a.id - b.id);
+}
+
 /**
  * What the quarterly snapshot of a quarter shows: how each goal stood as it ended, or
  * stands at `now` in the quarter in progress. A goal that had ended before the quarter
  * began is left out, unless its status or its target date has changed since. Each is
- * given with every change of its target date, oldest first.
+ * given with every change of its target date, oldest first, and with all of its
+ * deliverables, which its progress at the start and the end is counted from.
  */
 export function quarterlyContent(
   quarter: Period,
-  found: { goal: Goal; dateChanges: GoalDateChange[] }[],
+  found: {
+    goal: Goal;
+    dateChanges: GoalDateChange[];
+    deliverables: Pick<Deliverable, "finishedOn">[];
+  }[],
   now: Date,
 ): QuarterlySnapshotContent {
+  const dayBeforeIt = dayBefore(quarter.firstDay);
   const goals: QuarterlySnapshotContent["goals"] = [];
-  for (const { goal, dateChanges } of found) {
-    const before = goalAtEndOf(goal, dateChanges, dayBefore(quarter.firstDay), now);
+  for (const { goal, dateChanges, deliverables } of found) {
+    const before = goalAtEndOf(goal, dateChanges, dayBeforeIt, now);
     const after = goalAtEndOf(goal, dateChanges, quarter.lastDay, now);
     const [from, to] = [before.targetDate, after.targetDate];
     if (before.status === "active" || before.status !== after.status || from !== to) {
       const targetDateChanged = from === to ? null : { from, to };
-      goals.push({ id: goal.id, title: goal.title, ...after, targetDateChanged });
+      goals.push({
+        id: goal.id,
+        title: goal.title,
+        ...after,
+        targetDateChanged,
+        progressAtStart: progressAtEndOf(deliverables, dayBeforeIt),
+        progressAtEnd: progressAtEndOf(deliverables, quarter.lastDay),
+      });
     }
   }
   // By the target dates shown, which may not be those that the goals have now.
@@ -278,33 +343,28 @@ export function quarterlyContent(
 }
 
 /**
- * What the monthly snapshot of a month shows, from every deliverable with all of its
- * due date changes, oldest first. Each is judged as the month's last day ended, so that
- * finishing it or changing its due date later leaves the month as it was. The due dates
- * moved keep the order that the deliverables are given in.
+ * What the monthly snapshot of a month shows at `now`, from every goal and every
+ * deliverable, each with all of its date changes, oldest first. Each is judged as the
+ * month's last day ended, so that finishing or dropping it or changing its date later
+ * leaves the month as it was. In the month in progress each is judged at `now`. The due
+ * dates moved keep the order that the deliverables are given in.
  */
 export function monthlyContent(
-  found: {
-    deliverable: Pick<Deliverable, "id" | "title" | "dueDate" | "finishedOn">;
-    dateChanges: DeliverableDateChange[];
-  }[],
+  goals: MonthGoal[],
+  deliverables: { deliverable: MonthDeliverable; dateChanges: DateChange[] }[],
   month: Period,
+  now: Date,
 ): MonthlySnapshotContent {
   const nextMonth = dayAfter(month.lastDay);
-  // Days written as YYYY-MM-DD sort as text.
-  const deliverablesDue = found
-    .map(({ deliverable, dateChanges }) => {
-      const { id, title, finishedOn } = deliverable;
-      return {
-        id,
-        title,
-        dueDate: dueDateAtStartOf(deliverable, dateChanges, nextMonth),
-        finishedOn: finishedOn !== null && finishedOn < nextMonth ? finishedOn : null,
-      };
-    })
+  const asItEnded = deliverables.map(({ deliverable, dateChanges }) =>
+    deliverableAtStartOf(deliverable, dateChanges, nextMonth),
+  );
+  const deliverablesDue = asItEnded
+    // Days written as YYYY-MM-DD sort as text.
     .filter(({ dueDate }) => dueDate >= month.firstDay && dueDate <= month.lastDay)
-    .sort((a, b) => (a.dueDate === b.dueDate ? a.id - b.id : a.dueDate < b.dueDate ? -1 : 1));
-  const dueDatesMoved = found.flatMap(({ deliverable, dateChanges }) => {
+    .map(({ id, title, dueDate, finishedOn }) => ({ id, title, dueDate, finishedOn }))
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.id - b.id);
+  const dueDatesMoved = deliverables.flatMap(({ deliverable, dateChanges }) => {
     const { id, title } = deliverable;
     const moved = dueDateMovedIn(deliverable, dateChanges, month);
     return moved ? { id, title, ...moved } : [];
@@ -316,5 +376,6 @@ export function monthlyContent(
     },
     deliverablesDue,
     dueDatesMoved,
+    goals: goalsIn(goals, asItEnded, month, now),
   };
 }

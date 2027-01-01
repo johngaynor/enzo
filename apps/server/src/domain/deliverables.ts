@@ -14,7 +14,7 @@ import {
   type Period,
   type WeeklySnapshotContent,
 } from "@enzo/shared";
-import { dateAtStartOf } from "./dateChanges.ts";
+import { type DateChange, dateAtStartOf } from "./dateChanges.ts";
 import { ConflictError } from "./errors.ts";
 
 type Slip = WeeklySnapshotContent["deliverablesSlipped"][number];
@@ -70,29 +70,36 @@ function dayChanged(change: DeliverableDateChange): Day {
 }
 
 /**
- * The due date that a deliverable had as a day began. `dateChanges` has every change
- * of it, oldest first, also those made on that day or later.
+ * A deliverable as it stood when a day began, with the due date it had then and not
+ * finished if that came later. `dateChanges` has every change of its due date, oldest
+ * first. Its other fields have no history, so they are as they are now.
  */
-export function dueDateAtStartOf(
-  deliverable: Pick<Deliverable, "dueDate">,
-  dateChanges: DeliverableDateChange[],
+export function deliverableAtStartOf<D extends Pick<Deliverable, "dueDate" | "finishedOn">>(
+  deliverable: D,
+  dateChanges: readonly DateChange[],
   day: Day,
-): Day {
-  return dateAtStartOf(day, dateChanges, deliverable.dueDate);
+): D {
+  const { dueDate, finishedOn } = deliverable;
+  return {
+    ...deliverable,
+    dueDate: dateAtStartOf(day, dateChanges, dueDate),
+    // Days written as YYYY-MM-DD sort as text.
+    finishedOn: finishedOn !== null && finishedOn < day ? finishedOn : null,
+  };
 }
 
 /**
  * The due date that a deliverable had as a period began, and the one it had as it ended,
  * or has now in a period in progress. `null` when they are the same, as for one that was
- * moved and put back. `dateChanges` is as for `dueDateAtStartOf`.
+ * moved and put back. `dateChanges` is as for `deliverableAtStartOf`.
  */
 export function dueDateMovedIn(
   deliverable: Pick<Deliverable, "dueDate">,
-  dateChanges: DeliverableDateChange[],
+  dateChanges: readonly DateChange[],
   period: Period,
 ): { from: Day; to: Day } | null {
-  const from = dueDateAtStartOf(deliverable, dateChanges, period.firstDay);
-  const to = dueDateAtStartOf(deliverable, dateChanges, dayAfter(period.lastDay));
+  const from = dateAtStartOf(period.firstDay, dateChanges, deliverable.dueDate);
+  const to = dateAtStartOf(dayAfter(period.lastDay), dateChanges, deliverable.dueDate);
   return from === to ? null : { from, to };
 }
 
@@ -107,8 +114,8 @@ export function slipOf(
   week: Period,
   today: Day,
 ): Slip | undefined {
-  const { id, title, finishedOn } = deliverable;
-  const dueAtStartOf = (day: Day): Day => dueDateAtStartOf(deliverable, dateChanges, day);
+  const { id, title, dueDate, finishedOn } = deliverable;
+  const dueAtStartOf = (day: Day): Day => dateAtStartOf(day, dateChanges, dueDate);
   const isOverdueOn = (day: Day): boolean => {
     // Days written as YYYY-MM-DD sort as text.
     if (finishedOn !== null && finishedOn < day) {

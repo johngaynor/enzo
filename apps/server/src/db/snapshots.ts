@@ -2,6 +2,7 @@ import {
   type DailySnapshotContent,
   DailySnapshotContentSchema,
   type Day,
+  type Deliverable,
   dayOf,
   daysIn,
   isDayOpen,
@@ -140,23 +141,37 @@ export function readWeeklyContent(db: Queryable, week: Period, now: Date): Weekl
 
 /**
  * What the quarterly snapshot of a quarter shows at `now`, worked out from the goals as
- * they are now and the changes of their target dates.
+ * they are now, the changes of their target dates and the deliverables they have now.
  */
 export function readQuarterlyContent(
   db: Queryable,
   quarter: Period,
   now: Date,
 ): QuarterlySnapshotContent {
-  return quarterlyContent(quarter, listGoalsWithDateChanges(db), now);
+  const byGoal = new Map<number, Deliverable[]>();
+  for (const { deliverable } of listDeliverables(db)) {
+    const own = byGoal.get(deliverable.goalId) ?? [];
+    own.push(deliverable);
+    byGoal.set(deliverable.goalId, own);
+  }
+  const found = listGoalsWithDateChanges(db).map((each) => ({
+    ...each,
+    deliverables: byGoal.get(each.goal.id) ?? [],
+  }));
+  return quarterlyContent(quarter, found, now);
 }
 
 /**
- * What the monthly snapshot of a month shows, worked out from live data. It has the
- * deliverables there are now, with their titles as they are now, and judges them as
- * the month's last day ended.
+ * What the monthly snapshot of a month shows at `now`, worked out from live data. It has
+ * the goals and deliverables there are now, with their titles as they are now, and judges
+ * them as the month's last day ended, or at `now` in the month in progress.
  */
-export function readMonthlyContent(db: Queryable, month: Period): MonthlySnapshotContent {
-  return monthlyContent(listDeliverables(db), month);
+export function readMonthlyContent(
+  db: Queryable,
+  month: Period,
+  now: Date,
+): MonthlySnapshotContent {
+  return monthlyContent(listGoalsWithDateChanges(db), listDeliverables(db), month, now);
 }
 
 /** Saves the snapshot of a day or a week. The database refuses a second one of the same period. */
