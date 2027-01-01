@@ -1,5 +1,5 @@
 import type { GalleryEntry } from "../../gallery/entry.ts";
-import { Figure } from "./Figure.tsx";
+import { Figure, FigureRow } from "./Figure.tsx";
 
 export const figureGallery: GalleryEntry = {
   name: "Figure",
@@ -23,6 +23,20 @@ export const figureGallery: GalleryEntry = {
     {
       label: "Empty value",
       render: () => <Figure value="–" label="Deliverables finished" />,
+    },
+    {
+      label: "Several in a row",
+      render: () => (
+        <div className="w-full">
+          <FigureRow>
+            <Figure value={6} label="Tasks planned" />
+            <Figure value={4} label="Tasks done" />
+            <Figure value={1} label="Carried over" />
+            <Figure value={1} label="Moved by hand" />
+            <Figure value="–" label="Deliverables finished" />
+          </FigureRow>
+        </div>
+      ),
     },
   ],
 };
