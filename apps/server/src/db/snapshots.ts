@@ -7,6 +7,7 @@ import {
   isDayOpen,
   type Period,
   type WeeklySnapshotContent,
+  WeeklySnapshotContentSchema,
 } from "@enzo/shared";
 import { and, desc, eq, max, min } from "drizzle-orm";
 import { slipOf } from "../domain/deliverables.ts";
@@ -20,14 +21,27 @@ import type { Queryable } from "./open.ts";
 import { deliverables, snapshots, taskMoves, tasks } from "./schema.ts";
 import { listTasksLinkedTo } from "./tasks.ts";
 
-/** The latest day that has a saved snapshot, or undefined when none has. */
-export function newestDailySnapshotDay(db: Queryable): Day | undefined {
+/** The kinds of snapshot that are saved so far. */
+type SavedKind = "daily" | "weekly";
+
+/** The first day of the latest period of a kind that has a saved snapshot, or undefined when none has. */
+export function newestSnapshotStart(db: Queryable, kind: SavedKind): Day | undefined {
   const newest = db
     .select({ day: max(snapshots.periodStart) })
     .from(snapshots)
-    .where(eq(snapshots.kind, "daily"))
+    .where(eq(snapshots.kind, kind))
     .get();
   return newest?.day ?? undefined;
+}
+
+/** The earliest day that has a saved snapshot, or undefined when none has. */
+export function earliestDailySnapshotDay(db: Queryable): Day | undefined {
+  const earliest = db
+    .select({ day: min(snapshots.periodStart) })
+    .from(snapshots)
+    .where(eq(snapshots.kind, "daily"))
+    .get();
+  return earliest?.day ?? undefined;
 }
 
 /** Every day that has a saved snapshot, newest first. */
@@ -77,12 +91,22 @@ export function readDailyContent(db: Queryable, day: Day): DailySnapshotContent 
 
 /** What the saved snapshot of a day shows, or undefined when the day has none. */
 export function findDailySnapshot(db: Queryable, day: Day): DailySnapshotContent | undefined {
-  const row = db
+  const row = findSnapshot(db, "daily", day);
+  return row && DailySnapshotContentSchema.parse(row.content);
+}
+
+/** What the saved snapshot of the week from a Monday shows, or undefined when the week has none. */
+export function findWeeklySnapshot(db: Queryable, monday: Day): WeeklySnapshotContent | undefined {
+  const row = findSnapshot(db, "weekly", monday);
+  return row && WeeklySnapshotContentSchema.parse(row.content);
+}
+
+function findSnapshot(db: Queryable, kind: SavedKind, periodStart: Day) {
+  return db
     .select({ content: snapshots.content })
     .from(snapshots)
-    .where(and(eq(snapshots.kind, "daily"), eq(snapshots.periodStart, day)))
+    .where(and(eq(snapshots.kind, kind), eq(snapshots.periodStart, periodStart)))
     .get();
-  return row && DailySnapshotContentSchema.parse(row.content);
 }
 
 /**
@@ -105,12 +129,13 @@ export function readWeeklyContent(db: Queryable, week: Period, now: Date): Weekl
   return weeklyContent(found, listDeliverableTitles(db, [...ids]), slipped);
 }
 
-/** Saves the snapshot of a day. The database refuses a second one of the same day. */
-export function addDailySnapshot(
+/** Saves the snapshot of a day or a week. The database refuses a second one of the same period. */
+export function addSnapshot<Kind extends SavedKind>(
   db: Queryable,
-  day: Day,
+  kind: Kind,
+  periodStart: Day,
   frozenAt: string,
-  content: DailySnapshotContent,
+  content: { daily: DailySnapshotContent; weekly: WeeklySnapshotContent }[Kind],
 ): void {
-  db.insert(snapshots).values({ kind: "daily", periodStart: day, frozenAt, content }).run();
+  db.insert(snapshots).values({ kind, periodStart, frozenAt, content }).run();
 }

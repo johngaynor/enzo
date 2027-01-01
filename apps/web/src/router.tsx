@@ -1,3 +1,4 @@
+import { ToastProvider } from "@enzo/ui";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, type RouterHistory, useRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -15,7 +16,11 @@ export type RouterContext = {
 
 function Providers({ children }: { children: ReactNode }) {
   const { queryClient } = useRouter().options.context;
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>{children}</ToastProvider>
+    </QueryClientProvider>
+  );
 }
 
 /** Builds the router. `main.tsx` calls it once, and each test calls it with its own context and history. */
@@ -33,7 +38,8 @@ export function createAppRouter(context: RouterContext, history?: RouterHistory)
     defaultPendingComponent: PendingScreen,
     defaultErrorComponent: ErrorScreen,
     defaultNotFoundComponent: NotFoundScreen,
-    // The one place the query client is provided, so hooks and loaders share it.
+    // The one place the query client is provided, so hooks and loaders share it,
+    // and the one place toasts are, so that one outlasts the screen that showed it.
     InnerWrap: Providers,
   });
 }

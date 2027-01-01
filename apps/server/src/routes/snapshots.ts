@@ -12,11 +12,17 @@ import { z } from "zod";
 import type { Db } from "../db/open.ts";
 import {
   findDailySnapshot,
+  findWeeklySnapshot,
   listDailySnapshotDays,
   readDailyContent,
   readWeeklyContent,
 } from "../db/snapshots.ts";
-import { noSuchSnapshot, openWeekOf, refuseDayToCome } from "../domain/snapshots.ts";
+import {
+  noSuchSnapshot,
+  noSuchWeeklySnapshot,
+  refuseDayToCome,
+  weekAsOf,
+} from "../domain/snapshots.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 
 export type SnapshotRouteOptions = {
@@ -41,7 +47,8 @@ const DayParams = z.object({ day: DaySchema });
  * shows. A day that is frozen and has none counts 0. Its deliverables have their
  * titles as they are now, and one deleted since is still there. It also gives the
  * deliverables that slipped in the week, from live data, which leaves out a deleted
- * one. Any other week has none yet.
+ * one. From then on it gives the week as it was saved, whatever was changed or
+ * deleted since. A week before the first one saved has none.
  */
 export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async (app, options) => {
   const { db, now } = options;
@@ -81,13 +88,19 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
     async (request) => {
       const moment = now();
       runCatchUp(db, moment);
-      const week = openWeekOf(request.params.day, moment);
+      const { week, isFrozen } = weekAsOf(request.params.day, moment);
+      const content = isFrozen
+        ? findWeeklySnapshot(db, week.firstDay)
+        : readWeeklyContent(db, week, moment);
+      if (!content) {
+        throw noSuchWeeklySnapshot();
+      }
       return {
         kind: "weekly" as const,
         periodStart: week.firstDay,
-        isFrozen: false,
+        isFrozen,
         freezesAt: periodFreezesAt(week).toISOString(),
-        content: readWeeklyContent(db, week, moment),
+        content,
       };
     },
   );

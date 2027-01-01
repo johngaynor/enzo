@@ -4,10 +4,17 @@ import {
   type EditDeliverable,
   type NewDeliverable,
 } from "@enzo/shared";
-import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  queryOptions,
+  useMutation,
+  useMutationState,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { z } from "zod";
 import { goalQueries } from "./goals.ts";
 import { getJson, sendJson } from "./http.ts";
+import { snapshotQueries } from "./snapshots.ts";
 import { taskQueries } from "./tasks.ts";
 
 export const deliverableQueries = {
@@ -53,6 +60,42 @@ export function useEditDeliverable() {
         body: fields,
       }),
     onSettled: () => refreshGoalsAndDeliverables(queryClient),
+  });
+}
+
+/** Marks the writes that finish or reopen a deliverable, so that the ones under way can be found. */
+const finishOrReopenKey = [...deliverableQueries.all(), "finish-or-reopen"] as const;
+
+function useFinishOrReopen(action: "finish" | "reopen") {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: finishOrReopenKey,
+    mutationFn: (id: number) =>
+      sendJson(`/api/deliverables/${id}/${action}`, DeliverableDetailSchema, { method: "POST" }),
+    // A snapshot that isn't frozen yet shows which deliverables were finished in its period.
+    onSettled: () =>
+      Promise.all([
+        refreshGoalsAndDeliverables(queryClient),
+        queryClient.invalidateQueries({ queryKey: snapshotQueries.all() }),
+      ]),
+  });
+}
+
+/** Finishes the deliverable with this id. It stays pending until what the screen shows is up to date. */
+export function useFinishDeliverable() {
+  return useFinishOrReopen("finish");
+}
+
+/** Reopens the deliverable with this id. It stays pending until what the screen shows is up to date. */
+export function useReopenDeliverable() {
+  return useFinishOrReopen("reopen");
+}
+
+/** The ids of the deliverables that are being finished or reopened now. Several can be at once. */
+export function useDeliverablesBeingWritten(): unknown[] {
+  return useMutationState({
+    filters: { mutationKey: finishOrReopenKey, status: "pending" },
+    select: (mutation) => mutation.state.variables,
   });
 }
 

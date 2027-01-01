@@ -643,3 +643,199 @@ describe("a frozen day", () => {
     await app.close();
   });
 });
+
+describe("a frozen week", () => {
+  const MONDAY = "2027-03-08";
+  const SUNDAY = "2027-03-14";
+  const NEXT_MONDAY = "2027-03-15";
+  const LAST_MINUTE = new Date(2027, 2, 15, 11, 59);
+  const MONDAY_NOON = new Date(2027, 2, 15, 12, 0);
+
+  /**
+   * The app with a clock that can be set, and a week of work that has just ended. Each
+   * of its lists names the first deliverable, which was finished after its due date.
+   */
+  async function appWithLastWeek() {
+    let moment = LAST_MINUTE;
+    const { app, db } = await buildTestApp({ now: () => moment });
+    db.insert(goals)
+      .values([
+        { id: 1, title: "Run a marathon", targetDate: "2027-09-01" },
+        { id: 2, title: "Speak Spanish", targetDate: "2027-12-01" },
+      ])
+      .run();
+    const common = { goalId: 1, startDate: MONDAY };
+    db.insert(deliverables)
+      .values([
+        { id: 1, title: "A 10 km run", ...common, dueDate: YESTERDAY, finishedOn: SUNDAY },
+        { id: 2, title: "A half marathon", ...common, dueDate: "2027-03-20" },
+      ])
+      .run();
+    db.insert(tasks)
+      .values([
+        { id: 1, title, day: MONDAY, position: 0, doneOn: MONDAY, deliverableId: 1 },
+        { id: 2, title: "Stretch", day: SUNDAY, position: 0 },
+        { id: 3, title: "Learn ten words", day: NEXT_MONDAY, position: 0, doneOn: NEXT_MONDAY },
+      ])
+      .run();
+    const saved = () => db.select().from(snapshots).all();
+    const savedWeeks = () => saved().filter(({ kind }) => kind === "weekly");
+    const setClock = (to: Date) => {
+      moment = to;
+    };
+    return { app, saved, savedWeeks, setClock };
+  }
+
+  it.each([
+    ["at noon", MONDAY_NOON],
+    ["days late", new Date(2027, 2, 17, 9, 0)],
+  ])("is given as it was saved, though no job ran: %s", async (_what, now) => {
+    const { app, savedWeeks, setClock } = await appWithLastWeek();
+    const live = await readWeekly(app, SUNDAY);
+    const run = { id: 1, title: "A 10 km run" };
+    expect(live).toMatchObject({
+      isFrozen: false,
+      content: {
+        counts: { planned: 2, done: 1, deliverablesFinished: 1 },
+        deliverablesFinished: [{ ...run, finishedOn: SUNDAY }],
+        deliverablesMovedForward: [{ ...run, tasksDone: 1 }],
+        deliverablesSlipped: [{ ...run, dueDateMoved: null, becameOverdueOn: TODAY }],
+      },
+    });
+    expect(savedWeeks()).toEqual([]);
+    setClock(now);
+
+    for (const day of [MONDAY, SUNDAY]) {
+      expect(await readWeekly(app, day)).toEqual({ ...live, isFrozen: true });
+    }
+    expect(savedWeeks()).toEqual([
+      expect.objectContaining({
+        periodStart: MONDAY,
+        frozenAt: MONDAY_NOON.toISOString(),
+        content: live.content,
+      }),
+    ]);
+
+    const url = "/api/snapshots/weekly/2027-03-07";
+    const before = await app.inject({ method: "GET", url });
+    expect(before.statusCode).toBe(404);
+    expect(before.json().error).toBe("There is no snapshot of that week.");
+    await app.close();
+  });
+
+  it("has the sums of its seven days, also of a task deleted after its day froze", async () => {
+    let moment = NINE;
+    const { app, db } = await buildTestApp({ now: () => moment });
+    db.insert(goals).values({ id: 1, title: "Run a marathon", targetDate: "2027-09-01" }).run();
+    db.insert(deliverables)
+      .values({
+        goalId: 1,
+        title: "A 10 km run",
+        startDate: MONDAY,
+        dueDate: "2027-03-20",
+        finishedOn: YESTERDAY,
+      })
+      .run();
+    db.insert(tasks)
+      .values([
+        { id: 1, title, day: MONDAY, position: 0, doneOn: MONDAY },
+        { id: 2, title, day: "2027-03-09", position: 0, doneOn: "2027-03-09" },
+        { id: 3, title: "Stretch", day: TOMORROW, position: 0 },
+      ])
+      .run();
+    const deleted = await app.inject({ method: "DELETE", url: "/api/tasks/2" });
+    expect(deleted.statusCode).toBe(204);
+    moment = MONDAY_NOON;
+
+    const { isFrozen, content } = await readWeekly(app, SUNDAY);
+    expect(isFrozen).toBe(true);
+    const sums = { planned: 0, done: 0, deliverablesFinished: 0 };
+    for (const { day } of content.days) {
+      const { counts } = (await readDaily(app, day)).content;
+      sums.planned += counts.planned;
+      sums.done += counts.done;
+      sums.deliverablesFinished += counts.deliverablesFinished;
+    }
+    expect(content.days).toHaveLength(7);
+    expect(content.counts).toEqual(sums);
+    expect(sums).toEqual({ planned: 5, done: 2, deliverablesFinished: 1 });
+    await app.close();
+  });
+
+  it.each<[string, "POST" | "PATCH" | "DELETE", string, object?]>([
+    ["renaming a task", "PATCH", "tasks/1", { title: "Run 6 km" }],
+    ["moving a task to another day", "PATCH", "tasks/2", { day: "2027-03-17" }],
+    ["completing a task", "POST", "tasks/2/complete"],
+    // One done in the week can't be reopened any more.
+    ["reopening a task", "POST", "tasks/3/reopen"],
+    ["deleting a task", "DELETE", "tasks/1"],
+    ["renaming a deliverable", "PATCH", "deliverables/1", { title: "A 12 km run" }],
+    ["moving a deliverable to another goal", "PATCH", "deliverables/1", { goalId: 2 }],
+    ["moving a deliverable's due date", "PATCH", "deliverables/1", { dueDate: "2027-03-25" }],
+    ["finishing a deliverable", "POST", "deliverables/2/finish"],
+    ["reopening a deliverable", "POST", "deliverables/1/reopen"],
+    ["deleting a deliverable", "DELETE", "deliverables/1"],
+    ["renaming a goal", "PATCH", "goals/1", { title: "Run two marathons" }],
+    ["moving a goal's target date", "PATCH", "goals/1", { targetDate: "2027-10-01" }],
+    ["dropping a goal", "POST", "goals/1/drop"],
+    ["restoring a goal", "POST", "goals/1/restore"],
+    ["deleting a goal", "DELETE", "goals/1"],
+  ])(
+    "is saved before a change from noon, though no job ran, and stays as it was: %s",
+    async (_what, method, path, payload) => {
+      const { app, savedWeeks, setClock } = await appWithLastWeek();
+      const live = await readWeekly(app, SUNDAY);
+      setClock(MONDAY_NOON);
+
+      const response = await app.inject({ method, url: `/api/${path}`, payload });
+      expect(Math.floor(response.statusCode / 100)).toBe(2);
+
+      expect(savedWeeks()).toHaveLength(1);
+      expect(await readWeekly(app, SUNDAY)).toEqual({ ...live, isFrozen: true });
+      await app.close();
+    },
+  );
+
+  it.each(["POST", "PUT", "PATCH", "DELETE"] as const)(
+    "has no route that changes or deletes it: %s",
+    async (method) => {
+      const { app, saved, savedWeeks, setClock } = await appWithLastWeek();
+      setClock(MONDAY_NOON);
+      await readWeekly(app, SUNDAY);
+      expect(savedWeeks()).toHaveLength(1);
+      const before = saved();
+
+      const url = `/api/snapshots/weekly/${SUNDAY}`;
+      const payload = method === "DELETE" ? undefined : { content: {} };
+      const response = await app.inject({ method, url, payload });
+
+      expect(response.statusCode).toBe(404);
+      expect(saved()).toEqual(before);
+      await app.close();
+    },
+  );
+
+  it("is known from the clock: a week that is open again is live, and one to come has none, though it was saved", async () => {
+    const { app, savedWeeks, setClock } = await appWithLastWeek();
+    setClock(MONDAY_NOON);
+    await readWeekly(app, SUNDAY);
+    expect(savedWeeks()).toHaveLength(1);
+
+    setClock(LAST_MINUTE);
+    const renamed = await app.inject({
+      method: "PATCH",
+      url: "/api/deliverables/1",
+      payload: { title: "A 12 km run" },
+    });
+    expect(renamed.statusCode).toBe(200);
+    expect(await readWeekly(app, SUNDAY)).toMatchObject({
+      isFrozen: false,
+      content: { deliverablesFinished: [{ id: 1, title: "A 12 km run" }] },
+    });
+
+    setClock(new Date(2027, 2, 7, 9, 0));
+    const url = `/api/snapshots/weekly/${SUNDAY}`;
+    expect((await app.inject({ method: "GET", url })).statusCode).toBe(404);
+    await app.close();
+  });
+});

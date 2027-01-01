@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dayAfter, freezesAt } from "@enzo/shared";
+import { dayAfter, daysIn, freezesAt, periodFreezesAt, periodOf } from "@enzo/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDatabase, type Db, openDatabase } from "../db/open.ts";
 import { deliverables, goals, snapshots, taskMoves, tasks } from "../db/schema.ts";
@@ -50,6 +50,48 @@ const THREE_ROWS = ["2027-03-10", "2027-03-11", "2027-03-12"].map((day, index) =
   carriedOverRow(index + 1, day),
 );
 
+/** The weekly row of a week whose one task was left unfinished from a day on. */
+function weekRow(id: number, monday: string, from = monday) {
+  const week = periodOf("weekly", monday);
+  const days = daysIn(week).map((day) => ({ day, planned: day < from ? 0 : 1, done: 0 }));
+  return {
+    id,
+    kind: "weekly",
+    periodStart: monday,
+    frozenAt: periodFreezesAt(week).toISOString(),
+    content: {
+      counts: {
+        planned: days.filter(({ planned }) => planned === 1).length,
+        done: 0,
+        deliverablesFinished: 0,
+      },
+      days,
+      deliverablesFinished: [],
+      deliverablesMovedForward: [],
+      deliverablesSlipped: [],
+    },
+  };
+}
+
+/** Every row by noon on March 29, for a task left unfinished from March 10, each week after its days. */
+const THREE_WEEKS = [
+  ...["2027-03-10", "2027-03-11", "2027-03-12", "2027-03-13", "2027-03-14"].map((day, index) =>
+    carriedOverRow(index + 1, day),
+  ),
+  weekRow(6, "2027-03-08", "2027-03-10"),
+  ...daysIn(periodOf("weekly", "2027-03-15")).map((day, index) => carriedOverRow(index + 7, day)),
+  weekRow(14, "2027-03-15"),
+  ...daysIn(periodOf("weekly", "2027-03-22")).map((day, index) => carriedOverRow(index + 15, day)),
+  weekRow(22, "2027-03-22"),
+];
+
+/** What the daily snapshot of a day with nothing on it shows. */
+const EMPTY_DAY = {
+  counts: { planned: 0, done: 0, carriedOver: 0, movedByHand: 0, deliverablesFinished: 0 },
+  tasks: [],
+  deliverablesFinished: [],
+};
+
 describe("runCatchUp", () => {
   it.each([
     ["later the same day", new Date(2027, 2, 13, 23, 59)],
@@ -93,14 +135,69 @@ describe("runCatchUp", () => {
 
     runCatchUp(db, new Date(2027, 2, 13, 12, 0));
 
-    const empty = {
-      counts: { planned: 0, done: 0, carriedOver: 0, movedByHand: 0, deliverablesFinished: 0 },
-      tasks: [],
-      deliverablesFinished: [],
-    };
     expect(rows().snapshots.slice(1)).toEqual([
-      expect.objectContaining({ periodStart: "2027-03-11", content: empty }),
-      expect.objectContaining({ periodStart: "2027-03-12", content: empty }),
+      expect.objectContaining({ periodStart: "2027-03-11", content: EMPTY_DAY }),
+      expect.objectContaining({ periodStart: "2027-03-12", content: EMPTY_DAY }),
+    ]);
+  });
+
+  it.each([
+    ["later the same day", new Date(2027, 2, 29, 23, 59)],
+    ["after the clock went back", new Date(2027, 2, 16, 9, 0)],
+  ])(
+    "saves each missed week once its Sunday is saved, and nothing on a second run %s",
+    (_what, secondRun) => {
+      db.insert(tasks).values({ title, day: "2027-03-10", position: 0 }).run();
+
+      runCatchUp(db, new Date(2027, 2, 29, 12, 0));
+
+      const after = rows();
+      expect(after.snapshots).toEqual(THREE_WEEKS);
+
+      runCatchUp(db, secondRun);
+      expect(rows()).toEqual(after);
+    },
+  );
+
+  it("saves a week before it carries over or saves the next day", () => {
+    db.insert(tasks).values({ title, day: "2027-03-10", position: 0 }).run();
+    db.$client.exec(`
+      create trigger made_up_failure before insert on snapshots
+      when new.kind = 'weekly'
+      begin select raise(abort, 'made-up failure'); end
+    `);
+    const now = new Date(2027, 2, 29, 12, 0);
+
+    expect(() => runCatchUp(db, now)).toThrow();
+    expect(rows().snapshots).toEqual(THREE_WEEKS.slice(0, 5));
+    expect(rows().tasks).toEqual([expect.objectContaining({ day: "2027-03-15" })]);
+
+    db.$client.exec("drop trigger made_up_failure");
+    runCatchUp(db, now);
+    expect(rows().snapshots.map(({ id: _id, ...row }) => row)).toEqual(
+      THREE_WEEKS.map(({ id: _id, ...row }) => row),
+    );
+  });
+
+  it("starts at the week of the earliest saved day when no week is saved", () => {
+    const saved = [
+      ...daysIn(periodOf("weekly", "2027-03-03")).slice(2),
+      ...daysIn(periodOf("weekly", "2027-03-08")),
+    ].map((periodStart) => ({
+      kind: "daily" as const,
+      periodStart,
+      frozenAt: freezesAt(periodStart).toISOString(),
+      content: EMPTY_DAY,
+    }));
+    db.insert(snapshots).values(saved).run();
+    // A day on record that is earlier than any that was saved.
+    db.insert(tasks).values({ title, day: "2027-02-24", position: 0, doneOn: "2027-02-24" }).run();
+
+    runCatchUp(db, new Date(2027, 2, 16, 9, 0));
+
+    expect(rows().snapshots.slice(saved.length)).toEqual([
+      expect.objectContaining({ kind: "weekly", periodStart: "2027-03-01" }),
+      expect.objectContaining({ kind: "weekly", periodStart: "2027-03-08" }),
     ]);
   });
 
