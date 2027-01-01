@@ -1,5 +1,17 @@
 import type { Day, EditTask, NewTask, Task, TaskMove } from "@enzo/shared";
-import { and, asc, eq, getTableColumns, isNull, lt, max, min, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  lt,
+  max,
+  min,
+  or,
+  type SQL,
+} from "drizzle-orm";
 import type { Queryable } from "./open.ts";
 import { taskMoves, tasks } from "./schema.ts";
 
@@ -69,18 +81,21 @@ export function saveTaskPosition(db: Queryable, id: number, position: number): v
   db.update(tasks).set({ position }).where(eq(tasks.id, id)).run();
 }
 
+const BY_POSITION = [asc(tasks.position), asc(tasks.id)];
+// SQLite sorts an empty day before every other, so whether it is empty goes first.
+const BY_DAY = [asc(isNull(tasks.day)), asc(tasks.day), ...BY_POSITION];
+
 /**
- * The tasks that fit a condition on `tasks`: those with a day first, by day, and
- * then the unplanned ones. Within a day, and among the unplanned ones, they go by
- * position and then id.
+ * The tasks that fit a condition on `tasks`. Unless another order is given, those
+ * with a day go first, by day, and then the unplanned ones. Within a day, and
+ * among the unplanned ones, they go by position and then id.
  */
-function selectWithMoves(db: Queryable, condition: SQL): TaskAndMoves[] {
+function selectWithMoves(db: Queryable, condition: SQL | undefined, order = BY_DAY) {
   const found: TaskAndMoves[] = db
     .select()
     .from(tasks)
     .where(condition)
-    // SQLite sorts an empty day before every other, so whether it is empty goes first.
-    .orderBy(asc(isNull(tasks.day)), asc(tasks.day), asc(tasks.position), asc(tasks.id))
+    .orderBy(...order)
     .all()
     .map((task) => ({ task, moves: [] }));
   const byId = new Map(found.map((each) => [each.task.id, each]));
@@ -103,6 +118,18 @@ export function findTask(db: Queryable, id: number): TaskAndMoves | undefined {
 /** Every task of a day, done ones too, or every unplanned one for `null`, by position and then id. */
 export function listTasks(db: Queryable, day: Day | null): TaskAndMoves[] {
   return selectWithMoves(db, inList(day));
+}
+
+/**
+ * Every task planned for a day or carried over from it, each of them once, by
+ * position and then id, whichever day it is on now.
+ */
+export function listTasksSeenOn(db: Queryable, day: Day): TaskAndMoves[] {
+  const carriedOver = db
+    .select({ taskId: taskMoves.taskId })
+    .from(taskMoves)
+    .where(and(eq(taskMoves.fromDay, day), eq(taskMoves.reason, "carry_over")));
+  return selectWithMoves(db, or(inList(day), inArray(tasks.id, carriedOver)), BY_POSITION);
 }
 
 /** Every task of a deliverable, done ones too: those with a day first, and then the unplanned ones. */
