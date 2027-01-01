@@ -1,5 +1,9 @@
 import { buttonGallery } from "../components/button/Button.gallery.tsx";
 import { cardGallery } from "../components/card/Card.gallery.tsx";
+import { chatAnswerGallery } from "../components/chat-answer/ChatAnswer.gallery.tsx";
+import { chatBoxGallery } from "../components/chat-box/ChatBox.gallery.tsx";
+import { chatQuestionGallery } from "../components/chat-question/ChatQuestion.gallery.tsx";
+import { chatStatusGallery } from "../components/chat-status/ChatStatus.gallery.tsx";
 import { checkboxGallery } from "../components/checkbox/Checkbox.gallery.tsx";
 import { columnsGallery } from "../components/columns/Columns.gallery.tsx";
 import { confirmationGallery } from "../components/confirmation/Confirmation.gallery.tsx";
@@ -82,4 +86,8 @@ export const entries: GalleryEntry[] = [
   dialogGallery,
   confirmationGallery,
   toastGallery,
+  chatQuestionGallery,
+  chatAnswerGallery,
+  chatStatusGallery,
+  chatBoxGallery,
 ];
