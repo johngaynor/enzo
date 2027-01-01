@@ -566,7 +566,8 @@ describe("GET /api/work-sessions/week/:day", () => {
     }));
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ firstDay, lastDay, days, workedMs: total * HOUR });
+    const workedMs = total * HOUR;
+    expect(response.json()).toEqual({ firstDay, lastDay, days, workedMs, hoursTarget: null });
     await app.close();
   });
 
