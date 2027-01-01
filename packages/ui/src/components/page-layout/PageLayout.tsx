@@ -1,6 +1,7 @@
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
+import { Dial } from "../dial/Dial.tsx";
 
 /** One place the navigation goes to. */
 export type PageLayoutItem = {
@@ -105,6 +106,11 @@ function NavigationItem({
  * so this knows no addresses.
  */
 export function PageLayout({ items, footItems = [], current, children }: PageLayoutProps) {
+  // CSS starts an animation again each time its element comes back from
+  // `display: none`, as when the window crosses 768px. So once one dial has
+  // played its startup, neither has one.
+  const [opening, setOpening] = useState(true);
+  const endOpening = () => setOpening(false);
   const show = (list: PageLayoutItem[], place: Place) =>
     list.map((item) => (
       <NavigationItem key={item.id} item={item} place={place} current={item.id === current} />
@@ -120,7 +126,15 @@ export function PageLayout({ items, footItems = [], current, children }: PageLay
         aria-label="Main"
         className="sticky top-0 hidden h-dvh w-(--sidebar-width) shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-sidebar-border bg-sidebar p-3 md:flex"
       >
-        <span className="px-2 pt-2 pb-4 text-lg font-semibold">Enzo</span>
+        <span className="flex items-center gap-2 px-2 pt-2 pb-4 text-lg font-semibold">
+          <Dial
+            startup={opening}
+            onAnimationEnd={endOpening}
+            aria-hidden="true"
+            className="size-6"
+          />
+          Enzo
+        </span>
         {show(items, "rail")}
         <div className="mt-auto flex flex-col gap-0.5">{show(footItems, "rail")}</div>
       </nav>
@@ -129,7 +143,15 @@ export function PageLayout({ items, footItems = [], current, children }: PageLay
         data-slot="page-layout-top-bar"
         className="flex min-h-11 items-center justify-between px-5 md:hidden"
       >
-        <span className="text-lg font-semibold">Enzo</span>
+        <span className="flex items-center gap-2 text-lg font-semibold">
+          <Dial
+            startup={opening}
+            onAnimationEnd={endOpening}
+            aria-hidden="true"
+            className="size-5"
+          />
+          Enzo
+        </span>
         <div className="flex items-center gap-2">{show(footItems, "top")}</div>
       </header>
 

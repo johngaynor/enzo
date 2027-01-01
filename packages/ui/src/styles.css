@@ -123,3 +123,808 @@
     }
   }
 }
+
+/*
+ * The Dial. Its startup is one rev: the needle grows out of the core at tick 1,
+ * rises to tick 7, backs off to tick 3, rises to tick 11, holds, drops to tick 1
+ * and retracts. In milliseconds: in 220, up 560, back 520, up 720, hold 120,
+ * down 950, out 280, and 200 more for tick 1 to fade.
+ *
+ * The stops are samples of that motion, about 40ms apart, and hold its easing.
+ * So the animation itself is linear. A tick lights as the needle comes up to it.
+ * The needle and the core take the colour of the tick that the needle points at.
+ */
+@keyframes dial-tick-1 {
+  0%,
+  85.56% {
+    stroke: var(--dial-lit);
+  }
+  86.67% {
+    stroke: color-mix(in oklab, var(--dial-lit) 99%, var(--tick));
+  }
+  87.78% {
+    stroke: color-mix(in oklab, var(--dial-lit) 91%, var(--tick));
+  }
+  88.89% {
+    stroke: color-mix(in oklab, var(--dial-lit) 83%, var(--tick));
+  }
+  90% {
+    stroke: color-mix(in oklab, var(--dial-lit) 74%, var(--tick));
+  }
+  91.11% {
+    stroke: color-mix(in oklab, var(--dial-lit) 66%, var(--tick));
+  }
+  92.22% {
+    stroke: color-mix(in oklab, var(--dial-lit) 58%, var(--tick));
+  }
+  93.33% {
+    stroke: color-mix(in oklab, var(--dial-lit) 50%, var(--tick));
+  }
+  94.44% {
+    stroke: color-mix(in oklab, var(--dial-lit) 41%, var(--tick));
+  }
+  95.56% {
+    stroke: color-mix(in oklab, var(--dial-lit) 33%, var(--tick));
+  }
+  96.67% {
+    stroke: color-mix(in oklab, var(--dial-lit) 25%, var(--tick));
+  }
+  97.78% {
+    stroke: color-mix(in oklab, var(--dial-lit) 17%, var(--tick));
+  }
+  98.89% {
+    stroke: color-mix(in oklab, var(--dial-lit) 8%, var(--tick));
+  }
+  100% {
+    stroke: var(--tick);
+  }
+}
+
+@keyframes dial-tick-2 {
+  0%,
+  6.67% {
+    stroke: var(--tick);
+  }
+  7.78%,
+  77.78% {
+    stroke: var(--dial-lit);
+  }
+  78.89% {
+    stroke: color-mix(in oklab, var(--dial-lit) 87%, var(--tick));
+  }
+  80%,
+  100% {
+    stroke: var(--tick);
+  }
+}
+
+@keyframes dial-tick-3 {
+  0%,
+  6.67% {
+    stroke: var(--tick);
+  }
+  7.78% {
+    stroke: color-mix(in oklab, var(--dial-lit) 1%, var(--tick));
+  }
+  8.89%,
+  76.67% {
+    stroke: var(--dial-lit);
+  }
+  77.78%,
+  100% {
+    stroke: var(--tick);
+  }
+}
+
+@keyframes dial-tick-4 {
+  0%,
+  8.89% {
+    stroke: var(--tick);
+  }
+  10%,
+  30% {
+    stroke: var(--dial-lit);
+  }
+  31.11% {
+    stroke: color-mix(in oklab, var(--dial-lit) 32%, var(--tick));
+  }
+  32.22%,
+  36.67% {
+    stroke: var(--tick);
+  }
+  37.78%,
+  74.44% {
+    stroke: var(--dial-lit);
+  }
+  75.56% {
+    stroke: color-mix(in oklab, var(--dial-lit) 47%, var(--tick));
+  }
+  76.67%,
+  100% {
+    stroke: var(--tick);
+  }
+}
+
+@keyframes dial-tick-5 {
+  0%,
+  10% {
+    stroke: var(--tick);
+  }
+  11.11%,
+  28.89% {
+    stroke: var(--dial-lit);
+  }
+  30%,
+  37.78% {
+    stroke: var(--tick);
+  }
+  38.89%,
+  73.33% {
+    stroke: var(--dial-lit);
+  }
+  74.44% {
+    stroke: color-mix(in oklab, var(--dial-lit) 31%, var(--tick));
+  }
+  75.56%,
+  100% {
+    stroke: var(--tick);
+  }
+}
+
+@keyframes dial-tick-6 {
+  0%,
+  12.22% {
+    stroke: var(--tick);
+  }
+  13.33%,
+  26.67% {
+    stroke: var(--dial-lit);
+  }
+  27.78% {
+    stroke: color-mix(in oklab, var(--dial-lit) 76%, var(--tick));
+  }
+  28.89%,
+  38.89% {
+    stroke: var(--tick);
+  }
+  40%,
+  72.22% {
+    stroke: var(--dial-lit);
+  }
+  73.33% {
+    stroke: color-mix(in oklab, var(--dial-lit) 72%, var(--tick));
+  }
+  74.44%,
+  100% {
+    stroke: var(--tick);
+  }
+}
+
+@keyframes dial-tick-7 {
+  0%,
+  15.56% {
+    stroke: var(--tick);
+  }
+  16.67% {
+    stroke: color-mix(in oklab, var(--dial-lit) 35%, var(--tick));
+  }
+  17.78% {
+    stroke: color-mix(in oklab, var(--dial-lit) 69%, var(--tick));
+  }
+  18.89% {
+    stroke: color-mix(in oklab, var(--dial-lit) 88%, var(--tick));
+  }
+  20% {
+    stroke: color-mix(in oklab, var(--dial-lit) 97%, var(--tick));
+  }
+  21.11%,
+  22.22% {
+    stroke: var(--dial-lit);
+  }
+  23.33% {
+    stroke: color-mix(in oklab, var(--dial-lit) 95%, var(--tick));
+  }
+  24.44% {
+    stroke: color-mix(in oklab, var(--dial-lit) 73%, var(--tick));
+  }
+  25.56% {
+    stroke: color-mix(in oklab, var(--dial-lit) 21%, var(--tick));
+  }
+  26.67%,
+  40% {
+    stroke: var(--tick);
+  }
+  41.11%,
+  72.22% {
+    stroke: var(--dial-lit);
+  }
+  73.33%,
+  100% {
+    stroke: var(--tick);
+  }
+}
+
+@keyframes dial-tick-8 {
+  0%,
+  41.11% {
+    stroke: var(--tick);
+  }
+  42.22%,
+  71.11% {
+    stroke: var(--dial-lit);
+  }
+  72.22%,
+  100% {
+    stroke: var(--tick);
+  }
+}
+
+@keyframes dial-tick-9 {
+  0%,
+  42.22% {
+    stroke: var(--tick);
+  }
+  43.33% {
+    stroke: color-mix(in oklab, var(--dial-lit) 20%, var(--tick));
+  }
+  44.44%,
+  68.89% {
+    stroke: var(--dial-lit);
+  }
+  70% {
+    stroke: color-mix(in oklab, var(--dial-lit) 52%, var(--tick));
+  }
+  71.11%,
+  100% {
+    stroke: var(--tick);
+  }
+}
+
+@keyframes dial-tick-10 {
+  0%,
+  44.44% {
+    stroke: var(--tick);
+  }
+  45.56% {
+    stroke: color-mix(in oklab, var(--dial-lit) 8%, var(--tick));
+  }
+  46.67%,
+  66.67% {
+    stroke: var(--dial-lit);
+  }
+  67.78% {
+    stroke: color-mix(in oklab, var(--dial-lit) 94%, var(--tick));
+  }
+  68.89%,
+  100% {
+    stroke: var(--tick);
+  }
+}
+
+@keyframes dial-tick-11 {
+  0%,
+  48.89% {
+    stroke: var(--tick);
+  }
+  50% {
+    stroke: color-mix(in oklab, var(--dial-lit) 17%, var(--tick));
+  }
+  51.11% {
+    stroke: color-mix(in oklab, var(--dial-lit) 52%, var(--tick));
+  }
+  52.22% {
+    stroke: color-mix(in oklab, var(--dial-lit) 76%, var(--tick));
+  }
+  53.33% {
+    stroke: color-mix(in oklab, var(--dial-lit) 90%, var(--tick));
+  }
+  54.44% {
+    stroke: color-mix(in oklab, var(--dial-lit) 97%, var(--tick));
+  }
+  55.56%,
+  60% {
+    stroke: var(--dial-lit);
+  }
+  61.11% {
+    stroke: color-mix(in oklab, var(--dial-lit) 99%, var(--tick));
+  }
+  62.22% {
+    stroke: color-mix(in oklab, var(--dial-lit) 92%, var(--tick));
+  }
+  63.33% {
+    stroke: color-mix(in oklab, var(--dial-lit) 75%, var(--tick));
+  }
+  64.44% {
+    stroke: color-mix(in oklab, var(--dial-lit) 42%, var(--tick));
+  }
+  65.56%,
+  100% {
+    stroke: var(--tick);
+  }
+}
+
+/* A stop with no `fill` lies between two of the same colour. */
+@keyframes dial-needle {
+  0% {
+    transform: rotate(-135deg) scale(0);
+    fill: var(--foreground);
+  }
+  1.11% {
+    transform: rotate(-135deg) scale(0.449);
+  }
+  2.22% {
+    transform: rotate(-135deg) scale(0.739);
+  }
+  3.33% {
+    transform: rotate(-135deg) scale(0.903);
+  }
+  4.44% {
+    transform: rotate(-135deg) scale(0.978);
+  }
+  5.56% {
+    transform: rotate(-135deg) scale(0.999);
+  }
+  6.67% {
+    transform: rotate(-119.9deg) scale(1);
+  }
+  7.78% {
+    transform: rotate(-89.9deg) scale(1);
+  }
+  8.89% {
+    transform: rotate(-64.4deg) scale(1);
+  }
+  10% {
+    transform: rotate(-42.8deg) scale(1);
+  }
+  11.11% {
+    transform: rotate(-25deg) scale(1);
+  }
+  12.22% {
+    transform: rotate(-10.4deg) scale(1);
+  }
+  13.33% {
+    transform: rotate(1.1deg) scale(1);
+  }
+  14.44% {
+    transform: rotate(10deg) scale(1);
+  }
+  15.56% {
+    transform: rotate(16.5deg) scale(1);
+  }
+  16.67% {
+    transform: rotate(21.2deg) scale(1);
+  }
+  17.78% {
+    transform: rotate(24.2deg) scale(1);
+  }
+  18.89% {
+    transform: rotate(25.9deg) scale(1);
+  }
+  20% {
+    transform: rotate(26.7deg) scale(1);
+  }
+  21.11%,
+  22.22% {
+    transform: rotate(27deg) scale(1);
+  }
+  23.33% {
+    transform: rotate(26.5deg) scale(1);
+  }
+  24.44% {
+    transform: rotate(24.6deg) scale(1);
+  }
+  25.56% {
+    transform: rotate(19.9deg) scale(1);
+  }
+  26.67% {
+    transform: rotate(11.4deg) scale(1);
+  }
+  27.78% {
+    transform: rotate(-2.1deg) scale(1);
+  }
+  28.89% {
+    transform: rotate(-21.8deg) scale(1);
+  }
+  30% {
+    transform: rotate(-44.1deg) scale(1);
+  }
+  31.11% {
+    transform: rotate(-60.1deg) scale(1);
+  }
+  32.22% {
+    transform: rotate(-70.7deg) scale(1);
+  }
+  33.33% {
+    transform: rotate(-76.9deg) scale(1);
+  }
+  34.44% {
+    transform: rotate(-79.9deg) scale(1);
+  }
+  35.56% {
+    transform: rotate(-80.9deg) scale(1);
+  }
+  36.67% {
+    transform: rotate(-73deg) scale(1);
+  }
+  37.78% {
+    transform: rotate(-40.1deg) scale(1);
+  }
+  38.89% {
+    transform: rotate(-10.9deg) scale(1);
+  }
+  40% {
+    transform: rotate(14.9deg) scale(1);
+    fill: var(--foreground);
+  }
+  41.11% {
+    transform: rotate(37.5deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 10%);
+  }
+  42.22% {
+    transform: rotate(57deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 28%);
+  }
+  43.33% {
+    transform: rotate(73.8deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 43%);
+  }
+  44.44% {
+    transform: rotate(87.9deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 56%);
+  }
+  45.56% {
+    transform: rotate(99.7deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 67%);
+  }
+  46.67% {
+    transform: rotate(109.3deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 76%);
+  }
+  47.78% {
+    transform: rotate(117deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 83%);
+  }
+  48.89% {
+    transform: rotate(123deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 89%);
+  }
+  50% {
+    transform: rotate(127.5deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 93%);
+  }
+  51.11% {
+    transform: rotate(130.7deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 96%);
+  }
+  52.22% {
+    transform: rotate(132.8deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 98%);
+  }
+  53.33% {
+    transform: rotate(134.1deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 99%);
+  }
+  54.44% {
+    transform: rotate(134.7deg) scale(1);
+    fill: var(--needle);
+  }
+  55.56%,
+  60% {
+    transform: rotate(135deg) scale(1);
+  }
+  61.11% {
+    transform: rotate(134.9deg) scale(1);
+    fill: var(--needle);
+  }
+  62.22% {
+    transform: rotate(134.3deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 99%);
+  }
+  63.33% {
+    transform: rotate(132.8deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 98%);
+  }
+  64.44% {
+    transform: rotate(129.8deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 95%);
+  }
+  65.56% {
+    transform: rotate(124.9deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 91%);
+  }
+  66.67% {
+    transform: rotate(117.6deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 84%);
+  }
+  67.78% {
+    transform: rotate(107.4deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 74%);
+  }
+  68.89% {
+    transform: rotate(94deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 62%);
+  }
+  70% {
+    transform: rotate(76.7deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 46%);
+  }
+  71.11% {
+    transform: rotate(55.2deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 26%);
+  }
+  72.22% {
+    transform: rotate(28.9deg) scale(1);
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 2%);
+  }
+  73.33% {
+    transform: rotate(-2.5deg) scale(1);
+    fill: var(--foreground);
+  }
+  74.44% {
+    transform: rotate(-33.2deg) scale(1);
+  }
+  75.56% {
+    transform: rotate(-58.7deg) scale(1);
+  }
+  76.67% {
+    transform: rotate(-79.6deg) scale(1);
+  }
+  77.78% {
+    transform: rotate(-96.2deg) scale(1);
+  }
+  78.89% {
+    transform: rotate(-109.2deg) scale(1);
+  }
+  80% {
+    transform: rotate(-118.9deg) scale(1);
+  }
+  81.11% {
+    transform: rotate(-125.8deg) scale(1);
+  }
+  82.22% {
+    transform: rotate(-130.3deg) scale(1);
+  }
+  83.33% {
+    transform: rotate(-133.1deg) scale(1);
+  }
+  84.44% {
+    transform: rotate(-134.5deg) scale(1);
+  }
+  85.56% {
+    transform: rotate(-134.9deg) scale(1);
+  }
+  86.67% {
+    transform: rotate(-135deg) scale(1);
+  }
+  87.78% {
+    transform: rotate(-135deg) scale(0.985);
+  }
+  88.89% {
+    transform: rotate(-135deg) scale(0.895);
+  }
+  90% {
+    transform: rotate(-135deg) scale(0.661);
+  }
+  91.11% {
+    transform: rotate(-135deg) scale(0.294);
+  }
+  92.22% {
+    transform: rotate(-135deg) scale(0.085);
+  }
+  93.33% {
+    transform: rotate(-135deg) scale(0.01);
+  }
+  94.44% {
+    transform: rotate(-135deg) scale(0);
+  }
+  100% {
+    transform: rotate(-135deg) scale(0);
+    fill: var(--foreground);
+  }
+}
+
+/* The core is a little smaller while the needle is out. */
+@keyframes dial-core {
+  0% {
+    transform: scale(1);
+    fill: var(--foreground);
+  }
+  1.11% {
+    transform: scale(0.957);
+  }
+  2.22% {
+    transform: scale(0.93);
+  }
+  3.33% {
+    transform: scale(0.914);
+  }
+  4.44% {
+    transform: scale(0.907);
+  }
+  5.56% {
+    transform: scale(0.905);
+  }
+  40% {
+    fill: var(--foreground);
+  }
+  41.11% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 10%);
+  }
+  42.22% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 28%);
+  }
+  43.33% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 43%);
+  }
+  44.44% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 56%);
+  }
+  45.56% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 67%);
+  }
+  46.67% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 76%);
+  }
+  47.78% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 83%);
+  }
+  48.89% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 89%);
+  }
+  50% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 93%);
+  }
+  51.11% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 96%);
+  }
+  52.22% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 98%);
+  }
+  53.33% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 99%);
+  }
+  54.44%,
+  61.11% {
+    fill: var(--needle);
+  }
+  62.22% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 99%);
+  }
+  63.33% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 98%);
+  }
+  64.44% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 95%);
+  }
+  65.56% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 91%);
+  }
+  66.67% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 84%);
+  }
+  67.78% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 74%);
+  }
+  68.89% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 62%);
+  }
+  70% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 46%);
+  }
+  71.11% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 26%);
+  }
+  72.22% {
+    fill: color-mix(in oklab, var(--foreground), var(--needle) 2%);
+  }
+  73.33% {
+    fill: var(--foreground);
+  }
+  86.67% {
+    transform: scale(0.905);
+  }
+  87.78% {
+    transform: scale(0.906);
+  }
+  88.89% {
+    transform: scale(0.915);
+  }
+  90% {
+    transform: scale(0.937);
+  }
+  91.11% {
+    transform: scale(0.972);
+  }
+  92.22% {
+    transform: scale(0.992);
+  }
+  93.33% {
+    transform: scale(0.999);
+  }
+  94.44% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1);
+    fill: var(--foreground);
+  }
+}
+
+@layer components {
+  [data-slot="dial"] line {
+    --dial-lit: var(--foreground);
+    stroke: var(--tick);
+  }
+
+  /* Under reduced motion the needle is drawn and doesn't move, so it starts out of sight. */
+  [data-slot="dial"] polygon {
+    --dial-run: dial-needle;
+    fill: var(--foreground);
+    transform: rotate(-135deg) scale(0);
+    transform-origin: 24px 24px;
+  }
+
+  [data-slot="dial"] circle {
+    --dial-run: dial-core;
+    fill: var(--foreground);
+    transform-origin: 24px 24px;
+  }
+
+  [data-slot="dial"] line:nth-child(1) {
+    --dial-run: dial-tick-1;
+  }
+
+  [data-slot="dial"] line:nth-child(2) {
+    --dial-run: dial-tick-2;
+  }
+
+  [data-slot="dial"] line:nth-child(3) {
+    --dial-run: dial-tick-3;
+  }
+
+  [data-slot="dial"] line:nth-child(4) {
+    --dial-run: dial-tick-4;
+  }
+
+  [data-slot="dial"] line:nth-child(5) {
+    --dial-run: dial-tick-5;
+  }
+
+  [data-slot="dial"] line:nth-child(6) {
+    --dial-run: dial-tick-6;
+  }
+
+  [data-slot="dial"] line:nth-child(7) {
+    --dial-run: dial-tick-7;
+  }
+
+  [data-slot="dial"] line:nth-child(8) {
+    --dial-run: dial-tick-8;
+    --dial-lit: color-mix(in oklab, var(--foreground), var(--needle) 25%);
+  }
+
+  [data-slot="dial"] line:nth-child(9) {
+    --dial-run: dial-tick-9;
+    --dial-lit: color-mix(in oklab, var(--foreground), var(--needle) 50%);
+  }
+
+  [data-slot="dial"] line:nth-child(10) {
+    --dial-run: dial-tick-10;
+    --dial-lit: color-mix(in oklab, var(--foreground), var(--needle) 75%);
+  }
+
+  [data-slot="dial"] line:nth-child(11) {
+    --dial-run: dial-tick-11;
+    --dial-lit: var(--needle);
+  }
+
+  [data-slot="dial"][data-startup] :is(line, polygon, circle) {
+    animation: var(--dial-run) 3.57s linear both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="dial"][data-startup] :is(line, polygon, circle) {
+      animation: none;
+    }
+  }
+}

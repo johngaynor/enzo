@@ -12,7 +12,7 @@ When to use each token and component. Hive's agents follow this file, so keep it
 
 ## What Enzo looks like
 
-A calm console: warm graphite greys, compact rows, ink for data, and one racing red mark that only ever means "you are here". Enzo shows facts. It never scores a day, celebrates or nudges.
+A calm console: warm graphite greys, compact rows, ink for data, and one racing red mark that means "you are here" everywhere but on the dial, Enzo's logo. Enzo shows facts. It never scores a day, celebrates or nudges.
 
 ## Words
 
@@ -29,11 +29,11 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot. `muted` is the ground of a question in a chat.
 - **Text has two levels:** `foreground` for names, values and headings, and `muted-foreground` for labels, dates, context and finished work. Nothing lighter.
 - **`primary` is ink, not the accent.** It fills the one primary button on a screen, a checked box, the picked day in a date picker and the pressed rating in a rating row.
-- **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status.
+- **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status. The one other meaning of red is on the `Dial`, where `needle` is effort near the limit.
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
 - **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
-- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales and the target mark on a progress bar, and `needle` is the one position mark on a chart. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
+- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales and the target mark on a progress bar, and `needle` is the one position mark on a chart, and is used nowhere else but on the `Dial`. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
 - **`border` is a decorative hairline.** `input` is the edge of a control, and the underline of a link in a detail list or a card's caption.
 
 ## Type
@@ -81,6 +81,7 @@ Checks off a task or a deliverable, or turns a setting on.
 Puts the navigation around a screen: a rail on the left from 768px wide, and a tab bar with a top bar below that.
 
 - **Every screen sits in one.** The web app's shell renders it once, around whichever screen is open.
+- **It shows the `Dial` before the word "Enzo",** at 24px in the rail and 20px in the phone's top bar. The dial revs once when the app opens, and a screen never adds another.
 - **`items` are the places John goes every day,** such as Today and Goals. Four at most, so that the tabs fit a phone.
 - **`footItems` are for the rest,** such as Settings. They sit at the foot of the rail, and on the phone as icons at the top right.
 - **A label is one word** in sentence case, and its icon is from Lucide.
@@ -88,6 +89,17 @@ Puts the navigation around a screen: a rail on the left from 768px wide, and a t
 - **`link` is a link element with an address** and no content, class or `aria-current` of its own. The layout adds those.
 - **`current` is the id of the item that the screen belongs to.** Leave it out when the screen belongs to none, such as a page that isn't found.
 - **A screen brings no outer padding or width,** since the layout gives both, with the gap between the screen's parts.
+
+### Dial
+
+Enzo's logo: eleven rev ticks around a core.
+
+- **One per screen, beside the word "Enzo".** The `PageLayout` already has it. A `FullPageMessage` shows the word alone.
+- **Never smaller than 16px.** Its `className` gives its size, and it is 24px with none.
+- **Red on the dial means effort near the limit.** This is the one place where `needle` is not a position on a chart.
+- **It never shows that a screen is loading.** Use the `Loader` for that.
+- **`startup`** plays one rev when the app opens, and never loops. It lasts 3.57s, longer than `--duration-slow`, as only the Loader's loop also does. Under reduced motion it doesn't play, and the dial shows at rest.
+- **A screen reader hears "Enzo".** Where the word stands beside it, hide the dial with `aria-hidden`, so that the name isn't read twice.
 
 ### Card
 
@@ -130,7 +142,7 @@ Shows that content is on its way, as a run of lit ticks that travels round the d
 - **For a wait under about 300ms nothing shows.** The router's `defaultPendingMs` already does this for a screen.
 - **`size`** is `small` (16px) beside a line of text, the default (24px) in a card, and `large` (48px) on an empty screen.
 - **`label`** says what is loading, such as "Loading today". Only a screen reader hears it.
-- **Its loop lasts 1.6s,** the one motion longer than `--duration-slow`. Under reduced motion it stands still.
+- **Its loop lasts 1.6s,** longer than `--duration-slow`, as only the `Dial`'s startup also does. Under reduced motion it stands still.
 
 ### Note
 
