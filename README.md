@@ -15,6 +15,7 @@ Enzo needs Node 22 or later and [`just`](https://github.com/casey/just).
 | `just format`        | Fixes what the linter can fix by itself                                                                                    |
 | `just dev`           | Runs the server and the web app for development                                                                            |
 | `just seed`          | Fills the development database with made-up data, in place of what is there                                                |
+| `just ask-tests`     | Asks Claude 20 test questions. See [Checking Claude's answers](#checking-claudes-answers)                                  |
 | `just build`         | Builds the web app                                                                                                         |
 | `just start`         | Runs the server, which also serves the built web app                                                                       |
 | `just agent-install` | Has macOS run Enzo whenever you are logged in. See [Running Enzo for real](#running-enzo-for-real)                         |
@@ -78,6 +79,14 @@ Without a key, the chat plays a scripted answer and nothing leaves the Mac. With
 If it still names the stand-in, look in the log: it says so when the key file can't be used. To go back to the scripted answer, delete the file and run `just agent-install` again.
 
 `ENZO_ANTHROPIC_KEY_FILE` names another file, as a full path, and `ENZO_ANTHROPIC_MODEL` another of Anthropic's models. Name only one that supports low effort, which Enzo always asks for. With any other, every question ends in "Something went wrong on the server." `just dev` looks for a key only in `~/.enzo-dev/anthropic-key`, so development never uses the real one.
+
+#### Checking Claude's answers
+
+Run `just ask-tests` before a change to the chat's instructions, its tools or its model is accepted. It asks Claude 20 questions about made-up data, and prints PASS or FAIL with the answer for each, then the tokens used. `just test` never runs it.
+
+- **It needs the key,** and asks nothing without one. Each run is billed to that key, and sends the questions and the made-up data to Anthropic. It never opens Enzo's own data.
+- **To try another model,** run `ENZO_ANTHROPIC_MODEL=<model> just ask-tests`. It takes the key file and the model from the shell or their defaults, and doesn't read the settings that `just agent-install` saved.
+- **Read each FAIL before you trust it.** It checks only for words that an answer must and must not have, so it can fail a right answer that is worded in another way. The questions and their checks are in `apps/server/src/ai/askTests/questions.ts`.
 
 ## More
 

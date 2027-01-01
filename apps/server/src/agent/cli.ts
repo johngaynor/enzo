@@ -13,8 +13,8 @@ import {
 } from "./agent.ts";
 
 // What `just agent-install`, `just agent-remove` and `just agent-check` run. Beside
-// index.ts and seed/cli.ts, this is the only file that reads the real computer and
-// prints. No test runs it.
+// index.ts, seed/cli.ts and ai/askTests/cli.ts, this is the only file that reads the
+// real computer and prints. No test runs it.
 
 const PORT_ANSWERS_WITHIN_MS = 2_000;
 

@@ -1,11 +1,16 @@
 import {
   type Day,
   dayOf,
+  daysIn,
   type EditWorkSession,
   isEndOnOrAfterStart,
+  type Period,
   SESSION_END_BEFORE_START,
+  splitSession,
   type WorkSession,
+  type WorkWeek,
 } from "@enzo/shared";
+import { dayBounds } from "./days.ts";
 import { ConflictError } from "./errors.ts";
 
 /** Refuses a clock in while a session runs, so that there is one running session at most. */
@@ -107,4 +112,42 @@ export function touchesDay(
   // A session with no length, or a running one that the clock has gone back past, is on its first day.
   const lastDay = dayOf(new Date(Math.max(start, last)));
   return firstDay <= day && day <= lastDay;
+}
+
+/**
+ * How long was worked on each day of a week, and in all of it. A session counts
+ * for each day by `splitSession`, and only for its part within the week. A
+ * running one counts up to `now`.
+ */
+export function workedInWeek(
+  sessions: readonly Pick<WorkSession, "startedAt" | "endedAt">[],
+  week: Period,
+  now: Date,
+): Pick<WorkWeek, "days" | "workedMs"> {
+  const weekStart = dayBounds(week.firstDay).from.getTime();
+  const weekEnd = dayBounds(week.lastDay).until.getTime();
+  const workedOn = new Map<Day, number>();
+  for (const session of sessions) {
+    // Cut to the week before it is split: a mistyped year can make a session thousands of years
+    // long, or start it before the year 0, whose days splitSession can't read.
+    const start = Math.max(weekStart, Date.parse(session.startedAt));
+    const end = Math.min(
+      weekEnd,
+      session.endedAt === null ? now.getTime() : Date.parse(session.endedAt),
+    );
+    // Outside the week, with no length, or a running one that the clock has gone back past.
+    if (start >= end) {
+      continue;
+    }
+    const cut = {
+      startedAt: new Date(start).toISOString(),
+      endedAt: new Date(end).toISOString(),
+    };
+    for (const part of splitSession(cut, now)) {
+      const length = Date.parse(part.endedAt) - Date.parse(part.startedAt);
+      workedOn.set(part.day, (workedOn.get(part.day) ?? 0) + length);
+    }
+  }
+  const days = daysIn(week).map((day) => ({ day, workedMs: workedOn.get(day) ?? 0 }));
+  return { days, workedMs: days.reduce((total, { workedMs }) => total + workedMs, 0) };
 }
