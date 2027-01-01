@@ -200,6 +200,7 @@ describe("createTools", () => {
       now: TEST_NOW,
       signal: new AbortController().signal,
       log: { error: (_details, message) => expect.fail(message) },
+      recorder: { called: () => {}, answered: () => {} },
     });
     for await (const event of answer) {
       // A call that can't run has no status line.

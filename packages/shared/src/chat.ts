@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IdSchema, MomentSchema } from "./api.ts";
 
 /** One message of a conversation. `source` says what Enzo read to answer, and only Enzo's have it. */
 export const ChatMessageSchema = z.object({
@@ -8,12 +9,79 @@ export const ChatMessageSchema = z.object({
 });
 export type ChatMessage = z.infer<typeof ChatMessageSchema>;
 
-/** What is sent to ask Enzo something: the conversation so far, oldest first, and the new question. */
+/**
+ * What is sent to ask Enzo something. The server has the earlier turns. With no
+ * `conversationId`, the question starts a new conversation.
+ */
 export const ChatQuestionSchema = z.object({
-  conversation: z.array(ChatMessageSchema),
+  conversationId: IdSchema.optional(),
   question: z.string().trim().min(1, "A question can't be empty"),
 });
 export type ChatQuestion = z.infer<typeof ChatQuestionSchema>;
+
+/** A conversation by itself, without what was said in it. */
+export const ConversationSchema = z.object({
+  id: IdSchema,
+  startedAt: MomentSchema,
+});
+export type Conversation = z.infer<typeof ConversationSchema>;
+
+/** One saved message. A turn is one question with its answer, counted from 1. */
+export const SavedMessageSchema = z
+  .object({
+    id: IdSchema,
+    conversationId: IdSchema,
+    turn: z.number().int().positive(),
+    // The database lists these and the states too, in apps/server/src/db/schema.ts.
+    from: z.enum(["john", "enzo"]),
+    /** Empty only for an answer that stopped or failed before its first word. */
+    text: z.string(),
+    /** What Enzo read to answer, or `null` for none. */
+    source: z.string().nullable(),
+    /** What became of an answer. `null` for a question. */
+    state: z.enum(["finished", "stopped", "failed"]).nullable(),
+  })
+  .refine(({ text, state }) => text !== "" || state === "stopped" || state === "failed", {
+    path: ["text"],
+    message: "Only an unfinished answer can be empty",
+  })
+  .refine(({ from, state }) => (from === "john") === (state === null), {
+    path: ["state"],
+    message: "An answer has a state and a question has none",
+  });
+export type SavedMessage = z.infer<typeof SavedMessageSchema>;
+
+/** A conversation as the API lists it. */
+export const ConversationSummarySchema = ConversationSchema.extend({ firstQuestion: z.string() });
+export type ConversationSummary = z.infer<typeof ConversationSummarySchema>;
+
+/**
+ * A conversation as the API gives it alone, with its messages by turn, the
+ * question before its answer. A turn has no answer while Enzo is still
+ * answering, or when the server went down before the end.
+ */
+export const ConversationDetailSchema = ConversationSchema.extend({
+  messages: z.array(SavedMessageSchema),
+});
+export type ConversationDetail = z.infer<typeof ConversationDetailSchema>;
+
+const TokenCountSchema = z.number().int().nonnegative().nullable();
+
+/** One call to the model. Both counts are `null` when the call ended before the model gave them. */
+export const TokenUseSchema = z
+  .object({
+    id: IdSchema,
+    calledAt: MomentSchema,
+    /** The model's name. */
+    model: z.string(),
+    tokensIn: TokenCountSchema,
+    tokensOut: TokenCountSchema,
+  })
+  .refine(({ tokensIn, tokensOut }) => (tokensIn === null) === (tokensOut === null), {
+    path: ["tokensOut"],
+    message: "A call has both counts or neither",
+  });
+export type TokenUse = z.infer<typeof TokenUseSchema>;
 
 /** Every way a question can end with no finished answer. */
 export const ChatErrorKindSchema = z.enum([
@@ -28,12 +96,14 @@ export const ChatErrorKindSchema = z.enum([
 export type ChatErrorKind = z.infer<typeof ChatErrorKindSchema>;
 
 /**
- * One event of a streamed answer. `text` is the next piece of it, and `status`
+ * One event of a streamed answer. The first is the `conversation`, whose id the
+ * next question is sent with. `text` is the next piece of the answer, and `status`
  * says what Enzo is doing. The stream ends with one `done`, which holds the
  * whole answer, or one `error`, whose `message` is a sentence for a person.
  * With an `error`, the text that came before it is no finished answer.
  */
 export const ChatEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("conversation"), id: IdSchema }),
   z.object({ type: z.literal("text"), text: z.string() }),
   z.object({ type: z.literal("status"), text: z.string() }),
   z.object({

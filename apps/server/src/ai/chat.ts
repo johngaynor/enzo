@@ -1,4 +1,4 @@
-import type { ChatErrorKind, ChatEvent, ChatMessage } from "@enzo/shared";
+import type { ChatErrorKind, ChatEvent, ChatMessage, SavedMessage, TokenUse } from "@enzo/shared";
 import { z } from "zod";
 import { AppError } from "../domain/errors.ts";
 import {
@@ -31,6 +31,22 @@ export type ChatLog = {
   error: (details: object, message: string) => void;
 };
 
+/** One call to the model. Both counts are `null` when it ended before the model gave them. */
+export type ModelCall = Omit<TokenUse, "id">;
+
+/** How an answer ended. `text` is all that the caller was given of it. */
+export type EndedAnswer = Pick<SavedMessage, "text" | "source"> & {
+  state: NonNullable<SavedMessage["state"]>;
+};
+
+/** Keeps what the loop did. When one of its functions throws, the question ends in an error. */
+export type ChatRecorder = {
+  /** Called once for each call to the model, however it ended. */
+  called: (call: ModelCall) => void;
+  /** Called once for each question, before its last event is given, or once the caller has left. */
+  answered: (answer: EndedAnswer) => void;
+};
+
 export type AnswerOptions = {
   model: ChatModel;
   tools: readonly ChatTool[];
@@ -42,18 +58,78 @@ export type AnswerOptions = {
   /** Aborted when nobody is waiting for the answer any more. */
   signal: AbortSignal;
   log: ChatLog;
+  recorder: ChatRecorder;
 };
+
+/** A recorder that logs a failure and remembers it, and never throws. */
+type SafeRecorder = ChatRecorder & { readonly hasFailed: boolean };
+
+function asSafeRecorder(recorder: ChatRecorder, log: ChatLog): SafeRecorder {
+  let hasFailed = false;
+  const attempt = (save: () => void) => {
+    try {
+      save();
+    } catch (error) {
+      hasFailed = true;
+      log.error(factsOf(error), "What the chat did couldn't be saved");
+    }
+  };
+  return {
+    called: (call) => attempt(() => recorder.called(call)),
+    answered: (answer) => attempt(() => recorder.answered(answer)),
+    get hasFailed() {
+      return hasFailed;
+    },
+  };
+}
 
 /**
  * Answers one question. It sends the conversation and the tools to the model,
  * runs the tools that the model asks for, and sends again with their results,
  * until the model answers. The last event is a `done` or an `error`, unless the
  * caller left, and then it just stops. It never tries a failed call again.
+ *
+ * The recorder is given the answer however it ends, but only if the first event
+ * was ever asked for: until then none of this runs.
  */
 export async function* answerQuestion(options: AnswerOptions): AsyncGenerator<ChatEvent> {
+  const recorder = asSafeRecorder(options.recorder, options.log);
+  let text = "";
+  let hasEnded = false;
+  try {
+    for await (const event of playUntilEnd(options, recorder)) {
+      if (event.type === "text") {
+        text += event.text;
+      }
+      if (event.type !== "done" && event.type !== "error") {
+        yield event;
+        continue;
+      }
+      hasEnded = true;
+      recorder.answered(
+        event.type === "done"
+          ? { text, source: event.message.source ?? null, state: "finished" }
+          : { text, source: null, state: "failed" },
+      );
+      yield recorder.hasFailed ? errorEvent("failed") : event;
+      return;
+    }
+  } finally {
+    // A caller who closes the stream between two events gets here and nowhere else.
+    if (!hasEnded) {
+      recorder.answered({ text, source: null, state: "stopped" });
+    }
+  }
+}
+
+/** Plays the rounds, and turns whatever goes wrong in them into an `error`. */
+async function* playUntilEnd(
+  options: AnswerOptions,
+  recorder: SafeRecorder,
+): AsyncGenerator<ChatEvent> {
   const { signal, log } = options;
   try {
-    yield* playRounds(options);
+    yield* playRounds(options, recorder);
   } catch (error) {
     if (signal.aborted) {
       return;
@@ -71,8 +147,11 @@ export function errorEvent(kind: ChatErrorKind): ChatEvent {
   return { type: "error", kind, message: ERROR_MESSAGES[kind] };
 }
 
-async function* playRounds(options: AnswerOptions): AsyncGenerator<ChatEvent> {
-  const { model, tools, instructions, signal, log } = options;
+async function* playRounds(
+  options: AnswerOptions,
+  recorder: SafeRecorder,
+): AsyncGenerator<ChatEvent> {
+  const { model, tools, instructions, now, signal, log } = options;
   const modelTools = tools.map(asModelTool);
   let conversation: readonly ModelMessage[] = [
     ...options.conversation.map(asModelMessage),
@@ -89,33 +168,48 @@ async function* playRounds(options: AnswerOptions): AsyncGenerator<ChatEvent> {
     }
     let roundText = "";
     let end: ModelEnd | undefined;
-    for await (const part of model.answer(
-      { instructions, conversation, tools: modelTools },
-      signal,
-    )) {
-      if (signal.aborted) {
-        return;
-      }
-      if (part.type === "end") {
-        end = part;
-        break;
-      }
-      if (part.text === "") {
-        continue;
-      }
-      if (roundText === "" && answer !== "") {
-        // Keeps what was said before the tools apart from what comes after them.
-        answer += "\n\n";
-        yield { type: "text", text: "\n\n" };
+    try {
+      for await (const part of model.answer(
+        { instructions, conversation, tools: modelTools },
+        signal,
+      )) {
+        if (part.type === "end") {
+          // Kept even when the caller has left, since the tokens were used.
+          end = part;
+          break;
+        }
         if (signal.aborted) {
           return;
         }
+        if (part.text === "") {
+          continue;
+        }
+        if (roundText === "" && answer !== "") {
+          // Keeps what was said before the tools apart from what comes after them.
+          answer += "\n\n";
+          yield { type: "text", text: "\n\n" };
+          if (signal.aborted) {
+            return;
+          }
+        }
+        roundText += part.text;
+        answer += part.text;
+        yield { type: "text", text: part.text };
       }
-      roundText += part.text;
-      answer += part.text;
-      yield { type: "text", text: part.text };
+    } finally {
+      recorder.called({
+        calledAt: now.toISOString(),
+        model: model.name,
+        tokensIn: end?.tokensIn ?? null,
+        tokensOut: end?.tokensOut ?? null,
+      });
     }
     if (signal.aborted) {
+      return;
+    }
+    if (recorder.hasFailed) {
+      // Without this, the next round would use tokens that nobody counts.
+      yield errorEvent("failed");
       return;
     }
 
@@ -255,7 +349,7 @@ function describeIssues(error: z.ZodError): string {
 }
 
 /** What may be logged of an error. Its message and its stack could hold what John asked. */
-function factsOf(error: unknown): { errorName: string; errorCode?: string } {
+export function factsOf(error: unknown): { errorName: string; errorCode?: string } {
   if (!(error instanceof Error)) {
     return { errorName: typeof error };
   }

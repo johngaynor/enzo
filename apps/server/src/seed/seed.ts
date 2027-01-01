@@ -1,4 +1,13 @@
-import { type Day, dayOf, type NewStressRating, periodOf, type Task } from "@enzo/shared";
+import {
+  type Day,
+  dayOf,
+  type NewStressRating,
+  periodOf,
+  type SavedMessage,
+  type Task,
+  type TokenUse,
+} from "@enzo/shared";
+import { addAnswer, addConversation, addQuestion } from "../db/conversations.ts";
 import {
   addDeliverable,
   addDeliverableDateChange,
@@ -21,6 +30,7 @@ import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import { setSetting } from "../db/settings.ts";
 import { addStressRating } from "../db/stressRatings.ts";
 import { addTask, addTaskMove, nextPosition, saveTaskDoneOn, updateTask } from "../db/tasks.ts";
+import { addTokenUse } from "../db/tokenUses.ts";
 import { addWorkSession, saveWorkSessionEndedAt } from "../db/workSessions.ts";
 import { dayFinished, deliverableState, dueDateChange } from "../domain/deliverables.ts";
 import { dayAchieved, momentDropped, targetDateChange } from "../domain/goals.ts";
@@ -244,13 +254,53 @@ const STRESS: NewStressRating[] = [
   { level: 2, note: null },
 ];
 
+/** A question, how its answer ended, and what its call to the model used. */
+type SeedTurn = {
+  question: string;
+  answer: Pick<SavedMessage, "text" | "source"> & { state: NonNullable<SavedMessage["state"]> };
+  used: Pick<TokenUse, "tokensIn" | "tokensOut">;
+};
+
+/** The saved conversations, each of one evening, with an answer in every state. */
+const CONVERSATIONS: { on: number; turns: SeedTurn[] }[] = [
+  {
+    on: -2,
+    turns: [
+      {
+        question: "What are my active goals?",
+        answer: {
+          text: "Run a half marathon and Cook ten new dinners are among them.",
+          source: "From: your goals",
+          state: "finished",
+        },
+        used: { tokensIn: 1850, tokensOut: 64 },
+      },
+      {
+        question: "How close am I to the half marathon?",
+        answer: { text: "One of its three deliverables", source: null, state: "stopped" },
+        used: { tokensIn: null, tokensOut: null },
+      },
+    ],
+  },
+  {
+    on: -1,
+    turns: [
+      {
+        question: "What is on the list for today?",
+        answer: { text: "", source: null, state: "failed" },
+        used: { tokensIn: null, tokensOut: null },
+      },
+    ],
+  },
+];
+
 /** The ids of the goals and the deliverables made so far, by title. */
 type SeedIds = { goals: Map<string, number>; deliverables: Map<string, number> };
 
 /**
  * Replaces everything in the database with made-up goals, deliverables, tasks,
- * work sessions, hours targets and stress ratings, and says how many rows of the
- * main tables it then holds. It lives through the days before `now`, morning
+ * work sessions, hours targets, stress ratings and conversations, and says how
+ * many rows of the main tables it then holds. It lives through the days before `now`, morning
  * and evening, and writes as the routes do, with the same
  * functions in the same order, so that the carry-overs and the snapshots are
  * those that the server saves by itself.
@@ -319,6 +369,9 @@ export function seed(db: Db, now: Date): SeedCounts {
       seedTask(tx, task, ids, now);
     }
     setSetting(tx, "show-carry-over-count", "on");
+    for (const conversation of CONVERSATIONS) {
+      seedConversation(tx, conversation, now);
+    }
 
     const { goals, deliverables, tasks, snapshots } = readEveryTable(tx);
     return {
@@ -481,6 +534,21 @@ function moveTask(tx: Queryable, task: Task, day: Day, moment: Date): void {
   updateTask(tx, task.id, edit, position);
   if (move) {
     addTaskMove(tx, task.id, move);
+  }
+}
+
+/** Saves a conversation and what its calls used, as the chat's route does. */
+function seedConversation(
+  tx: Queryable,
+  { on, turns }: { on: number; turns: SeedTurn[] },
+  now: Date,
+): void {
+  const moment = momentAt(now, on, 20).toISOString();
+  const { id } = addConversation(tx, moment);
+  for (const [index, { question, answer, used }] of turns.entries()) {
+    addQuestion(tx, id, index + 1, question);
+    addTokenUse(tx, { calledAt: moment, model: "Made-up model", ...used });
+    addAnswer(tx, id, index + 1, answer);
   }
 }
 

@@ -435,6 +435,7 @@ describe("createAnthropicModel", () => {
       now: TEST_NOW,
       signal: STAYS,
       log: { error: () => {} },
+      recorder: { called: () => {}, answered: () => {} },
     })) {
       events.push(event);
     }
