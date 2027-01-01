@@ -1,9 +1,11 @@
-import type {
-  ApiError,
-  DeliverableDetail,
-  DeliverableWithState,
-  GoalDetail,
-  GoalWithStatus,
+import {
+  type ApiError,
+  type DailySnapshot,
+  type DeliverableDetail,
+  type DeliverableWithState,
+  freezesAt,
+  type GoalDetail,
+  type GoalWithStatus,
 } from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -1580,6 +1582,53 @@ describe("finishing a deliverable and reopening it", () => {
       "POST /api/deliverables/25/finish",
       "POST /api/deliverables/25/reopen",
     ]);
+  });
+
+  it("keeps today's snapshot up to date, also when the toast is pressed on that screen", async () => {
+    const { server, router, user, press, take } = await openWithBoxes([shoes, taper], offPace);
+    take("25/finish", { goal: onPace, deliverables: [finished(shoes), taper] });
+    take("25/reopen", { goal: offPace, deliverables: [shoes, taper] });
+    server.answers["/api/snapshots/daily/2027-03-10"] = (): DailySnapshot => {
+      const deliverables = server.answers["/api/deliverables"] as DeliverableWithState[];
+      const done = deliverables.filter(({ finishedOn }) => finishedOn === "2027-03-10");
+      return {
+        kind: "daily",
+        periodStart: "2027-03-10",
+        isFrozen: false,
+        freezesAt: freezesAt("2027-03-10").toISOString(),
+        content: {
+          counts: {
+            planned: 0,
+            done: 0,
+            carriedOver: 0,
+            movedByHand: 0,
+            deliverablesFinished: done.length,
+          },
+          tasks: [],
+          deliverablesFinished: done.map(({ id, title, dueDate }) => ({
+            id,
+            title,
+            dueDate,
+            goal: { id: marathon.id, title: marathon.title },
+          })),
+        },
+      };
+    };
+    const finishedInSnapshot = async () =>
+      within(await screen.findByRole("article")).queryByText(shoes.title) !== null;
+
+    // Seen once before the finish, so that an answer from then is still fresh.
+    await act(() => router.navigate({ to: "/snapshots" }));
+    expect(await finishedInSnapshot()).toBe(false);
+    await act(() => router.navigate({ to: "/goals" }));
+    await screen.findByRole("heading", { level: 1, name: "Goals" });
+    await press(shoes.title);
+    await screen.findByRole("button", { name: "Reopen deliverable" });
+
+    await act(() => router.navigate({ to: "/snapshots" }));
+    await waitFor(async () => expect(await finishedInSnapshot()).toBe(true));
+    await user.click(button("Reopen deliverable"));
+    await waitFor(async () => expect(await finishedInSnapshot()).toBe(false));
   });
 
   const gone: ApiError = {

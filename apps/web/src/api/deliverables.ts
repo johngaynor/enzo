@@ -14,6 +14,7 @@ import {
 import { z } from "zod";
 import { goalQueries } from "./goals.ts";
 import { getJson, sendJson } from "./http.ts";
+import { snapshotQueries } from "./snapshots.ts";
 import { taskQueries } from "./tasks.ts";
 
 export const deliverableQueries = {
@@ -71,7 +72,12 @@ function useFinishOrReopen(action: "finish" | "reopen") {
     mutationKey: finishOrReopenKey,
     mutationFn: (id: number) =>
       sendJson(`/api/deliverables/${id}/${action}`, DeliverableDetailSchema, { method: "POST" }),
-    onSettled: () => refreshGoalsAndDeliverables(queryClient),
+    // A snapshot that isn't frozen yet shows which deliverables were finished in its period.
+    onSettled: () =>
+      Promise.all([
+        refreshGoalsAndDeliverables(queryClient),
+        queryClient.invalidateQueries({ queryKey: snapshotQueries.all() }),
+      ]),
   });
 }
 
