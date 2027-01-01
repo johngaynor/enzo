@@ -6,6 +6,7 @@ import {
   type PageLayoutItem,
   Settings2,
   Target,
+  ToastProvider,
 } from "@enzo/ui";
 import { Link, Outlet, type StaticDataRouteOption, useMatches } from "@tanstack/react-router";
 import { useReachable } from "../api/connection.ts";
@@ -77,13 +78,13 @@ export function RootLayout() {
   });
 
   return (
-    <>
+    <ToastProvider>
       <div hidden={!reachable}>
         <PageLayout items={items} footItems={footItems} current={current}>
           <Outlet />
         </PageLayout>
       </div>
       {reachable ? null : <UnreachableScreen />}
-    </>
+    </ToastProvider>
   );
 }

@@ -143,10 +143,12 @@ export function deliverablesNamedIn(
  * of its days does, Monday first. A day that has none counts 0. `deliverables` has
  * those that the days name, with their titles now. One that isn't among them was
  * deleted, and has its title from the latest day that names it.
+ * `deliverablesSlipped` is given as it is.
  */
 export function weeklyContent(
   found: { day: Day; content: DailySnapshotContent | undefined }[],
   deliverables: { id: number; title: string }[],
+  deliverablesSlipped: WeeklySnapshotContent["deliverablesSlipped"],
 ): WeeklySnapshotContent {
   const named = found.flatMap(({ content }) => (content ? deliverablesNamedIn(content) : []));
   // Of two titles for one id, the map keeps the last.
@@ -187,5 +189,6 @@ export function weeklyContent(
     days,
     deliverablesFinished,
     deliverablesMovedForward: [...movedForward.values()],
+    deliverablesSlipped,
   };
 }

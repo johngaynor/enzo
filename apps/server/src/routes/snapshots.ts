@@ -39,8 +39,9 @@ const DayParams = z.object({ day: DaySchema });
  * GET /weekly/:day takes any day of a week. It gives this week so far, and last
  * week until it freezes at noon on Monday, from what the daily snapshot of each day
  * shows. A day that is frozen and has none counts 0. Its deliverables have their
- * titles as they are now, and one deleted since is still there. Any other week has
- * none yet.
+ * titles as they are now, and one deleted since is still there. It also gives the
+ * deliverables that slipped in the week, from live data, which leaves out a deleted
+ * one. Any other week has none yet.
  */
 export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async (app, options) => {
   const { db, now } = options;

@@ -59,7 +59,10 @@ const WeeklyCountsSchema = DailySnapshotContentSchema.shape.counts.pick({
   done: true,
 });
 
-/** What a weekly snapshot shows: how each of its seven days stood, and the deliverables its work went to. */
+/**
+ * What a weekly snapshot shows: how each of its seven days stood, the deliverables its work
+ * went to, and those that fell behind.
+ */
 export const WeeklySnapshotContentSchema = z.object({
   /** The sums of the seven days, so a task carried over counts on each day it was planned for. */
   counts: WeeklyCountsSchema.extend({ deliverablesFinished: CountSchema }),
@@ -72,6 +75,18 @@ export const WeeklySnapshotContentSchema = z.object({
     TitledSchema.extend({
       /** How many of its tasks were done. 0 for one that was only finished. */
       tasksDone: CountSchema,
+    }),
+  ),
+  /** Every deliverable whose due date was moved later or that became overdue, each once. */
+  deliverablesSlipped: z.array(
+    TitledSchema.extend({
+      /**
+       * The due date as the week began, and the later one as it ended, or now in the
+       * week in progress. `null` when it isn't later.
+       */
+      dueDateMoved: z.object({ from: DaySchema, to: DaySchema }).nullable(),
+      /** The latest day on which it was newly overdue. `null` when there is none. */
+      becameOverdueOn: DaySchema.nullable(),
     }),
   ),
 });
