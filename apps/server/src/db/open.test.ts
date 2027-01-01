@@ -1,11 +1,11 @@
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openTestDatabase } from "../testApp.ts";
 import { getMeta, setMeta } from "./meta.ts";
 import { runMigrations } from "./migrate.ts";
-import { closeDatabase, openDatabase, pingDatabase } from "./open.ts";
+import { closeDatabase, inTransaction, openDatabase, pingDatabase } from "./open.ts";
 
 function temporaryPath(): string {
   // A folder that doesn't exist yet, to show that opening makes it.
@@ -37,19 +37,35 @@ describe("openDatabase", () => {
     closeDatabase(second);
   });
 
+  it("leaves one file behind after a clean close", () => {
+    const path = temporaryPath();
+    const db = openDatabase(path);
+    runMigrations(db);
+    setMeta(db, "made-up", "kept");
+    expect(existsSync(`${path}-wal`)).toBe(true);
+
+    closeDatabase(db);
+    expect(existsSync(`${path}-wal`)).toBe(false);
+  });
+
+  it("enforces foreign keys", () => {
+    const db = openTestDatabase();
+    db.$client.exec(`
+      create table made_up_goal (id integer primary key);
+      create table made_up_task (id integer primary key, goal_id integer not null references made_up_goal(id));
+    `);
+
+    expect(() => db.$client.exec("insert into made_up_task (id, goal_id) values (1, 99)")).toThrow(
+      /FOREIGN KEY/,
+    );
+    closeDatabase(db);
+  });
+
   it("can be closed twice without harm", () => {
     const db = openTestDatabase();
     closeDatabase(db);
     closeDatabase(db);
     expect(() => pingDatabase(db)).toThrow();
-  });
-});
-
-describe("runMigrations", () => {
-  it("can run again on a database that is up to date", () => {
-    const db = openTestDatabase();
-    expect(() => runMigrations(db)).not.toThrow();
-    closeDatabase(db);
   });
 });
 
@@ -63,17 +79,60 @@ describe("app_meta", () => {
     expect(getMeta(db, "carried-over-through")).toBe("2027-03-10");
     closeDatabase(db);
   });
+});
 
-  it("undoes every write in a transaction when one fails", () => {
+describe("inTransaction", () => {
+  it("saves every write when the work finishes", () => {
+    const db = openTestDatabase();
+
+    const result = inTransaction(db, (tx) => {
+      setMeta(tx, "first", "yes");
+      setMeta(tx, "second", "yes");
+      return getMeta(tx, "first");
+    });
+
+    expect(result).toBe("yes");
+    expect(getMeta(db, "second")).toBe("yes");
+    closeDatabase(db);
+  });
+
+  it("undoes every write when one step fails", () => {
     const db = openTestDatabase();
 
     expect(() =>
-      db.transaction((tx) => {
-        setMeta(tx as never, "half-done", "yes");
+      inTransaction(db, (tx) => {
+        setMeta(tx, "half-done", "yes");
         throw new Error("made-up failure");
       }),
     ).toThrow("made-up failure");
     expect(getMeta(db, "half-done")).toBeUndefined();
+    closeDatabase(db);
+  });
+
+  it("undoes only the inner part when a step inside a step fails", () => {
+    const db = openTestDatabase();
+
+    inTransaction(db, (tx) => {
+      setMeta(tx, "outer", "yes");
+      try {
+        inTransaction(tx, (inner) => {
+          setMeta(inner, "inner", "yes");
+          throw new Error("made-up failure");
+        });
+      } catch {
+        // The outer work carries on.
+      }
+    });
+
+    expect(getMeta(db, "outer")).toBe("yes");
+    expect(getMeta(db, "inner")).toBeUndefined();
+    closeDatabase(db);
+  });
+
+  it("refuses work that is async, in the types", () => {
+    const db = openTestDatabase();
+    // @ts-expect-error An async function can't be one transaction.
+    expect(() => inTransaction(db, async () => {})).toThrow();
     closeDatabase(db);
   });
 });

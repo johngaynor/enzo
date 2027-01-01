@@ -20,31 +20,32 @@ The foundation is built and tested. Use it, and copy its patterns.
 | File                    | What it gives                                                                                                                       |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `src/app.ts`            | `buildApp`, with the compilers, the error handler, the host check and the web app already set. Add each new route file to its list. |
-| `src/errorHandler.ts`   | The one error handler and the 404 for `/api`.                                                                                       |
+| `src/errorHandler.ts`   | The one error handler. `app.ts` sends the same shape for a path that doesn't exist.                                                 |
 | `src/domain/errors.ts`  | `AppError`, `NotFoundError` and `ConflictError`. Throw these, or add a class beside them.                                           |
-| `src/hostCheck.ts`      | The `Host` and `Origin` check.                                                                                                      |
+| `src/hostCheck.ts`      | The `Host` and `Origin` check, and `LOCAL_HOSTS`.                                                                                   |
 | `src/config.ts`         | `readConfig`, the one check of the settings below.                                                                                  |
-| `src/db/open.ts`        | `openDatabase`, `closeDatabase` and the `Db` type.                                                                                  |
+| `src/db/open.ts`        | `openDatabase`, `closeDatabase`, `pingDatabase`, `inTransaction`, and the `Db` and `Queryable` types.                               |
+| `src/db/migrate.ts`     | `runMigrations`, which applies the migrations safely at start.                                                                      |
 | `src/db/schema.ts`      | The Drizzle schema. After changing it, run `npm run db:generate --workspace @enzo/server` and commit the new migration.             |
-| `src/db/meta.ts`        | `getMeta` and `setMeta` on the `app_meta` table, where a job records how far it has got.                                            |
+| `src/db/meta.ts`        | `getMeta` and `setMeta` on the `app_meta` table. See "Jobs" for when to use it.                                                     |
 | `src/jobs/index.ts`     | The list of jobs, empty for now. Add each new job to it.                                                                            |
-| `src/jobs/scheduler.ts` | `runJobs` and `startScheduler`.                                                                                                     |
+| `src/jobs/scheduler.ts` | The `Job` type, `runJobs` and `startScheduler`.                                                                                     |
 | `src/routes/health.ts`  | The smallest real route. Copy its shape for a new route file.                                                                       |
-| `src/testApp.ts`        | `buildTestApp` and `openTestDatabase`, for tests.                                                                                   |
+| `src/testApp.ts`        | `buildTestApp`, `openTestDatabase` and `TEST_NOW`, for tests. It sits in `src` so that tests beside the code can import it.         |
 
 The error shape, its codes and the health shape are in `packages/shared/src/api.ts`.
 
 ## Settings
 
-`index.ts` reads these once. Every one has a default.
+`index.ts` reads these once. Every one has a default, and an empty one counts as not set. A bad one stops the server at start with one line that names it.
 
-| Setting              | Default     | What it sets                                                                                               |
-| -------------------- | ----------- | ---------------------------------------------------------------------------------------------------------- |
-| `ENZO_HOST`          | `127.0.0.1` | The address to listen on.                                                                                  |
-| `ENZO_PORT`          | `4317`      | The port.                                                                                                  |
-| `ENZO_DATA_DIR`      | `~/.enzo`   | The folder that holds `enzo.db`. `npm run dev` uses `~/.enzo-dev`, so development never touches real data. |
-| `ENZO_ALLOWED_HOSTS` | none        | More host names the server answers to, with commas between, such as the Mac Studio's private network name. |
-| `ENZO_LOG_LEVEL`     | `info`      | How much the server logs.                                                                                  |
+| Setting              | Default     | What it sets                                                                                                                                                                 |
+| -------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENZO_HOST`          | `127.0.0.1` | The one address to listen on. `0.0.0.0` is refused.                                                                                                                          |
+| `ENZO_PORT`          | `4317`      | The port.                                                                                                                                                                    |
+| `ENZO_DATA_DIR`      | `~/.enzo`   | The folder that holds `enzo.db`, as a full path. `npm run dev` uses `~/.enzo-dev`, so development never touches real data.                                                   |
+| `ENZO_ALLOWED_HOSTS` | none        | More host names the server answers to, with commas between and no ports, such as the Mac Studio's private network name. Without it, a phone that opens that name gets a 403. |
+| `ENZO_LOG_LEVEL`     | `info`      | How much the server logs.                                                                                                                                                    |
 
 ## Folders
 
@@ -75,10 +76,68 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 - **The schemas for goals, deliverables, tasks and snapshots live in `@enzo/shared`.** The server imports them and never redefines them. Shapes that only the server needs, such as `params`, can sit in the route file. `zod` must resolve to one copy for `shared` and `server`.
 - **Always set `response`.** The response schema is what strips a column nobody meant to send, and a handler that returns the wrong shape fails in a test and not in the browser. A route with no body answers 204 with `z.undefined()`.
 - **Path and query values arrive as text.** Use `z.coerce.number()` and the like in `params` and `querystring`. Bodies are JSON and need no coercion.
-- **Handlers are short and `async`, and return the value.** Use `reply.code(201)` to change the status. Don't mix `return` and `reply.send()` in one handler. No rule about goals or days is written in a handler: it goes in `domain`, or in `shared` when the web app needs it too.
+- **Handlers are short and `async`, and return the value.** To change the status, call `reply.code(201)` and then return the value. For a 204, call `reply.code(204)` and return nothing. Don't mix `return` and `reply.send()` in one handler. No rule about goals or days is written in a handler: it goes in `domain`, or in `shared` when the web app needs it too.
 - **All API routes sit under `/api`,** named for the thing: `GET /api/tasks`, `POST /api/tasks`, `PATCH /api/tasks/:id`, `DELETE /api/tasks/:id`. An action that isn't a plain edit gets a verb under the thing, such as `POST /api/tasks/:id/complete`. Each operation is complete by itself and isn't shaped for one screen, because version 2 will call the same ones.
+- **A `GET` never changes anything.** A page on another site can make a browser send one.
 - **No route can change or delete a snapshot.** Don't add one.
 - **Routes that need the time call the `now` they were given,** once per request, and pass the value down.
+
+## How a feature fits together
+
+A made-up example, with no real feature in it. The route loads, asks `domain` to decide, and writes. `domain` never touches the database, so its rules are tested with plain values.
+
+```ts
+// db/notes.ts: queries take a Queryable, so they work alone or inside a transaction.
+export function findNote(db: Queryable, id: number) {
+  return db.select().from(notes).where(eq(notes.id, id)).get();
+}
+export function saveNoteDone(db: Queryable, id: number, doneOn: Day) {
+  db.update(notes).set({ doneOn }).where(eq(notes.id, id)).run();
+}
+
+// domain/notes.ts: a rule is a plain function of values and `now`. It throws an AppError to refuse.
+export function dayToCredit(note: { day: Day }, now: Date): Day {
+  if (!isDayOpen(note.day, now)) {
+    throw new ConflictError("That day is frozen.", "day_frozen");
+  }
+  return note.day;
+}
+
+// routes/notes.ts: registered in app.ts with { prefix: "/api/notes", db, now }.
+export const noteRoutes: FastifyPluginAsyncZod<{ db: Db; now: () => Date }> = async (
+  app,
+  options,
+) => {
+  const { db, now } = options;
+
+  app.post(
+    "/:id/complete",
+    {
+      schema: { params: z.object({ id: z.coerce.number().int() }), response: { 200: NoteSchema } },
+    },
+    async (request) => {
+      const moment = now();
+      return inTransaction(db, (tx) => {
+        const note = findNote(tx, request.params.id);
+        if (!note) {
+          throw new NotFoundError("There is no note with that number.");
+        }
+        saveNoteDone(tx, note.id, dayToCredit(note, moment));
+        return findNote(tx, note.id);
+      });
+    },
+  );
+};
+
+// jobs/notes.ts: the same shape, listed in jobs/index.ts as { name: "notes", run: runNotes }.
+export function runNotes(db: Db, now: Date): void {
+  for (const day of daysDueAsOf(db, now)) {
+    inTransaction(db, (tx) => carryOneDay(tx, day));
+  }
+}
+```
+
+The id type, and how days and moments are stored, are for the data model card to decide. Whatever it picks goes in this file and must match the web app's examples.
 
 ## Errors
 
@@ -94,30 +153,36 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
   - `journal_mode = WAL`, so reads don't wait for writes.
   - `foreign_keys = ON`. SQLite leaves them off unless told each time.
   - `busy_timeout = 5000`, so a write waits for the nightly backup and doesn't fail.
-  - `synchronous = FULL`. Most guides pick `NORMAL` for speed, which can lose the last writes in a power cut. Enzo writes a few rows a minute on a desktop computer, so it keeps the safe setting.
+  - `synchronous = FULL`, with `fullfsync` and `checkpoint_fullfsync` on, which is what makes a Mac's drive really flush. Most guides pick `NORMAL` for speed, which can lose the last writes in a power cut. Enzo writes a few rows a minute on a desktop computer, so it keeps the safe settings.
 - **`better-sqlite3` is synchronous, and that is fine here.** End Drizzle queries with `.get()`, `.all()` or `.run()`. Queries take well under a millisecond at this size, so don't add worker threads or a pool.
-- **Any change that touches more than one row or table runs in one `db.transaction(...)`.** The function passed to it must not be `async` and must not `await`, or the transaction commits before the work is done. Carry-over, freezing and saving a snapshot are each one transaction.
-- **Queries are functions in `db/` that take the database as their first argument.** Routes and jobs call those functions and don't build queries themselves. Always pass values as parameters, which Drizzle does unless raw SQL is written with string joins.
-- **The Drizzle schema is the server's own.** The types the web app sees come from the Zod schemas in `shared`, and the `response` schema on each route proves that a row fits them. Don't export Drizzle types out of `db/`.
-- **Migrations are SQL files made by `drizzle-kit generate` and kept in the repo.** The server applies them with Drizzle's `migrate()` at start, before it listens. Never use `drizzle-kit push`, and never edit a migration that has been merged: add a new one. Read each generated file before committing it, because SQLite changes some columns by rebuilding the table.
+- **Any change that touches more than one row or table runs in one `inTransaction(db, (tx) => ...)`.** Inside it, call the query functions with `tx`. The function must not be `async`: the types refuse one, because the driver would throw, undo what ran before the first `await`, and then save the rest outside any transaction. Carry-over, freezing and saving a snapshot are each one transaction.
+- **Queries are functions in `db/` that take a `Queryable` as their first argument,** which is the database or a transaction. Routes and jobs call those functions and don't build queries themselves. Always pass values as parameters, which Drizzle does unless raw SQL is written with string joins.
+- **The Drizzle schema is the server's own.** The types the web app sees come from the Zod schemas in `shared`, and the `response` schema on each route proves that a row fits them. Don't export Drizzle types out of `db/`, apart from the `Db` and `Queryable` handles that other folders pass along. `just lint` refuses an import of Drizzle or the driver outside `db/`.
+- **Migrations are SQL files made by `npm run db:generate --workspace @enzo/server` and kept in the repo.** The server applies them with `runMigrations` at start, before it listens. Never use `drizzle-kit push`, and never edit a migration that has been merged: add a new one.
+- **Your migration must be the newest.** Drizzle applies only migrations newer than the last one a database has had, so one merged late with an older time is skipped. After updating your branch from main, if main gained a migration, delete your own migration file, its snapshot and its line in `meta/_journal.json`, and generate it again. `runMigrations` refuses to start when one was skipped.
+- **To change a column, Drizzle rebuilds the table,** and dropping the old table would delete the rows that point at it. `runMigrations` turns foreign keys off while migrations run, checks every reference afterwards, and turns them on again. Never run a migration any other way, and read each generated file before committing it.
 - **Close the database in an `onClose` hook,** so a clean stop finishes writing the WAL file.
 - **Back up with the driver's `backup()`,** never by copying the file, which can catch it halfway through a write.
 - **The database path comes from the environment and points outside the repo.**
 
 ## Jobs
 
-- **A job is a plain function:** `runCarryOver(db, now)`. It has no timers inside and is tested by calling it with a made-up `now`.
+- **A job is a plain function,** such as `runCarryOver(db, now)`, listed in `jobs/index.ts` with a name. It has no timers inside and is tested by calling it with a made-up `now`.
 - **Every job is a catch-up.** It works out what is due as of `now`, and does all of it in order, one day or one period at a time. Running it twice changes nothing the second time. Starting the server after three days off and the stroke of midnight are then the same code.
-- **One small scheduler in `jobs/` calls the jobs** once at start and then every minute. It needs no cron package. `index.ts` starts it after the app is ready and stops it on close. `buildApp` never starts it, so no test has a timer running.
+- **`index.ts` runs the jobs once before it listens, and the scheduler in `jobs/` runs them again every minute.** It needs no cron package. `buildApp` never starts it, so no test has a timer running.
+- **A route never counts on a job having run.** The tick can be up to a minute late, and later after the computer slept. A route decides whether a day is frozen from `now` and the rule in `shared`, never from whether a snapshot row exists. A route whose answer depends on carry-over calls the same catch-up function first.
+- **Work out what is due from the data itself where it can be,** such as the newest snapshot saved or the tasks dated before today. Use `app_meta` only when nothing in the data says how far a job has got, and then write the marker in the same transaction as the work. A job does nothing when the clock has gone backwards past its last work.
+- **Do the database work of a job without `await`.** Only a job that must wait on something else, such as the nightly backup, is `async`.
 - **A job that fails is logged and tried again on the next tick.** It must not stop the server.
 
 ## Safe without a sign-in
 
 Enzo has no accounts, so the network is its lock. A web page open in the same browser can still send requests to a local server, so these rules matter even on `127.0.0.1`.
 
-- **Listen on `127.0.0.1` unless `ENZO_HOST` says otherwise,** and only ever on a private network address. Never `0.0.0.0` on a network that others share.
+- **Listen on `127.0.0.1` unless `ENZO_HOST` says otherwise,** and only ever on a private network address. `readConfig` refuses `0.0.0.0`, because any device on the network could then read and write everything.
 - **Check the `Host` header on every request** in a root `onRequest` hook, against an exact list: `localhost`, `127.0.0.1`, and the names the Mac Studio is reached by. Refuse anything else with 403. This is what stops a DNS rebinding attack.
-- **When a request carries an `Origin` header, it must match that same list exactly.** Compare whole host names, never with "starts with" or "contains".
+- **When a request carries an `Origin` header, its host and port must be the ones in the `Host` header.** So a page loaded from Enzo can call the API, and a page from another site, or from another port on the same computer, can't. In development Vite passes its own address on as the host, so this holds there too.
+- **No other site may show Enzo in a frame.** `app.ts` sends `frame-ancestors 'none'` on every answer.
 - **Don't register `@fastify/cors`.** The web app is served from the same address as the API, so nothing needs it.
 - **Accept JSON bodies only.** Remove Fastify's built-in `text/plain` parser, because a page on another site can send plain text without the browser asking first. Keep the default 1 MiB body limit.
 - **Never build a file path from request input.**
@@ -127,10 +192,11 @@ Enzo has no accounts, so the network is its lock. A web page open in the same br
 - **Use Fastify's logger, and `request.log` inside a request.** `index.ts` turns it on, and tests leave it off. No `console.log` outside `index.ts`.
 - **Don't log request bodies.** They hold personal data. The default request log, with the method, path, status and time taken, is enough.
 - **`index.ts` stops the server with `close-with-grace`,** which calls `app.close()` on a signal or an uncaught error. Fastify then lets requests in flight finish and runs the `onClose` hooks.
+- **Whatever starts Enzo on the Mac Studio must run `node --import tsx src/index.ts` itself,** from `apps/server`. A stop signal sent to `npm` or `just` doesn't reach the server, which would leave it running and holding the port.
 
 ## Tests
 
-- **Build a new app for each test with `buildTestApp()`,** which opens a throwaway database in memory and applies the real migrations. Never a mock of the database. A test that must reopen the file uses a temporary folder.
+- **Build a new app for each test with `buildTestApp()`,** which opens a throwaway database in memory, applies the real migrations, and stops the clock at `TEST_NOW` unless the test passes its own `now`. Never a mock of the database. A test that must reopen the file uses a temporary folder.
 - **Test routes through `app.inject`,** and check the status and the JSON. Close the app at the end.
 - **Test `domain` and `jobs` by calling the functions,** with no server at all. Most rules should be covered there, and route tests then check the wiring: a good request, a bad input, a missing row.
 - **Pass `now` as a value.** Test midnight, noon, and a server that was off for several days.
@@ -156,9 +222,9 @@ These are common Fastify advice that doesn't fit Enzo. Don't add them without Jo
 
 The web app is a plain Vite build with TanStack Router, and Fastify is the only server. It serves the built files, so there is one address to open.
 
-- **`buildApp` takes the folder of built files as `webRoot`** and serves it with `@fastify/static`. Tests and development leave it out, and the server is then the API alone.
+- **`buildApp` takes the folder of built files as `webRoot`** and serves it with `@fastify/static`. Tests leave it out, and a folder with no `index.html` is ignored. The server is then the API alone.
 - **Keep all of it in one place in `app.ts`,** registered after the API routes.
-- **The web app routes in the browser.** A `GET` for any path outside `/api` that isn't a file gets `index.html`. A path under `/api` never does: it gets the 404 in the error shape.
+- **The web app routes in the browser.** A `GET` for a path outside `/api` that has no file ending gets `index.html`. A missing file, such as a script from an older build, gets a 404, and so does any path under `/api`.
 - **Send `index.html` with `Cache-Control: no-cache`,** so a new build shows up on the next load. Vite's files under `assets/` have a hash in their names and can be cached for a year.
 - **In development the Vite server serves the web app and passes `/api` on to Fastify.** The browser still sees one address, so the host check holds and CORS stays off.
 - **The server renders no pages** and knows nothing about the web app's routes.

@@ -14,6 +14,14 @@ describe("readConfig", () => {
     expect(config.allowedHosts).toEqual(["localhost", "127.0.0.1", "[::1]"]);
   });
 
+  it("treats an empty setting as not set", () => {
+    const config = readConfig({ ENZO_HOST: "", ENZO_PORT: " ", ENZO_DATA_DIR: "" }, home);
+
+    expect(config.host).toBe("127.0.0.1");
+    expect(config.port).toBe(4317);
+    expect(config.databasePath).toBe(join(home, ".enzo", "enzo.db"));
+  });
+
   it("adds the listening address and the extra names to the allowed hosts", () => {
     const config = readConfig(
       {
@@ -37,9 +45,33 @@ describe("readConfig", () => {
     ]);
   });
 
+  it("puts brackets round an IPv6 address, as a Host header has them", () => {
+    const config = readConfig({ ENZO_HOST: "fd7a:115c:a1e0::7" }, home);
+
+    expect(config.host).toBe("fd7a:115c:a1e0::7");
+    expect(config.allowedHosts).toContain("[fd7a:115c:a1e0::7]");
+  });
+
+  it("refuses to listen on every address", () => {
+    expect(() => readConfig({ ENZO_HOST: "0.0.0.0" }, home)).toThrow(/ENZO_HOST/);
+    expect(() => readConfig({ ENZO_HOST: "::" }, home)).toThrow(/ENZO_HOST/);
+  });
+
   it("stops with a message that names the bad setting", () => {
-    expect(() => readConfig({ ENZO_PORT: "seventy" }, home)).toThrow(/ENZO_PORT/);
-    expect(() => readConfig({ ENZO_PORT: "70000" }, home)).toThrow(/ENZO_PORT/);
-    expect(() => readConfig({ ENZO_LOG_LEVEL: "loud" }, home)).toThrow(/ENZO_LOG_LEVEL/);
+    const bad: Array<[string, string]> = [
+      ["ENZO_PORT", "seventy"],
+      ["ENZO_PORT", "70000"],
+      ["ENZO_PORT", "0x50"],
+      ["ENZO_PORT", "1e3"],
+      ["ENZO_LOG_LEVEL", "loud"],
+      ["ENZO_DATA_DIR", "data"],
+      ["ENZO_DATA_DIR", "~/.enzo"],
+      ["ENZO_ALLOWED_HOSTS", "studio:4317"],
+      ["ENZO_ALLOWED_HOSTS", "http://studio.example"],
+      ["ENZO_HOST", "studio.example:4317"],
+    ];
+    for (const [name, value] of bad) {
+      expect(() => readConfig({ [name]: value }, home), `${name}=${value}`).toThrow(name);
+    }
   });
 });

@@ -114,4 +114,38 @@ describe("startScheduler", () => {
     await scheduler.stop();
     closeDatabase(db);
   });
+
+  it("waits, when stopped, for a run that is under way", async () => {
+    vi.useFakeTimers();
+    const db = openTestDatabase();
+    let finish: () => void = () => {};
+    const scheduler = startScheduler({
+      jobs: [
+        {
+          name: "slow",
+          run: () =>
+            new Promise<void>((resolve) => {
+              finish = resolve;
+            }),
+        },
+      ],
+      db,
+      now: () => noon,
+      log: quietLog(),
+      everyMs: 1_000,
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    let stopped = false;
+    const stopping = scheduler.stop().then(() => {
+      stopped = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stopped).toBe(false);
+
+    finish();
+    await stopping;
+    expect(stopped).toBe(true);
+    closeDatabase(db);
+  });
 });

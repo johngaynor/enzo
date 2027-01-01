@@ -11,6 +11,20 @@ function parts(day: Day): [number, number, number] {
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
 
+/** Whether some text is a real calendar day written as YYYY-MM-DD. February 31 is not. */
+export function isDay(text: string): text is Day {
+  const match = DAY_PATTERN.exec(text);
+  if (!match) {
+    return false;
+  }
+  const [year, month, date] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const moment = new Date(2000, 0, 1);
+  moment.setFullYear(year, month - 1, date);
+  return (
+    moment.getFullYear() === year && moment.getMonth() === month - 1 && moment.getDate() === date
+  );
+}
+
 /** The day that a moment falls on, in local time. */
 export function dayOf(moment: Date): Day {
   const year = String(moment.getFullYear()).padStart(4, "0");

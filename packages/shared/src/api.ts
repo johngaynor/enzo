@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { isDay } from "./days.ts";
 
-/** A calendar day as it travels over HTTP: YYYY-MM-DD. */
-export const DaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A day is written as YYYY-MM-DD");
+/** A calendar day as it travels over HTTP: a real day, written as YYYY-MM-DD. */
+export const DaySchema = z.string().refine(isDay, "A day is a real date written as YYYY-MM-DD");
 
 /** One thing wrong with what was sent. `path` names the field, such as `/title`. */
 export const ApiIssueSchema = z.object({

@@ -16,8 +16,9 @@ const probeRoutes: FastifyPluginAsyncZod = async (app) => {
     "/notes",
     { schema: { body: z.object({ title: z.string().min(1) }), response: { 201: Note } } },
     async (request, reply) => {
+      reply.code(201);
       // `secret` isn't in the response schema, so it must not be sent.
-      return reply.code(201).send({ id: 1, title: request.body.title, secret: "hidden" } as never);
+      return { id: 1, title: request.body.title, secret: "hidden" };
     },
   );
   app.get(
@@ -34,7 +35,7 @@ const probeRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   );
   app.delete("/notes/:id", { schema: { response: { 204: z.undefined() } } }, async (_, reply) => {
-    return reply.code(204).send();
+    reply.code(204);
   });
   app.get("/wrong-shape", { schema: { response: { 200: Note } } }, async () => {
     return { id: "not a number" } as never;
@@ -153,6 +154,38 @@ describe("what every route relies on", () => {
     await app.close();
   });
 
+  it("answers a URL that can't be read with 400 in the error shape", async () => {
+    const { app } = await buildTestApp();
+    const response = await app.inject({ method: "GET", url: "/api/%zz" });
+
+    expect(response.statusCode).toBe(400);
+    expect(ApiErrorSchema.parse(response.json()).code).toBe("bad_request");
+    expect(response.body).not.toContain("%zz");
+    await app.close();
+  });
+
+  it("hides the message of another library's error, even one with a status below 500", async () => {
+    const { app } = await buildTestApp();
+    app.get("/api/library-error", async () => {
+      throw Object.assign(new Error("made-up detail from a library"), { statusCode: 409 });
+    });
+    const response = await app.inject({ method: "GET", url: "/api/library-error" });
+
+    expect(response.statusCode).toBe(500);
+    expect(response.body).not.toContain("made-up detail");
+    await app.close();
+  });
+
+  it("tells the browser never to show Enzo inside another site's frame", async () => {
+    const { app } = await buildTestApp();
+    const response = await app.inject({ method: "GET", url: "/api/health" });
+
+    expect(response.headers["content-security-policy"]).toBe("frame-ancestors 'none'");
+    expect(response.headers["x-frame-options"]).toBe("DENY");
+    expect(response.headers["x-content-type-options"]).toBe("nosniff");
+    await app.close();
+  });
+
   it("answers an unknown /api path with 404 in the error shape", async () => {
     const { app } = await buildTestApp();
     const response = await app.inject({ method: "GET", url: "/api/nothing-here" });
@@ -195,9 +228,9 @@ describe("bodies", () => {
 });
 
 describe("serving the web app", () => {
-  function makeWebRoot(): string {
-    const root = mkdtempSync(join(tmpdir(), "enzo-web-"));
-    mkdirSync(join(root, "assets"));
+  function makeWebRoot(under = ""): string {
+    const root = join(mkdtempSync(join(tmpdir(), "enzo-web-")), under, "dist");
+    mkdirSync(join(root, "assets"), { recursive: true });
     writeFileSync(join(root, "index.html"), "<!doctype html><title>Enzo</title>");
     writeFileSync(join(root, "assets", "app-abc123.js"), "console.log('made up');");
     return root;
@@ -223,15 +256,48 @@ describe("serving the web app", () => {
     await app.close();
   });
 
-  it("never sends the index for an /api path or for a write", async () => {
+  it("never sends the index for an /api path, a write, or a missing file", async () => {
     const { app } = await buildTestApp({ webRoot: makeWebRoot() });
-    const api = await app.inject({ method: "GET", url: "/api/nothing-here" });
-    const write = await app.inject({ method: "POST", url: "/goals/12" });
+    const requests = [
+      { method: "GET", url: "/api/nothing-here" },
+      { method: "GET", url: "/api?page=1" },
+      { method: "POST", url: "/goals/12" },
+      { method: "GET", url: "/assets/old-build-abc123.js" },
+      { method: "GET", url: "/missing.png" },
+    ] as const;
+    for (const request of requests) {
+      const response = await app.inject(request);
+      expect(response.statusCode, request.url).toBe(404);
+      expect(ApiErrorSchema.parse(response.json()).code).toBe("not_found");
+      expect(response.headers["cache-control"]).toBeUndefined();
+    }
+    await app.close();
+  });
 
-    expect(api.statusCode).toBe(404);
-    expect(ApiErrorSchema.parse(api.json()).code).toBe("not_found");
-    expect(write.statusCode).toBe(404);
-    expect(ApiErrorSchema.parse(write.json()).code).toBe("not_found");
+  it("still never caches the index when the repo sits under a folder named assets", async () => {
+    const { app } = await buildTestApp({ webRoot: makeWebRoot(join("assets", "enzo")) });
+    const response = await app.inject({ method: "GET", url: "/" });
+
+    expect(response.headers["cache-control"]).toBe("no-cache");
+    await app.close();
+  });
+
+  it("checks the host for files and pages too", async () => {
+    const { app } = await buildTestApp({ webRoot: makeWebRoot() });
+    for (const url of ["/", "/goals/12", "/assets/app-abc123.js"]) {
+      const response = await app.inject({ method: "GET", url, headers: { host: "evil.example" } });
+      expect(response.statusCode, url).toBe(403);
+    }
+    await app.close();
+  });
+
+  it("is the API alone when the folder has no index.html", async () => {
+    const empty = mkdtempSync(join(tmpdir(), "enzo-web-"));
+    const { app } = await buildTestApp({ webRoot: empty });
+    const response = await app.inject({ method: "GET", url: "/" });
+
+    expect(response.statusCode).toBe(404);
+    expect(ApiErrorSchema.parse(response.json()).code).toBe("not_found");
     await app.close();
   });
 });

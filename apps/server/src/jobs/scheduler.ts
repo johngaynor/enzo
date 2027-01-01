@@ -20,7 +20,11 @@ export async function runJobs(jobs: readonly Job[], db: Db, now: Date, log: JobL
     try {
       await job.run(db, now);
     } catch (err) {
-      log.error({ err, job: job.name }, "A job failed and will be tried again on the next tick");
+      try {
+        log.error({ err, job: job.name }, "A job failed and will be tried again on the next tick");
+      } catch {
+        // A log that can't be written must not stop the jobs after this one.
+      }
     }
   }
 }
