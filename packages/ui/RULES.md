@@ -71,7 +71,7 @@ The top of every screen.
 - **One per screen,** since its title is the page's one `h1`.
 - **`title`** is the name of the screen, or of the goal it shows.
 - **`eyebrow`** is the small line above the title: a date, a period or the way back, such as "Thu 14 Jan". Leave it out when there is nothing to say.
-- **`actions`** are buttons, or links that look like one through `buttonVariants`, with at most one `primary`. They wrap below the title when they don't fit beside it.
+- **`actions`** are buttons, or links where they go somewhere, with at most one `primary`. They wrap below the title when they don't fit beside it.
 
 ### Columns
 
