@@ -15,5 +15,6 @@ export {
   type PageLayoutProps,
 } from "./components/page-layout/PageLayout.tsx";
 export { ProgressBar, type ProgressBarProps } from "./components/progress-bar/ProgressBar.tsx";
+export { SettingRow, type SettingRowProps } from "./components/setting-row/SettingRow.tsx";
 export { StatusLabel, type StatusLabelProps } from "./components/status-label/StatusLabel.tsx";
 export { cn } from "./lib/cn.ts";
