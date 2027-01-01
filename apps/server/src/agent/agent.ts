@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { isIPv4 } from "node:net";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { type Config, readConfig } from "../config.ts";
-import { normalizeHostName } from "../hostCheck.ts";
+import { LOCAL_HOSTS, normalizeHostName } from "../hostCheck.ts";
 import { AGENT_LABEL, agentFile, agentPaths, KEPT_SETTINGS } from "./agentFile.ts";
 
 /** The part of an agent file that install reads back. */
@@ -72,10 +73,13 @@ export async function installAgent(options: InstallOptions): Promise<AgentResult
   }
 
   if (await isLoaded(options)) {
-    // The old agent has its own port until it is gone. Another port can be checked
+    // The old agent has its own address until it is gone. Another one can be checked
     // now, so that one that is taken leaves the old agent running.
-    const oldPort = Number(installed.ENZO_PORT ?? readConfig({}, home).port);
-    if (config.port !== oldPort && (await options.isPortTaken(config.host, config.port))) {
+    const defaults = readConfig({}, home);
+    const oldHost = installed.ENZO_HOST?.trim() || defaults.host;
+    const oldPort = Number(installed.ENZO_PORT?.trim() || defaults.port);
+    const isNewAddress = config.port !== oldPort || !mayBeSameHost(config.host, oldHost);
+    if (isNewAddress && (await options.isPortTaken(config.host, config.port))) {
       return portTaken(config.port);
     }
     // Starting the new one before the old one is gone can fail. A bootout that
@@ -146,6 +150,31 @@ function chooseSettings(
     if (value) chosen[name] = value;
   }
   return chosen;
+}
+
+/**
+ * Whether a server that listens on one of these hosts may answer at the other.
+ * So for two ways to say "this computer", and for a private name and an address,
+ * since the name may lead to that address.
+ */
+function mayBeSameHost(one: string, other: string): boolean {
+  const [first, second] = [plainHost(one), plainHost(other)];
+  if (first === second) return true;
+  const isLocal = (host: string) => LOCAL_HOSTS.some((local) => local === host);
+  if (isLocal(first) || isLocal(second)) return isLocal(first) && isLocal(second);
+  return !isAddress(first) || !isAddress(second);
+}
+
+/** A host as a URL has it, where an IPv6 address has brackets and only one spelling. */
+function plainHost(host: string): string {
+  const name = normalizeHostName(host) ?? host;
+  const url = `http://${name}`;
+  return URL.canParse(url) ? new URL(url).hostname : name;
+}
+
+/** Whether a host from `plainHost` is an address and not a name. */
+function isAddress(host: string): boolean {
+  return host.startsWith("[") || isIPv4(host);
 }
 
 /** Stops the agent and deletes its file, whichever of the two is there. Leaves the data. */

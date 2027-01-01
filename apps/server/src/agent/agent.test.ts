@@ -173,26 +173,68 @@ describe("installAgent", () => {
   });
 
   it("replaces a running agent once it is gone", async () => {
-    const settings = { ENZO_PORT: "8080" };
-    const old = agentFile({ home, repoDir, nodePath: join("/", "made-up", "old"), settings });
-    writeFile(old);
-    const calls: string[] = [];
-    const portChecks: unknown[] = [];
-
-    const result = await installAgent({
-      ...installOptions({ loaded: true, lingers: 3 }, calls),
-      isPortTaken: async (host, port) => {
-        portChecks.push({ host, port, calls: [...calls], file: fileNow() });
-        return false;
+    // In each, the old agent itself may answer at the new address until it is gone.
+    const cases: Array<{
+      name: string;
+      installed: Record<string, string>;
+      env: Record<string, string>;
+      address: { host: string; port: number };
+    }> = [
+      {
+        name: "the default address",
+        installed: {},
+        env: {},
+        address: { host: "127.0.0.1", port: 4317 },
       },
-    });
+      {
+        name: "the installed port",
+        installed: { ENZO_PORT: "8080" },
+        env: {},
+        address: { host: "127.0.0.1", port: 8080 },
+      },
+      {
+        name: "another name for this Mac",
+        installed: {},
+        env: { ENZO_HOST: "localhost" },
+        address: { host: "localhost", port: 4317 },
+      },
+      {
+        name: "another spelling of the same address",
+        installed: { ENZO_HOST: "fd7a:115c:a1e0:0:0:0:0:7" },
+        env: { ENZO_HOST: "fd7a:115c:a1e0::7" },
+        address: { host: "fd7a:115c:a1e0::7", port: 4317 },
+      },
+      {
+        name: "an address that the installed name may lead to",
+        installed: { ENZO_HOST: "studio.example-net.ts.net" },
+        env: { ENZO_HOST: "100.64.0.7" },
+        address: { host: "100.64.0.7", port: 4317 },
+      },
+    ];
+    for (const { name, installed, env, address } of cases) {
+      startAfresh();
+      const oldNode = join("/", "made-up", "old");
+      const old = agentFile({ home, repoDir, nodePath: oldNode, settings: installed });
+      writeFile(old);
+      const calls: string[] = [];
+      const portChecks: unknown[] = [];
 
-    expect(result.code).toBe(0);
-    const stopped = [PRINT, BOOTOUT, ...Array(4).fill(PRINT)];
-    // Only once, since the old agent itself has the port until it is gone.
-    expect(portChecks).toEqual([{ host: "127.0.0.1", port: 8080, calls: stopped, file: old }]);
-    expect(calls).toEqual([...stopped, bootstrap()]);
-    expect(fileNow()).toBe(agentFile({ home, repoDir, nodePath, settings }));
+      const result = await installAgent({
+        ...installOptions({ loaded: true, lingers: 3 }, calls),
+        env,
+        isPortTaken: async (host, port) => {
+          portChecks.push({ host, port, calls: [...calls], file: fileNow() });
+          return false;
+        },
+      });
+
+      expect(result.code, name).toBe(0);
+      const stopped = [PRINT, BOOTOUT, ...Array(4).fill(PRINT)];
+      expect(portChecks, name).toEqual([{ ...address, calls: stopped, file: old }]);
+      expect(calls, name).toEqual([...stopped, bootstrap()]);
+      const settings = { ...installed, ...env };
+      expect(fileNow(), name).toBe(agentFile({ home, repoDir, nodePath, settings }));
+    }
   });
 
   it("puts the shell's settings in the file, and uses and prints their address", async () => {
@@ -385,8 +427,22 @@ describe("installAgent", () => {
       {
         name: "something else has the new port, so the old agent keeps running",
         launchd: { loaded: true },
-        options: { env: { ENZO_PORT: "8080" }, isPortTaken: async () => true },
+        options: {
+          env: { ENZO_PORT: "8080" },
+          isPortTaken: async (host, port) => host === "127.0.0.1" && port === 8080,
+        },
         message: () => portTaken(8080),
+        calls: () => [PRINT],
+        file: "untouched",
+      },
+      {
+        name: "something else has the port at the new host, so the old agent keeps running",
+        launchd: { loaded: true },
+        options: {
+          env: { ENZO_HOST: "100.64.0.7" },
+          isPortTaken: async (host, port) => host === "100.64.0.7" && port === 4317,
+        },
+        message: () => portTaken(4317),
         calls: () => [PRINT],
         file: "untouched",
       },
