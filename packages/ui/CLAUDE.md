@@ -23,6 +23,7 @@ packages/ui/
         Button.gallery.tsx
       field/             the label, hint and error that controls share; not exported
       dialog-frame/      the scrim, box, title and actions that dialogs share; not exported
+      slip/              how far a date moved, as rows, lists and tables show it; not exported
     gallery/             the page that shows every token and component
   index.html             the gallery's page
   vite.config.ts         only the gallery uses it

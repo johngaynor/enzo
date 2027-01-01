@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { cn } from "../../lib/cn.ts";
+import { Slip } from "../slip/Slip.tsx";
 
 type TableRow = {
   /** Tells the rows of one table apart. It isn't shown. */
   id: string | number;
-  /** One for each column: text, or a `StatusLabel`. The first names the row. */
+  /** One for each column: text, a `StatusLabel` or a `TextWithSlip`. The first names the row. */
   cells: ReactNode[];
 };
 
@@ -18,6 +19,22 @@ export type TableProps = {
   /** What stands in place of the table when there are no rows, such as "– No goals". */
   empty: string;
 };
+
+export type TextWithSlipProps = {
+  /** What moved, with both dates, such as "Target date 14 Mar to 28 Mar". */
+  text: string;
+  /** How far it moved, signed, such as "+14 days". */
+  slip: string;
+};
+
+/** What a cell of a `Table` holds when a date moved: what moved, then how far. */
+export function TextWithSlip({ text, slip }: TextWithSlipProps) {
+  return (
+    <>
+      {text} <Slip>{slip}</Slip>
+    </>
+  );
+}
 
 /** The first column holds names, so it wraps, but never to less than this. */
 const firstColumn = "min-w-42";
