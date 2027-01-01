@@ -9,6 +9,8 @@ export type CardProps = Omit<ComponentProps<"section">, "title"> & {
   caption?: ReactNode;
   /** A `StatusLabel`, after the caption. */
   status?: ReactNode;
+  /** A `ghost` button, in a row of its own under the content. */
+  footer?: ReactNode;
 };
 
 /** Whether React would show anything for it. A count of 0 is shown. */
@@ -20,7 +22,7 @@ function isGiven(node: ReactNode): boolean {
  * The box a screen's content sits in, from shadcn/ui's card, with Enzo's look.
  * Content put straight into it reaches its edges. `CardBody` gives it padding.
  */
-export function Card({ title, caption, status, className, children, ...props }: CardProps) {
+export function Card({ title, caption, status, footer, className, children, ...props }: CardProps) {
   const shownCaption = isGiven(caption) ? (
     <div data-slot="card-caption" className="text-xs text-muted-foreground only:ml-auto">
       {caption}
@@ -56,6 +58,11 @@ export function Card({ title, caption, status, className, children, ...props }: 
         </div>
       ) : null}
       {children}
+      {isGiven(footer) ? (
+        <div data-slot="card-footer" className="border-t px-3 py-2 md:px-4">
+          {footer}
+        </div>
+      ) : null}
     </section>
   );
 }

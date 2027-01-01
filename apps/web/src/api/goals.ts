@@ -1,6 +1,7 @@
 import { GoalDetailSchema, GoalWithStatusSchema, type NewGoal } from "@enzo/shared";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
+import { refreshGoalsAndDeliverables } from "./deliverables.ts";
 import { getJson, sendJson } from "./http.ts";
 
 export const goalQueries = {
@@ -19,6 +20,6 @@ export function useCreateGoal() {
   return useMutation({
     mutationFn: (input: NewGoal) =>
       sendJson("/api/goals", GoalDetailSchema, { method: "POST", body: input }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: goalQueries.all() }),
+    onSettled: () => refreshGoalsAndDeliverables(queryClient),
   });
 }

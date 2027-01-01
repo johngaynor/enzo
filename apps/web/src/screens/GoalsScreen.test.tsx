@@ -1,4 +1,10 @@
-import type { ApiError, GoalDetail, GoalWithStatus } from "@enzo/shared";
+import type {
+  ApiError,
+  DeliverableDetail,
+  DeliverableWithState,
+  GoalDetail,
+  GoalWithStatus,
+} from "@enzo/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -30,8 +36,19 @@ const passport = goal({
   progress: { finished: 0, total: 2 },
 });
 
-async function openGoals(goals: GoalWithStatus[]) {
-  const app = renderApp({ path: "/goals", answers: { "/api/goals": goals } });
+type OwnDeliverable = Partial<DeliverableWithState> &
+  Pick<DeliverableWithState, "id" | "goalId" | "title" | "startDate" | "dueDate">;
+
+/** A made-up deliverable, in progress unless the test says otherwise. */
+function deliverable(own: OwnDeliverable): DeliverableWithState {
+  return { finishedOn: null, notes: null, state: "in_progress", dueAfterGoalTarget: false, ...own };
+}
+
+async function openGoals(goals: GoalWithStatus[], deliverables: DeliverableWithState[] = []) {
+  const app = renderApp({
+    path: "/goals",
+    answers: { "/api/goals": goals, "/api/deliverables": deliverables },
+  });
   await screen.findByRole("heading", { level: 1, name: "Goals" });
   return app;
 }
@@ -43,10 +60,10 @@ const all = (slot: string, part: ParentNode = document) => [
 const texts = (slot: string, part: ParentNode) =>
   all(slot, part).map((element) => element.textContent);
 
-/** The word of each status shown in a part. Each must have its icon. */
+/** The word of each status shown in a part. Each must have its icon, which is a ring for one. */
 function statuses(part: ParentNode) {
   return all("status-label", part).map((label) => {
-    expect(label.querySelector("svg")).not.toBeNull();
+    expect(label.querySelector('[aria-hidden="true"]')).not.toBeNull();
     return label.textContent;
   });
 }
@@ -125,7 +142,81 @@ describe("the Goals screen", () => {
     ]);
     expect(screen.getByText("Quarter 1, 2027")).toBeTruthy();
     expect(screen.queryByText("No active goals.")).toBeNull();
-    expect(server.requests).toHaveLength(1);
+    expect(server.requests).toHaveLength(2);
+  });
+
+  it("lists each active goal's deliverables in its card, in the order the API gives", async () => {
+    await openGoals(
+      [goal({ id: 5, title: "Run a half marathon" }), book, passport],
+      [
+        deliverable({
+          id: 30,
+          goalId: 5,
+          title: "Taper and race day",
+          startDate: "2027-03-08",
+          dueDate: "2027-04-02",
+          dueAfterGoalTarget: true,
+        }),
+        deliverable({
+          id: 12,
+          goalId: 7,
+          title: "Chapter 2 draft",
+          startDate: "2027-02-18",
+          dueDate: "2027-02-28",
+          state: "overdue",
+        }),
+        deliverable({
+          id: 41,
+          goalId: 2,
+          title: "Take the photo",
+          startDate: "2027-02-01",
+          dueDate: "2027-02-07",
+          state: "overdue",
+        }),
+        deliverable({
+          id: 25,
+          goalId: 5,
+          title: "Buy race shoes",
+          startDate: "2026-12-28",
+          dueDate: "2027-01-10",
+          state: "finished",
+          finishedOn: "2027-01-02",
+        }),
+        deliverable({
+          id: 33,
+          goalId: 5,
+          title: "Run a 15 km race",
+          startDate: "2027-03-15",
+          dueDate: "2027-03-21",
+          state: "upcoming",
+        }),
+      ],
+    );
+
+    const rows = all("card", grid()).map((card) =>
+      all("list-row", card).map((row) => [
+        ...links(row),
+        ...texts("list-row-detail", row),
+        ...statuses(row),
+      ]),
+    );
+    expect(rows).toEqual([
+      [
+        [
+          ["Taper and race day", "/deliverables/30"],
+          "8 Mar to 2 Apr · Due after the goal's target date",
+          "In progress",
+        ],
+        [["Buy race shoes", "/deliverables/25"], "28 Dec 2026 to 10 Jan", "Finished 2 Jan"],
+        [["Run a 15 km race", "/deliverables/33"], "15 to 21 Mar", "Upcoming"],
+      ],
+      [[["Chapter 2 draft", "/deliverables/12"], "18 to 28 Feb", "Overdue"]],
+    ]);
+    const muted = all("list-row-title", grid()).filter((title) =>
+      title.classList.contains("text-muted-foreground"),
+    );
+    expect(muted.map((title) => title.textContent)).toEqual(["Buy race shoes"]);
+    expect(screen.queryByText("Take the photo")).toBeNull();
   });
 
   it("shows the ended goals below, in a card for each status", async () => {
@@ -260,6 +351,7 @@ describe("adding a goal", () => {
     expect(posts().map(({ path, body }) => [path, body])).toEqual([
       ["/api/goals", { title: "Read 12 books", why: row.why, targetDate: "2027-03-28" }],
     ]);
+    expect(server.requests.filter(({ path }) => path === "/api/deliverables")).toHaveLength(2);
   });
 
   it.each([
@@ -349,5 +441,235 @@ describe("adding a goal", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     void router.navigate({ to: "/settings" });
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings"));
+  });
+});
+
+type User = ReturnType<typeof userEvent.setup>;
+
+const half = goal({ id: 5, title: "Run a half marathon" });
+const office = goal({
+  id: 1,
+  title: "Set up the home office",
+  progress: { finished: 0, total: 0 },
+  pace: null,
+});
+const goalPicker = () => screen.getByRole("combobox", { name: "Goal" });
+
+/** Opens the Goals screen, then the dialog that adds a deliverable to the second of its two active goals. */
+async function openAddDeliverable() {
+  const app = await openGoals([half, office, passport]);
+  const user = userEvent.setup();
+  const open = async () => {
+    const card = all("card", grid())[1] as HTMLElement;
+    await user.click(within(card).getByRole("button", { name: "Add deliverable" }));
+    return screen.findByRole("dialog", { name: "Add deliverable" });
+  };
+  const posts = () => app.server.requests.filter(({ method }) => method === "POST");
+  return { ...app, user, open, dialog: await open(), posts };
+}
+
+/** Picks a day of March 2027, the month that an empty date picker opens at, such as "Sun 28 Mar". */
+async function pickDay(user: User, label: string, day: string) {
+  await user.click(button(`${label}, Pick a day`));
+  await user.click(await screen.findByRole("button", { name: day }));
+  await screen.findByRole("button", { name: `${label}, ${day}` });
+}
+
+/** Opens the list of goals by keyboard, and gives its options once the picked one has the focus. */
+async function openGoalPicker(user: User) {
+  const picked = goalPicker().textContent ?? "";
+  await user.click(field("Title"));
+  await user.tab();
+  await user.keyboard("{Enter}");
+  const option = await screen.findByRole("option", { name: picked });
+  await waitFor(() => expect(document.activeElement).toBe(option));
+  return screen.getAllByRole("option").map(({ textContent }) => textContent);
+}
+
+describe("adding a deliverable", () => {
+  it.each([
+    { name: "no notes", typed: "", notes: null },
+    { name: "notes", typed: " Measure first. ", notes: "Measure first." },
+  ])("waits for the answer, then shows it under its goal, with $name", async (row) => {
+    const { user, server, dialog, posts } = await openAddDeliverable();
+    const sent = {
+      title: "Build the desk",
+      goalId: 1,
+      startDate: "2027-03-10",
+      dueDate: "2027-03-29",
+      notes: row.notes,
+    };
+    const added = deliverable({ id: 50, ...sent, dueAfterGoalTarget: true });
+    const detail: DeliverableDetail = { ...added, dateChanges: [], tasks: [] };
+    let answer = () => {};
+    server.answers["POST /api/deliverables"] = () =>
+      new Promise((resolve) => {
+        answer = () => {
+          const progress = { finished: 0, total: 1 };
+          server.answers["/api/goals"] = [half, { ...office, progress, pace: "on_pace" }, passport];
+          server.answers["/api/deliverables"] = [added];
+          resolve(Response.json(detail, { status: 201 }));
+        };
+      });
+
+    expect(texts("field-label", dialog)).toEqual([
+      "Title",
+      "Goal",
+      "Start date",
+      "Due date",
+      "Notes (optional)",
+    ]);
+    expect(goalPicker().textContent).toBe("Set up the home office");
+    expect(await openGoalPicker(user)).toEqual(["Run a half marathon", "Set up the home office"]);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+
+    await user.type(field("Title"), "  Build the desk ");
+    await pickDay(user, "Start date", "Wed 10 Mar");
+    await pickDay(user, "Due date", "Mon 29 Mar");
+    if (row.typed) {
+      await user.type(field("Notes (optional)"), row.typed);
+    }
+    await user.click(button("Add deliverable"));
+
+    await waitFor(() => expect(button("Add deliverable")).toHaveProperty("disabled", true));
+    // What is changed now would be lost when the answer closes the dialog.
+    for (const control of [
+      field("Title"),
+      goalPicker(),
+      button("Start date, Wed 10 Mar"),
+      button("Due date, Mon 29 Mar"),
+      field("Notes (optional)"),
+    ]) {
+      expect(control).toHaveProperty("disabled", true);
+    }
+
+    answer();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const card = all("card", grid())[1] as HTMLElement;
+    expect(links(card)).toEqual([
+      ["Set up the home office", "/goals/1"],
+      ["Build the desk", "/deliverables/50"],
+    ]);
+    expect(texts("list-row-detail", card)).toEqual([
+      "10 to 29 Mar · Due after the goal's target date",
+    ]);
+    expect(texts("progress-bar-count", card)).toEqual(["0 of 1"]);
+    expect(statuses(card)).toEqual(["On pace", "In progress"]);
+    expect(posts().map(({ path, body }) => [path, body])).toEqual([["/api/deliverables", sent]]);
+  });
+
+  it.each([
+    {
+      name: "nothing filled in",
+      title: "",
+      start: "",
+      due: "",
+      errors: ["Enter a title.", "Pick a start date.", "Pick a due date."],
+    },
+    {
+      name: "a title of only spaces",
+      title: "   ",
+      start: "Wed 10 Mar",
+      due: "Wed 10 Mar",
+      errors: ["Enter a title."],
+    },
+    {
+      name: "no start date",
+      title: "Build the desk",
+      start: "",
+      due: "Wed 10 Mar",
+      errors: ["Pick a start date."],
+    },
+    {
+      name: "no due date",
+      title: "Build the desk",
+      start: "Wed 10 Mar",
+      due: "",
+      errors: ["Pick a due date."],
+    },
+    {
+      name: "a due date before the start",
+      title: "Build the desk",
+      start: "Thu 11 Mar",
+      due: "Wed 10 Mar",
+      errors: ["The due date can't be before the start date."],
+    },
+  ])("says what is wrong and sends nothing, with $name", async ({ title, start, due, errors }) => {
+    const { user, dialog, posts } = await openAddDeliverable();
+    if (title) {
+      await user.type(field("Title"), title);
+    }
+    if (start) {
+      await pickDay(user, "Start date", start);
+    }
+    if (due) {
+      await pickDay(user, "Due date", due);
+    }
+    expect(texts("field-error", dialog)).toEqual([]);
+
+    await user.click(button("Add deliverable"));
+
+    await waitFor(() => expect(texts("field-error", dialog)).toEqual(errors));
+    expect(posts()).toEqual([]);
+    expect(screen.queryByRole("dialog", { name: "Add deliverable" })).not.toBeNull();
+  });
+
+  it("keeps what was typed when the server refuses, and starts empty the next time", async () => {
+    const { user, server, open, dialog, posts } = await openAddDeliverable();
+    const refusal: ApiError = {
+      error: "Some of what was sent isn't valid.",
+      code: "invalid_input",
+    };
+    server.answers["POST /api/deliverables"] = Response.json(refusal, { status: 400 });
+    await openGoalPicker(user);
+    await user.keyboard("{ArrowUp}");
+    const other = screen.getByRole("option", { name: "Run a half marathon" });
+    await waitFor(() => expect(document.activeElement).toBe(other));
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(goalPicker().textContent).toBe("Run a half marathon"));
+    await user.type(field("Title"), "Buy race shoes");
+    await pickDay(user, "Start date", "Wed 10 Mar");
+    await pickDay(user, "Due date", "Sun 28 Mar");
+    await user.type(field("Notes (optional)"), "Try two sizes.");
+    await user.click(button("Add deliverable"));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(refusal.error);
+    expect(posts().map(({ body }) => body)).toEqual([expect.objectContaining({ goalId: 5 })]);
+    expect(field("Title")).toHaveProperty("value", "Buy race shoes");
+    expect(goalPicker().textContent).toBe("Run a half marathon");
+    expect(button("Start date, Wed 10 Mar")).toBeTruthy();
+    expect(button("Due date, Sun 28 Mar")).toBeTruthy();
+    expect(field("Notes (optional)")).toHaveProperty("value", "Try two sizes.");
+
+    await user.click(button("Cancel"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await open();
+    expect(field("Title")).toHaveProperty("value", "");
+    expect(goalPicker().textContent).toBe("Set up the home office");
+    expect(button("Start date, Pick a day")).toBeTruthy();
+    expect(button("Due date, Pick a day")).toBeTruthy();
+    expect(field("Notes (optional)")).toHaveProperty("value", "");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("makes way for the unreachable screen, and is back with what was typed", async () => {
+    const { user, server } = await openAddDeliverable();
+    server.answers["POST /api/deliverables"] = new TypeError("Failed to fetch");
+    await user.type(field("Title"), "Build the desk");
+    await pickDay(user, "Start date", "Wed 10 Mar");
+    await pickDay(user, "Due date", "Sun 28 Mar");
+    await user.click(button("Add deliverable"));
+
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await user.click(button("Try again"));
+    const dialog = await screen.findByRole("dialog", { name: "Add deliverable" });
+    expect(field("Title")).toHaveProperty("value", "Build the desk");
+    expect(button("Due date, Sun 28 Mar")).toBeTruthy();
+    expect(within(dialog).getByRole("alert").textContent).toBe(
+      "The server didn't answer, so this deliverable may already be saved. Check the list before you add it again.",
+    );
   });
 });

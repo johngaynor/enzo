@@ -11,6 +11,16 @@ export function shortDay(day: Day, today: Day): string {
   return day.slice(0, 4) === today.slice(0, 4) ? shown : `${shown} ${date.getFullYear()}`;
 }
 
+/** The days from one to another, such as "4 to 10 Jan" or "15 Feb to 7 Mar", and "4 Jan" for one day. */
+export function dayRange(start: Day, end: Day, today: Day): string {
+  const last = shortDay(end, today);
+  if (start === end) {
+    return last;
+  }
+  const sameMonth = start.slice(0, 7) === end.slice(0, 7);
+  return `${sameMonth ? Number(start.slice(8)) : shortDay(start, today)} to ${last}`;
+}
+
 /** The calendar quarter that a moment is in, in local time, such as "Quarter 1, 2027". */
 export function quarterOf(now: Date): string {
   return `Quarter ${Math.floor(now.getMonth() / 3) + 1}, ${now.getFullYear()}`;
