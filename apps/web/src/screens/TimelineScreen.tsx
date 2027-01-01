@@ -15,20 +15,29 @@ import {
   PageHeader,
   StatusLabel,
   Stepper,
+  Tabs,
+  type TabsOption,
   Timeline,
   type TimelineProps,
   Toolbar,
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { goalQueries } from "../api/goals.ts";
-import { firstTimelineDay, lastTimelineDay, monthRange, quarterOf } from "../days.ts";
+import { firstTimelineDay, lastTimelineDay, monthAndYear, monthRange, quarterOf } from "../days.ts";
 import { useNow } from "../useNow.ts";
 import { paces, states } from "./statuses.ts";
 
 const route = getRouteApi("/timeline");
+
+type Scale = "month" | "quarter";
+
+const scales: TabsOption<Scale>[] = [
+  { value: "month", label: "Month" },
+  { value: "quarter", label: "Quarter" },
+];
 
 type Row = TimelineProps["rows"][number];
 
@@ -81,34 +90,35 @@ function deliverableRow(deliverable: DeliverableWithState): Row {
   };
 }
 
-/** The quarter shown, between links to the one before and the one after. None leaves the days it can draw. */
-function QuarterStepper({ quarter }: { quarter: Period }) {
-  const { firstDay, lastDay } = quarter;
+/** The month or quarter shown, between links to the one before and the one after. None leaves the days it can draw. */
+function PeriodStepper({ scale, shown }: { scale: Scale; shown: Period }) {
+  const { firstDay, lastDay } = shown;
   const linkTo = ({ firstDay: period }: Period) => (
     <Link from="/timeline" to="/timeline" search={(prev) => ({ ...prev, period })} />
   );
 
   return (
     <Stepper
-      value={monthRange(firstDay, lastDay)}
+      value={scale === "month" ? monthAndYear(firstDay) : monthRange(firstDay, lastDay)}
       before={{
-        label: "Show the quarter before",
-        link: firstDay > firstTimelineDay ? linkTo(periodBefore(quarter)) : undefined,
+        label: `Show the ${scale} before`,
+        link: firstDay > firstTimelineDay ? linkTo(periodBefore(shown)) : undefined,
       }}
       after={{
-        label: "Show the quarter after",
-        link: lastDay < lastTimelineDay ? linkTo(periodAfter(quarter)) : undefined,
+        label: `Show the ${scale} after`,
+        link: lastDay < lastTimelineDay ? linkTo(periodAfter(shown)) : undefined,
       }}
     />
   );
 }
 
 /**
- * Every goal that isn't dropped, over its deliverables, by date in the quarter
- * that holds the day in the address, or in the current one.
+ * Every goal that isn't dropped, over its deliverables, by date in the month or
+ * quarter that holds the day in the address, or in the current one.
  */
 export function TimelineScreen() {
-  const { period } = route.useSearch();
+  const { scale, period } = route.useSearch();
+  const navigate = useNavigate({ from: "/timeline" });
   const { data: goals, refetch: refetchGoals } = useSuspenseQuery(goalQueries.list());
   const { data: deliverables, refetch: refetchDeliverables } = useSuspenseQuery(
     deliverableQueries.list(),
@@ -132,8 +142,8 @@ export function TimelineScreen() {
     }
   }, [now, today, refetchGoals, refetchDeliverables]);
 
-  const quarter = periodOf("quarterly", period ?? today);
-  const { firstDay, lastDay } = quarter;
+  const shown = periodOf(scale === "month" ? "monthly" : "quarterly", period ?? today);
+  const { firstDay, lastDay } = shown;
   const rows = goals
     .filter(({ status }) => status !== "dropped")
     .flatMap((goal) => [
@@ -151,7 +161,7 @@ export function TimelineScreen() {
             from="/timeline"
             to="/timeline"
             search={(prev) => ({ ...prev, period: undefined })}
-            // Without `exact`, the router marks it as the current page in every quarter.
+            // Without `exact`, the router marks it as the current page in every period.
             activeOptions={{ exact: true }}
             className={buttonVariants()}
           >
@@ -160,7 +170,15 @@ export function TimelineScreen() {
         }
       />
       <Toolbar>
-        <QuarterStepper quarter={quarter} />
+        <Tabs
+          label="Scale"
+          options={scales}
+          value={scale}
+          onValueChange={(picked) =>
+            void navigate({ to: "/timeline", search: (prev) => ({ ...prev, scale: picked }) })
+          }
+        />
+        <PeriodStepper scale={scale} shown={shown} />
       </Toolbar>
       <Card>
         {rows.length > 0 ? (
@@ -169,6 +187,7 @@ export function TimelineScreen() {
             heading="Goals and deliverables"
             from={firstDay}
             to={lastDay}
+            scale={scale === "month" ? "weeks" : "months"}
             today={today}
             rows={rows}
           />

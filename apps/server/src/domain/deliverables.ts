@@ -14,7 +14,7 @@ import {
   type Period,
   type WeeklySnapshotContent,
 } from "@enzo/shared";
-import { type DateChange, dateAtStartOf, dayChanged } from "./dateChanges.ts";
+import { type DateChange, dateAtStartOf } from "./dateChanges.ts";
 import { ConflictError } from "./errors.ts";
 
 type Slip = WeeklySnapshotContent["deliverablesSlipped"][number];
@@ -64,6 +64,11 @@ export function refuseDueBeforeStart(
   }
 }
 
+/** The local day on which a due date was changed. */
+function dayChanged(change: DeliverableDateChange): Day {
+  return dayOf(new Date(change.changedAt));
+}
+
 /**
  * A deliverable as it stood when a day began, with the due date it had then and not
  * finished if that came later. `dateChanges` has every change of its due date, oldest
@@ -77,7 +82,7 @@ export function deliverableAtStartOf<D extends Pick<Deliverable, "dueDate" | "fi
   const { dueDate, finishedOn } = deliverable;
   return {
     ...deliverable,
-    dueDate: dateAtStartOf(dueDate, dateChanges, day),
+    dueDate: dateAtStartOf(day, dateChanges, dueDate),
     // Days written as YYYY-MM-DD sort as text.
     finishedOn: finishedOn !== null && finishedOn < day ? finishedOn : null,
   };
@@ -95,7 +100,7 @@ export function slipOf(
   today: Day,
 ): Slip | undefined {
   const { id, title, dueDate, finishedOn } = deliverable;
-  const dueAtStartOf = (day: Day): Day => dateAtStartOf(dueDate, dateChanges, day);
+  const dueAtStartOf = (day: Day): Day => dateAtStartOf(day, dateChanges, dueDate);
   const isOverdueOn = (day: Day): boolean => {
     // Days written as YYYY-MM-DD sort as text.
     if (finishedOn !== null && finishedOn < day) {

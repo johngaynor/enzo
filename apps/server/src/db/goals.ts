@@ -21,7 +21,7 @@ export function listGoals(db: Queryable): Goal[] {
   return db.select().from(goals).orderBy(asc(goals.targetDate), asc(goals.id)).all();
 }
 
-/** Every goal, by target date and then id, each with its target date changes, oldest first. */
+/** Every goal by target date and then id, each with its target date changes, oldest first. */
 export function listGoalsWithDateChanges(db: Queryable): GoalAndDateChanges[] {
   const found: GoalAndDateChanges[] = listGoals(db).map((goal) => ({ goal, dateChanges: [] }));
   const byId = new Map(found.map((each) => [each.goal.id, each]));

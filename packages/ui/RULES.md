@@ -270,6 +270,16 @@ Shows a few facts to read, such as the tasks done on a day, each a name with a m
 - **`empty`** stands in place of the list when there are no facts. It is an en dash and what there is none of, with no full stop: "– No tasks done".
 - **Several lists of one record go in a `FactColumns`.** It sets them side by side where each has at least 280px, and in one column otherwise, as on the phone.
 
+### Count list
+
+Shows a few counts to read, one under the other, such as how yesterday stands so far. Each is a muted label with its count at the right.
+
+- **Use it in a `CardBody` of a narrow card,** such as one in the side column. For the counts of a record side by side, use figures. For things with names, such as the tasks done, use a fact list.
+- **It brings no heading.** The card's `title` says what the counts are of.
+- **A `label`** says what is counted, in sentence case, such as "Carried over to Thu 14 Jan". No two in a list are the same.
+- **A `count`** is a number. The list writes 0 as an en dash itself.
+- **`caption`** is one small, muted sentence under the counts that says something about them all, such as "Freezes Thu 14 Jan, 12:00." Leave it out when there is nothing to say.
+
 ### Text field
 
 Asks for one line of text, such as the title of a task.
@@ -333,6 +343,7 @@ Says why the server refused something, beside what John was doing, such as a sav
 - **Where no dialog is open any more,** as after a refused drop, it goes under the `PageHeader`, above the content. It stays until the next write.
 - **For a change in a row that was taken back,** it goes in that list's card, in a `CardBody` between the heading and the list. It first names what failed, and then gives the server's sentence: "Call the dentist couldn't be checked off. That day is frozen." It stays until the next write, with one for each that failed. When that card is gone, since its list is empty, it goes in the card of the `EmptyState` that took its place, above it, or under the `PageHeader` where there is none.
 - **For a change to a row that was made in a dialog,** it names what failed in the same way, and shows in the dialog alone.
+- **For something asked for in a card of settings,** such as an export, it goes in that card, in a `CardBody` between the heading and the rows. It names what failed, and then gives the server's sentence. It stays until the next press.
 - **What is wrong with one field** is that field's `error` instead.
 - **It looks like a field's error,** words with an icon in `destructive`, and a screen reader announces it when it shows.
 - It is never a toast, since a toast goes by itself.

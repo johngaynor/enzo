@@ -4,13 +4,16 @@ import {
   type Deliverable,
   type DeliverableState,
   dayAfter,
+  dayBefore,
   dayOf,
   type Goal,
+  type GoalDateChange,
+  type GoalStatus,
   type MonthlySnapshotContent,
   type Period,
-  periodBefore,
   periodFreezesAt,
   periodOf,
+  type QuarterlySnapshotContent,
   type Task,
   type TaskMove,
   type WeeklySnapshotContent,
@@ -18,7 +21,7 @@ import {
 import type { DateChange } from "./dateChanges.ts";
 import { deliverableAtStartOf, deliverableState } from "./deliverables.ts";
 import { NotFoundError } from "./errors.ts";
-import { goalAtStartOf, goalPace, goalProgress, goalStatus } from "./goals.ts";
+import { goalAtEndOf, goalPace, goalProgress } from "./goals.ts";
 import { isNewer } from "./tasks.ts";
 
 type DailyTask = DailySnapshotContent["tasks"][number];
@@ -51,6 +54,24 @@ export function weekAsOf(day: Day, now: Date): { week: Period; isFrozen: boolean
   }
   const week = periodOf("weekly", day);
   return { week, isFrozen: isPeriodFrozen(week, now) };
+}
+
+export function noSuchQuarterlySnapshot(): NotFoundError {
+  return new NotFoundError("There is no snapshot of that quarter.");
+}
+
+/**
+ * The quarter that a day is in, and whether it is frozen at `now`. Refuses a day of a
+ * quarter that hasn't come yet.
+ */
+export function quarterAsOf(day: Day, now: Date): { quarter: Period; isFrozen: boolean } {
+  // Days written as YYYY-MM-DD sort as text. As in `weekAsOf`, the quarter of a day that
+  // is refused isn't worked out, since the last one there is freezes in the year 10000.
+  if (day > periodOf("quarterly", dayOf(now)).lastDay) {
+    throw noSuchQuarterlySnapshot();
+  }
+  const quarter = periodOf("quarterly", day);
+  return { quarter, isFrozen: isPeriodFrozen(quarter, now) };
 }
 
 export function noSuchMonthlySnapshot(): NotFoundError {
@@ -230,11 +251,6 @@ type MonthDeliverable = Pick<
   "id" | "goalId" | "title" | "startDate" | "dueDate" | "finishedOn"
 >;
 
-/** For sorting. Days written as YYYY-MM-DD sort as text. */
-function compareDays(a: Day, b: Day): number {
-  return a === b ? 0 : a < b ? -1 : 1;
-}
-
 /**
  * How each goal stood as a month ended, or stands at `now` in the month in progress. One
  * that had ended before the month, and is still as it was then, is left out.
@@ -246,9 +262,7 @@ function goalsIn(
   month: Period,
   now: Date,
 ): MonthlySnapshotContent["goals"] {
-  // How a goal or a deliverable stands depends only on the local day, and a period
-  // freezes on the day after its last, when what was due on the last is overdue.
-  const monthBegan = periodFreezesAt(periodBefore(month));
+  // A month freezes on the day after its last, when what was due on the last is overdue.
   const freezes = periodFreezesAt(month);
   const moment = now.getTime() < freezes.getTime() ? now : freezes;
 
@@ -261,13 +275,12 @@ function goalsIn(
 
   return goals
     .flatMap(({ goal, dateChanges }) => {
-      const before = goalStatus(goalAtStartOf(goal, dateChanges, month.firstDay), monthBegan);
-      const asItEnded = goalAtStartOf(goal, dateChanges, dayAfter(month.lastDay));
-      const { id, title, targetDate } = asItEnded;
-      const status = goalStatus(asItEnded, moment);
+      const { id, title } = goal;
+      const before = goalAtEndOf(goal, dateChanges, dayBefore(month.firstDay), now);
+      const { targetDate, status } = goalAtEndOf(goal, dateChanges, month.lastDay, now);
       const hadEnded =
-        before !== "active" &&
-        before === status &&
+        before.status !== "active" &&
+        before.status === status &&
         // Days written as YYYY-MM-DD sort as text.
         (status !== "missed" || targetDate < month.firstDay);
       if (hadEnded) {
@@ -276,14 +289,51 @@ function goalsIn(
       const own = states.get(id) ?? [];
       return [{ id, title, targetDate, status, progress: goalProgress(own), pace: goalPace(own) }];
     })
-    .sort((a, b) => compareDays(a.targetDate, b.targetDate) || a.id - b.id);
+    .sort((a, b) => a.targetDate.localeCompare(b.targetDate) || a.id - b.id);
+}
+
+/**
+ * What the quarterly snapshot of a quarter shows: how each goal stood as it ended, or
+ * stands at `now` in the quarter in progress. A goal that had ended before the quarter
+ * began is left out, unless its status or its target date has changed since. Each is
+ * given with every change of its target date, oldest first.
+ */
+export function quarterlyContent(
+  quarter: Period,
+  found: { goal: Goal; dateChanges: GoalDateChange[] }[],
+  now: Date,
+): QuarterlySnapshotContent {
+  const goals: QuarterlySnapshotContent["goals"] = [];
+  for (const { goal, dateChanges } of found) {
+    const before = goalAtEndOf(goal, dateChanges, dayBefore(quarter.firstDay), now);
+    const after = goalAtEndOf(goal, dateChanges, quarter.lastDay, now);
+    const [from, to] = [before.targetDate, after.targetDate];
+    if (before.status === "active" || before.status !== after.status || from !== to) {
+      const targetDateChanged = from === to ? null : { from, to };
+      goals.push({ id: goal.id, title: goal.title, ...after, targetDateChanged });
+    }
+  }
+  // By the target dates shown, which may not be those that the goals have now.
+  goals.sort((a, b) => a.targetDate.localeCompare(b.targetDate) || a.id - b.id);
+
+  const count = (status: GoalStatus) => goals.filter((goal) => goal.status === status).length;
+  return {
+    counts: {
+      achieved: count("achieved"),
+      missed: count("missed"),
+      dropped: count("dropped"),
+      active: count("active"),
+      changed: goals.filter(({ targetDateChanged }) => targetDateChanged !== null).length,
+    },
+    goals,
+  };
 }
 
 /**
  * What the monthly snapshot of a month shows at `now`, from every goal and every
  * deliverable, each with all of its date changes, oldest first. Each is judged as the
- * month's last day ended, so that what is finished, dropped or moved later leaves the
- * month as it was. In the month in progress each is judged at `now`.
+ * month's last day ended, so that finishing or dropping it or changing its date later
+ * leaves the month as it was. In the month in progress each is judged at `now`.
  */
 export function monthlyContent(
   goals: MonthGoal[],
@@ -299,7 +349,7 @@ export function monthlyContent(
     // Days written as YYYY-MM-DD sort as text.
     .filter(({ dueDate }) => dueDate >= month.firstDay && dueDate <= month.lastDay)
     .map(({ id, title, dueDate, finishedOn }) => ({ id, title, dueDate, finishedOn }))
-    .sort((a, b) => compareDays(a.dueDate, b.dueDate) || a.id - b.id);
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.id - b.id);
   return {
     counts: {
       due: deliverablesDue.length,

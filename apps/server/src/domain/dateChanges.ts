@@ -1,19 +1,17 @@
-import { type Day, dayOf } from "@enzo/shared";
+import { type Day, type DeliverableDateChange, dayOf, type GoalDateChange } from "@enzo/shared";
 
 /** One time that the target date of a goal or the due date of a deliverable was changed. */
-export type DateChange = { oldDate: Day; newDate: Day; changedAt: string };
-
-/** The local day on which a date was changed. */
-export function dayChanged(change: DateChange): Day {
-  return dayOf(new Date(change.changedAt));
-}
+export type DateChange = Pick<
+  GoalDateChange | DeliverableDateChange,
+  "oldDate" | "newDate" | "changedAt"
+>;
 
 /**
- * What a date was as a day began. `date` is what it is now, and `dateChanges` has every
- * change of it, oldest first, also those made on that day or later.
+ * The date that a goal or a deliverable had as a day began. `dateChanges` has every
+ * change of it, oldest first, also those made later, and `current` is the one it has now.
  */
-export function dateAtStartOf(date: Day, dateChanges: readonly DateChange[], day: Day): Day {
+export function dateAtStartOf(day: Day, dateChanges: readonly DateChange[], current: Day): Day {
   // Days written as YYYY-MM-DD sort as text.
-  const last = dateChanges.findLast((change) => dayChanged(change) < day);
-  return last?.newDate ?? dateChanges[0]?.oldDate ?? date;
+  const last = dateChanges.findLast(({ changedAt }) => dayOf(new Date(changedAt)) < day);
+  return last?.newDate ?? dateChanges[0]?.oldDate ?? current;
 }
