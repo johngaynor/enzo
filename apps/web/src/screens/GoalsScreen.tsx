@@ -43,6 +43,7 @@ import {
 import { UnreachableError } from "../api/http.ts";
 import { dayRange, quarterOf, shortDay } from "../days.ts";
 import { DeliverableDialog } from "./DeliverableDialog.tsx";
+import { fieldsToSend } from "./fieldsToSend.ts";
 import { GoalDialog } from "./GoalDialog.tsx";
 import { paces, states } from "./statuses.ts";
 
@@ -220,22 +221,6 @@ function ActiveGoal({
 function whyFailed(error: Error, unanswered: string): string {
   // This is read once the server is back. What was sent may have reached it, and only its answer been lost.
   return error instanceof UnreachableError ? unanswered : error.message;
-}
-
-/**
- * The fields of a form to send: only those that were changed, since the list may be
- * older than what the server has. What the last try sent goes too, as it may have
- * been saved.
- */
-function fieldsToSend<Fields extends object>(
-  form: Fields,
-  saved: NoInfer<Fields>,
-  lastSent: object = {},
-): Partial<Fields> {
-  const names = (Object.keys(form) as (keyof Fields)[]).filter(
-    (name) => name in lastSent || form[name] !== saved[name],
-  );
-  return Object.fromEntries(names.map((name) => [name, form[name]])) as Partial<Fields>;
 }
 
 type FormProps = {

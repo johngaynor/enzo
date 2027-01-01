@@ -25,6 +25,7 @@ import {
   Menu,
   type MenuItem,
   PageHeader,
+  Pencil,
   QuickAdd,
   SortableList,
   useToast,
@@ -48,6 +49,7 @@ import {
 } from "../api/tasks.ts";
 import { weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
+import { EditTaskDialog } from "./EditTaskDialog.tsx";
 import { MoveTaskDialog } from "./MoveTaskDialog.tsx";
 import { failureLine, writeFailed } from "./writeFailed.ts";
 
@@ -81,6 +83,12 @@ type Failure = { card: CardName; line: string };
 /** The card of a day's list, or of the unplanned tasks for `null`. */
 const cardOf = (day: Day | null): CardName => (day === null ? "unplanned" : "tasks");
 
+/**
+ * A dialog about one task, which is kept as it was picked. `opening` counts the
+ * times it was opened, so that each starts afresh.
+ */
+type TaskDialog = { open: boolean; opening: number; task?: TaskWithHistory };
+
 /** Why the writes made in a card failed, above its list or its empty state. */
 function CardFailures({ failures }: { failures: Failure[] }) {
   return failures.length > 0 ? (
@@ -93,8 +101,8 @@ function CardFailures({ failures }: { failures: Failure[] }) {
 }
 
 /**
- * Today's tasks in John's order, to add to, check off, reorder or move, then the
- * ones with no day, to plan, and until noon the way to yesterday's.
+ * Today's tasks in John's order, to add to, check off, reorder, edit or move, then
+ * the ones with no day, to plan, and until noon the way to yesterday's.
  */
 export function TodayScreen() {
   const { now, look } = useNow();
@@ -133,13 +141,14 @@ export function TodayScreen() {
     onFailed: (error, { task }) => addFailure("tasks", writeFailed(error, task.title, "moved")),
   });
   /** Says where a task went, unless it is where it was or on this day's list, which shows it. */
-  const sayMoved = (saved: TaskWithHistory, { task }: TaskToMove) => {
+  const sayMoved = (saved: TaskWithHistory, { task }: Pick<TaskToMove, "task">) => {
     if (saved.day === task.day || saved.day === today) {
       return;
     }
     const place = saved.day === null ? "unplanned" : weekdayDay(saved.day, today);
     showToast({
-      text: `${task.title} moved to ${place}.`,
+      // An edit may have given it a new title too.
+      text: `${saved.title} moved to ${place}.`,
       action: {
         label: "Undo move",
         onSelect: () => {
@@ -158,11 +167,8 @@ export function TodayScreen() {
     setFailures([]);
     move.mutate({ task, day });
   };
-  // The task whose day the dialog asks for. `opening` counts the times it was opened, so that each starts afresh.
-  const [moving, setMoving] = useState<{ open: boolean; opening: number; task?: TaskWithHistory }>({
-    open: false,
-    opening: 0,
-  });
+  const [moving, setMoving] = useState<TaskDialog>({ open: false, opening: 0 });
+  const [editing, setEditing] = useState<TaskDialog>({ open: false, opening: 0 });
 
   const remove = useDeleteTask({
     onFailed: (error, { task, day }) =>
@@ -175,6 +181,11 @@ export function TodayScreen() {
   const reachable = useReachable();
 
   const menuItemsOf = (task: TaskWithHistory, day: Day | null): MenuItem[] => [
+    {
+      label: "Edit task",
+      icon: <Pencil />,
+      onSelect: () => setEditing(({ opening }) => ({ task, open: true, opening: opening + 1 })),
+    },
     ...(day === null
       ? [{ label: "Plan for today", icon: <CalendarCheck />, onSelect: () => moveTo(task, today) }]
       : []),
@@ -303,6 +314,23 @@ export function TodayScreen() {
       {failuresWithNoCard.map(({ card, line }) => (
         <ErrorMessage key={`${card} ${line}`}>{line}</ErrorMessage>
       ))}
+      {editing.task ? (
+        <EditTaskDialog
+          key={`edit ${editing.opening}`}
+          task={editing.task}
+          deliverables={deliverables}
+          open={editing.open}
+          today={today}
+          onSend={() => setFailures([])}
+          onSaved={(saved, edit) => {
+            // Without a day it moved nothing, though the task may have been moved elsewhere meanwhile.
+            if (edit.fields.day !== undefined) {
+              sayMoved(saved, edit);
+            }
+          }}
+          onClose={() => setEditing((last) => ({ ...last, open: false }))}
+        />
+      ) : null}
       <QuickAdd
         label="New task for today"
         placeholder="Add a task for today"
