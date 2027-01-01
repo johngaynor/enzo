@@ -1,4 +1,11 @@
-import type { ApiError, WorkSession, WorkWeek } from "@enzo/shared";
+import {
+  type ApiError,
+  type Day,
+  daysIn,
+  periodOf,
+  type WorkSession,
+  type WorkWeek,
+} from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -22,27 +29,36 @@ const morning = session(1, at(8, 2), at(11, 37));
 const afternoon = session(2, at(13, 5), at(17, 50));
 const running = session(2, at(13, 5));
 
-/** The week of 11 Jan with these minutes worked from Monday on, and none on the days after them. */
-function weekOf(minutes: number[], hoursTarget: number | null = null): WorkWeek {
-  const days = Array.from({ length: 7 }, (_, index) => ({
-    day: `2027-01-${11 + index}`,
+/** The week from this Monday with these minutes worked from then on, and none on the days after them. */
+function weekOf(
+  minutes: number[],
+  hoursTarget: number | null = null,
+  monday: Day = "2027-01-11",
+): WorkWeek {
+  const period = periodOf("weekly", monday);
+  const { firstDay, lastDay } = period;
+  const days = daysIn(period).map((day, index) => ({
+    day,
     workedMs: (minutes[index] ?? 0) * 60_000,
   }));
-  return {
-    firstDay: "2027-01-11",
-    lastDay: "2027-01-17",
-    days,
-    workedMs: days.reduce((sum, { workedMs }) => sum + workedMs, 0),
-    hoursTarget,
-  };
+  const workedMs = days.reduce((sum, day) => sum + day.workedMs, 0);
+  return { firstDay, lastDay, days, workedMs, hoursTarget };
 }
+
+/** The Mondays of the three weeks before that of 11 Jan, newest first. */
+const pastMondays = ["2027-01-04", "2026-12-28", "2026-12-21"] as const;
+const pastPaths = pastMondays.map((monday) => `${path}/week/${monday}`);
+const [lastWeekPath = ""] = pastPaths;
 
 async function openWork(
   sessions: WorkSession[],
   now: Date | (() => Date) = at(14, 42),
   week: Answer = weekOf([]),
+  past: Answer[] = pastMondays.map((monday) => weekOf([], null, monday)),
 ) {
-  const app = renderApp({ path: "/work", now, answers: { [path]: sessions, [weekPath]: week } });
+  const pastAnswers = Object.fromEntries(pastPaths.map((path, index) => [path, past[index]]));
+  const answers = { [path]: sessions, [weekPath]: week, ...pastAnswers };
+  const app = renderApp({ path: "/work", now, answers });
   await screen.findByRole("heading", { level: 1, name: "Work" });
   return app;
 }
@@ -52,17 +68,31 @@ const all = (part: ParentNode, slot: string) => [
   ...part.querySelectorAll<HTMLElement>(`[data-slot="${slot}"]`),
 ];
 
-const weekHeading = () => screen.queryByRole("heading", { level: 2, name: "This week" });
+const cardHeading = (name: string) => screen.queryByRole("heading", { level: 2, name });
 
-/** The card of the week, once it has its answer. */
-async function findWeekCard(): Promise<HTMLElement> {
-  const card = (await screen.findByRole("heading", { level: 2, name: "This week" })).closest(
-    "section",
-  );
+/** The card with this title, once it has its answer. */
+async function findCard(name: string): Promise<HTMLElement> {
+  const card = (await screen.findByRole("heading", { level: 2, name })).closest("section");
   if (!card) {
     throw new Error("no card around the heading");
   }
   return card;
+}
+
+const findWeekCard = () => findCard("This week");
+
+/**
+ * All the text that a part of the page shows. Base UI's progress holds an "x" that
+ * nobody sees, which makes a screen reader read its label.
+ */
+function textOf(part: HTMLElement) {
+  const shown = part.cloneNode(true) as HTMLElement;
+  for (const unseen of shown.querySelectorAll(
+    '[data-slot="progress-bar"] > [role="presentation"]',
+  )) {
+    unseen.remove();
+  }
+  return shown.textContent;
 }
 
 /** What the card of the week says: its large figure, and what shows under each day's bar. */
@@ -283,6 +313,7 @@ describe("the Work screen", () => {
     expect(screen.getByText("Thu 14 Jan")).toBeTruthy();
     expect(server.requests.map(({ path, search }) => path + search)).toEqual([
       weekPath,
+      ...pastPaths,
       `${path}?day=2027-01-14`,
     ]);
   });
@@ -296,7 +327,12 @@ describe("the Work screen", () => {
     server.answers[path] = [running];
     // The other device added a session on Monday too.
     server.answers[weekPath] = weekOf([60, 0, 0, 97]);
+    // And one that ran over midnight into it, so that some of it is in the week before.
+    server.answers[lastWeekPath] = weekOf([0, 0, 0, 0, 0, 0, 30], null, pastMondays[0]);
     await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(all(await findCard("Past weeks"), "amount-row")[0]?.textContent).toBe(
+      "4 to 10 Jan0h 30m",
+    );
     expect(clock()).toMatchObject({ status: "Clocked in since 13:05", value: "1h 37m" });
     expect(await week()).toEqual({
       value: "2h 37m",
@@ -375,11 +411,8 @@ describe("the Work screen", () => {
 
     const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     const bars = row.days.flatMap((text, index) => [text, weekdays[index]]);
-    // All the text of the card, so that there are no other words. Base UI's progress holds
-    // an "x" that nobody sees, which makes a screen reader read its label.
-    const shown = card.cloneNode(true) as HTMLElement;
-    shown.querySelector('[data-slot="progress-bar"] > [role="presentation"]')?.remove();
-    expect(shown.textContent).toBe(
+    // All of it, so that there are no other words.
+    expect(textOf(card)).toBe(
       ["This week", "11 to 17 Jan", row.value, row.label, ...bars].join(""),
     );
     const marked = all(card, "day-bars-today").map((mark) =>
@@ -416,22 +449,114 @@ describe("the Work screen", () => {
     expect(looks[1]).toEqual(looks[0]);
   });
 
-  it("shows the clock and the sessions without the week while that loads", async () => {
-    await openWork([morning], undefined, () => new Promise(() => {}));
+  /** Past weeks with these minutes and targets, newest first. */
+  const pastWeeksOf = (weeks: { worked: number[]; target: number | null }[]) =>
+    weeks.map(({ worked, target }, index) => weekOf(worked, target, pastMondays[index]));
 
-    expect(clock().value).toBe("3h 35m");
-    expect(sessionsCard().rows).toHaveLength(1);
-    expect(weekHeading()).toBeNull();
+  const overAndUnder = [
+    { worked: [720, 720, 718, 312], target: 40 },
+    { worked: [450, 450, 450], target: 40 },
+    { worked: [480, 480, 480, 480, 365], target: 45 },
+  ];
+
+  it.each([
+    {
+      name: "over and under the targets they had",
+      weeks: overAndUnder,
+      amounts: ["41h 10m of 40h", "22h 30m of 40h", "38h 05m of 45h"],
+      bars: [
+        { of: "4 to 10 Jan", now: "2470", text: "41h 10m of 40h", mark: "80%" },
+        { of: "28 Dec 2026 to 3 Jan", now: "1350", text: "22h 30m of 40h", mark: "80%" },
+        { of: "21 to 27 Dec 2026", now: "2285", text: "38h 05m of 45h", mark: "90%" },
+      ],
+    },
+    {
+      name: "with nothing worked or no target",
+      weeks: [
+        { worked: [], target: 40 },
+        { worked: [450, 450, 450], target: null },
+        { worked: [], target: null },
+      ],
+      amounts: ["0h 00m of 40h", "22h 30m", "–"],
+      bars: [{ of: "4 to 10 Jan", now: "0", text: "0h 00m of 40h", mark: "80%" }],
+    },
+  ])("shows the past three weeks $name, also on the phone", async ({ weeks, amounts, bars }) => {
+    await openWork([morning], undefined, weekOf([485], 36), pastWeeksOf(weeks));
+    const card = await findCard("Past weeks");
+
+    const names = ["4 to 10 Jan", "28 Dec 2026 to 3 Jan", "21 to 27 Dec 2026"];
+    const rows = names.flatMap((name, index) => [name, amounts[index]]);
+    // All of it, so that there are no other words.
+    expect(textOf(card)).toBe(["Past weeks", "All snapshots", ...rows].join(""));
+    expect(
+      within(card)
+        .queryAllByRole("progressbar")
+        .map((bar) => ({
+          label: bar.getAttribute("aria-label"),
+          now: bar.getAttribute("aria-valuenow"),
+          max: bar.getAttribute("aria-valuemax"),
+          text: bar.getAttribute("aria-valuetext"),
+          mark: all(bar, "progress-bar-target")[0]?.style.left,
+        })),
+    ).toEqual(
+      bars.map(({ of, ...bar }) => ({ label: `Hours worked, ${of}`, max: "3000", ...bar })),
+    );
+
+    expect(card.previousElementSibling).toBe(await findWeekCard());
+    const side = card.closest("aside");
+    expect(side?.classList.contains("flex")).toBe(true);
+    expect(side?.classList.contains("hidden")).toBe(false);
   });
 
-  it("drops the week when it can't be read again, and keeps the clock and the sessions", async () => {
-    const { server, queryClient } = await openWork([morning]);
-    await findWeekCard();
+  it("looks the same for a past week under its target and one over it", async () => {
+    await openWork([morning], undefined, undefined, pastWeeksOf(overAndUnder));
+    const [overRow, underRow] = all(await findCard("Past weeks"), "amount-row").map((row) =>
+      [row, ...row.querySelectorAll("*")].map((part) => part.getAttribute("class")),
+    );
+    expect(overRow?.length).toBeGreaterThan(1);
+    expect(underRow).toEqual(overRow);
+  });
 
-    server.answers[weekPath] = 500;
+  it("opens the weekly snapshots from the past weeks", async () => {
+    const { router } = await openWork([morning]);
+    const card = await findCard("Past weeks");
+
+    await userEvent.setup().click(within(card).getByRole("link", { name: "All snapshots" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/snapshots"));
+    expect(router.state.location.search).toEqual({ kind: "weekly" });
+  });
+
+  const weekCards = [
+    { title: "This week", other: "Past weeks", answeredBy: weekPath },
+    { title: "Past weeks", other: "This week", answeredBy: pastPaths[1] ?? "" },
+  ];
+
+  it.each(weekCards)("shows the rest without $title while that loads", async (row) => {
+    const never = () => new Promise(() => {});
+    const past = pastMondays.map((monday) => weekOf([], null, monday));
+    await openWork(
+      [morning],
+      undefined,
+      row.answeredBy === weekPath ? never : weekOf([]),
+      pastPaths.map((path, index) => (row.answeredBy === path ? never : past[index])),
+    );
+
+    await findCard(row.other);
+    expect(clock().value).toBe("3h 35m");
+    expect(sessionsCard().rows).toHaveLength(1);
+    expect(cardHeading(row.title)).toBeNull();
+  });
+
+  it.each(weekCards)("drops only $title when it can't be read again", async (row) => {
+    const { server, queryClient } = await openWork([morning]);
+    await findCard(row.title);
+
+    server.answers[row.answeredBy] = 500;
     await act(() => queryClient.invalidateQueries());
 
-    await waitFor(() => expect(weekHeading()).toBeNull());
+    await waitFor(() => expect(cardHeading(row.title)).toBeNull());
+    expect(cardHeading(row.other)).not.toBeNull();
     expect(clock().value).toBe("3h 35m");
     expect(sessionsCard().rows).toHaveLength(1);
   });

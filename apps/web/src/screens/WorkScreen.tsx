@@ -1,5 +1,6 @@
 import { type Day, dayOf, type WorkSession, type WorkWeek } from "@enzo/shared";
 import {
+  AmountRow,
   Button,
   Card,
   CardBody,
@@ -21,7 +22,8 @@ import {
   StatusLabel,
   TimeClock,
 } from "@enzo/ui";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { HttpError } from "../api/http.ts";
 import { useClockIn, useClockOut, workSessionQueries } from "../api/workSessions.ts";
@@ -32,13 +34,14 @@ import {
   lengthText,
   minutesBetween,
   minutesToday,
+  pastWeeks,
   readClock,
   sessionCount,
   sessionTitle,
   targetBarEnd,
-  targetText,
   weekMinutes,
   workedMinutes,
+  workedText,
 } from "../workTime.ts";
 import { AddSession } from "./AddSession.tsx";
 import { useSessionActions } from "./useSessionActions.tsx";
@@ -93,6 +96,21 @@ function SessionRow({ session, now, onEdit, onDelete }: SessionRowProps) {
   );
 }
 
+type HoursBarProps = { label: string; minutes: number; hoursTarget: number };
+
+/** What was worked in a week, as a bar with a mark at its target. */
+function HoursBar({ label, minutes, hoursTarget }: HoursBarProps) {
+  return (
+    <ProgressBar
+      label={label}
+      done={minutes}
+      target={hoursTarget * 60}
+      total={targetBarEnd(hoursTarget) * 60}
+      valueText={workedText(minutes, hoursTarget)}
+    />
+  );
+}
+
 /**
  * The hours of the week that holds today, in all and on each day, beside its target if
  * it has one. Today's are the clock's own, so that the two always say the same.
@@ -101,11 +119,7 @@ function WeekCard({ week, current }: { week: WorkWeek; current: { today: Day; mi
   const { today } = current;
   const { firstDay, lastDay, hoursTarget } = week;
   const { days, total } = weekMinutes(week, current);
-  const worked = lengthText(total);
-  let value = total === 0 ? "–" : worked;
-  if (hoursTarget !== null) {
-    value = `${worked} of ${targetText(hoursTarget)}`;
-  }
+  const value = workedText(total, hoursTarget);
 
   return (
     <Card title="This week" caption={dayRange(firstDay, lastDay, today)}>
@@ -115,13 +129,7 @@ function WeekCard({ week, current }: { week: WorkWeek; current: { today: Day; mi
           label={hoursTarget === null ? "worked this week" : "worked against the weekly target"}
         />
         {hoursTarget === null ? null : (
-          <ProgressBar
-            label="Hours worked this week"
-            done={total}
-            target={hoursTarget * 60}
-            total={targetBarEnd(hoursTarget) * 60}
-            valueText={value}
-          />
+          <HoursBar label="Hours worked this week" minutes={total} hoursTarget={hoursTarget} />
         )}
         <DayBars
           size="small"
@@ -138,9 +146,48 @@ function WeekCard({ week, current }: { week: WorkWeek; current: { today: Day; mi
   );
 }
 
+/** The hours of weeks that are over, each beside the target that it had, if any. */
+function PastWeeksCard({ weeks, today }: { weeks: WorkWeek[]; today: Day }) {
+  return (
+    <Card
+      title="Past weeks"
+      caption={
+        <Link to="/snapshots" search={{ kind: "weekly" }}>
+          All snapshots
+        </Link>
+      }
+    >
+      <List>
+        {weeks.map((week) => {
+          const { firstDay, lastDay, hoursTarget } = week;
+          const days = dayRange(firstDay, lastDay, today);
+          const { total } = weekMinutes(week);
+          return (
+            <AmountRow
+              key={firstDay}
+              name={days}
+              amount={workedText(total, hoursTarget)}
+              bar={
+                hoursTarget === null ? null : (
+                  <HoursBar
+                    label={`Hours worked, ${days}`}
+                    minutes={total}
+                    hoursTarget={hoursTarget}
+                  />
+                )
+              }
+            />
+          );
+        })}
+      </List>
+    </Card>
+  );
+}
+
 /**
  * The timeclock, with the button that clocks in or out, and the sessions that today's
- * total is made of. This week's hours stand at the side, and below them on the phone.
+ * total is made of. The hours of this week and of the three before it stand at the side,
+ * and below them on the phone.
  */
 export function WorkScreen() {
   const { now } = useNow(LOOK_EVERY_MS);
@@ -151,6 +198,20 @@ export function WorkScreen() {
   });
   const week = useQuery({ ...workSessionQueries.week(today), refetchInterval: ASK_EVERY_MS });
   const workedToday = workedMinutes(sessions, now);
+  const pastReads = useQueries({
+    queries: pastWeeks(today).map(({ firstDay }) => ({
+      ...workSessionQueries.week(firstDay),
+      refetchInterval: ASK_EVERY_MS,
+    })),
+  });
+  // After a failed read a query still holds its old answer, so both cards go by its status.
+  const past = pastReads.flatMap((read) => (read.isSuccess ? [read.data] : []));
+  const weekCard = week.isSuccess && (
+    <WeekCard week={week.data} current={{ today, minutes: workedToday }} />
+  );
+  const pastWeeksCard = past.length === pastReads.length && (
+    <PastWeeksCard weeks={past} today={today} />
+  );
   const { failures, clearFailures, showFailure } = useWriteFailures();
   // `opening` counts the times the dialog was opened, so that each starts afresh.
   const [adding, setAdding] = useState({ open: false, opening: 0 });
@@ -238,8 +299,12 @@ export function WorkScreen() {
       <Columns
         keepSide
         side={
-          // After a failed read a query still holds its old answer, so go by its status.
-          week.isSuccess && <WeekCard week={week.data} current={{ today, minutes: workedToday }} />
+          (weekCard || pastWeeksCard) && (
+            <>
+              {weekCard}
+              {pastWeeksCard}
+            </>
+          )
         }
       >
         <Card>
