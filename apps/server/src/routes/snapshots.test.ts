@@ -19,6 +19,13 @@ async function readDaily(app: FastifyInstance, day: string) {
   return response.json();
 }
 
+/** What GET /api/snapshots/weekly/:day answers for a week that has a snapshot. */
+async function readWeekly(app: FastifyInstance, day: string) {
+  const response = await app.inject({ method: "GET", url: `/api/snapshots/weekly/${day}` });
+  expect(response.statusCode).toBe(200);
+  return response.json();
+}
+
 /** The days that GET /api/snapshots/daily answers. */
 async function readDays(app: FastifyInstance) {
   const response = await app.inject({ method: "GET", url: "/api/snapshots/daily" });
@@ -221,16 +228,105 @@ describe("GET /api/snapshots/daily/:day", () => {
     });
     await app.close();
   });
+});
 
-  it("refuses a day that isn't real", async () => {
+describe("GET /api/snapshots/weekly/:day", () => {
+  it("gives the week in progress for any of its days, from saved days and live ones", async () => {
+    const { app, db } = await buildTestApp({ now: () => NINE });
+    db.insert(tasks)
+      .values([
+        { id: 1, title, day: "2027-03-09", position: 0, doneOn: "2027-03-09" },
+        { id: 2, title: "Stretch", day: YESTERDAY, position: 0 },
+        { id: 3, title: "Learn ten words", day: TODAY, position: 0, doneOn: TODAY },
+        { id: 4, title, day: TOMORROW, position: 0 },
+      ])
+      .run();
+    // The first read saves Tuesday, which is frozen, and carries Wednesday's task over to today.
+    await readWeekly(app, TODAY);
+    const deleted = await app.inject({ method: "DELETE", url: "/api/tasks/1" });
+    expect(deleted.statusCode).toBe(204);
+    // Monday is frozen with nothing saved, and Wednesday is open though it was saved.
+    db.insert(tasks)
+      .values({ id: 5, title, day: "2027-03-08", position: 0, doneOn: "2027-03-08" })
+      .run();
+    const counts = { planned: 0, done: 0, carriedOver: 0, movedByHand: 0, deliverablesFinished: 0 };
+    db.insert(snapshots)
+      .values({
+        ...savedRow(YESTERDAY, "daily"),
+        content: { counts, tasks: [], deliverablesFinished: [] },
+      })
+      .run();
+
+    for (const day of ["2027-03-08", TODAY, "2027-03-14"]) {
+      expect(await readWeekly(app, day)).toEqual({
+        kind: "weekly",
+        periodStart: "2027-03-08",
+        isFrozen: false,
+        freezesAt: new Date(2027, 2, 15, 12, 0).toISOString(),
+        content: {
+          counts: { planned: 5, done: 2 },
+          days: [
+            { day: "2027-03-08", planned: 0, done: 0 },
+            { day: "2027-03-09", planned: 1, done: 1 },
+            { day: YESTERDAY, planned: 1, done: 0 },
+            { day: TODAY, planned: 2, done: 1 },
+            { day: TOMORROW, planned: 1, done: 0 },
+            { day: LATER, planned: 0, done: 0 },
+            { day: "2027-03-14", planned: 0, done: 0 },
+          ],
+        },
+      });
+    }
+    await app.close();
+  });
+
+  it("gives last week until noon on Monday, though no job ran", async () => {
+    const { app, db } = await buildTestApp({ now: () => new Date(2027, 2, 15, 11, 59, 59) });
+    db.insert(tasks).values({ title, day: "2027-03-14", position: 0 }).run();
+
+    for (const day of [YESTERDAY, "2027-03-14"]) {
+      const week = await readWeekly(app, day);
+      expect(week).toMatchObject({
+        periodStart: "2027-03-08",
+        isFrozen: false,
+        freezesAt: new Date(2027, 2, 15, 12, 0).toISOString(),
+        content: { counts: { planned: 1, done: 0 } },
+      });
+      expect(week.content.days[6]).toEqual({ day: "2027-03-14", planned: 1, done: 0 });
+    }
+    await app.close();
+  });
+
+  it.each([
+    ["next week", "2027-03-15", NINE],
+    ["last week after Monday", "2027-03-07", NINE],
+    ["last week from noon on Monday", "2027-03-14", new Date(2027, 2, 15, 12, 0)],
+    ["the first week there is", "0000-01-01", NINE],
+    ["the last week there is", "9999-12-31", NINE],
+  ])("has no snapshot of %s", async (_what, day, now) => {
+    const { app } = await buildTestApp({ now: () => now });
+    const response = await app.inject({ method: "GET", url: `/api/snapshots/weekly/${day}` });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({
+      error: "There is no snapshot of that week.",
+      code: "not_found",
+    });
+    await app.close();
+  });
+});
+
+it.each(["daily", "weekly"])(
+  "GET /api/snapshots/%s/:day refuses a day that isn't real",
+  async (kind) => {
     const { app } = await buildTestApp();
-    const response = await app.inject({ method: "GET", url: "/api/snapshots/daily/2027-02-31" });
+    const response = await app.inject({ method: "GET", url: `/api/snapshots/${kind}/2027-02-31` });
 
     expect(response.statusCode).toBe(400);
     expect(ApiErrorSchema.parse(response.json()).code).toBe("invalid_input");
     await app.close();
-  });
-});
+  },
+);
 
 describe("a frozen day", () => {
   const LAST_MINUTE = new Date(2027, 2, 11, 11, 59);
