@@ -89,7 +89,7 @@ describe("ProgressBar", () => {
       );
       expect(classesOf(html, "progress-bar-indicator")).toContain("bg-mark");
       expect(classesOf(html, "progress-bar-target").join(" ")).toBe(
-        "absolute -inset-y-1 -ml-px w-0.5 rounded-full bg-tick",
+        "absolute -inset-y-1 -ml-px w-0.5 rounded-sm bg-tick",
       );
     },
   );
