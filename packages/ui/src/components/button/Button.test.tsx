@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Button } from "./Button.tsx";
+import { Button, buttonVariants } from "./Button.tsx";
 
 describe("Button", () => {
   it("renders its label", () => {
@@ -29,6 +29,10 @@ describe("Button", () => {
 
   it("takes its height from the density token", () => {
     expect(renderToStaticMarkup(<Button>Add task</Button>)).toContain("h-(--control-h)");
+  });
+
+  it("draws an icon as thin as the others, also in a link that looks like a button", () => {
+    expect(buttonVariants({ variant: "ghost" }).split(" ")).toContain("[&_svg]:stroke-[1.75]");
   });
 
   it("can't be pressed when disabled", () => {
