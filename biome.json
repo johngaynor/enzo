@@ -239,6 +239,10 @@
                 },
                 "patterns": [
                   {
+                    "group": ["**/browser/**"],
+                    "message": "browser/ holds tests of the whole app. Nothing imports it."
+                  },
+                  {
                     "group": ["drizzle-orm/**"],
                     "message": "Only files in apps/server/src/db import Drizzle or the SQLite driver. Call a query function from db/ instead."
                   },
