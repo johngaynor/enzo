@@ -10,6 +10,7 @@ import {
   type GoalProgress,
   type GoalStatus,
 } from "@enzo/shared";
+import { type DateChange, dateAtStartOf } from "./dateChanges.ts";
 
 /** How a goal stands on the local day of `now`. It can still be achieved on its target date. */
 export function goalStatus(
@@ -24,6 +25,26 @@ export function goalStatus(
   }
   // Days written as YYYY-MM-DD sort as text.
   return dayOf(now) > goal.targetDate ? "missed" : "active";
+}
+
+/**
+ * A goal as it stood when a day began, with the target date it had then, and neither
+ * achieved nor dropped if that came later. `dateChanges` has every change of its target
+ * date, oldest first. Its other fields have no history, so they are as they are now.
+ */
+export function goalAtStartOf<G extends Pick<Goal, "targetDate" | "droppedAt" | "achievedOn">>(
+  goal: G,
+  dateChanges: readonly DateChange[],
+  day: Day,
+): G {
+  const { targetDate, droppedAt, achievedOn } = goal;
+  return {
+    ...goal,
+    targetDate: dateAtStartOf(targetDate, dateChanges, day),
+    // Days written as YYYY-MM-DD sort as text.
+    droppedAt: droppedAt !== null && dayOf(new Date(droppedAt)) < day ? droppedAt : null,
+    achievedOn: achievedOn !== null && achievedOn < day ? achievedOn : null,
+  };
 }
 
 /** What an edit made at `now` adds to a goal's history, or nothing when its target date stays the same. */

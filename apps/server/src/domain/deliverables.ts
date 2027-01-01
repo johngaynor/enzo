@@ -14,6 +14,7 @@ import {
   type Period,
   type WeeklySnapshotContent,
 } from "@enzo/shared";
+import { type DateChange, dateAtStartOf, dayChanged } from "./dateChanges.ts";
 import { ConflictError } from "./errors.ts";
 
 type Slip = WeeklySnapshotContent["deliverablesSlipped"][number];
@@ -63,23 +64,23 @@ export function refuseDueBeforeStart(
   }
 }
 
-/** The local day on which a due date was changed. */
-function dayChanged(change: DeliverableDateChange): Day {
-  return dayOf(new Date(change.changedAt));
-}
-
 /**
- * The due date that a deliverable had as a day began. `dateChanges` has every change
- * of it, oldest first, also those made on that day or later.
+ * A deliverable as it stood when a day began, with the due date it had then and not
+ * finished if that came later. `dateChanges` has every change of its due date, oldest
+ * first. Its other fields have no history, so they are as they are now.
  */
-export function dueDateAtStartOf(
-  deliverable: Pick<Deliverable, "dueDate">,
-  dateChanges: DeliverableDateChange[],
+export function deliverableAtStartOf<D extends Pick<Deliverable, "dueDate" | "finishedOn">>(
+  deliverable: D,
+  dateChanges: readonly DateChange[],
   day: Day,
-): Day {
-  // Days written as YYYY-MM-DD sort as text.
-  const last = dateChanges.findLast((change) => dayChanged(change) < day);
-  return last?.newDate ?? dateChanges[0]?.oldDate ?? deliverable.dueDate;
+): D {
+  const { dueDate, finishedOn } = deliverable;
+  return {
+    ...deliverable,
+    dueDate: dateAtStartOf(dueDate, dateChanges, day),
+    // Days written as YYYY-MM-DD sort as text.
+    finishedOn: finishedOn !== null && finishedOn < day ? finishedOn : null,
+  };
 }
 
 /**
@@ -93,8 +94,8 @@ export function slipOf(
   week: Period,
   today: Day,
 ): Slip | undefined {
-  const { id, title, finishedOn } = deliverable;
-  const dueAtStartOf = (day: Day): Day => dueDateAtStartOf(deliverable, dateChanges, day);
+  const { id, title, dueDate, finishedOn } = deliverable;
+  const dueAtStartOf = (day: Day): Day => dateAtStartOf(dueDate, dateChanges, day);
   const isOverdueOn = (day: Day): boolean => {
     // Days written as YYYY-MM-DD sort as text.
     if (finishedOn !== null && finishedOn < day) {

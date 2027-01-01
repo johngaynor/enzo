@@ -61,9 +61,10 @@ const DayParams = z.object({ day: DaySchema });
  * deleted since. A week before the first one saved has none.
  *
  * GET /monthly/:day takes any day of a month. It gives this month so far, and last
- * month until it freezes at noon on the 1st: the deliverables due in it, judged as its
- * last day ended, from live data, which leaves out a deleted one. A month that is
- * frozen has none, since months aren't saved yet.
+ * month until it freezes at noon on the 1st: the deliverables due in it, and how each
+ * goal stands that hadn't ended before it, judged as its last day ended. Both are from
+ * live data, which leaves out a deleted one. A month that is frozen has none, since
+ * months aren't saved yet.
  */
 export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async (app, options) => {
   const { db, now } = options;
@@ -144,7 +145,7 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
         periodStart: month.firstDay,
         isFrozen,
         freezesAt: periodFreezesAt(month).toISOString(),
-        content: readMonthlyContent(db, month),
+        content: readMonthlyContent(db, month, moment),
       };
     },
   );

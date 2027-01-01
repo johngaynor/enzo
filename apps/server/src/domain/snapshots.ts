@@ -2,19 +2,23 @@ import {
   type DailySnapshotContent,
   type Day,
   type Deliverable,
-  type DeliverableDateChange,
+  type DeliverableState,
   dayAfter,
   dayOf,
+  type Goal,
   type MonthlySnapshotContent,
   type Period,
+  periodBefore,
   periodFreezesAt,
   periodOf,
   type Task,
   type TaskMove,
   type WeeklySnapshotContent,
 } from "@enzo/shared";
-import { dueDateAtStartOf } from "./deliverables.ts";
+import type { DateChange } from "./dateChanges.ts";
+import { deliverableAtStartOf, deliverableState } from "./deliverables.ts";
 import { NotFoundError } from "./errors.ts";
+import { goalAtStartOf, goalPace, goalProgress, goalStatus } from "./goals.ts";
 import { isNewer } from "./tasks.ts";
 
 type DailyTask = DailySnapshotContent["tasks"][number];
@@ -216,37 +220,92 @@ export function weeklyContent(
   };
 }
 
+type MonthGoal = {
+  goal: Pick<Goal, "id" | "title" | "targetDate" | "droppedAt" | "achievedOn">;
+  dateChanges: DateChange[];
+};
+
+type MonthDeliverable = Pick<
+  Deliverable,
+  "id" | "goalId" | "title" | "startDate" | "dueDate" | "finishedOn"
+>;
+
+/** For sorting. Days written as YYYY-MM-DD sort as text. */
+function compareDays(a: Day, b: Day): number {
+  return a === b ? 0 : a < b ? -1 : 1;
+}
+
 /**
- * What the monthly snapshot of a month shows, from every deliverable with all of its
- * due date changes, oldest first. Each is judged as the month's last day ended, so that
- * finishing it or changing its due date later leaves the month as it was.
+ * How each goal stood as a month ended, or stands at `now` in the month in progress. One
+ * that had ended before the month, and is still as it was then, is left out.
+ * `deliverables` has them as the month ended.
+ */
+function goalsIn(
+  goals: MonthGoal[],
+  deliverables: MonthDeliverable[],
+  month: Period,
+  now: Date,
+): MonthlySnapshotContent["goals"] {
+  // How a goal or a deliverable stands depends only on the local day, and a period
+  // freezes on the day after its last, when what was due on the last is overdue.
+  const monthBegan = periodFreezesAt(periodBefore(month));
+  const freezes = periodFreezesAt(month);
+  const moment = now.getTime() < freezes.getTime() ? now : freezes;
+
+  const states = new Map<number, { state: DeliverableState }[]>();
+  for (const deliverable of deliverables) {
+    const own = states.get(deliverable.goalId) ?? [];
+    own.push({ state: deliverableState(deliverable, moment) });
+    states.set(deliverable.goalId, own);
+  }
+
+  return goals
+    .flatMap(({ goal, dateChanges }) => {
+      const before = goalStatus(goalAtStartOf(goal, dateChanges, month.firstDay), monthBegan);
+      const asItEnded = goalAtStartOf(goal, dateChanges, dayAfter(month.lastDay));
+      const { id, title, targetDate } = asItEnded;
+      const status = goalStatus(asItEnded, moment);
+      const hadEnded =
+        before !== "active" &&
+        before === status &&
+        // Days written as YYYY-MM-DD sort as text.
+        (status !== "missed" || targetDate < month.firstDay);
+      if (hadEnded) {
+        return [];
+      }
+      const own = states.get(id) ?? [];
+      return [{ id, title, targetDate, status, progress: goalProgress(own), pace: goalPace(own) }];
+    })
+    .sort((a, b) => compareDays(a.targetDate, b.targetDate) || a.id - b.id);
+}
+
+/**
+ * What the monthly snapshot of a month shows at `now`, from every goal and every
+ * deliverable, each with all of its date changes, oldest first. Each is judged as the
+ * month's last day ended, so that what is finished, dropped or moved later leaves the
+ * month as it was. In the month in progress each is judged at `now`.
  */
 export function monthlyContent(
-  found: {
-    deliverable: Pick<Deliverable, "id" | "title" | "dueDate" | "finishedOn">;
-    dateChanges: DeliverableDateChange[];
-  }[],
+  goals: MonthGoal[],
+  deliverables: { deliverable: MonthDeliverable; dateChanges: DateChange[] }[],
   month: Period,
+  now: Date,
 ): MonthlySnapshotContent {
   const nextMonth = dayAfter(month.lastDay);
-  // Days written as YYYY-MM-DD sort as text.
-  const deliverablesDue = found
-    .map(({ deliverable, dateChanges }) => {
-      const { id, title, finishedOn } = deliverable;
-      return {
-        id,
-        title,
-        dueDate: dueDateAtStartOf(deliverable, dateChanges, nextMonth),
-        finishedOn: finishedOn !== null && finishedOn < nextMonth ? finishedOn : null,
-      };
-    })
+  const asItEnded = deliverables.map(({ deliverable, dateChanges }) =>
+    deliverableAtStartOf(deliverable, dateChanges, nextMonth),
+  );
+  const deliverablesDue = asItEnded
+    // Days written as YYYY-MM-DD sort as text.
     .filter(({ dueDate }) => dueDate >= month.firstDay && dueDate <= month.lastDay)
-    .sort((a, b) => (a.dueDate === b.dueDate ? a.id - b.id : a.dueDate < b.dueDate ? -1 : 1));
+    .map(({ id, title, dueDate, finishedOn }) => ({ id, title, dueDate, finishedOn }))
+    .sort((a, b) => compareDays(a.dueDate, b.dueDate) || a.id - b.id);
   return {
     counts: {
       due: deliverablesDue.length,
       delivered: deliverablesDue.filter(({ finishedOn }) => finishedOn !== null).length,
     },
     deliverablesDue,
+    goals: goalsIn(goals, asItEnded, month, now),
   };
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DaySchema, IdSchema, MomentSchema } from "./api.ts";
+import { GoalWithStatusSchema } from "./goals.ts";
 
 /** A frozen day, week, month or quarter, with its own copy of all it shows. */
 export const SnapshotSchema = z.object({
@@ -105,7 +106,10 @@ export const WeeklySnapshotSchema = z.object({
 });
 export type WeeklySnapshot = z.infer<typeof WeeklySnapshotSchema>;
 
-/** What a monthly snapshot shows: what was due in the month, and how much of it was delivered. */
+/**
+ * What a monthly snapshot shows: what was due in the month, how much of it was delivered,
+ * and how each goal stood.
+ */
 export const MonthlySnapshotContentSchema = z.object({
   counts: z.object({
     /** How many deliverables are due in the month. */
@@ -119,6 +123,21 @@ export const MonthlySnapshotContentSchema = z.object({
       dueDate: DaySchema,
       /** `null` for one that wasn't finished by the end of the month. */
       finishedOn: DaySchema.nullable(),
+    }),
+  ),
+  /**
+   * How each goal stood as the month ended, or stands now in the month in progress, once,
+   * by target date and then id. One that had ended before the month, and is still as it
+   * was then, is left out.
+   */
+  goals: z.array(
+    GoalWithStatusSchema.pick({
+      id: true,
+      title: true,
+      targetDate: true,
+      status: true,
+      progress: true,
+      pace: true,
     }),
   ),
 });

@@ -546,10 +546,11 @@ describe("GET /api/snapshots/weekly/:day", () => {
 });
 
 describe("GET /api/snapshots/monthly/:day", () => {
-  it("gives the month in progress for any of its days, with what is due in it by due date and then id", async () => {
+  it("gives the month in progress for any of its days, with what is due in it and how each goal stands, by date and then id", async () => {
     const { app, db } = await buildTestApp({ now: () => NINE });
     db.insert(goals)
       .values([
+        { id: 3, title: "Write a book", targetDate: "2027-09-01" },
         { id: 1, title: "Run a marathon", targetDate: "2027-09-01" },
         {
           id: 2,
@@ -574,6 +575,33 @@ describe("GET /api/snapshots/monthly/:day", () => {
       ])
       .run();
 
+    const standing = [
+      {
+        id: 2,
+        title: "Learn the cello",
+        targetDate: "2027-06-30",
+        status: "dropped",
+        progress: { finished: 0, total: 1 },
+        pace: "on_pace",
+      },
+      {
+        id: 1,
+        title: "Run a marathon",
+        targetDate: "2027-09-01",
+        status: "active",
+        progress: { finished: 2, total: 5 },
+        pace: "off_pace",
+      },
+      {
+        id: 3,
+        title: "Write a book",
+        targetDate: "2027-09-01",
+        status: "active",
+        progress: { finished: 0, total: 0 },
+        pace: null,
+      },
+    ];
+
     for (const day of ["2027-03-01", TODAY, "2027-03-31"]) {
       expect(await readMonthly(app, day)).toEqual({
         kind: "monthly",
@@ -583,13 +611,17 @@ describe("GET /api/snapshots/monthly/:day", () => {
         content: {
           counts: { due: 4, delivered: 2 },
           deliverablesDue: [shoes, plan, run, scale],
+          goals: standing,
         },
       });
     }
+
+    const listed = await app.inject({ method: "GET", url: "/api/goals" });
+    expect(listed.json()).toEqual(standing.map((goal) => expect.objectContaining(goal)));
     await app.close();
   });
 
-  it("gives last month until noon on the 1st, with zeros and an empty list when nothing was due", async () => {
+  it("gives last month until noon on the 1st, with zeros and empty lists when there was nothing", async () => {
     const { app } = await buildTestApp({ now: () => new Date(2027, 3, 1, 11, 59, 59) });
 
     for (const day of ["2027-03-01", "2027-03-31"]) {
@@ -598,20 +630,29 @@ describe("GET /api/snapshots/monthly/:day", () => {
         periodStart: "2027-03-01",
         isFrozen: false,
         freezesAt: new Date(2027, 3, 1, 12, 0).toISOString(),
-        content: { counts: { due: 0, delivered: 0 }, deliverablesDue: [] },
+        content: { counts: { due: 0, delivered: 0 }, deliverablesDue: [], goals: [] },
       });
     }
     await app.close();
   });
 
   it.each<[string, "PATCH" | "POST", string, object?]>([
-    ["finishing a deliverable", "POST", "1/finish"],
-    ["moving its due date", "PATCH", "1", { dueDate: "2027-04-08" }],
+    ["finishing a deliverable", "POST", "/api/deliverables/1/finish"],
+    ["moving its due date", "PATCH", "/api/deliverables/1", { dueDate: "2027-04-08" }],
+    ["dropping its goal", "POST", "/api/goals/1/drop"],
+    [
+      "moving the goal's target date past another's",
+      "PATCH",
+      "/api/goals/1",
+      { targetDate: "2027-11-01" },
+    ],
   ])(
     "keeps last month as its last day ended: %s on the 1st",
-    async (_what, method, path, payload) => {
+    async (_what, method, url, payload) => {
       const { app, db } = await buildTestApp({ now: () => new Date(2027, 3, 1, 11, 59) });
-      db.insert(goals).values({ id: 1, title: "Run a marathon", targetDate: "2027-09-01" }).run();
+      const marathon = { id: 1, title: "Run a marathon", targetDate: "2027-09-01" };
+      const cello = { id: 2, title: "Learn the cello", targetDate: "2027-10-01" };
+      db.insert(goals).values([marathon, cello]).run();
       const run = { id: 1, title, dueDate: "2027-03-20" };
       db.insert(deliverables)
         .values({ ...run, goalId: 1, startDate: "2027-03-01" })
@@ -619,10 +660,19 @@ describe("GET /api/snapshots/monthly/:day", () => {
       const asItEnded = {
         counts: { due: 1, delivered: 0 },
         deliverablesDue: [{ ...run, finishedOn: null }],
+        goals: [
+          {
+            ...marathon,
+            status: "active",
+            progress: { finished: 0, total: 1 },
+            pace: "off_pace",
+          },
+          { ...cello, status: "active", progress: { finished: 0, total: 0 }, pace: null },
+        ],
       };
       expect((await readMonthly(app, "2027-03-31")).content).toEqual(asItEnded);
 
-      const changed = await app.inject({ method, url: `/api/deliverables/${path}`, payload });
+      const changed = await app.inject({ method, url, payload });
       expect(changed.statusCode).toBe(200);
 
       expect((await readMonthly(app, "2027-03-31")).content).toEqual(asItEnded);

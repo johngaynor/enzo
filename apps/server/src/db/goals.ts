@@ -3,6 +3,9 @@ import { asc, eq } from "drizzle-orm";
 import type { Queryable } from "./open.ts";
 import { goalDateChanges, goals } from "./schema.ts";
 
+/** A goal's row, with every one of its target date changes. */
+export type GoalAndDateChanges = { goal: Goal; dateChanges: GoalDateChange[] };
+
 /** Saves a new goal and gives back its row. */
 export function addGoal(db: Queryable, goal: NewGoal): Goal {
   const { title, why, targetDate } = goal;
@@ -16,6 +19,21 @@ export function findGoal(db: Queryable, id: number): Goal | undefined {
 /** Every goal, by target date and then id. */
 export function listGoals(db: Queryable): Goal[] {
   return db.select().from(goals).orderBy(asc(goals.targetDate), asc(goals.id)).all();
+}
+
+/** Every goal, by target date and then id, each with its target date changes, oldest first. */
+export function listGoalsWithDateChanges(db: Queryable): GoalAndDateChanges[] {
+  const found: GoalAndDateChanges[] = listGoals(db).map((goal) => ({ goal, dateChanges: [] }));
+  const byId = new Map(found.map((each) => [each.goal.id, each]));
+  const changes = db
+    .select()
+    .from(goalDateChanges)
+    .orderBy(asc(goalDateChanges.changedAt), asc(goalDateChanges.id))
+    .all();
+  for (const change of changes) {
+    byId.get(change.goalId)?.dateChanges.push(change);
+  }
+  return found;
 }
 
 /** Saves the fields that an edit has and leaves the others as they are. */
