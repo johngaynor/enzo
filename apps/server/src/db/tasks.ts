@@ -23,6 +23,11 @@ export function addTask(db: Queryable, task: NewTask): Task {
   return db.insert(tasks).values({ title, day, deliverableId, position }).returning().get();
 }
 
+/** Saves a task's place within its day. */
+export function saveTaskPosition(db: Queryable, id: number, position: number): void {
+  db.update(tasks).set({ position }).where(eq(tasks.id, id)).run();
+}
+
 /** The tasks that fit a condition on `tasks`, by position and then id. */
 function selectWithMoves(db: Queryable, condition: SQL): TaskAndMoves[] {
   const found: TaskAndMoves[] = db
