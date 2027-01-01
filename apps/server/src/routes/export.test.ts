@@ -190,6 +190,22 @@ describe("GET /api/export", () => {
     await app.close();
   });
 
+  it("holds an unfinished task from a past day carried over, with no job run", async () => {
+    const { app, db } = await buildTestApp({ now: () => new Date(2027, 2, 13, 9, 0) });
+    db.$client
+      .prepare("insert into tasks (title, day, position) values (?, ?, ?)")
+      .run("Run 5 km", "2027-03-10", 0);
+    const body = (await app.inject({ method: "GET", url: "/api/export" })).json();
+
+    expect(body.tasks).toEqual([expect.objectContaining({ id: 1, day: "2027-03-13" })]);
+    expect(body.taskMoves).toEqual([
+      expect.objectContaining({ fromDay: "2027-03-10", toDay: "2027-03-11" }),
+      expect.objectContaining({ fromDay: "2027-03-11", toDay: "2027-03-12" }),
+      expect.objectContaining({ fromDay: "2027-03-12", toDay: "2027-03-13" }),
+    ]);
+    await app.close();
+  });
+
   it("holds an empty list for a table with no rows", async () => {
     const { app, db } = await buildTestApp();
     const body = (await app.inject({ method: "GET", url: "/api/export" })).json();
