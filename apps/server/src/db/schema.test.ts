@@ -12,6 +12,7 @@ import {
   TaskSchema,
   TokenUseSchema,
   WorkSessionSchema,
+  WorkSnapshotSchema,
 } from "@enzo/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -32,6 +33,7 @@ import {
   tasks,
   tokenUses,
   workSessions,
+  workSnapshots,
 } from "./schema.ts";
 
 const MOMENT = "2027-03-10T09:00:00.123Z";
@@ -103,6 +105,17 @@ function addSnapshot(more: Partial<typeof snapshots.$inferInsert> = {}): number 
   return db.insert(snapshots).values(row).returning().get().id;
 }
 
+function addWorkSnapshot(more: Partial<typeof workSnapshots.$inferInsert> = {}): number {
+  const row = {
+    kind: "weekly" as const,
+    periodStart: "2027-03-01",
+    frozenAt: MOMENT,
+    content: { workedMs: 0 },
+    ...more,
+  };
+  return db.insert(workSnapshots).values(row).returning().get().id;
+}
+
 function addWorkSession(more: Partial<typeof workSessions.$inferInsert> = {}): number {
   const row = { startedAt: MOMENT, ...more };
   return db.insert(workSessions).values(row).returning().get().id;
@@ -158,6 +171,7 @@ function readEverything() {
     hoursTargets: db.select().from(hoursTargets).all(),
     stressRatings: db.select().from(stressRatings).all(),
     snapshots: db.select().from(snapshots).all(),
+    workSnapshots: db.select().from(workSnapshots).all(),
     conversations: db.select().from(conversations).all(),
     conversationMessages: db.select().from(conversationMessages).all(),
     tokenUses: db.select().from(tokenUses).all(),
@@ -245,6 +259,13 @@ describe("the tables", () => {
       frozenAt: MOMENT,
       content: { goals: [{ id: 1, title: "Run a marathon" }], done: 3, note: null },
     };
+    const workSnapshot = {
+      id: 1,
+      kind: "weekly" as const,
+      periodStart: "2027-03-01",
+      frozenAt: MOMENT,
+      content: { workedMs: 3_600_000, hoursTarget: null, ratings: [{ level: 4, ratedAt: MOMENT }] },
+    };
     const conversation = { id: 1, startedAt: MOMENT };
     const question = {
       id: 1,
@@ -277,6 +298,7 @@ describe("the tables", () => {
       hoursTargets: [hoursTarget, noHoursTarget],
       stressRatings: [fullRating, emptyRating],
       snapshots: [snapshot],
+      workSnapshots: [workSnapshot],
       conversations: [conversation],
       conversationMessages: [question, answer],
       tokenUses: [counted, uncounted],
@@ -293,6 +315,7 @@ describe("the tables", () => {
     db.insert(hoursTargets).values(saved.hoursTargets).run();
     db.insert(stressRatings).values(saved.stressRatings).run();
     db.insert(snapshots).values(saved.snapshots).run();
+    db.insert(workSnapshots).values(saved.workSnapshots).run();
     db.insert(conversations).values(saved.conversations).run();
     db.insert(conversationMessages).values(saved.conversationMessages).run();
     db.insert(tokenUses).values(saved.tokenUses).run();
@@ -315,6 +338,7 @@ describe("the tables", () => {
       hoursTargets: HoursTargetSchema.array().parse(rows.hoursTargets),
       stressRatings: StressRatingSchema.array().parse(rows.stressRatings),
       snapshots: rows.snapshots,
+      workSnapshots: WorkSnapshotSchema.array().parse(rows.workSnapshots),
       conversations: ConversationSchema.array().parse(rows.conversations),
       conversationMessages: SavedMessageSchema.array().parse(rows.conversationMessages),
       tokenUses: TokenUseSchema.array().parse(rows.tokenUses),
@@ -416,6 +440,16 @@ describe("the database's own checks", () => {
       "a second snapshot of the same kind and period",
       () => [addSnapshot(), addSnapshot()],
       "UNIQUE constraint failed: snapshots.kind, snapshots.period_start",
+    ],
+    [
+      "a work snapshot of a day",
+      () => addWorkSnapshot({ kind: "daily" as "weekly" }),
+      "CHECK constraint failed: work_snapshots_kind",
+    ],
+    [
+      "a second work snapshot of the same kind and period",
+      () => [addWorkSnapshot(), addWorkSnapshot()],
+      "UNIQUE constraint failed: work_snapshots.kind, work_snapshots.period_start",
     ],
     [
       "a session that ends before it starts",
@@ -522,6 +556,10 @@ describe("the database's own checks", () => {
       "two kinds of snapshot for periods that start on the same day",
       () => [addSnapshot({ kind: "daily" }), addSnapshot({ kind: "weekly" })],
     ],
+    [
+      "a weekly and a monthly work snapshot for periods that start on the same day",
+      () => [addWorkSnapshot({ kind: "weekly" }), addWorkSnapshot({ kind: "monthly" })],
+    ],
     ["a session that ends the moment it starts", () => addWorkSession({ endedAt: MOMENT })],
     ["a target of every hour of the week", () => addHoursTarget({ hoursPerWeek: 168 })],
     ["the lowest stress level", () => addStressRating({ level: 1 })],
@@ -557,6 +595,7 @@ describe("the id of a deleted row", () => {
     ["tasks", () => addTask()],
     ["task_moves", () => addTaskMove(1)],
     ["snapshots", () => addSnapshot()],
+    ["work_snapshots", () => addWorkSnapshot()],
     ["work_sessions", () => addWorkSession()],
     ["hours_targets", () => addHoursTarget()],
     ["stress_ratings", () => addStressRating()],

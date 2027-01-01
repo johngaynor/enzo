@@ -125,6 +125,7 @@ function week(
       deliverablesSlipped: [],
       ...lists,
     },
+    work: null,
   };
 }
 

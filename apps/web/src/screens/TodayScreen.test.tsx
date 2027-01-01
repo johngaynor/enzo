@@ -485,6 +485,7 @@ function week(monday: Day, counts: [done: number, planned: number][]): WeeklySna
       deliverablesMovedForward: [],
       deliverablesSlipped: [],
     },
+    work: null,
   };
 }
 

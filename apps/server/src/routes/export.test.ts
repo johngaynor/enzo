@@ -48,6 +48,10 @@ function addRowsToEveryTable(db: Db): void {
     "insert into snapshots (kind, period_start, frozen_at, content) values (?, ?, ?, ?)",
     ...["weekly", "2027-03-08", at, '{"goals":[{"id":1,"title":"Run a marathon"}],"note":null}'],
   );
+  add(
+    "insert into work_snapshots (kind, period_start, frozen_at, content) values (?, ?, ?, ?)",
+    ...["weekly", "2027-03-08", at, '{"workedMs":3600000,"hoursTarget":null}'],
+  );
   add("insert into conversations (started_at) values (?)", at);
   add(
     'insert into conversation_messages (conversation_id, turn, "from", text, source, state) values (?, ?, ?, ?, ?, ?)',
@@ -195,6 +199,15 @@ describe("GET /api/export", () => {
           content: { goals: [{ id: 1, title: "Run a marathon" }], note: null },
         },
       ],
+      workSnapshots: [
+        {
+          id: 1,
+          kind: "weekly",
+          periodStart: "2027-03-08",
+          frozenAt: MOMENT,
+          content: { workedMs: 3_600_000, hoursTarget: null },
+        },
+      ],
       conversations: [{ id: 1, startedAt: MOMENT }],
       conversationMessages: [
         {
@@ -247,6 +260,7 @@ describe("GET /api/export", () => {
       hoursTargets: [],
       stressRatings: [],
       snapshots: [],
+      workSnapshots: [],
       conversations: [],
       conversationMessages: [],
       tokenUses: [],
@@ -270,6 +284,7 @@ describe("GET /api/export", () => {
       "tasks has no row",
       "tokenUses has no row",
       "workSessions has no row",
+      "workSnapshots has no row",
     ]);
     await app.close();
   });

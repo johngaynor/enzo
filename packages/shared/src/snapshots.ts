@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { DaySchema, IdSchema, MomentSchema } from "./api.ts";
 import { GoalProgressSchema, GoalStatusSchema, GoalWithStatusSchema } from "./goals.ts";
+import { StressRatingSchema, WorkWeekSchema } from "./work.ts";
 
-/** A frozen day, week, month or quarter, with its own copy of all it shows. */
+/** A frozen day, week, month or quarter, with its own copy of all it shows of the plans. */
 export const SnapshotSchema = z.object({
   id: IdSchema,
   // The database lists these too, in apps/server/src/db/schema.ts.
@@ -13,6 +14,18 @@ export const SnapshotSchema = z.object({
   content: z.unknown(),
 });
 export type Snapshot = z.infer<typeof SnapshotSchema>;
+
+/** The work part of a frozen week or month. It is kept apart from the plans, so that no reader of those gets it. */
+export const WorkSnapshotSchema = z.object({
+  id: IdSchema,
+  // The database lists these too, in apps/server/src/db/schema.ts.
+  kind: z.enum(["weekly", "monthly"]),
+  /** The first day of its period. */
+  periodStart: DaySchema,
+  frozenAt: MomentSchema,
+  content: z.unknown(),
+});
+export type WorkSnapshot = z.infer<typeof WorkSnapshotSchema>;
 
 const CountSchema = z.number().int().nonnegative();
 
@@ -93,6 +106,20 @@ export const WeeklySnapshotContentSchema = z.object({
 });
 export type WeeklySnapshotContent = z.infer<typeof WeeklySnapshotContentSchema>;
 
+/**
+ * The work part of a weekly snapshot: how long was worked, the target that applied, and how
+ * stressful it was. It has no note, since a note stays with its live rating.
+ */
+export const WeeklySnapshotWorkSchema = WorkWeekSchema.pick({
+  days: true,
+  workedMs: true,
+  hoursTarget: true,
+}).extend({
+  /** Oldest first. */
+  ratings: z.array(StressRatingSchema.pick({ level: true, ratedAt: true })),
+});
+export type WeeklySnapshotWork = z.infer<typeof WeeklySnapshotWorkSchema>;
+
 /** What GET /api/snapshots/weekly/:day answers. */
 export const WeeklySnapshotSchema = z.object({
   kind: z.literal("weekly"),
@@ -103,6 +130,8 @@ export const WeeklySnapshotSchema = z.object({
   /** Noon, local time, on the next Monday. */
   freezesAt: MomentSchema,
   content: WeeklySnapshotContentSchema,
+  /** `null` for a frozen week whose snapshot was saved with no work part. */
+  work: WeeklySnapshotWorkSchema.nullable(),
 });
 export type WeeklySnapshot = z.infer<typeof WeeklySnapshotSchema>;
 
