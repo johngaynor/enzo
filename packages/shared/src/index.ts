@@ -22,7 +22,19 @@ export {
   type ChatQuestion,
   ChatQuestionSchema,
 } from "./chat.ts";
-export { type Day, dayAfter, dayBefore, dayOf, freezesAt, isDay, isDayOpen } from "./days.ts";
+export {
+  type Day,
+  dayAfter,
+  dayBefore,
+  dayOf,
+  freezesAt,
+  isDay,
+  isDayOpen,
+  monthNames,
+  shortDay,
+  shortMonthNames,
+  weekdayDay,
+} from "./days.ts";
 export {
   type Deliverable,
   type DeliverableDateChange,

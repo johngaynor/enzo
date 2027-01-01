@@ -8,6 +8,8 @@ import Fastify, {
   type FastifyServerOptions,
 } from "fastify";
 import type { ChatModel } from "./ai/model/model.ts";
+import { createTools, toolsFor } from "./ai/tools/index.ts";
+import type { ChatTool } from "./ai/tools/tool.ts";
 import { closeDatabase, type Db } from "./db/open.ts";
 import { badUrlError, notFoundError, setErrorHandling } from "./errorHandler.ts";
 import { addHostCheck, LOCAL_HOSTS } from "./hostCheck.ts";
@@ -31,6 +33,8 @@ export type AppOptions = {
   backupDir: string;
   /** The model that answers the chat. */
   model: ChatModel;
+  /** What the model may call, before `toolsFor` checks it. Every tool the chat has when left out. */
+  tools?: readonly ChatTool[];
   /** The host names a request may be addressed to. This computer's names when left out. */
   allowedHosts?: readonly string[];
   /** The folder of the built web app. Left out in tests, and ignored if it has no index.html. */
@@ -80,7 +84,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(snapshotRoutes, { prefix: "/api/snapshots", db, now });
   await app.register(settingRoutes, { prefix: "/api/settings", db });
   await app.register(backupRoutes, { prefix: "/api/backups", backupDir });
-  await app.register(chatRoutes, { prefix: "/api/chat", now, model, tools: [], instructions: "" });
+  const tools = toolsFor(model, options.tools ?? createTools(db));
+  await app.register(chatRoutes, { prefix: "/api/chat", db, now, model, tools });
 
   // The built web app, when there is one.
   const webRoot =
