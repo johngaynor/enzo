@@ -349,7 +349,8 @@ function workOneDay(
 ): void {
   let end: string | undefined;
   for (const { from, to } of WORK_HOURS) {
-    const session = addWorkSession(tx, momentAt(now, offset, ...from).toISOString());
+    const startedAt = momentAt(now, offset, ...from).toISOString();
+    const session = addWorkSession(tx, { startedAt, endedAt: null });
     end = momentEnded(session, momentAt(now, offset, ...to));
     saveWorkSessionEndedAt(tx, session.id, end);
   }
