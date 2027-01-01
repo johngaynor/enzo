@@ -10,7 +10,7 @@ import {
   Pencil,
   useToast,
 } from "@enzo/ui";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useReachable } from "../api/connection.ts";
 import { type TaskToDelete, type TaskToMove, useDeleteTask, useMoveTask } from "../api/tasks.ts";
 import { weekdayDay } from "../days.ts";
@@ -74,13 +74,24 @@ export function useTaskMenu({
     setDeleting({ ...deleting, open: false });
   }
 
+  // The day that the last saved move put a task on, by the task as its row had it. The row
+  // has the old day until the lists are read again, and another move may be made by then.
+  const movedTo = useRef(new WeakMap<TaskWithHistory, Day | null>());
   const undo = useMoveTask({
+    // The task may be back where its row had it, so nothing kept holds any more.
+    onSaved: () => {
+      movedTo.current = new WeakMap();
+    },
     // Where the task went may not be on this screen, so its own card can't say it.
     onFailed: (error, { task }) => onFailed(writeFailed(error, task.title, "moved"), today),
   });
   /** Says where a task went, unless it is where it was or on the day shown. */
   const sayMoved = (saved: TaskWithHistory, { task }: Pick<TaskToMove, "task">) => {
-    if (saved.day === task.day || saved.day === shownDay) {
+    const from = movedTo.current.get(task);
+    // Kept as `null`, it was unplanned. Not kept, it is where its row had it.
+    const before = from === undefined ? task.day : from;
+    movedTo.current.set(task, saved.day);
+    if (saved.day === before || saved.day === shownDay) {
       return;
     }
     const place = saved.day === null ? "unplanned" : weekdayDay(saved.day, today);
@@ -91,7 +102,7 @@ export function useTaskMenu({
         label: "Undo move",
         onSelect: () => {
           onWrite();
-          undo.mutate({ task: saved, day: task.day });
+          undo.mutate({ task: saved, day: before });
         },
       },
     });

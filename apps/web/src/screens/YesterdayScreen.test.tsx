@@ -396,6 +396,34 @@ describe("changing a task from Yesterday", () => {
     expect(texts("error-message")).toEqual([]);
   });
 
+  it("undoes only the last of two moves made before the list is read again", async () => {
+    const { server, user, pick, writes, settled } = await openToChange([dentist]);
+    const save = server.answers["PATCH /api/tasks/1"] as (request: StubRequest) => unknown;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.answers["PATCH /api/tasks/1"] = (request: StubRequest) => held.then(() => save(request));
+
+    await pick("Call the dentist", "Move to tomorrow");
+    await pick("Call the dentist", "Move to unplanned");
+    release();
+    await waitFor(() => expect(toasts()).toEqual(["Call the dentist moved to unplanned."]));
+    await settled();
+    expect(rows()).toEqual([["Call the dentist", "Also in Unplanned"]]);
+
+    await user.click(button("Undo move"));
+    await waitFor(() =>
+      expect(rows()).toEqual([["Call the dentist", "Also on the list for Thu 11 Mar"]]),
+    );
+    await settled();
+    expect(writes().map(([, body]) => body)).toEqual([
+      { day: TOMORROW },
+      { day: null },
+      { day: TOMORROW },
+    ]);
+  });
+
   it.each([
     {
       name: "moves a task to today in the move dialog",
