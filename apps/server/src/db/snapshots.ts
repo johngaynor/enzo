@@ -5,13 +5,19 @@ import {
   dayOf,
   daysIn,
   isDayOpen,
+  type MonthlySnapshotContent,
   type Period,
   type WeeklySnapshotContent,
   WeeklySnapshotContentSchema,
 } from "@enzo/shared";
 import { and, desc, eq, max, min } from "drizzle-orm";
 import { slipOf } from "../domain/deliverables.ts";
-import { dailyContent, deliverablesNamedIn, weeklyContent } from "../domain/snapshots.ts";
+import {
+  dailyContent,
+  deliverablesNamedIn,
+  monthlyContent,
+  weeklyContent,
+} from "../domain/snapshots.ts";
 import {
   listDeliverablesFinishedOn,
   listDeliverablesWithDateChanges,
@@ -127,6 +133,15 @@ export function readWeeklyContent(db: Queryable, week: Period, now: Date): Weekl
     ({ deliverable, dateChanges }) => slipOf(deliverable, dateChanges, week, today) ?? [],
   );
   return weeklyContent(found, listDeliverableTitles(db, [...ids]), slipped);
+}
+
+/**
+ * What the monthly snapshot of a month shows, worked out from live data. It has the
+ * deliverables there are now, with their titles as they are now, and judges them as
+ * the month's last day ended.
+ */
+export function readMonthlyContent(db: Queryable, month: Period): MonthlySnapshotContent {
+  return monthlyContent(listDeliverablesWithDateChanges(db), month);
 }
 
 /** Saves the snapshot of a day or a week. The database refuses a second one of the same period. */
