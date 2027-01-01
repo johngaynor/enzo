@@ -281,7 +281,7 @@ Asks for one day, such as the target date of a goal. It shows the day, and opens
 
 Says why the server refused something, beside what John was doing, such as a save in a dialog.
 
-- **`children`** is the server's own sentence, as it came.
+- **`children`** is the server's own sentence, as it came. When no answer came, it is the screen's own, and says what may have happened.
 - **It is the last thing in the body of a dialog,** under the fields. It goes when John saves again.
 - **What is wrong with one field** is that field's `error` instead.
 - **It looks like a field's error,** words with an icon in `destructive`, and a screen reader announces it when it shows.

@@ -17,6 +17,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { goalQueries, useCreateGoal } from "../api/goals.ts";
+import { UnreachableError } from "../api/http.ts";
 import { quarterOf, shortDay } from "../days.ts";
 import { GoalDialog } from "./GoalDialog.tsx";
 
@@ -62,6 +63,14 @@ function ActiveGoal({ goal, today }: { goal: GoalWithStatus; today: Day }) {
   );
 }
 
+/** Why the goal wasn't added, or may not have been, as one sentence or two. */
+function addingFailed(error: Error): string {
+  // This is read once the server is back. What was sent may have reached it, and only its answer been lost.
+  return error instanceof UnreachableError
+    ? "The server didn't answer, so this goal may already be saved. Check the list before you add it again."
+    : error.message;
+}
+
 /** The dialog that adds a goal. It stays open until the server has saved it. */
 function AddGoal({ open, onClose, today }: { open: boolean; onClose: () => void; today: Day }) {
   const create = useCreateGoal();
@@ -72,7 +81,7 @@ function AddGoal({ open, onClose, today }: { open: boolean; onClose: () => void;
       submitLabel="Add goal"
       today={today}
       pending={create.isPending}
-      error={create.error?.message}
+      error={create.error ? addingFailed(create.error) : undefined}
       onSave={(goal) => create.mutate(goal, { onSuccess: onClose })}
       onClose={onClose}
     />

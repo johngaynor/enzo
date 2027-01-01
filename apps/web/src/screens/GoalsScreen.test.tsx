@@ -243,6 +243,10 @@ describe("adding a goal", () => {
     await user.click(button("Add goal"));
 
     await waitFor(() => expect(button("Add goal")).toHaveProperty("disabled", true));
+    // What is changed now would be lost when the answer closes the dialog.
+    for (const control of [field("Title"), field("Why (optional)"), button(march28)]) {
+      expect(control).toHaveProperty("disabled", true);
+    }
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Add goal" })).not.toBeNull();
 
@@ -326,7 +330,9 @@ describe("adding a goal", () => {
     const dialog = await screen.findByRole("dialog", { name: "Add goal" });
     expect(field("Title")).toHaveProperty("value", "Read 12 books");
     expect(button(march28)).toBeTruthy();
-    expect(within(dialog).getByRole("alert").textContent).toBe("Enzo's server can't be reached");
+    expect(within(dialog).getByRole("alert").textContent).toBe(
+      "The server didn't answer, so this goal may already be saved. Check the list before you add it again.",
+    );
   });
 
   it("stays on the screen while the dialog holds something typed", async () => {

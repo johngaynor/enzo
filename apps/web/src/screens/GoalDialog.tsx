@@ -12,7 +12,7 @@ export type GoalDialogProps = {
   /** What the fields hold at first. Without it they start empty. */
   start?: Pick<Goal, "title" | "why" | "targetDate">;
   today: Day;
-  /** Whether a save waits for its answer. The dialog can't be closed meanwhile. */
+  /** Whether a save waits for its answer. The dialog can't be changed or closed meanwhile. */
   pending: boolean;
   /** Why the last save failed. */
   error?: string;
@@ -97,18 +97,21 @@ export function GoalDialog({
         label="Title"
         value={draft.title}
         onValueChange={(next) => change({ title: next })}
+        disabled={pending}
         error={submitted && !goal.title ? "Enter a title." : undefined}
       />
       <TextArea
         label="Why (optional)"
         value={draft.why}
         onChange={(event) => change({ why: event.target.value })}
+        disabled={pending}
       />
       <DatePicker
         label="Target date"
         today={today}
         value={draft.targetDate}
         onValueChange={(next) => change({ targetDate: next })}
+        disabled={pending}
         error={submitted && !goal.targetDate ? "Pick a target date." : undefined}
       />
       {error ? <ErrorMessage>{error}</ErrorMessage> : null}
