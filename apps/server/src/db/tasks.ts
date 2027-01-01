@@ -53,3 +53,12 @@ export function findTask(db: Queryable, id: number): TaskAndMoves | undefined {
 export function listTasks(db: Queryable, day: Day | null): TaskAndMoves[] {
   return selectWithMoves(db, inList(day));
 }
+
+/**
+ * Deletes a task, and says whether there was one. The foreign key deletes its
+ * task moves with it. The other tasks keep their positions, since a gap does no
+ * harm.
+ */
+export function deleteTask(db: Queryable, id: number): boolean {
+  return db.delete(tasks).where(eq(tasks.id, id)).run().changes > 0;
+}
