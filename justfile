@@ -61,3 +61,15 @@ agent-remove:
 [no-exit-message]
 agent-check:
     @cd apps/server && node --import tsx src/agent/cli.ts check
+
+# Update the Enzo that runs from this checkout: pull, install, build, then
+# replace it. Only the last step replaces the Enzo that is running, so a pull,
+# an install or a build that fails leaves the old one up.
+[no-exit-message]
+update:
+    @echo "Was on $(git rev-parse --short HEAD)."
+    git pull --ff-only
+    just install
+    just build
+    just agent-install
+    @echo "Now on $(git rev-parse --short HEAD)."
