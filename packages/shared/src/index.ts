@@ -53,6 +53,16 @@ export {
   NewGoalSchema,
 } from "./goals.ts";
 export {
+  daysIn,
+  type Period,
+  type PeriodKind,
+  periodAfter,
+  periodBefore,
+  periodFreezesAt,
+  periodOf,
+  quarterNumber,
+} from "./periods.ts";
+export {
   type OnOff,
   OnOffSchema,
   SETTING_DEFAULTS,
@@ -74,6 +84,10 @@ export {
   DailySnapshotSchema,
   type Snapshot,
   SnapshotSchema,
+  type WeeklySnapshot,
+  type WeeklySnapshotContent,
+  WeeklySnapshotContentSchema,
+  WeeklySnapshotSchema,
 } from "./snapshots.ts";
 export {
   type CheckOffTask,

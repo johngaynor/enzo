@@ -4,6 +4,7 @@ import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { healthQueries } from "../api/health.ts";
 import { UnreachableError } from "../api/http.ts";
+import { timeOf } from "../days.ts";
 
 const root = getRouteApi("__root__");
 
@@ -15,13 +16,6 @@ function anyUnanswered(queryClient: QueryClient): boolean {
     .getQueryCache()
     .getAll()
     .some((query) => query.state.error instanceof UnreachableError);
-}
-
-/** A moment's local time on the 24-hour clock, such as 09:41. */
-function timeOf(moment: Date): string {
-  const hours = String(moment.getHours()).padStart(2, "0");
-  const minutes = String(moment.getMinutes()).padStart(2, "0");
-  return `${hours}:${minutes}`;
 }
 
 /** Shown in place of every screen while the server gives no answer. */

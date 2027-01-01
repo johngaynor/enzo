@@ -20,7 +20,19 @@ export { DayBars, type DayBarsDay, type DayBarsProps } from "./components/day-ba
 export { Dialog, type DialogProps } from "./components/dialog/Dialog.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
 export { ErrorMessage, type ErrorMessageProps } from "./components/error-message/ErrorMessage.tsx";
-export { Figure, type FigureProps } from "./components/figure/Figure.tsx";
+export {
+  type Fact,
+  FactColumns,
+  type FactColumnsProps,
+  FactList,
+  type FactListProps,
+} from "./components/fact-list/FactList.tsx";
+export {
+  Figure,
+  type FigureProps,
+  FigureRow,
+  type FigureRowProps,
+} from "./components/figure/Figure.tsx";
 export {
   FrozenMark,
   type FrozenMarkProps,
