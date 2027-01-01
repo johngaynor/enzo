@@ -8,6 +8,7 @@ import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@ta
 import { z } from "zod";
 import { goalQueries } from "./goals.ts";
 import { getJson, sendJson } from "./http.ts";
+import { taskQueries } from "./tasks.ts";
 
 export const deliverableQueries = {
   all: () => ["deliverables"] as const,
@@ -55,11 +56,18 @@ export function useEditDeliverable() {
   });
 }
 
-/** Deletes the deliverable with this id, and leaves its tasks with none. It stays pending until what the screen shows is up to date. */
+/**
+ * Deletes the deliverable with this id. It asks again for the tasks too, since its own
+ * then have none. It stays pending until all of that is up to date.
+ */
 export function useDeleteDeliverable() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => sendJson(`/api/deliverables/${id}`, z.void(), { method: "DELETE" }),
-    onSettled: () => refreshGoalsAndDeliverables(queryClient),
+    onSettled: () =>
+      Promise.all([
+        refreshGoalsAndDeliverables(queryClient),
+        queryClient.invalidateQueries({ queryKey: taskQueries.all() }),
+      ]),
   });
 }

@@ -406,15 +406,18 @@ export function GoalsScreen() {
   const drop = useDropGoal();
   const remove = useDeleteGoal();
   const removeDeliverable = useDeleteDeliverable();
-  // Why a drop or a delete failed, until the next write. It isn't read from the
-  // mutation, which forgets a write that still waits when another is sent.
-  const [failure, setFailure] = useState<string>();
-  const clearFailure = () => setFailure(undefined);
+  // Why each drop or delete since the last write failed. Several can wait, and each may
+  // be refused. They aren't read from the mutation, which knows only its last write.
+  const [failures, setFailures] = useState<string[]>([]);
+  const clearFailures = () => setFailures([]);
 
   /** Shows why a write failed that no dialog is open for any more. */
   const showFailure = (write: Promise<unknown>, unanswered: string) => {
-    clearFailure();
-    write.catch((error: Error) => setFailure(whyFailed(error, unanswered)));
+    clearFailures();
+    write.catch((error: Error) => {
+      const line = whyFailed(error, unanswered);
+      setFailures((lines) => (lines.includes(line) ? lines : [...lines, line]));
+    });
   };
 
   const dropGoal = (goal: GoalWithStatus) =>
@@ -453,11 +456,13 @@ export function GoalsScreen() {
           </Button>
         }
       />
-      {failure ? <ErrorMessage>{failure}</ErrorMessage> : null}
+      {failures.map((line) => (
+        <ErrorMessage key={line}>{line}</ErrorMessage>
+      ))}
       <AddGoal
         key={`goal-${adding.opening}`}
         open={adding.open}
-        onSend={clearFailure}
+        onSend={clearFailures}
         onClose={() => setAdding(({ opening }) => ({ open: false, opening }))}
         today={today}
       />
@@ -465,7 +470,7 @@ export function GoalsScreen() {
         <AddDeliverable
           key={`deliverable-${addingTo.opening}`}
           open={addingTo.open}
-          onSend={clearFailure}
+          onSend={clearFailures}
           onClose={() => setAddingTo((last) => ({ ...last, open: false }))}
           goalId={addingTo.goalId}
           goals={active}
@@ -477,7 +482,7 @@ export function GoalsScreen() {
           key={`edit ${editing.opening}`}
           goal={editing.goal}
           open={editing.open}
-          onSend={clearFailure}
+          onSend={clearFailures}
           onClose={() => setEditing((now) => ({ ...now, open: false }))}
           today={today}
         />
@@ -500,7 +505,7 @@ export function GoalsScreen() {
           key={`edit deliverable ${editingDeliverable.opening}`}
           deliverable={editingDeliverable.deliverable}
           open={editingDeliverable.open}
-          onSend={clearFailure}
+          onSend={clearFailures}
           onClose={() => setEditingDeliverable((now) => ({ ...now, open: false }))}
           goals={active}
           today={today}

@@ -709,7 +709,7 @@ const menuOf = (title: string) => `Open the menu for ${title}`;
 async function openWithMenus(goals: GoalWithStatus[], deliverables: DeliverableWithState[] = []) {
   const app = await openGoals(goals, deliverables);
   const user = userEvent.setup();
-  // Another screen has read a day's tasks, which deleting a goal makes out of date.
+  // Another screen has read a day's tasks, which deleting a goal or a deliverable makes out of date.
   const tasksKey = taskQueries.day("2027-03-10").queryKey;
   app.queryClient.setQueryData(tasksKey, []);
   const pick = async (title: string, item: string) => {
@@ -1266,10 +1266,8 @@ describe("deleting a deliverable", () => {
       expected: [marathon.title, "by 28 Mar · 4 of 4"],
     },
   ])("asks first, and deletes only once that is confirmed, from $name", async (row) => {
-    const { server, user, askToDeleteDeliverable, writes } = await openWithMenus(
-      [marathon, spanish],
-      [tenMiles],
-    );
+    const app = await openWithMenus([marathon, spanish], [tenMiles]);
+    const { server, user, askToDeleteDeliverable, writes } = app;
     server.answers["DELETE /api/deliverables/21"] = () => {
       server.answers["/api/goals"] = [{ ...marathon, ...row.after }, spanish];
       server.answers["/api/deliverables"] = [];
@@ -1291,7 +1289,46 @@ describe("deleting a deliverable", () => {
     await waitFor(() => expect(screen.queryByText(tenMiles.title)).toBeNull());
     await waitFor(() => expect(row.shown()).toEqual(row.expected));
     expect(writes()).toEqual([["DELETE /api/deliverables/21", undefined]]);
+    // Its tasks have no deliverable any more.
+    expect(app.tasksAreStale()).toBe(true);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says why each was refused when two waited at once", async () => {
+    const { user, server, askToDeleteDeliverable } = await openWithMenus(
+      [marathon],
+      [tenMiles, race],
+    );
+    const gone: ApiError = {
+      error: "There is no deliverable with that number.",
+      code: "not_found",
+    };
+    const refuse: (() => void)[] = [];
+    const waitThen = (body: ApiError, status: number) => () =>
+      new Promise((resolve) => {
+        refuse.push(() => resolve(Response.json(body, { status })));
+      });
+    server.answers["DELETE /api/deliverables/21"] = waitThen(refusal, 500);
+    server.answers["DELETE /api/deliverables/33"] = waitThen(gone, 404);
+
+    for (const { title } of [tenMiles, race]) {
+      await askToDeleteDeliverable(title);
+      await user.click(button("Delete deliverable"));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    }
+    expect(refuse).toHaveLength(2);
+    for (const answer of refuse) {
+      answer();
+    }
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole("alert")
+          .map(({ textContent }) => textContent)
+          .sort(),
+      ).toEqual([refusal.error, gone.error]),
+    );
   });
 
   it.each([
