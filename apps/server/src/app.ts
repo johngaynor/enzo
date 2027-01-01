@@ -11,6 +11,8 @@ import { closeDatabase, type Db } from "./db/open.ts";
 import { badUrlError, notFoundError, setErrorHandling } from "./errorHandler.ts";
 import { addHostCheck, LOCAL_HOSTS } from "./hostCheck.ts";
 import { backupRoutes } from "./routes/backups.ts";
+import { exportRoutes } from "./routes/export.ts";
+import { goalRoutes } from "./routes/goals.ts";
 import { healthRoutes } from "./routes/health.ts";
 import { settingRoutes } from "./routes/settings.ts";
 
@@ -62,6 +64,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   // The API. Add each new route file to this list.
   await app.register(healthRoutes, { prefix: "/api/health", db, now });
+  await app.register(exportRoutes, { prefix: "/api/export", db, now });
+  await app.register(goalRoutes, { prefix: "/api/goals", db, now });
   await app.register(settingRoutes, { prefix: "/api/settings", db });
   await app.register(backupRoutes, { prefix: "/api/backups", backupDir });
 

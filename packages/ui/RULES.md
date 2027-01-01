@@ -64,6 +64,18 @@ Starts an action.
 - The label is a verb with its object. A button never holds a value, a date or a count.
 - To go somewhere, use a link. A button does something.
 
+### Page layout
+
+Puts the navigation around a screen: a rail on the left from 768px wide, and a tab bar with a top bar below that.
+
+- **Every screen sits in one.** The web app's shell renders it once, around whichever screen is open.
+- **`items` are the places John goes every day,** such as Today and Goals. Four at most, so that the tabs fit a phone.
+- **`footItems` are for the rest,** such as Settings. They sit at the foot of the rail, and on the phone as icons at the top right.
+- **A label is one word** in sentence case, and its icon is from Lucide.
+- **`link` is a link element with an address** and no content, class or `aria-current` of its own. The layout adds those.
+- **`current` is the id of the item that the screen belongs to.** Leave it out when the screen belongs to none, such as a page that isn't found.
+- **A screen brings no outer padding or width,** since the layout gives both, with the gap between the screen's parts.
+
 ### Card
 
 Groups a screen's content under a heading.
@@ -111,3 +123,21 @@ Says what state something is in, by an icon and its word. The caller says which 
 - Off pace and Overdue are amber, never `destructive`. The ring of In progress is `brand`, and its word is not.
 - **`detail`** is a short fact after the word, most often a date: "Finished 2 Jan". Leave it out when the row shows the date already.
 - It is not a control. For an action, use a button.
+
+### List row
+
+Shows one task, deliverable or goal in a list. A `ListRow` always sits inside a `List`, which draws the hairlines.
+
+- **`title`** is the thing's name, as text or a link. A long one wraps.
+- **`detail`** is one line of context, such as "Carried over 1 time", or a `ProgressBar`.
+- **`before`** is for a drag handle and a checkbox. **`after`** is for a button or a status. The caller brings these controls, and each works by keyboard and is named after its row: "Move Run 6 miles".
+- **`finished`** mutes the title. It is never the only sign, so the row's box is checked too, or its status says so.
+
+### Progress bar
+
+Shows how many of a set are finished, such as the deliverables of a goal.
+
+- **It always shows its count,** "2 of 5", and never a percentage.
+- **`label`** says what is counted, such as "Deliverables finished". Only a screen reader hears it.
+- **It is data, so it is ink,** and takes no state colour. A status beside it says whether the goal is on pace.
+- Over the total the bar stays full, and the count still gives the real numbers: "7 of 5".
