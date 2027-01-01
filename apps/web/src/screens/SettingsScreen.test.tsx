@@ -313,7 +313,13 @@ describe("the export", () => {
     vi.stubEnv("TZ", "Pacific/Auckland");
     const exportedAt = new Date(2027, 2, 12, 0, 30).toISOString();
     expect(exportedAt).toMatch(/^2027-03-11/);
-    const answer = everything(exportedAt);
+    // A page left open over an update of Enzo doesn't know the newest fields, and they are John's too.
+    const known = everything(exportedAt);
+    const answer = {
+      ...known,
+      goals: known.goals.map((goal) => ({ ...goal, madeUpField: "blue" })),
+      madeUpList: [{ id: 1, title: "Stretch" }],
+    };
     let giveAnswer = (_answer: Export) => {};
     const waiting = new Promise<Export>((resolve) => {
       giveAnswer = resolve;

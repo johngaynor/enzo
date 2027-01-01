@@ -1,6 +1,19 @@
 import { dayOf, type Export, ExportSchema } from "@enzo/shared";
 import { useMutation } from "@tanstack/react-query";
-import { getJson } from "./http.ts";
+import { getJson, type Parser } from "./http.ts";
+
+/**
+ * Checks the export's shape, and gives back all that the server answered. What
+ * the schema gives back lacks each field that it doesn't name, such as a new one
+ * that a page left open over an update of Enzo doesn't know. The file would then
+ * lack it without a word.
+ */
+const wholeExport: Parser<Export> = {
+  parse: (data) => {
+    ExportSchema.parse(data);
+    return data as Export;
+  },
+};
 
 /** How long the browser may take to read the file. Safari on the phone still reads it after the click. */
 const READ_WITHIN_MS = 40_000;
@@ -23,7 +36,7 @@ function saveExport(answer: Export): void {
 export function useExportData() {
   return useMutation({
     mutationFn: async () => {
-      saveExport(await getJson("/api/export", ExportSchema));
+      saveExport(await getJson("/api/export", wholeExport));
     },
   });
 }
