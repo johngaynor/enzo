@@ -1,11 +1,11 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../../lib/cn.ts";
-import { titleLink } from "../../lib/titleLink.ts";
+import { titleLink, valueLink } from "../../lib/titleLink.ts";
 
 export type CardProps = Omit<ComponentProps<"section">, "title"> & {
   /** The card's heading, on the left of its heading row. */
   title?: ReactNode;
-  /** A count or a date, on the right of the heading row. */
+  /** A count or a date, on the right of the heading row, as text or a link element with no class of its own. */
   caption?: ReactNode;
   /** A `StatusLabel` after the caption, or two, such as a goal's status and its pace. */
   status?: ReactNode;
@@ -35,7 +35,10 @@ export function Card({
   ...props
 }: CardProps) {
   const shownCaption = isGiven(caption) ? (
-    <div data-slot="card-caption" className="text-xs text-muted-foreground only:ml-auto">
+    <div
+      data-slot="card-caption"
+      className={`text-xs text-muted-foreground only:ml-auto ${valueLink}`}
+    >
       {caption}
     </div>
   ) : null;

@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../../lib/cn.ts";
-import { linkTarget } from "../../lib/titleLink.ts";
+import { valueLink } from "../../lib/titleLink.ts";
 
 export type Detail = {
   /** What the value is, such as "Target date". No two in one list are the same. */
@@ -13,9 +13,6 @@ export type DetailListProps = Omit<ComponentProps<"dl">, "children"> & {
   /** The details, in the order they are shown. */
   details: Detail[];
 };
-
-/** How a link in a value looks. It is always underlined, since the values beside it are plain text. */
-const valueLink = `${linkTarget} [&_a]:underline [&_a]:decoration-input [&_a]:underline-offset-3`;
 
 /** Labelled facts about one thing, each a muted label with its value at the right. */
 export function DetailList({ details, className, ...props }: DetailListProps) {
