@@ -6,6 +6,7 @@ import {
   isDayOpen,
   periodFreezesAt,
   periodOf,
+  QuarterlySnapshotSchema,
   WeeklySnapshotSchema,
   WeeklySnapshotWeeksSchema,
 } from "@enzo/shared";
@@ -17,12 +18,15 @@ import {
   findWeeklySnapshot,
   listSnapshotStarts,
   readDailyContent,
+  readQuarterlyContent,
   readWeeklyContent,
 } from "../db/snapshots.ts";
 import {
-  isWeekFrozen,
+  isPeriodFrozen,
+  noSuchQuarterlySnapshot,
   noSuchSnapshot,
   noSuchWeeklySnapshot,
+  quarterAsOf,
   refuseDayToCome,
   weekAsOf,
 } from "../domain/snapshots.ts";
@@ -55,6 +59,12 @@ const DayParams = z.object({ day: DaySchema });
  * deliverables that slipped in the week, from live data, which leaves out a deleted
  * one. From then on it gives the week as it was saved, whatever was changed or
  * deleted since. A week before the first one saved has none.
+ *
+ * GET /quarterly/:day takes any day of a quarter. It gives how each goal stands in this
+ * quarter so far, and how each stood as last quarter ended until that freezes at noon on
+ * the first day of this one, both worked out from live data. Goals have their titles as
+ * they are now, and a deleted one is left out. No quarter is saved yet, so one that is
+ * frozen has none.
  */
 export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async (app, options) => {
   const { db, now } = options;
@@ -92,7 +102,9 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
     const moment = now();
     runCatchUp(db, moment);
     const mondays = listSnapshotStarts(db, "weekly");
-    return { weeks: mondays.filter((monday) => isWeekFrozen(periodOf("weekly", monday), moment)) };
+    return {
+      weeks: mondays.filter((monday) => isPeriodFrozen(periodOf("weekly", monday), moment)),
+    };
   });
 
   app.get(
@@ -114,6 +126,26 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
         isFrozen,
         freezesAt: periodFreezesAt(week).toISOString(),
         content,
+      };
+    },
+  );
+
+  app.get(
+    "/quarterly/:day",
+    { schema: { params: DayParams, response: { 200: QuarterlySnapshotSchema } } },
+    async (request) => {
+      const moment = now();
+      runCatchUp(db, moment);
+      const { quarter, isFrozen } = quarterAsOf(request.params.day, moment);
+      if (isFrozen) {
+        throw noSuchQuarterlySnapshot();
+      }
+      return {
+        kind: "quarterly" as const,
+        periodStart: quarter.firstDay,
+        isFrozen,
+        freezesAt: periodFreezesAt(quarter).toISOString(),
+        content: readQuarterlyContent(db, quarter, moment),
       };
     },
   );

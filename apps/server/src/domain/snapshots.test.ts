@@ -1,6 +1,13 @@
-import type { DailySnapshotContent, Task, TaskMove } from "@enzo/shared";
+import {
+  type DailySnapshotContent,
+  type Goal,
+  type GoalDateChange,
+  periodOf,
+  type Task,
+  type TaskMove,
+} from "@enzo/shared";
 import { describe, expect, it } from "vitest";
-import { dailyContent, weeklyContent } from "./snapshots.ts";
+import { dailyContent, quarterlyContent, weeklyContent } from "./snapshots.ts";
 
 const DAY_BEFORE = "2027-03-09";
 const DAY = "2027-03-10";
@@ -284,6 +291,182 @@ describe("weeklyContent", () => {
     expect(content.deliverablesMovedForward).toEqual([
       { id: 1, title: "A 12 km run", tasksDone: 1 },
       { id: 2, title: "New shoes", tasksDone: 0 },
+    ]);
+  });
+});
+
+describe("quarterlyContent", () => {
+  // The quarter runs from January 1 to March 31, 2027.
+  const QUARTER = periodOf("quarterly", DAY);
+  const NOW = new Date(2027, 2, 10, 9, 0);
+  const NEXT_MORNING = new Date(2027, 3, 1, 9, 0);
+  const [NOVEMBER, MAY, JUNE, JULY] = ["2026-11-15", "2027-05-01", "2027-06-01", "2027-07-01"];
+
+  const GOAL: Goal = {
+    id: 1,
+    title: "Run a marathon",
+    why: null,
+    targetDate: JUNE,
+    droppedAt: null,
+    achievedOn: null,
+  };
+
+  function change(changedAt: Date, oldDate: string, newDate: string): GoalDateChange {
+    return { id: 1, goalId: 1, oldDate, newDate, changedAt: changedAt.toISOString() };
+  }
+
+  it.each<[string, string, GoalDateChange[], { from: string; to: string } | null]>([
+    ["moved later", JULY, [change(NOW, JUNE, JULY)], { from: JUNE, to: JULY }],
+    ["moved earlier", MAY, [change(NOW, JUNE, MAY)], { from: JUNE, to: MAY }],
+    [
+      "moved and put back",
+      JUNE,
+      [change(new Date(2027, 1, 1, 9, 0), JUNE, JULY), change(NOW, JULY, JUNE)],
+      null,
+    ],
+    [
+      "moved in the last minute before the quarter",
+      JULY,
+      [change(new Date(2026, 11, 31, 23, 59), JUNE, JULY)],
+      null,
+    ],
+    [
+      "moved in its first moment",
+      JULY,
+      [change(new Date(2027, 0, 1, 0, 0), JUNE, JULY)],
+      { from: JUNE, to: JULY },
+    ],
+  ])(
+    "compares the target date as the quarter began with the one now: %s",
+    (_what, targetDate, dateChanges, targetDateChanged) => {
+      const found = [{ goal: { ...GOAL, targetDate }, dateChanges }];
+      const { counts, goals } = quarterlyContent(QUARTER, found, NOW);
+
+      expect(goals).toEqual([
+        {
+          id: 1,
+          title: GOAL.title,
+          targetDate,
+          status: "active",
+          endedOn: null,
+          targetDateChanged,
+        },
+      ]);
+      expect(counts).toEqual({
+        achieved: 0,
+        missed: 0,
+        dropped: 0,
+        active: 1,
+        changed: targetDateChanged ? 1 : 0,
+      });
+    },
+  );
+
+  it("lists the goals of a quarter that has ended by the target dates they had then, and then id", () => {
+    // In the order of their target dates now.
+    const found = [
+      {
+        goal: { ...GOAL, id: 3, targetDate: "2027-04-25" },
+        dateChanges: [change(NEXT_MORNING, MAY, "2027-04-25")],
+      },
+      { goal: { ...GOAL, id: 2, targetDate: MAY }, dateChanges: [] },
+      { goal: GOAL, dateChanges: [change(NEXT_MORNING, "2027-04-20", JUNE)] },
+    ];
+
+    const { goals } = quarterlyContent(QUARTER, found, NEXT_MORNING);
+    expect(goals.map(({ id, targetDate }) => [id, targetDate])).toEqual([
+      [1, "2027-04-20"],
+      [2, MAY],
+      [3, MAY],
+    ]);
+  });
+
+  const LAST_YEAR = "2026-12-20";
+  const DROPPED_LAST_YEAR = new Date(2026, 11, 20, 9, 0).toISOString();
+  const FEBRUARY = new Date(2027, 1, 1, 9, 0);
+
+  it.each<[string, string, Partial<Goal>, GoalDateChange[]]>([
+    ["leaves out", "achieved before it", { achievedOn: LAST_YEAR }, []],
+    ["leaves out", "missed before it", { targetDate: NOVEMBER }, []],
+    ["leaves out", "dropped before it", { droppedAt: DROPPED_LAST_YEAR }, []],
+    ["leaves out", "due on the day before it", { targetDate: "2026-12-31" }, []],
+    [
+      "leaves out",
+      "missed before it, then moved and put back",
+      { targetDate: NOVEMBER },
+      [change(FEBRUARY, NOVEMBER, JUNE), change(NOW, JUNE, NOVEMBER)],
+    ],
+    [
+      "has",
+      "missed before it and achieved in it",
+      { targetDate: NOVEMBER, achievedOn: "2027-02-01" },
+      [],
+    ],
+    [
+      "has",
+      "missed before it and dropped in it",
+      { targetDate: NOVEMBER, droppedAt: FEBRUARY.toISOString() },
+      [],
+    ],
+    [
+      "has",
+      "achieved before it and dropped in it",
+      { achievedOn: LAST_YEAR, droppedAt: FEBRUARY.toISOString() },
+      [],
+    ],
+    [
+      "has",
+      "dropped before it and moved in it",
+      { droppedAt: DROPPED_LAST_YEAR, targetDate: JULY },
+      [change(FEBRUARY, JUNE, JULY)],
+    ],
+    [
+      "has",
+      "missed before it and moved to a day that is still past",
+      { targetDate: "2027-01-15" },
+      [change(FEBRUARY, NOVEMBER, "2027-01-15")],
+    ],
+    ["has", "active as it began", {}, []],
+  ])("%s a goal %s", (verb, _what, fields, dateChanges) => {
+    const found = [{ goal: { ...GOAL, ...fields }, dateChanges }];
+
+    const ids = quarterlyContent(QUARTER, found, NOW).goals.map(({ id }) => id);
+    expect(ids).toEqual(verb === "has" ? [1] : []);
+  });
+
+  const LAST_DAY = "2027-03-31";
+  const LAST_MINUTE = new Date(2027, 2, 31, 23, 59);
+  const MIDNIGHT = new Date(2027, 3, 1, 0, 0);
+
+  it.each<[string, Partial<Goal>, Date, string, string | null]>([
+    ["due on its last day, that day", { targetDate: LAST_DAY }, LAST_MINUTE, "active", null],
+    ["due on its last day, from midnight", { targetDate: LAST_DAY }, MIDNIGHT, "missed", LAST_DAY],
+    [
+      "due just after it, days later",
+      { targetDate: "2027-04-02" },
+      new Date(2027, 3, 10, 9, 0),
+      "active",
+      null,
+    ],
+    [
+      "dropped in its last minute",
+      { droppedAt: LAST_MINUTE.toISOString() },
+      NEXT_MORNING,
+      "dropped",
+      LAST_DAY,
+    ],
+    [
+      "dropped at midnight after it",
+      { droppedAt: MIDNIGHT.toISOString() },
+      NEXT_MORNING,
+      "active",
+      null,
+    ],
+  ])("judges a goal as the quarter ended: %s", (_what, fields, now, status, endedOn) => {
+    const found = [{ goal: { ...GOAL, ...fields }, dateChanges: [] }];
+
+    expect(quarterlyContent(QUARTER, found, now).goals).toEqual([
+      expect.objectContaining({ id: 1, status, endedOn }),
     ]);
   });
 });

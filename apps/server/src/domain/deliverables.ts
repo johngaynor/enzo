@@ -14,6 +14,7 @@ import {
   type Period,
   type WeeklySnapshotContent,
 } from "@enzo/shared";
+import { dateAtStartOf } from "./dateChanges.ts";
 import { ConflictError } from "./errors.ts";
 
 type Slip = WeeklySnapshotContent["deliverablesSlipped"][number];
@@ -75,15 +76,13 @@ export function slipOf(
   today: Day,
 ): Slip | undefined {
   const { id, title, dueDate, finishedOn } = deliverable;
-  const changes = dateChanges.map(({ oldDate, newDate, changedAt }) => ({
+  const changes = dateChanges.map(({ newDate, changedAt }) => ({
     day: dayOf(new Date(changedAt)),
-    oldDate,
     newDate,
   }));
 
+  const dueAtStartOf = (day: Day): Day => dateAtStartOf(day, dateChanges, dueDate);
   // Days written as YYYY-MM-DD sort as text.
-  const dueAtStartOf = (day: Day): Day =>
-    changes.findLast((change) => change.day < day)?.newDate ?? changes[0]?.oldDate ?? dueDate;
   const isOverdueOn = (day: Day): boolean => {
     if (finishedOn !== null && finishedOn < day) {
       return false;

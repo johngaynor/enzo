@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   deliverableDateChanges,
   deliverables,
+  goalDateChanges,
   goals,
   snapshots,
   taskMoves,
@@ -29,6 +30,13 @@ async function readDaily(app: FastifyInstance, day: string) {
 /** What GET /api/snapshots/weekly/:day answers for a week that has a snapshot. */
 async function readWeekly(app: FastifyInstance, day: string) {
   const response = await app.inject({ method: "GET", url: `/api/snapshots/weekly/${day}` });
+  expect(response.statusCode).toBe(200);
+  return response.json();
+}
+
+/** What GET /api/snapshots/quarterly/:day answers for a quarter that has a snapshot. */
+async function readQuarterly(app: FastifyInstance, day: string) {
+  const response = await app.inject({ method: "GET", url: `/api/snapshots/quarterly/${day}` });
   expect(response.statusCode).toBe(200);
   return response.json();
 }
@@ -538,7 +546,211 @@ describe("GET /api/snapshots/weekly/:day", () => {
   });
 });
 
-it.each(["daily", "weekly"])(
+describe("GET /api/snapshots/quarterly/:day", () => {
+  const LAST_DAY = "2027-03-31";
+  const LAST_MINUTE = new Date(2027, 3, 1, 11, 59);
+  const FREEZES_AT = new Date(2027, 3, 1, 12, 0);
+
+  it.each([
+    ["the quarter in progress by its first day", "2027-01-01", NINE],
+    ["the quarter in progress by its last day", LAST_DAY, NINE],
+    ["last quarter in the last minute before it freezes", LAST_DAY, LAST_MINUTE],
+  ])("gives %s", async (_what, day, now) => {
+    const { app } = await buildTestApp({ now: () => now });
+
+    expect(await readQuarterly(app, day)).toEqual({
+      kind: "quarterly",
+      periodStart: "2027-01-01",
+      isFrozen: false,
+      freezesAt: FREEZES_AT.toISOString(),
+      content: {
+        counts: { achieved: 0, missed: 0, dropped: 0, active: 0, changed: 0 },
+        goals: [],
+      },
+    });
+    await app.close();
+  });
+
+  it("gives how each goal stands so far, by target date and then id", async () => {
+    const { app, db } = await buildTestApp({ now: () => NINE });
+    db.insert(goals)
+      .values([
+        { id: 1, title: "Run a marathon", targetDate: "2027-09-01" },
+        { id: 5, title: "Read ten books", targetDate: "2027-06-01" },
+        { id: 2, title: "Speak Spanish", targetDate: "2027-06-01" },
+        { id: 3, title: "Swim 1 km", targetDate: "2027-03-05" },
+        { id: 4, title: "Bake bread", targetDate: "2027-03-20", achievedOn: "2027-02-10" },
+        { id: 6, title: "Play a song", targetDate: "2027-07-15" },
+      ])
+      .run();
+    // The newer change has the lower id.
+    db.insert(goalDateChanges)
+      .values([
+        {
+          goalId: 6,
+          oldDate: "2027-05-15",
+          newDate: "2027-07-15",
+          changedAt: new Date(2027, 2, 10, 8, 0).toISOString(),
+        },
+        {
+          goalId: 6,
+          oldDate: "2027-04-15",
+          newDate: "2027-05-15",
+          changedAt: new Date(2027, 2, 1, 8, 0).toISOString(),
+        },
+      ])
+      .run();
+    const dropped = await app.inject({ method: "POST", url: "/api/goals/2/drop" });
+    expect(dropped.statusCode).toBe(200);
+    const moved = await app.inject({
+      method: "PATCH",
+      url: "/api/goals/1",
+      payload: { targetDate: "2027-10-01" },
+    });
+    expect(moved.statusCode).toBe(200);
+
+    expect((await readQuarterly(app, TODAY)).content).toEqual({
+      counts: { achieved: 1, missed: 1, dropped: 1, active: 3, changed: 2 },
+      goals: [
+        {
+          id: 3,
+          title: "Swim 1 km",
+          targetDate: "2027-03-05",
+          status: "missed",
+          endedOn: "2027-03-05",
+          targetDateChanged: null,
+        },
+        {
+          id: 4,
+          title: "Bake bread",
+          targetDate: "2027-03-20",
+          status: "achieved",
+          endedOn: "2027-02-10",
+          targetDateChanged: null,
+        },
+        {
+          id: 2,
+          title: "Speak Spanish",
+          targetDate: "2027-06-01",
+          status: "dropped",
+          endedOn: TODAY,
+          targetDateChanged: null,
+        },
+        {
+          id: 5,
+          title: "Read ten books",
+          targetDate: "2027-06-01",
+          status: "active",
+          endedOn: null,
+          targetDateChanged: null,
+        },
+        {
+          id: 6,
+          title: "Play a song",
+          targetDate: "2027-07-15",
+          status: "active",
+          endedOn: null,
+          targetDateChanged: { from: "2027-04-15", to: "2027-07-15" },
+        },
+        {
+          id: 1,
+          title: "Run a marathon",
+          targetDate: "2027-10-01",
+          status: "active",
+          endedOn: null,
+          targetDateChanged: { from: "2027-09-01", to: "2027-10-01" },
+        },
+      ],
+    });
+    await app.close();
+  });
+
+  it.each<[string, "PATCH" | "POST", string, object?]>([
+    ["achieving a missed one", "POST", "deliverables/1/finish"],
+    ["dropping an active one", "POST", "goals/2/drop"],
+    ["moving a missed one", "PATCH", "goals/1", { targetDate: "2027-08-01" }],
+    ["moving one that was moved already", "PATCH", "goals/3", { targetDate: "2027-09-01" }],
+  ])(
+    "keeps the goals of last quarter as they were at its end: %s",
+    async (_what, method, path, payload) => {
+      const { app, db } = await buildTestApp({ now: () => LAST_MINUTE });
+      db.insert(goals)
+        .values([
+          { id: 1, title: "Run a marathon", targetDate: LAST_DAY },
+          { id: 2, title: "Speak Spanish", targetDate: "2027-06-01" },
+          { id: 3, title: "Play a song", targetDate: "2027-07-01" },
+        ])
+        .run();
+      db.insert(deliverables)
+        .values({ id: 1, goalId: 1, title, startDate: "2027-03-01", dueDate: "2027-03-20" })
+        .run();
+      db.insert(goalDateChanges)
+        .values({
+          goalId: 3,
+          oldDate: "2027-05-01",
+          newDate: "2027-07-01",
+          changedAt: NINE.toISOString(),
+        })
+        .run();
+      const content = {
+        counts: { achieved: 0, missed: 1, dropped: 0, active: 2, changed: 1 },
+        goals: [
+          {
+            id: 1,
+            title: "Run a marathon",
+            targetDate: LAST_DAY,
+            status: "missed",
+            endedOn: LAST_DAY,
+            targetDateChanged: null,
+          },
+          {
+            id: 2,
+            title: "Speak Spanish",
+            targetDate: "2027-06-01",
+            status: "active",
+            endedOn: null,
+            targetDateChanged: null,
+          },
+          {
+            id: 3,
+            title: "Play a song",
+            targetDate: "2027-07-01",
+            status: "active",
+            endedOn: null,
+            targetDateChanged: { from: "2027-05-01", to: "2027-07-01" },
+          },
+        ],
+      };
+      expect((await readQuarterly(app, LAST_DAY)).content).toEqual(content);
+
+      const changed = await app.inject({ method, url: `/api/${path}`, payload });
+      expect(changed.statusCode).toBe(200);
+
+      expect((await readQuarterly(app, LAST_DAY)).content).toEqual(content);
+      await app.close();
+    },
+  );
+
+  it.each([
+    ["next quarter", "2027-04-01", NINE],
+    ["last quarter from noon on the first day of this one", LAST_DAY, FREEZES_AT],
+    ["the quarter before last", "2026-12-31", LAST_MINUTE],
+    ["the first quarter there is", "0000-01-01", NINE],
+    ["the last quarter there is", "9999-12-31", NINE],
+  ])("has no snapshot of %s", async (_what, day, now) => {
+    const { app } = await buildTestApp({ now: () => now });
+    const response = await app.inject({ method: "GET", url: `/api/snapshots/quarterly/${day}` });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({
+      error: "There is no snapshot of that quarter.",
+      code: "not_found",
+    });
+    await app.close();
+  });
+});
+
+it.each(["daily", "weekly", "quarterly"])(
   "GET /api/snapshots/%s/:day refuses a day that isn't real",
   async (kind) => {
     const { app } = await buildTestApp();

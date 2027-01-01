@@ -6,17 +6,24 @@ import {
   daysIn,
   isDayOpen,
   type Period,
+  type QuarterlySnapshotContent,
   type WeeklySnapshotContent,
   WeeklySnapshotContentSchema,
 } from "@enzo/shared";
 import { and, desc, eq, max, min } from "drizzle-orm";
 import { slipOf } from "../domain/deliverables.ts";
-import { dailyContent, deliverablesNamedIn, weeklyContent } from "../domain/snapshots.ts";
+import {
+  dailyContent,
+  deliverablesNamedIn,
+  quarterlyContent,
+  weeklyContent,
+} from "../domain/snapshots.ts";
 import {
   listDeliverablesFinishedOn,
   listDeliverablesWithDateChanges,
   listDeliverableTitles,
 } from "./deliverables.ts";
+import { listGoalsWithDateChanges } from "./goals.ts";
 import type { Queryable } from "./open.ts";
 import { deliverables, snapshots, taskMoves, tasks } from "./schema.ts";
 import { listTasksLinkedTo } from "./tasks.ts";
@@ -127,6 +134,18 @@ export function readWeeklyContent(db: Queryable, week: Period, now: Date): Weekl
     ({ deliverable, dateChanges }) => slipOf(deliverable, dateChanges, week, today) ?? [],
   );
   return weeklyContent(found, listDeliverableTitles(db, [...ids]), slipped);
+}
+
+/**
+ * What the quarterly snapshot of a quarter shows at `now`, worked out from the goals as
+ * they are now and the changes of their target dates.
+ */
+export function readQuarterlyContent(
+  db: Queryable,
+  quarter: Period,
+  now: Date,
+): QuarterlySnapshotContent {
+  return quarterlyContent(quarter, listGoalsWithDateChanges(db), now);
 }
 
 /** Saves the snapshot of a day or a week. The database refuses a second one of the same period. */
