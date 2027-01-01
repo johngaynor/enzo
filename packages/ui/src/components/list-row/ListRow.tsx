@@ -1,0 +1,79 @@
+import { cva } from "class-variance-authority";
+import type { ComponentProps, ReactNode } from "react";
+import { cn } from "../../lib/cn.ts";
+
+export type ListProps = ComponentProps<"ul">;
+
+/** Holds `ListRow`s, with a hairline above the first and between them. */
+export function List({ className, ...props }: ListProps) {
+  return <ul data-slot="list" className={cn("divide-y border-t", className)} {...props} />;
+}
+
+/**
+ * The title's two looks. They don't go through `cn`, which takes `text-ui` for
+ * a colour and drops it when a text colour follows.
+ */
+const titleVariants = cva("text-ui wrap-anywhere", {
+  variants: {
+    finished: {
+      false: "font-medium text-foreground",
+      true: "font-normal text-muted-foreground",
+    },
+  },
+});
+
+export type ListRowProps = Omit<ComponentProps<"li">, "title" | "children"> & {
+  /** The thing's name, as text or a link. */
+  title: ReactNode;
+  /** One line of context under the title, or a `ProgressBar`. */
+  detail?: ReactNode;
+  /** What stands before the title, such as a drag handle and a checkbox. */
+  before?: ReactNode;
+  /** What stands after the title, such as a button. */
+  after?: ReactNode;
+  /** Mutes the title. */
+  finished?: boolean;
+};
+
+/** One thing in a `List`. Its height follows `data-density`. */
+export function ListRow({
+  className,
+  title,
+  detail,
+  before,
+  after,
+  finished = false,
+  ...props
+}: ListRowProps) {
+  return (
+    <li
+      data-slot="list-row"
+      className={cn(
+        "flex min-h-(--row-h) items-center gap-2 px-3 py-1 md:gap-3 md:px-4 md:py-1.5",
+        className,
+      )}
+      {...props}
+    >
+      {before ? (
+        <div data-slot="list-row-before" className="flex shrink-0 items-center gap-2 md:gap-3">
+          {before}
+        </div>
+      ) : null}
+      <div data-slot="list-row-main" className="flex min-w-0 flex-1 flex-col">
+        <div data-slot="list-row-title" className={titleVariants({ finished })}>
+          {title}
+        </div>
+        {detail ? (
+          <div data-slot="list-row-detail" className="text-xs text-muted-foreground">
+            {detail}
+          </div>
+        ) : null}
+      </div>
+      {after ? (
+        <div data-slot="list-row-after" className="flex shrink-0 items-center gap-2 md:gap-3">
+          {after}
+        </div>
+      ) : null}
+    </li>
+  );
+}

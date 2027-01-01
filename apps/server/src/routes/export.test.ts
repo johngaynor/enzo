@@ -1,0 +1,234 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { runMigrations } from "../db/migrate.ts";
+import { type Db, openDatabase } from "../db/open.ts";
+import { buildTestApp, TEST_NOW } from "../testApp.ts";
+
+const MOMENT = "2027-03-10T09:00:00.123Z";
+
+/** Adds made-up rows to every table, with SQL, since only db/ may import Drizzle. */
+function addRowsToEveryTable(db: Db): void {
+  const at = Date.parse(MOMENT);
+  const add = (sql: string, ...values: unknown[]) => db.$client.prepare(sql).run(...values);
+
+  add(
+    "insert into goals (title, why, target_date, dropped_at, achieved_on) values (?, ?, ?, ?, ?)",
+    ...["Run a marathon", "To feel strong", "2027-10-17", at, "2027-10-16"],
+  );
+  add("insert into goals (title, target_date) values (?, ?)", "Learn to sail", "2027-08-01");
+  add(
+    "insert into goal_date_changes (goal_id, old_date, new_date, changed_at) values (?, ?, ?, ?)",
+    ...[1, "2027-10-10", "2027-10-17", at],
+  );
+  add(
+    "insert into deliverables (goal_id, title, start_date, due_date, finished_on, notes) values (?, ?, ?, ?, ?, ?)",
+    ...[1, "Finish a 10 km race", "2027-03-01", "2027-04-30", "2027-04-28", "By the river"],
+  );
+  add(
+    "insert into deliverable_date_changes (deliverable_id, old_date, new_date, changed_at) values (?, ?, ?, ?)",
+    ...[1, "2027-04-23", "2027-04-30", at],
+  );
+  add(
+    "insert into tasks (title, day, deliverable_id, done_on, position) values (?, ?, ?, ?, ?)",
+    ...["Run 5 km", "2027-03-10", 1, "2027-03-10", 3],
+  );
+  add(
+    "insert into task_moves (task_id, from_day, to_day, reason, moved_at) values (?, ?, ?, ?, ?)",
+    ...[1, "2027-03-09", "2027-03-10", "carry_over", at],
+  );
+  add(
+    "insert into snapshots (kind, period_start, frozen_at, content) values (?, ?, ?, ?)",
+    ...["weekly", "2027-03-08", at, '{"goals":[{"id":1,"title":"Run a marathon"}],"note":null}'],
+  );
+  add("insert into settings (name, value) values (?, ?)", "week-starts-on", "monday");
+  add("insert into app_meta (key, value) values (?, ?)", "carried-over-through", "2027-03-09");
+}
+
+function camelCase(name: string): string {
+  return name.replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase());
+}
+
+/**
+ * What the database has and the export lacks: a table, a column as
+ * `table.column`, or a table with no row, since its columns can't be checked.
+ * The response schema drops what it doesn't name without a word, so this asks
+ * the database itself. A new table needs a row in `addRowsToEveryTable`.
+ */
+function missingFromExport(db: Db, body: Record<string, Record<string, unknown>[]>): string[] {
+  const tables = db.$client
+    .prepare("select name from sqlite_master where type = 'table'")
+    .pluck()
+    .all() as string[];
+
+  return tables
+    .filter((table) => !table.startsWith("sqlite_") && table !== "__drizzle_migrations")
+    .flatMap((table) => {
+      const list = camelCase(table);
+      const rows = body[list];
+      if (!rows) {
+        return [list];
+      }
+      if (rows.length === 0) {
+        return [`${list} has no row`];
+      }
+      const columns = db.$client.pragma(`table_info(${table})`) as { name: string }[];
+      return columns
+        .map((column) => camelCase(column.name))
+        .filter((column) => !rows.every((row) => Object.hasOwn(row, column)))
+        .map((column) => `${list}.${column}`);
+    })
+    .sort();
+}
+
+describe("GET /api/export", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("is a file named for the local date", async () => {
+    // Half past midnight in Auckland is still the day before in UTC.
+    vi.stubEnv("TZ", "Pacific/Auckland");
+    const now = new Date(2027, 2, 10, 0, 30);
+    expect(now.toISOString()).toMatch(/^2027-03-09/);
+
+    const { app } = await buildTestApp({ now: () => now });
+    const response = await app.inject({ method: "GET", url: "/api/export" });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toMatch(/^application\/json/);
+    expect(response.headers["content-disposition"]).toBe(
+      'attachment; filename="enzo-export-2027-03-10.json"',
+    );
+    await app.close();
+  });
+
+  it("holds every row and column of every table", async () => {
+    const db = openDatabase(join(mkdtempSync(join(tmpdir(), "enzo-export-")), "enzo.db"));
+    runMigrations(db);
+    addRowsToEveryTable(db);
+    const { app } = await buildTestApp({ db });
+    const body = (await app.inject({ method: "GET", url: "/api/export" })).json();
+
+    expect(body).toEqual({
+      exportedAt: TEST_NOW.toISOString(),
+      goals: [
+        {
+          id: 1,
+          title: "Run a marathon",
+          why: "To feel strong",
+          targetDate: "2027-10-17",
+          droppedAt: MOMENT,
+          achievedOn: "2027-10-16",
+        },
+        {
+          id: 2,
+          title: "Learn to sail",
+          why: null,
+          targetDate: "2027-08-01",
+          droppedAt: null,
+          achievedOn: null,
+        },
+      ],
+      goalDateChanges: [
+        { id: 1, goalId: 1, oldDate: "2027-10-10", newDate: "2027-10-17", changedAt: MOMENT },
+      ],
+      deliverables: [
+        {
+          id: 1,
+          goalId: 1,
+          title: "Finish a 10 km race",
+          startDate: "2027-03-01",
+          dueDate: "2027-04-30",
+          finishedOn: "2027-04-28",
+          notes: "By the river",
+        },
+      ],
+      deliverableDateChanges: [
+        {
+          id: 1,
+          deliverableId: 1,
+          oldDate: "2027-04-23",
+          newDate: "2027-04-30",
+          changedAt: MOMENT,
+        },
+      ],
+      tasks: [
+        {
+          id: 1,
+          title: "Run 5 km",
+          day: "2027-03-10",
+          deliverableId: 1,
+          doneOn: "2027-03-10",
+          position: 3,
+        },
+      ],
+      taskMoves: [
+        {
+          id: 1,
+          taskId: 1,
+          fromDay: "2027-03-09",
+          toDay: "2027-03-10",
+          reason: "carry_over",
+          movedAt: MOMENT,
+        },
+      ],
+      snapshots: [
+        {
+          id: 1,
+          kind: "weekly",
+          periodStart: "2027-03-08",
+          frozenAt: MOMENT,
+          content: { goals: [{ id: 1, title: "Run a marathon" }], note: null },
+        },
+      ],
+      settings: [{ name: "week-starts-on", value: "monday" }],
+      appMeta: [{ key: "carried-over-through", value: "2027-03-09" }],
+    });
+    expect(missingFromExport(db, body)).toEqual([]);
+    await app.close();
+  });
+
+  it("holds an empty list for a table with no rows", async () => {
+    const { app, db } = await buildTestApp();
+    const body = (await app.inject({ method: "GET", url: "/api/export" })).json();
+
+    expect(body).toEqual({
+      exportedAt: TEST_NOW.toISOString(),
+      goals: [],
+      goalDateChanges: [],
+      deliverables: [],
+      deliverableDateChanges: [],
+      tasks: [],
+      taskMoves: [],
+      snapshots: [],
+      settings: [],
+      appMeta: [],
+    });
+    // The check on columns can't pass without a row to look at.
+    expect(missingFromExport(db, body)).toEqual([
+      "appMeta has no row",
+      "deliverableDateChanges has no row",
+      "deliverables has no row",
+      "goalDateChanges has no row",
+      "goals has no row",
+      "settings has no row",
+      "snapshots has no row",
+      "taskMoves has no row",
+      "tasks has no row",
+    ]);
+    await app.close();
+  });
+
+  it("is caught when it lacks a table or a column that the database has", async () => {
+    const { app, db } = await buildTestApp();
+    addRowsToEveryTable(db);
+    db.$client.exec("create table made_up_things (id integer primary key)");
+    db.$client.exec("alter table goals add column made_up_column text");
+    const body = (await app.inject({ method: "GET", url: "/api/export" })).json();
+
+    expect(missingFromExport(db, body)).toEqual(["goals.madeUpColumn", "madeUpThings"]);
+    await app.close();
+  });
+});
