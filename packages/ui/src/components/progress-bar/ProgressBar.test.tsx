@@ -9,8 +9,11 @@ function part(html: string, slot: string) {
   return { tag, text };
 }
 
-/** The whole class of the part with this `data-slot`. */
-const classOf = (html: string, slot: string) => part(html, slot).tag.match(/ class="([^"]*)"/)?.[1];
+/** The class names of the part with this `data-slot`, each whole, so that `bg-mark-muted` isn't `bg-mark`. */
+const classesOf = (html: string, slot: string) =>
+  part(html, slot)
+    .tag.match(/ class="([^"]*)"/)?.[1]
+    ?.split(" ") ?? [];
 
 describe("ProgressBar", () => {
   it.each([
@@ -45,7 +48,9 @@ describe("ProgressBar", () => {
       <ProgressBar done={2} total={5} label="Deliverables finished" />,
     );
     expect(html).not.toContain("progress-bar-target");
-    expect(classOf(html, "progress-bar-area")).toContain("min-w-12 flex-1");
+    expect(classesOf(html, "progress-bar-area")).toEqual(
+      expect.arrayContaining(["min-w-12", "flex-1"]),
+    );
   });
 
   it.each([
@@ -73,15 +78,19 @@ describe("ProgressBar", () => {
       expect(html).toMatch(
         /data-slot="progress-bar-indicator"[^>]*><\/div><\/div><span[^>]*data-slot="progress-bar-target"/,
       );
+      // What `left` is measured from.
+      expect(classesOf(html, "progress-bar-area")).toContain("relative");
 
       const plain = renderToStaticMarkup(
         <ProgressBar done={2} total={5} label="Deliverables finished" />,
       );
-      expect(classOf(html, "progress-bar-indicator")).toBe(
-        classOf(plain, "progress-bar-indicator"),
+      expect(classesOf(html, "progress-bar-indicator")).toEqual(
+        classesOf(plain, "progress-bar-indicator"),
       );
-      expect(classOf(html, "progress-bar-indicator")).toContain("bg-mark");
-      expect(classOf(html, "progress-bar-target")).toBe("absolute -inset-y-1 -ml-px w-0.5 bg-tick");
+      expect(classesOf(html, "progress-bar-indicator")).toContain("bg-mark");
+      expect(classesOf(html, "progress-bar-target").join(" ")).toBe(
+        "absolute -inset-y-1 -ml-px w-0.5 rounded-full bg-tick",
+      );
     },
   );
 

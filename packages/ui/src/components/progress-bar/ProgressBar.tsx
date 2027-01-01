@@ -66,7 +66,7 @@ export function ProgressBar({
           <span
             data-slot="progress-bar-target"
             aria-hidden="true"
-            className="absolute -inset-y-1 -ml-px w-0.5 bg-tick"
+            className="absolute -inset-y-1 -ml-px w-0.5 rounded-full bg-tick"
             style={{ left: `${(target * 100) / total}%` }}
           />
         )}
