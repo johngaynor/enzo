@@ -262,6 +262,11 @@ export function SortableList({ items, onReorder }: SortableListProps) {
                     size="icon"
                     className={cn(
                       "touch-none text-muted-foreground",
+                      // In the row it takes the room of its icon, and its target reaches past that.
+                      "mx-[calc((--spacing(4)-var(--control-h))/2)]",
+                      // A finger's target goes as far as the row's padding and the gap before the box.
+                      "pointer-coarse:-ml-3 pointer-coarse:-mr-2",
+                      "pointer-coarse:md:-ml-4 pointer-coarse:md:-mr-3",
                       own ? "cursor-grabbing" : "cursor-grab",
                     )}
                     {...handleProps(item)}

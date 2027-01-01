@@ -80,6 +80,22 @@ describe("SortableList", () => {
     expect(heard()).toBe("");
   });
 
+  it("keeps the handle's target whole, and takes back the room it needs beyond its icon", () => {
+    renderList();
+    expect([...handle(1).classList]).toEqual(
+      expect.arrayContaining([
+        "w-(--control-h)",
+        "mx-[calc((--spacing(4)-var(--control-h))/2)]",
+        // No further than the row's padding and the gap, so that it stays off the box's target.
+        "pointer-coarse:min-w-11",
+        "pointer-coarse:-ml-3",
+        "pointer-coarse:-mr-2",
+        "pointer-coarse:md:-ml-4",
+        "pointer-coarse:md:-mr-3",
+      ]),
+    );
+  });
+
   it.each(["mouse", "touch"])("moves a row with a %s, and gives the order once", (pointerType) => {
     const { onReorder } = renderList();
     const more = { pointerType };
