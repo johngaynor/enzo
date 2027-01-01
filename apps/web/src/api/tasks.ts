@@ -241,3 +241,15 @@ export function useMoveTask(options: TaskWriteOptions<TaskToMove> = {}) {
     },
   });
 }
+
+/** A task to delete, and the day whose list it is on, or `null` on the unplanned list. */
+export type TaskToDelete = { task: TaskWithHistory; day: Day | null };
+
+/** Deletes a task. Its list shows it until the server has answered and the lists are read again. */
+export function useDeleteTask(options: TaskWriteOptions<TaskToDelete, void> = {}) {
+  return useTaskWrite<TaskToDelete, void>({
+    ...options,
+    send: ({ task }) => sendJson(`/api/tasks/${task.id}`, z.void(), { method: "DELETE" }),
+    changes: () => [],
+  });
+}

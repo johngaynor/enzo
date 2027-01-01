@@ -761,17 +761,17 @@ describe("moving a task from Today", () => {
     {
       from: "Tasks",
       title: "Call the dentist",
-      items: ["Move to tomorrow", "Move to another day", "Move to unplanned"],
+      items: ["Move to tomorrow", "Move to another day", "Move to unplanned", "Delete task"],
     },
     {
       from: "Tasks, for a done one",
       title: "Run 6 miles",
-      items: ["Move to tomorrow", "Move to another day", "Move to unplanned"],
+      items: ["Move to tomorrow", "Move to another day", "Move to unplanned", "Delete task"],
     },
     {
       from: "Unplanned",
       title: "Renew the passport",
-      items: ["Plan for today", "Move to tomorrow", "Move to another day"],
+      items: ["Plan for today", "Move to tomorrow", "Move to another day", "Delete task"],
     },
   ])("has a menu in each row of $from", async ({ title, items }) => {
     const { user } = await openMoves([run, dentist], [passport]);
@@ -951,5 +951,109 @@ describe("moving a task from Today", () => {
     expect(texts("error-message")).toEqual(shown ? [says] : []);
     expect(texts("error-message", all("card")[0])).toEqual(shown ? [says] : []);
     expect(toasts()).toEqual([]);
+  });
+});
+
+/** Opens Today with two tasks in each card, to delete one of them. */
+async function openToDelete() {
+  const app = await openMoves([dentist, lesson], [passport, partner]);
+  return {
+    ...app,
+    /** Picks "Delete task" on a row, and gives the confirmation that it opens. */
+    askToDelete: async (title: string) => {
+      await app.pick(title, "Delete task");
+      return screen.findByRole("alertdialog", { name: "Delete this task?" });
+    },
+    closed: () => waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull()),
+    writes: () => app.server.requests.filter(({ method }) => method !== "GET"),
+  };
+}
+
+describe("deleting a task from Today", () => {
+  const before = {
+    Tasks: ["Call the dentist", "Spanish lesson 14"],
+    Unplanned: ["Renew the passport", "Find a Spanish conversation partner"],
+  };
+  const shown = () => ({ Tasks: titles(tasksCard()), Unplanned: titles(unplannedCard()) });
+
+  it("asks first, and sends nothing on Cancel or Escape", async () => {
+    const { user, askToDelete, closed, writes } = await openToDelete();
+
+    for (const leave of [() => user.click(button("Cancel")), () => user.keyboard("{Escape}")]) {
+      const question = await askToDelete("Call the dentist");
+      expect(texts("confirmation-text", question)).toEqual([
+        "Call the dentist will be deleted. Past snapshots do not change.",
+      ]);
+      await leave();
+      await closed();
+      expect(shown()).toEqual(before);
+      expect(writes()).toEqual([]);
+    }
+  });
+
+  it.each([
+    {
+      card: "Tasks" as const,
+      deleted: dentist,
+      left: { ...before, Tasks: ["Spanish lesson 14"] },
+      lists: taskLists([lesson], [passport, partner]),
+    },
+    {
+      card: "Unplanned" as const,
+      deleted: passport,
+      left: { ...before, Unplanned: ["Find a Spanish conversation partner"] },
+      lists: taskLists([dentist, lesson], [partner]),
+    },
+  ])("takes a row out of $card once the server has deleted its task", async (row) => {
+    const { deleted, left, lists } = row;
+    const { server, queryClient, user, askToDelete, closed, writes, settled } =
+      await openToDelete();
+    queryClient.setQueryData(goalQueries.list().queryKey, []);
+    const answer = held();
+    server.answers[`DELETE /api/tasks/${deleted.id}`] = answer.answer;
+    const deliverableReads = () =>
+      server.requests.filter(({ path }) => path === "/api/deliverables").length;
+
+    await askToDelete(deleted.title);
+    await user.click(button("Delete task"));
+    await closed();
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        { method: "DELETE", path: `/api/tasks/${deleted.id}`, search: "", body: undefined },
+      ]),
+    );
+    expect(shown()).toEqual(before);
+    expect(deliverableReads()).toBe(1);
+
+    server.answers["/api/tasks"] = lists;
+    answer.release(204);
+    await waitFor(() => expect(shown()).toEqual(left));
+    await settled();
+    expect(deliverableReads()).toBe(2);
+    expect(queryClient.getQueryState(goalQueries.list().queryKey)?.isInvalidated).toBe(true);
+    expect(writes()).toHaveLength(1);
+    expect(alerts()).toEqual([]);
+  });
+
+  it.each([
+    { name: "Tasks" as const, refused: dentist },
+    { name: "Unplanned" as const, refused: passport },
+  ])("keeps the row and says why in $name when the server refuses", async ({ name, refused }) => {
+    const { server, user, askToDelete, settled } = await openToDelete();
+    const refusal: ApiError = { error: "Something went wrong on the server.", code: "internal" };
+    server.answers[`DELETE /api/tasks/${refused.id}`] = Response.json(refusal, { status: 500 });
+
+    await askToDelete(refused.title);
+    await user.click(button("Delete task"));
+
+    const alert = await within(cardCalled(name)).findByRole("alert");
+    expect(alert.textContent).toBe(
+      `${refused.title} couldn't be deleted. Something went wrong on the server.`,
+    );
+    const [list] = all("list", cardCalled(name));
+    expect(list && alert.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await settled();
+    expect(alerts()).toHaveLength(1);
+    expect(shown()).toEqual(before);
   });
 });
