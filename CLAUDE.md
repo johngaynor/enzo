@@ -49,11 +49,11 @@ Imports go one way, from apps down to packages. `just lint` enforces this.
 - **Test data is made up.** Never put real personal data, passwords, tokens or keys in the repo.
 - **Enzo's data lives outside the repo.** Tests use a throwaway database of their own and never a fixed port, so that several cards can test at once. Test the server with `app.inject`, not a listening port.
 - **Tests pass their own clock.** Anything that depends on the time takes `now` as a value, so that midnight and noon can be tested.
-- **No git hooks.** hive doesn't run them. Formatting and lint are checked by `just lint` and by the pull request check.
+- **No git hooks.** hive doesn't run them. Formatting and lint are checked by `just test` and by the pull request check.
 - **Put a test beside the code it tests,** as `name.test.ts` or `name.test.tsx`.
 
 ## Tests
 
-`just test` installs the packages, checks the types, and runs every test. The test areas are `web`, `server`, `ui` and `shared`, one per package, as in `just test server shared`.
+`just test` installs the packages, checks formatting, lint rules and the import rules between packages, checks the types, and runs every test. A lint fault in any file fails it, whatever areas it is given. The test areas are `web`, `server`, `ui` and `shared`, one per package, as in `just test server shared`.
 
 `hive test --changed` picks the areas through `just changed`: a change in a package runs its own area and the areas of what imports it, and a change to a root file such as `package.json` runs them all. When you add a package, add it to `vitest.config.ts`, `scripts/changed.awk`, `biome.json` and this file together.
