@@ -48,3 +48,8 @@ commands:
   # Writes the next migration from `apps/server/src/db/schema.ts`. It opens no
   # database.
   - npm run db:generate --workspace @enzo/server
+
+# The apt packages that a rented machine installs before it runs the tests.
+# `npm ci` compiles `better-sqlite3` there, which needs `make`, a C++ compiler
+# and Python.
+test-packages: [build-essential, python3]
