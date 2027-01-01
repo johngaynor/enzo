@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { SettingRow } from "./SettingRow.tsx";
+import { SettingRow, SettingTime } from "./SettingRow.tsx";
 
 /** The classes of the part with this `data-slot`, or undefined when the part isn't there. */
 function classesOf(html: string, slot: string) {
@@ -46,6 +46,16 @@ describe("SettingRow", () => {
     expect(classesOf(html, "setting-row")).toContain("flex-wrap");
     expect(classesOf(html, "setting-row-text")).toEqual(
       expect.arrayContaining(["min-w-0", "grow", "basis-65", "wrap-anywhere"]),
+    );
+  });
+});
+
+describe("SettingTime", () => {
+  it("shows a moment small and muted, in the type of a timestamp", () => {
+    const html = renderToStaticMarkup(<SettingTime>Last backup Thu 14 Jan, 02:00</SettingTime>);
+    expect(html).toContain(">Last backup Thu 14 Jan, 02:00</span>");
+    expect(classesOf(html, "setting-time")).toEqual(
+      expect.arrayContaining(["font-mono", "text-xs", "font-normal", "text-muted-foreground"]),
     );
   });
 });

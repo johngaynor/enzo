@@ -1,7 +1,15 @@
-import type { ApiError, DayList, DayTask, DeliverableWithState } from "@enzo/shared";
+import {
+  type ApiError,
+  type DailySnapshot,
+  type DayList,
+  type DayTask,
+  type DeliverableWithState,
+  freezesAt,
+} from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { snapshotQueries } from "../api/snapshots.ts";
 import { type RenderAppOptions, renderApp, type StubRequest } from "../test/renderApp.tsx";
 
 const TODAY = "2027-03-10";
@@ -40,11 +48,43 @@ const at = (hours: number, minutes: number) => new Date(2027, 2, 10, hours, minu
 
 const list = (tasks: DayTask[], isOpen = true): DayList => ({ day: YESTERDAY, isOpen, tasks });
 
-async function openYesterday(answer: unknown, now: RenderAppOptions["now"] = at(9, 0)) {
+const snapshotPath = `/api/snapshots/daily/${YESTERDAY}`;
+
+/** Yesterday's daily snapshot, with made-up counts and only those, since the screen shows no more. */
+function snapshot(
+  counts: Partial<DailySnapshot["content"]["counts"]> = {},
+  isFrozen = false,
+): DailySnapshot {
+  return {
+    kind: "daily",
+    periodStart: YESTERDAY,
+    isFrozen,
+    freezesAt: freezesAt(YESTERDAY).toISOString(),
+    content: {
+      counts: {
+        planned: 0,
+        done: 0,
+        carriedOver: 0,
+        movedByHand: 0,
+        deliverablesFinished: 0,
+        ...counts,
+      },
+      tasks: [],
+      deliverablesFinished: [],
+    },
+  };
+}
+
+/** Opens the screen. Without an answer for the snapshot, the server has none. */
+async function openYesterday(
+  answer: unknown,
+  now: RenderAppOptions["now"] = at(9, 0),
+  snapshotAnswer?: unknown,
+) {
   const app = renderApp({
     path: "/yesterday",
     now,
-    answers: { [path]: answer, "/api/deliverables": [longRun] },
+    answers: { [path]: answer, "/api/deliverables": [longRun], [snapshotPath]: snapshotAnswer },
   });
   await screen.findByRole("heading", { level: 1, name: "Yesterday" });
   return {
@@ -242,6 +282,126 @@ describe("the Yesterday screen", () => {
     clock = at(12, 2);
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(asked()).toBe(3);
+  });
+
+  const sideTitle = "Tue 9 Mar so far";
+
+  const sideColumn = () => document.querySelector<HTMLElement>('[data-slot="columns"] > aside');
+
+  /** What the side card says, part by part. It is the one card in the side column. */
+  async function readSide() {
+    await screen.findByRole("heading", { level: 2, name: sideTitle });
+    const side = sideColumn();
+    expect(all("card", side ?? undefined)).toHaveLength(1);
+    return {
+      heading: side?.querySelector("h2")?.textContent,
+      mark: side?.querySelector('[data-slot="card-caption"]')?.textContent,
+      rows: [...(side?.querySelectorAll("li") ?? [])].map((row) =>
+        [...row.children].map((part) => part.textContent),
+      ),
+      under: side?.querySelector("ul + p")?.textContent,
+      // The cards of the main column.
+      main: all("card").filter((card) => !side?.contains(card)),
+    };
+  }
+
+  it("has the day's counts so far in the side column, and when the day freezes", async () => {
+    await openYesterday(
+      list([run]),
+      at(9, 0),
+      snapshot({ planned: 7, done: 3, carriedOver: 2, movedByHand: 1 }),
+    );
+
+    const { main, ...side } = await readSide();
+    expect(side).toEqual({
+      heading: sideTitle,
+      mark: "Not yet frozen",
+      rows: [
+        ["Tasks planned", "7"],
+        ["Tasks done", "3"],
+        ["Carried over to Wed 10 Mar", "2"],
+        ["Deliverables finished", "–"],
+      ],
+      under: "Freezes Wed 10 Mar, 12:00.",
+    });
+    expect(main.map((card) => card.querySelector("h2")?.textContent)).toEqual(["Tasks"]);
+  });
+
+  it("has the side card beside an empty list too, with a dash for each count", async () => {
+    await openYesterday(list([]), at(9, 0), snapshot());
+
+    const { main, rows } = await readSide();
+    expect(rows.map(([, count]) => count)).toEqual(["–", "–", "–", "–"]);
+    expect(main.map((card) => card.textContent)).toEqual(["No tasks planned for yesterday."]);
+  });
+
+  const snapshotKey = snapshotQueries.daily(YESTERDAY).queryKey;
+
+  it.each([
+    { name: "the list is frozen and the snapshot isn't yet", isOpen: false },
+    { name: "the snapshot is frozen and the list isn't yet", isOpen: true },
+  ])("has no side card once $name", async ({ isOpen }) => {
+    const { queryClient } = await openYesterday(
+      list([run], isOpen),
+      at(12, 0),
+      snapshot({ planned: 1 }, isOpen),
+    );
+    await waitFor(() => expect(queryClient.getQueryState(snapshotKey)?.status).toBe("success"));
+    await act(async () => {});
+
+    expect(sideColumn()).toBeNull();
+    if (isOpen) {
+      expect(texts("list-row-title")).toEqual(["Run 5 miles"]);
+    } else {
+      expectFrozen();
+    }
+  });
+
+  it.each([
+    { name: "loads", answer: () => new Promise(() => {}), status: "pending", fetch: "fetching" },
+    { name: "isn't there", answer: undefined, status: "success", fetch: "idle" },
+    { name: "fails", answer: 500, status: "error", fetch: "idle" },
+  ])("lists the tasks with no side card while the snapshot $name", async (row) => {
+    const { queryClient } = await openYesterday(list([run]), at(9, 0), row.answer);
+    await waitFor(() =>
+      expect(queryClient.getQueryState(snapshotKey)).toMatchObject({
+        status: row.status,
+        fetchStatus: row.fetch,
+      }),
+    );
+    await act(async () => {});
+
+    expect(texts("list-row-title")).toEqual(["Run 5 miles"]);
+    expect(sideColumn()).toBeNull();
+  });
+
+  it("drops the side card when the counts can't be read again, and keeps the tasks", async () => {
+    const { server, queryClient } = await openYesterday(
+      list([run]),
+      at(9, 0),
+      snapshot({ planned: 1 }),
+    );
+    await readSide();
+
+    server.answers[snapshotPath] = 500;
+    await act(() => queryClient.invalidateQueries());
+
+    await waitFor(() => expect(sideColumn()).toBeNull());
+    expect(texts("list-row-title")).toEqual(["Run 5 miles"]);
+  });
+
+  it("shows the unreachable screen when no answer comes for the counts", async () => {
+    renderApp({
+      path: "/yesterday",
+      now: at(9, 0),
+      answers: {
+        [path]: list([run]),
+        "/api/deliverables": [longRun],
+        [snapshotPath]: new TypeError("Failed to fetch"),
+      },
+    });
+
+    await screen.findByRole("heading", { level: 1, name: "Can't reach the Mac Studio" });
   });
 });
 

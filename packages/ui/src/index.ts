@@ -17,6 +17,11 @@ export {
   Confirmation,
   type ConfirmationProps,
 } from "./components/confirmation/Confirmation.tsx";
+export {
+  CountList,
+  type CountListCount,
+  type CountListProps,
+} from "./components/count-list/CountList.tsx";
 export { DatePicker, type DatePickerProps } from "./components/date-picker/DatePicker.tsx";
 export { DayBars, type DayBarsDay, type DayBarsProps } from "./components/day-bars/DayBars.tsx";
 export { Dialog, type DialogProps } from "./components/dialog/Dialog.tsx";
@@ -62,7 +67,12 @@ export {
 export { ProgressBar, type ProgressBarProps } from "./components/progress-bar/ProgressBar.tsx";
 export { QuickAdd, type QuickAddProps } from "./components/quick-add/QuickAdd.tsx";
 export { Select, type SelectProps } from "./components/select/Select.tsx";
-export { SettingRow, type SettingRowProps } from "./components/setting-row/SettingRow.tsx";
+export {
+  SettingRow,
+  type SettingRowProps,
+  SettingTime,
+  type SettingTimeProps,
+} from "./components/setting-row/SettingRow.tsx";
 export {
   SortableList,
   type SortableListItem,

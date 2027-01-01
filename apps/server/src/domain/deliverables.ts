@@ -63,6 +63,25 @@ export function refuseDueBeforeStart(
   }
 }
 
+/** The local day on which a due date was changed. */
+function dayChanged(change: DeliverableDateChange): Day {
+  return dayOf(new Date(change.changedAt));
+}
+
+/**
+ * The due date that a deliverable had as a day began. `dateChanges` has every change
+ * of it, oldest first, also those made on that day or later.
+ */
+export function dueDateAtStartOf(
+  deliverable: Pick<Deliverable, "dueDate">,
+  dateChanges: DeliverableDateChange[],
+  day: Day,
+): Day {
+  // Days written as YYYY-MM-DD sort as text.
+  const last = dateChanges.findLast((change) => dayChanged(change) < day);
+  return last?.newDate ?? dateChanges[0]?.oldDate ?? deliverable.dueDate;
+}
+
 /**
  * How a deliverable slipped in a week, up to `today`, or undefined when it didn't.
  * `dateChanges` has every change of its due date, oldest first, also those made
@@ -74,21 +93,16 @@ export function slipOf(
   week: Period,
   today: Day,
 ): Slip | undefined {
-  const { id, title, dueDate, finishedOn } = deliverable;
-  const changes = dateChanges.map(({ oldDate, newDate, changedAt }) => ({
-    day: dayOf(new Date(changedAt)),
-    oldDate,
-    newDate,
-  }));
-
-  // Days written as YYYY-MM-DD sort as text.
-  const dueAtStartOf = (day: Day): Day =>
-    changes.findLast((change) => change.day < day)?.newDate ?? changes[0]?.oldDate ?? dueDate;
+  const { id, title, finishedOn } = deliverable;
+  const dueAtStartOf = (day: Day): Day => dueDateAtStartOf(deliverable, dateChanges, day);
   const isOverdueOn = (day: Day): boolean => {
+    // Days written as YYYY-MM-DD sort as text.
     if (finishedOn !== null && finishedOn < day) {
       return false;
     }
-    const changedTo = changes.filter((change) => change.day === day).map(({ newDate }) => newDate);
+    const changedTo = dateChanges
+      .filter((change) => dayChanged(change) === day)
+      .map(({ newDate }) => newDate);
     return [dueAtStartOf(day), ...changedTo].some((due) => due < day);
   };
 
