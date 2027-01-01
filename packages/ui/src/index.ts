@@ -10,6 +10,12 @@ export { DatePicker, type DatePickerProps } from "./components/date-picker/DateP
 export { Dialog, type DialogProps } from "./components/dialog/Dialog.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
 export {
+  FrozenMark,
+  type FrozenMarkProps,
+  FrozenRecord,
+  type FrozenRecordProps,
+} from "./components/frozen-record/FrozenRecord.tsx";
+export {
   FullPageMessage,
   type FullPageMessageProps,
 } from "./components/full-page-message/FullPageMessage.tsx";
