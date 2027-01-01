@@ -1,4 +1,4 @@
-import { Camera, ChartNoAxesGantt, ListChecks, Settings2, Target } from "lucide-react";
+import { Camera, ChartNoAxesGantt, Clock, ListChecks, Settings2, Target } from "lucide-react";
 import type { ComponentProps } from "react";
 import type { GalleryEntry } from "../../gallery/entry.ts";
 import { PageLayout, type PageLayoutItem } from "./PageLayout.tsx";
@@ -21,6 +21,7 @@ const items: PageLayoutItem[] = [
     icon: <ChartNoAxesGantt />,
     link: <GalleryLink href="#timeline" />,
   },
+  { id: "work", label: "Work", icon: <Clock />, link: <GalleryLink href="#work" /> },
   {
     id: "snapshots",
     label: "Snapshots",

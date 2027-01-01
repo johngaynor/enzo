@@ -139,6 +139,10 @@ export {
   WeeklySnapshotSchema,
   type WeeklySnapshotWeeks,
   WeeklySnapshotWeeksSchema,
+  type WeeklySnapshotWork,
+  WeeklySnapshotWorkSchema,
+  type WorkSnapshot,
+  WorkSnapshotSchema,
 } from "./snapshots.ts";
 export {
   type CheckOffTask,

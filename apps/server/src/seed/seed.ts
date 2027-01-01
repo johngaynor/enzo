@@ -240,6 +240,13 @@ const WORK_HOURS: { from: [hour: number, minute: number]; to: [hour: number, min
   { from: [13, 15], to: [17, 0] },
 ];
 
+/** How long the one session that is still running has run. */
+const RUNNING_FOR_MINUTES = 75;
+
+/** How long ago the finished session before it began and ended. Both are today after 03:30. */
+const FINISHED_FROM_MINUTES_AGO = 210;
+const FINISHED_TO_MINUTES_AGO = 120;
+
 /**
  * How stressful work felt at the end of each past weekday, over and over from
  * the first one on. There are seven, so that a level isn't always on the same
@@ -398,6 +405,13 @@ export function seed(db: Db, now: Date): SeedCounts {
     for (const task of TASKS) {
       seedTask(tx, task, ids, now);
     }
+    const minutesAgo = (minutes: number) =>
+      new Date(now.getTime() - minutes * 60_000).toISOString();
+    addWorkSession(tx, {
+      startedAt: minutesAgo(FINISHED_FROM_MINUTES_AGO),
+      endedAt: minutesAgo(FINISHED_TO_MINUTES_AGO),
+    });
+    addWorkSession(tx, { startedAt: minutesAgo(RUNNING_FOR_MINUTES), endedAt: null });
     setSetting(tx, "show-carry-over-count", "on");
     for (const conversation of CONVERSATIONS) {
       seedConversation(tx, conversation, now);

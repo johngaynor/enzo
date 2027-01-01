@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { titleLink } from "../../lib/titleLink.ts";
-import { ListRow } from "./ListRow.tsx";
+import { ListRow, ListRowValue } from "./ListRow.tsx";
 
 /** The class of the part with this `data-slot`, or undefined when the part isn't there. */
 function classOf(html: string, slot: string) {
@@ -114,6 +114,16 @@ describe("ListRow", () => {
         "pointer-coarse:[&_a]:inline-flex",
         "pointer-coarse:[&_a]:min-h-11",
       ]),
+    );
+  });
+});
+
+describe("ListRowValue", () => {
+  it("keeps its figure on one line, at the right of a least width, so that those of several rows line up", () => {
+    const html = renderToStaticMarkup(<ListRowValue>3h 35m</ListRowValue>);
+    expect(html.replace(/<[^>]*>/g, "")).toBe("3h 35m");
+    expect(classOf(html, "list-row-value")?.split(" ")).toEqual(
+      expect.arrayContaining(["min-w-18", "text-right", "font-medium", "whitespace-nowrap"]),
     );
   });
 });

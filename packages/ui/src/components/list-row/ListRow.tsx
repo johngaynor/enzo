@@ -34,7 +34,7 @@ export type ListRowProps = Omit<ComponentProps<"li">, "title" | "children"> & {
   detail?: ReactNode;
   /** What stands before the title, such as a drag handle and a checkbox. */
   before?: ReactNode;
-  /** What stands after the title, such as a button. */
+  /** What stands after the title, such as a `ListRowValue` or a button. */
   after?: ReactNode;
   /** A control before `after` that the phone drops, so it must be in the row's menu too. */
   afterWide?: ReactNode;
@@ -99,5 +99,21 @@ export function ListRow({
         </div>
       ) : null}
     </li>
+  );
+}
+
+export type ListRowValueProps = ComponentProps<"span">;
+
+/**
+ * A short figure in the `after` of a `ListRow`, such as a length. Its least width
+ * keeps what stands before it in line from row to row, and a longer one still fits.
+ */
+export function ListRowValue({ className, ...props }: ListRowValueProps) {
+  return (
+    <span
+      data-slot="list-row-value"
+      className={cn("min-w-18 text-right font-medium whitespace-nowrap", className)}
+      {...props}
+    />
   );
 }

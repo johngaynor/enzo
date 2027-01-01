@@ -6,10 +6,15 @@ import {
   deliverables,
   goalDateChanges,
   goals,
+  hoursTargets,
   snapshots,
+  stressRatings,
   taskMoves,
   tasks,
+  workSessions,
+  workSnapshots,
 } from "../db/schema.ts";
+import { findPeriodSnapshot } from "../db/snapshots.ts";
 import { buildTestApp } from "../testApp.ts";
 
 const YESTERDAY = "2027-03-10";
@@ -19,6 +24,11 @@ const LATER = "2027-03-13";
 const NINE = new Date(2027, 2, 11, 9, 0);
 const NOON = new Date(2027, 2, 11, 12, 0);
 const title = "Run 5 km";
+const HOUR = 3_600_000;
+
+/** The ISO string of a local time in March 2027. */
+const at = (date: number, hour: number, minute = 0) =>
+  new Date(2027, 2, date, hour, minute).toISOString();
 
 /** What GET /api/snapshots/daily/:day answers for a day that has a snapshot. */
 async function readDaily(app: FastifyInstance, day: string) {
@@ -340,6 +350,15 @@ describe("GET /api/snapshots/weekly/:day", () => {
         content: { counts, tasks: [], deliverablesFinished: [] },
       })
       .run();
+    db.insert(workSessions)
+      .values([
+        { startedAt: at(8, 9), endedAt: at(8, 11) },
+        { startedAt: at(11, 8), endedAt: null },
+      ])
+      .run();
+    db.insert(stressRatings)
+      .values({ level: 4, ratedAt: at(10, 14), note: "Tired" })
+      .run();
 
     for (const day of ["2027-03-08", TODAY, "2027-03-14"]) {
       expect(await readWeekly(app, day)).toEqual({
@@ -361,6 +380,20 @@ describe("GET /api/snapshots/weekly/:day", () => {
           deliverablesFinished: [],
           deliverablesMovedForward: [],
           deliverablesSlipped: [],
+        },
+        work: {
+          days: [
+            { day: "2027-03-08", workedMs: 2 * HOUR },
+            { day: "2027-03-09", workedMs: 0 },
+            { day: YESTERDAY, workedMs: 0 },
+            { day: TODAY, workedMs: HOUR },
+            { day: TOMORROW, workedMs: 0 },
+            { day: LATER, workedMs: 0 },
+            { day: "2027-03-14", workedMs: 0 },
+          ],
+          workedMs: 3 * HOUR,
+          hoursTarget: null,
+          ratings: [{ level: 4, ratedAt: at(10, 14) }],
         },
       });
     }
@@ -1307,9 +1340,29 @@ describe("a frozen week", () => {
   const LAST_MINUTE = new Date(2027, 2, 15, 11, 59);
   const MONDAY_NOON = new Date(2027, 2, 15, 12, 0);
 
+  /** The work part of the week that `appWithLastWeek` makes. */
+  const WORK = {
+    days: [
+      { day: MONDAY, workedMs: 3.5 * HOUR },
+      { day: "2027-03-09", workedMs: 0 },
+      { day: YESTERDAY, workedMs: 0 },
+      { day: TODAY, workedMs: 0 },
+      { day: TOMORROW, workedMs: 0 },
+      { day: LATER, workedMs: 0 },
+      { day: SUNDAY, workedMs: 2 * HOUR },
+    ],
+    workedMs: 5.5 * HOUR,
+    hoursTarget: 36,
+    ratings: [
+      { level: 4, ratedAt: at(10, 14, 20) },
+      { level: 2, ratedAt: at(14, 17) },
+    ],
+  };
+
   /**
    * The app with a clock that can be set, and a week of work that has just ended. Each
-   * of its lists names the first deliverable, which was finished after its due date.
+   * of its lists names the first deliverable, which was finished after its due date. Its
+   * last session goes on into the next week, which has a rating and a target of its own.
    */
   async function appWithLastWeek() {
     let moment = LAST_MINUTE;
@@ -1334,20 +1387,42 @@ describe("a frozen week", () => {
         { id: 3, title: "Learn ten words", day: NEXT_MONDAY, position: 0, doneOn: NEXT_MONDAY },
       ])
       .run();
+    db.insert(workSessions)
+      .values([
+        { id: 1, startedAt: at(8, 9), endedAt: at(8, 12, 30) },
+        { id: 2, startedAt: at(14, 22), endedAt: at(15, 1, 30) },
+      ])
+      .run();
+    db.insert(hoursTargets)
+      .values([
+        { hoursPerWeek: 36, appliesFrom: MONDAY },
+        { hoursPerWeek: 40, appliesFrom: NEXT_MONDAY },
+      ])
+      .run();
+    db.insert(stressRatings)
+      .values([
+        { id: 1, level: 2, ratedAt: at(14, 17), note: null },
+        { id: 2, level: 4, ratedAt: at(10, 14, 20), note: "Three calls in a row" },
+        { id: 3, level: 5, ratedAt: at(15, 9), note: null },
+      ])
+      .run();
     const saved = () => db.select().from(snapshots).all();
     const savedWeeks = () => saved().filter(({ kind }) => kind === "weekly");
+    const savedWork = () => db.select().from(workSnapshots).all();
     const setClock = (to: Date) => {
       moment = to;
     };
-    return { app, saved, savedWeeks, setClock };
+    return { app, db, saved, savedWeeks, savedWork, setClock };
   }
 
   it.each([
     ["at noon", MONDAY_NOON],
     ["days late", new Date(2027, 2, 17, 9, 0)],
   ])("is given as it was saved, though no job ran: %s", async (_what, now) => {
-    const { app, savedWeeks, setClock } = await appWithLastWeek();
+    const { app, db, savedWeeks, savedWork, setClock } = await appWithLastWeek();
     const live = await readWeekly(app, SUNDAY);
+    expect(live.work).toEqual(WORK);
+    expect(savedWork()).toEqual([]);
     const run = { id: 1, title: "A 10 km run" };
     expect(live).toMatchObject({
       isFrozen: false,
@@ -1371,11 +1446,50 @@ describe("a frozen week", () => {
         content: live.content,
       }),
     ]);
+    // The work is in a row of its own, with no note, and the plans have nothing of it.
+    expect(savedWork()).toEqual([
+      {
+        id: 1,
+        kind: "weekly",
+        periodStart: MONDAY,
+        frozenAt: MONDAY_NOON.toISOString(),
+        content: WORK,
+      },
+    ]);
+    expect(findPeriodSnapshot(db, "weekly", MONDAY)).toEqual(live.content);
 
     const url = "/api/snapshots/weekly/2027-03-07";
     const before = await app.inject({ method: "GET", url });
     expect(before.statusCode).toBe(404);
     expect(before.json().error).toBe("There is no snapshot of that week.");
+    await app.close();
+  });
+
+  it("has no work part when its snapshot was saved with none", async () => {
+    const { app, db, setClock } = await appWithLastWeek();
+    setClock(MONDAY_NOON);
+    const frozen = await readWeekly(app, SUNDAY);
+    db.delete(workSnapshots).run();
+
+    expect(await readWeekly(app, SUNDAY)).toEqual({ ...frozen, work: null });
+    await app.close();
+  });
+
+  it("counts a session that still ran when it froze up to its last midnight, whenever that ends", async () => {
+    const { app, db, savedWork, setClock } = await appWithLastWeek();
+    db.delete(workSessions).run();
+    db.insert(workSessions)
+      .values({ startedAt: at(14, 21), endedAt: null })
+      .run();
+    setClock(MONDAY_NOON);
+
+    const ended = await app.inject({ method: "POST", url: "/api/work-sessions/clock-out" });
+    expect(ended.statusCode).toBe(200);
+
+    expect(savedWork()).toHaveLength(1);
+    const { work } = await readWeekly(app, SUNDAY);
+    expect(work.days[6]).toEqual({ day: SUNDAY, workedMs: 3 * HOUR });
+    expect(work.workedMs).toBe(3 * HOUR);
     await app.close();
   });
 
@@ -1448,10 +1562,17 @@ describe("a frozen week", () => {
     ["dropping a goal", "POST", "goals/1/drop"],
     ["restoring a goal", "POST", "goals/1/restore"],
     ["deleting a goal", "DELETE", "goals/1"],
+    ["adding a session", "POST", "work-sessions", { startedAt: at(9, 9), endedAt: at(9, 10) }],
+    ["editing a session", "PATCH", "work-sessions/1", { endedAt: at(8, 11) }],
+    ["deleting a session", "DELETE", "work-sessions/1"],
+    ["clocking in", "POST", "work-sessions/clock-in"],
+    ["rating stress", "POST", "stress-ratings", { level: 3 }],
+    ["editing a rating", "PATCH", "stress-ratings/1", { level: 5 }],
+    ["deleting a rating", "DELETE", "stress-ratings/1"],
   ])(
     "is saved before a change from noon, though no job ran, and stays as it was: %s",
     async (_what, method, path, payload) => {
-      const { app, savedWeeks, setClock } = await appWithLastWeek();
+      const { app, savedWeeks, savedWork, setClock } = await appWithLastWeek();
       const live = await readWeekly(app, SUNDAY);
       setClock(MONDAY_NOON);
 
@@ -1459,6 +1580,7 @@ describe("a frozen week", () => {
       expect(Math.floor(response.statusCode / 100)).toBe(2);
 
       expect(savedWeeks()).toHaveLength(1);
+      expect(savedWork()).toHaveLength(1);
       expect(await readWeekly(app, SUNDAY)).toEqual({ ...live, isFrozen: true });
       await app.close();
     },

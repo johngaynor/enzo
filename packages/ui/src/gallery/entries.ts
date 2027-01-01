@@ -41,6 +41,7 @@ import { tableGallery } from "../components/table/Table.gallery.tsx";
 import { tabsGallery } from "../components/tabs/Tabs.gallery.tsx";
 import { textAreaGallery } from "../components/text-area/TextArea.gallery.tsx";
 import { textFieldGallery } from "../components/text-field/TextField.gallery.tsx";
+import { timeClockGallery } from "../components/time-clock/TimeClock.gallery.tsx";
 import { timelineGallery } from "../components/timeline/Timeline.gallery.tsx";
 import { toastGallery } from "../components/toast/Toast.gallery.tsx";
 import { toolbarGallery } from "../components/toolbar/Toolbar.gallery.tsx";
@@ -70,6 +71,7 @@ export const entries: GalleryEntry[] = [
   timelineGallery,
   dayBarsGallery,
   figureGallery,
+  timeClockGallery,
   factListGallery,
   tableGallery,
   countListGallery,

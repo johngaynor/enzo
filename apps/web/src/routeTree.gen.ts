@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from "./routes/index.tsx";
 import { Route as SettingsRouteImport } from "./routes/settings.tsx";
 import { Route as SnapshotsRouteImport } from "./routes/snapshots.tsx";
 import { Route as TimelineRouteImport } from "./routes/timeline.tsx";
+import { Route as WorkRouteImport } from "./routes/work.tsx";
 import { Route as YesterdayRouteImport } from "./routes/yesterday.tsx";
 import { Route as ChatChar123ConversationIdChar125RouteImport } from "./routes/chat.{-$conversationId}.tsx";
 import { Route as DeliverablesDeliverableIdRouteImport } from "./routes/deliverables.$deliverableId.tsx";
@@ -37,6 +38,11 @@ const SnapshotsRoute = SnapshotsRouteImport.update({
 const TimelineRoute = TimelineRouteImport.update({
   id: "/timeline",
   path: "/timeline",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const WorkRoute = WorkRouteImport.update({
+  id: "/work",
+  path: "/work",
   getParentRoute: () => rootRouteImport,
 } as any);
 const YesterdayRoute = YesterdayRouteImport.update({
@@ -72,6 +78,7 @@ export interface FileRoutesByFullPath {
   "/settings": typeof SettingsRoute;
   "/snapshots": typeof SnapshotsRoute;
   "/timeline": typeof TimelineRoute;
+  "/work": typeof WorkRoute;
   "/yesterday": typeof YesterdayRoute;
   "/chat/{-$conversationId}": typeof ChatChar123ConversationIdChar125Route;
   "/deliverables/$deliverableId": typeof DeliverablesDeliverableIdRoute;
@@ -83,6 +90,7 @@ export interface FileRoutesByTo {
   "/settings": typeof SettingsRoute;
   "/snapshots": typeof SnapshotsRoute;
   "/timeline": typeof TimelineRoute;
+  "/work": typeof WorkRoute;
   "/yesterday": typeof YesterdayRoute;
   "/chat/{-$conversationId}": typeof ChatChar123ConversationIdChar125Route;
   "/deliverables/$deliverableId": typeof DeliverablesDeliverableIdRoute;
@@ -95,6 +103,7 @@ export interface FileRoutesById {
   "/settings": typeof SettingsRoute;
   "/snapshots": typeof SnapshotsRoute;
   "/timeline": typeof TimelineRoute;
+  "/work": typeof WorkRoute;
   "/yesterday": typeof YesterdayRoute;
   "/chat/{-$conversationId}": typeof ChatChar123ConversationIdChar125Route;
   "/deliverables/$deliverableId": typeof DeliverablesDeliverableIdRoute;
@@ -108,6 +117,7 @@ export interface FileRouteTypes {
     | "/settings"
     | "/snapshots"
     | "/timeline"
+    | "/work"
     | "/yesterday"
     | "/chat/{-$conversationId}"
     | "/deliverables/$deliverableId"
@@ -119,6 +129,7 @@ export interface FileRouteTypes {
     | "/settings"
     | "/snapshots"
     | "/timeline"
+    | "/work"
     | "/yesterday"
     | "/chat/{-$conversationId}"
     | "/deliverables/$deliverableId"
@@ -130,6 +141,7 @@ export interface FileRouteTypes {
     | "/settings"
     | "/snapshots"
     | "/timeline"
+    | "/work"
     | "/yesterday"
     | "/chat/{-$conversationId}"
     | "/deliverables/$deliverableId"
@@ -142,6 +154,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute;
   SnapshotsRoute: typeof SnapshotsRoute;
   TimelineRoute: typeof TimelineRoute;
+  WorkRoute: typeof WorkRoute;
   YesterdayRoute: typeof YesterdayRoute;
   ChatChar123ConversationIdChar125Route: typeof ChatChar123ConversationIdChar125Route;
   DeliverablesDeliverableIdRoute: typeof DeliverablesDeliverableIdRoute;
@@ -177,6 +190,13 @@ declare module "@tanstack/react-router" {
       path: "/timeline";
       fullPath: "/timeline";
       preLoaderRoute: typeof TimelineRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/work": {
+      id: "/work";
+      path: "/work";
+      fullPath: "/work";
+      preLoaderRoute: typeof WorkRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/yesterday": {
@@ -222,6 +242,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SnapshotsRoute: SnapshotsRoute,
   TimelineRoute: TimelineRoute,
+  WorkRoute: WorkRoute,
   YesterdayRoute: YesterdayRoute,
   ChatChar123ConversationIdChar125Route: ChatChar123ConversationIdChar125Route,
   DeliverablesDeliverableIdRoute: DeliverablesDeliverableIdRoute,

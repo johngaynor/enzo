@@ -179,13 +179,13 @@ describe("seed", () => {
     expect(missingFromSeed(db)).toEqual(["goals.made_up_column", "made_up_things has no row"]);
   });
 
-  it("works each past weekday, rates its stress, and changes the hours target once", () => {
+  it("works each past weekday, rates its stress, changes the hours target once, ends a session today, and is clocked in now", () => {
     const db = openTestDatabase();
     // A Thursday. The day 90 days before it is a Friday, and the one 30 days before it a Tuesday.
     seed(db, new Date(2027, 3, 1, 9, 0));
     const { workSessions, stressRatings, hoursTargets } = readEveryTable(db);
 
-    const sessions: { startedAt: string; endedAt: string }[] = [];
+    const sessions: { startedAt: string; endedAt: string | null }[] = [];
     const ratedAt: string[] = [];
     for (let offset = 0; offset < 120; offset += 1) {
       const at = (hour: number, minute: number) =>
@@ -197,6 +197,10 @@ describe("seed", () => {
         ratedAt.push(at(17, 0));
       }
     }
+    const today = (hour: number, minute: number) =>
+      new Date(2027, 3, 1, hour, minute).toISOString();
+    sessions.push({ startedAt: today(5, 30), endedAt: today(7, 0) });
+    sessions.push({ startedAt: today(7, 45), endedAt: null });
     expect(workSessions.map(({ startedAt, endedAt }) => ({ startedAt, endedAt }))).toEqual(
       sessions,
     );

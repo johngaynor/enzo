@@ -507,6 +507,7 @@ describe("the export", () => {
         content: { goals: [{ id: 1, title: "Run a half marathon" }], note: null },
       },
     ],
+    workSnapshots: [],
     conversations: [{ id: 1, startedAt: MOMENT }],
     conversationMessages: [
       {

@@ -53,6 +53,6 @@ declare module "@tanstack/react-router" {
   }
   interface StaticDataRouteOption {
     /** The item of the navigation that the route's screen belongs to, which `RootLayout` marks. */
-    navigationItem?: "today" | "goals" | "timeline" | "snapshots" | "chat" | "settings";
+    navigationItem?: "today" | "goals" | "timeline" | "work" | "snapshots" | "chat" | "settings";
   }
 }

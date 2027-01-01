@@ -33,6 +33,7 @@ import {
   touchesDay,
   workedInWeek,
 } from "../domain/workSessions.ts";
+import { runCatchUp } from "../jobs/catchUp.ts";
 import { WeekParams } from "./weekParams.ts";
 
 export type WorkSessionRouteOptions = {
@@ -55,8 +56,9 @@ function sessionOrRefuse(db: Queryable, id: number): WorkSession {
  * the running one, add a finished session by hand, list the sessions that touch a
  * day, each with its real start and end, edit the start or the end of one, and
  * delete one, both finished or running. A session can be added, edited or deleted
- * also on a day that is frozen. No route catches up on what is due first, since
- * sessions are part of neither carry-over nor any snapshot.
+ * also on a day that is frozen. Every route that changes one first catches up on
+ * what is due, outside its own transaction, so that a change can't get into the
+ * snapshot of a week that is frozen, which holds the hours.
  *
  * GET /week/:day takes any day of a week, also one to come. It gives the week's
  * Monday and Sunday, the time worked on each of its days, the total, and the
@@ -74,6 +76,7 @@ export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> =
     { schema: { response: { 201: WorkSessionSchema } } },
     async (_request, reply) => {
       const moment = now();
+      runCatchUp(db, moment);
       reply.code(201);
       return inTransaction(db, (tx) => {
         refuseSecondClockIn(findRunningWorkSession(tx));
@@ -87,6 +90,7 @@ export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> =
     { schema: { body: NewWorkSessionSchema, response: { 201: WorkSessionSchema } } },
     async (request, reply) => {
       const moment = now();
+      runCatchUp(db, moment);
       refuseInFuture(request.body, moment);
       reply.code(201);
       return inTransaction(db, (tx) => {
@@ -98,6 +102,7 @@ export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> =
 
   app.post("/clock-out", { schema: { response: { 200: WorkSessionSchema } } }, async () => {
     const moment = now();
+    runCatchUp(db, moment);
     return inTransaction(db, (tx) => {
       const running = runningOrRefuse(findRunningWorkSession(tx));
       return saveWorkSessionEndedAt(tx, running.id, momentEnded(running, moment));
@@ -144,6 +149,7 @@ export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> =
     async (request) => {
       const moment = now();
       const edit = request.body;
+      runCatchUp(db, moment);
       return inTransaction(db, (tx) => {
         const session = sessionOrRefuse(tx, request.params.id);
         refuseSessionEdit(session, edit, listWorkSessions(tx), moment);
@@ -157,6 +163,7 @@ export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> =
     "/:id",
     { schema: { params: WorkSessionParams, response: { 204: z.undefined() } } },
     async (request, reply) => {
+      runCatchUp(db, now());
       inTransaction(db, (tx) => {
         const session = sessionOrRefuse(tx, request.params.id);
         deleteWorkSession(tx, session.id);
