@@ -111,3 +111,10 @@ export const DailySnapshotDaysSchema = z.object({
   days: z.array(DaySchema),
 });
 export type DailySnapshotDays = z.infer<typeof DailySnapshotDaysSchema>;
+
+/** What GET /api/snapshots/weekly answers. */
+export const WeeklySnapshotWeeksSchema = z.object({
+  /** The Monday of every week that has a frozen snapshot, newest first. */
+  weeks: z.array(DaySchema),
+});
+export type WeeklySnapshotWeeks = z.infer<typeof WeeklySnapshotWeeksSchema>;

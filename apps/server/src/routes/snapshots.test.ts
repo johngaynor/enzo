@@ -40,7 +40,14 @@ async function readDays(app: FastifyInstance) {
   return response.json();
 }
 
-/** A saved snapshot with made-up content, which the list doesn't read. */
+/** The Mondays that GET /api/snapshots/weekly answers. */
+async function readWeeks(app: FastifyInstance) {
+  const response = await app.inject({ method: "GET", url: "/api/snapshots/weekly" });
+  expect(response.statusCode).toBe(200);
+  return response.json();
+}
+
+/** A saved snapshot with made-up content, which the lists don't read. */
 function savedRow(periodStart: string, kind: "daily" | "weekly" | "monthly" | "quarterly") {
   return { kind, periodStart, frozenAt: NOON.toISOString(), content: {} };
 }
@@ -233,6 +240,47 @@ describe("GET /api/snapshots/daily/:day", () => {
       error: "There is no snapshot of that day.",
       code: "not_found",
     });
+    await app.close();
+  });
+});
+
+describe("GET /api/snapshots/weekly", () => {
+  it("lists the Monday of every week that has a weekly snapshot, newest first, and no other kind", async () => {
+    const { app, db } = await buildTestApp({ now: () => NINE });
+    db.insert(snapshots)
+      .values([
+        savedRow("2027-02-22", "weekly"),
+        savedRow("2027-03-01", "weekly"),
+        savedRow("2027-02-15", "weekly"),
+        savedRow("2027-03-09", "daily"),
+        savedRow("2027-02-01", "monthly"),
+        savedRow("2026-10-01", "quarterly"),
+      ])
+      .run();
+
+    expect(await readWeeks(app)).toEqual({ weeks: ["2027-03-01", "2027-02-22", "2027-02-15"] });
+    await app.close();
+  });
+
+  it("gives an empty list when no week has one", async () => {
+    const { app } = await buildTestApp({ now: () => NINE });
+
+    expect(await readWeeks(app)).toEqual({ weeks: [] });
+    await app.close();
+  });
+
+  it("leaves out a week that is open or to come, though it was saved", async () => {
+    const { app, db } = await buildTestApp({ now: () => new Date(2027, 2, 15, 11, 59, 59) });
+    db.insert(snapshots)
+      .values([
+        savedRow("2027-03-01", "weekly"),
+        savedRow("2027-03-08", "weekly"),
+        savedRow("2027-03-15", "weekly"),
+        savedRow("2027-03-22", "weekly"),
+      ])
+      .run();
+
+    expect(await readWeeks(app)).toEqual({ weeks: ["2027-03-01"] });
     await app.close();
   });
 });
@@ -720,6 +768,18 @@ describe("a frozen week", () => {
     const before = await app.inject({ method: "GET", url });
     expect(before.statusCode).toBe(404);
     expect(before.json().error).toBe("There is no snapshot of that week.");
+    await app.close();
+  });
+
+  it("is in the list of weeks from noon on Monday, though no job ran", async () => {
+    const { app, setClock } = await appWithLastWeek();
+    expect(await readWeeks(app)).toEqual({ weeks: [] });
+
+    setClock(MONDAY_NOON);
+    expect(await readWeeks(app)).toEqual({ weeks: [MONDAY] });
+
+    setClock(new Date(2027, 2, 29, 12, 0));
+    expect(await readWeeks(app)).toEqual({ weeks: ["2027-03-22", NEXT_MONDAY, MONDAY] });
     await app.close();
   });
 
