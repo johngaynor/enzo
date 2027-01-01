@@ -7,6 +7,7 @@ import {
   openingDay,
   showDay,
   showMonth,
+  weeksIn,
   weeksOf,
 } from "./days.ts";
 
@@ -97,6 +98,40 @@ describe("monthsIn", () => {
     },
   ])("gives the months from $from to $to", ({ from, to, months }) => {
     expect(monthsIn(from, to)).toEqual(months);
+  });
+});
+
+describe("weeksIn", () => {
+  it.each([
+    {
+      // From a Saturday to a Monday.
+      from: "2027-05-01",
+      to: "2027-05-31",
+      weeks: [
+        { start: "2027-05-01", name: "1 May", days: 2 },
+        { start: "2027-05-03", name: "3 May", days: 7 },
+        { start: "2027-05-10", name: "10 May", days: 7 },
+        { start: "2027-05-17", name: "17 May", days: 7 },
+        { start: "2027-05-24", name: "24 May", days: 7 },
+        { start: "2027-05-31", name: "31 May", days: 1 },
+      ],
+    },
+    {
+      // Over 29 February.
+      from: "2028-02-28",
+      to: "2028-03-06",
+      weeks: [
+        { start: "2028-02-28", name: "28 Feb", days: 7 },
+        { start: "2028-03-06", name: "6 Mar", days: 1 },
+      ],
+    },
+    {
+      from: "2027-01-03",
+      to: "2027-01-03",
+      weeks: [{ start: "2027-01-03", name: "3 Jan", days: 1 }],
+    },
+  ])("gives the weeks from $from to $to", ({ from, to, weeks }) => {
+    expect(weeksIn(from, to)).toEqual(weeks);
   });
 });
 

@@ -195,12 +195,13 @@ Shows a record that freezes, such as a snapshot, and says whether it can still c
 
 ### Timeline
 
-Shows what runs when over a few months, such as a quarter, and where today falls in it.
+Shows what runs when over a month or a few, such as a quarter, and where today falls in it.
 
 - **Use it for things with a first and a last day,** such as deliverables. For how many are finished, use a progress bar.
 - **It goes straight into a `Card`,** not in a `CardBody`, since it has padding of its own.
 - **`label`** says what the timeline shows, such as "Deliverables by date". Only a screen reader hears it. **`heading`** is the text over the names, such as "Deliverables".
 - **Days are text** in the form `2027-03-10`. `from`, `to` and a bar's `start` and `end` are all included. The screen makes sure that each, and a bar's `movedFrom`, is a real day and that none ends before it starts.
+- **`scale`** is what each column is. Leave it out for months, such as for a quarter. Use `"weeks"` to look at one month: each column is a week from Monday to Sunday, headed by its first day in the range, such as "4 Jan". A week with only one or two days in the range has no heading, since it wouldn't fit.
 - **`today`** comes from the screen. It is marked by a `needle` line with its day, and not at all when it is outside the range.
 - **A row's `name`** is text or a link, on one line. A long one is cut, and the whole name must show where the link goes.
 - **`status`** is a `StatusLabel`. The phone hides it, so nothing may be only there.

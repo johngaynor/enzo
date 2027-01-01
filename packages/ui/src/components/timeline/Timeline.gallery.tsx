@@ -34,7 +34,7 @@ const quarter = {
 
 export const timelineGallery: GalleryEntry = {
   name: "Timeline",
-  summary: "What runs when, as bars under a scale of months, with today marked.",
+  summary: "What runs when, as bars under a scale of months or weeks, with today marked.",
   examples: [
     {
       label: "A quarter",
@@ -73,6 +73,24 @@ export const timelineGallery: GalleryEntry = {
               group("Finish the first draft of the book", "2027-03-31"),
               item("Chapter 3 draft", "in-progress", "2027-01-04", "2027-01-19"),
               item("Chapter 4 draft", "upcoming", "2027-01-20", "2027-02-14"),
+            ]}
+          />
+        </div>
+      ),
+    },
+    {
+      label: "A month, by week",
+      render: () => (
+        <div className="w-full min-w-0">
+          <Timeline
+            {...quarter}
+            to="2027-01-31"
+            scale="weeks"
+            today="2027-01-14"
+            rows={[
+              row("Complete a 10-mile run", "in-progress", "2027-01-04", "2027-02-14"),
+              row("Finish lessons 1 to 20", "overdue", "2027-01-02", "2027-01-10"),
+              row("Buy race shoes", "finished", "2027-01-04", "2027-01-10"),
             ]}
           />
         </div>
