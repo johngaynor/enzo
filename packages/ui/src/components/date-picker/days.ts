@@ -116,7 +116,7 @@ export function monthsIn(
   });
 }
 
-/** The day to open at:the picked one, or today when there is none. */
+/** The day to open at: the picked one, or today when there is none. */
 export function openingDay(value: string, today: string): string {
   return isDay(value) ? value : today;
 }
