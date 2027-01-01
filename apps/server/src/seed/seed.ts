@@ -353,10 +353,14 @@ export function seed(db: Db, now: Date): SeedCounts {
     const ids: SeedIds = { goals: new Map(), deliverables: new Map() };
     /** The ids of the tasks to check off on each day. Those for today or later stay open. */
     const toCheckOff = new Map<number, number[]>();
-    /** Both start on a Monday, as the route saves them. The oldest weeks have no target. */
+    /**
+     * Both start on a Monday, as the route saves them. The oldest weeks have no target. Of
+     * the three weeks before this one, on any weekday, the newest is over the second target
+     * and the oldest under the first.
+     */
     const hoursTargets = [
       { hoursPerWeek: 40, appliesFrom: periodOf("weekly", dayAt(now, -90)).firstDay },
-      { hoursPerWeek: 36, appliesFrom: periodOf("weekly", dayAt(now, -30)).firstDay },
+      { hoursPerWeek: 36, appliesFrom: periodOf("weekly", dayAt(now, -10)).firstDay },
     ];
     let daysWorked = 0;
 

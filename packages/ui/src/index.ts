@@ -1,3 +1,4 @@
+export { AmountRow, type AmountRowProps } from "./components/amount-row/AmountRow.tsx";
 export { Button, type ButtonProps, buttonVariants } from "./components/button/Button.tsx";
 export {
   Card,
@@ -116,7 +117,11 @@ export {
   type SortableListItem,
   type SortableListProps,
 } from "./components/sortable-list/SortableList.tsx";
-export { StatusLabel, type StatusLabelProps } from "./components/status-label/StatusLabel.tsx";
+export {
+  RunningMark,
+  StatusLabel,
+  type StatusLabelProps,
+} from "./components/status-label/StatusLabel.tsx";
 export { Stepper, type StepperProps, type StepperStep } from "./components/stepper/Stepper.tsx";
 export {
   Table,

@@ -39,6 +39,20 @@ export type StatusLabelProps = {
   detail?: string;
 };
 
+/**
+ * The ring of a `StatusLabel` alone, for the `before` of a row whose title says what
+ * it means. With its margin it takes the same 16px as an icon, so the words line up.
+ */
+export function RunningMark() {
+  return (
+    <span
+      data-slot="running-mark"
+      aria-hidden="true"
+      className="m-0.5 size-3 shrink-0 rounded-full border-2 border-brand"
+    />
+  );
+}
+
 /** What state something is in, as an icon and its word. */
 export function StatusLabel({ status, detail }: StatusLabelProps) {
   const { word, icon: Icon, color } = looks[status];
@@ -48,11 +62,7 @@ export function StatusLabel({ status, detail }: StatusLabelProps) {
       className={cn("inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium", color)}
     >
       {Icon === "ring" ? (
-        // With its margin, the ring takes the same 16px as an icon, so the words line up.
-        <span
-          aria-hidden="true"
-          className="m-0.5 size-3 shrink-0 rounded-full border-2 border-brand"
-        />
+        <RunningMark />
       ) : (
         <Icon aria-hidden="true" strokeWidth={1.75} className="size-4 shrink-0" />
       )}

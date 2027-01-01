@@ -2,7 +2,7 @@ import { Ban, Check, Circle, CircleCheck, type LucideIcon, TriangleAlert, X } fr
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { entries } from "../../gallery/entries.ts";
-import { StatusLabel, type StatusLabelProps } from "./StatusLabel.tsx";
+import { RunningMark, StatusLabel, type StatusLabelProps } from "./StatusLabel.tsx";
 
 type Row = {
   status: StatusLabelProps["status"];
@@ -73,5 +73,14 @@ describe("StatusLabel", () => {
         .map((rest) => textOf(slot + rest)),
     );
     expect(labels.sort()).toEqual([...rows.map((row) => row.word), "Finished 2 Jan"].sort());
+  });
+});
+
+describe("RunningMark", () => {
+  it("is the brand ring of a status label, which a screen reader doesn't hear", () => {
+    const html = renderToStaticMarkup(<RunningMark />);
+    expect(html).toMatch(/^<span [^>]*aria-hidden="true"[^>]*><\/span>$/);
+    expect(html).toContain("border-brand");
+    expect(renderToStaticMarkup(<StatusLabel status="clocked-in" />)).toContain(html);
   });
 });

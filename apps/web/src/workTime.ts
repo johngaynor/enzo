@@ -3,6 +3,9 @@ import {
   dayOf,
   localDate,
   type NewWorkSession,
+  type Period,
+  periodBefore,
+  periodOf,
   type WorkSession,
   type WorkWeek,
 } from "@enzo/shared";
@@ -87,5 +90,65 @@ export function targetText(hours: number): string {
   return minutes % 60 === 0 ? `${minutes / 60}h` : lengthText(minutes);
 }
 
+/** What was worked in a week, such as "29h 35m of 40h". With no target it is "29h 35m", or "–" for nothing. */
+export function workedText(minutes: number, hoursTarget: number | null): string {
+  if (hoursTarget !== null) {
+    return `${lengthText(minutes)} of ${targetText(hoursTarget)}`;
+  }
+  return minutes === 0 ? "–" : lengthText(minutes);
+}
+
+/** The three weeks before the one that holds today, newest first. */
+export function pastWeeks(today: Day): Period[] {
+  const last = periodBefore(periodOf("weekly", today));
+  const secondLast = periodBefore(last);
+  return [last, secondLast, periodBefore(secondLast)];
+}
+
 /** The hours where the bar of a target ends: the next 10 above it, so that there is room past the mark. */
 export const targetBarEnd = (hours: number) => (Math.floor(hours / 10) + 1) * 10;
+
+/** How much of these sessions is on the day of `now`, as the clock counts it. */
+export const workedMinutes = (sessions: WorkSession[], now: Date) =>
+  sessions.reduce((sum, session) => sum + minutesToday(session, now), 0);
+
+export const sessionCount = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
+
+/** What the work clock says, as plain text. */
+export type ClockReading = {
+  /** When the running session began, such as "since 13:05", or `null` while none runs. */
+  since: string | null;
+  /** The whole line, such as "Clocked in since 13:05" or "Clocked out at 17:50". */
+  status: string;
+  /** The time on the clock, such as "1h 37m", or `null` with no session today. */
+  value: string | null;
+  /** What the value is, such as "this session · 5h 12m today". */
+  label: string;
+};
+
+/** What the clock says of today's sessions, of which one with no end is running. */
+export function readClock(sessions: WorkSession[], now: Date): ClockReading {
+  const workedToday = lengthText(workedMinutes(sessions, now));
+  const running = sessions.find(({ endedAt }) => endedAt === null);
+
+  if (running) {
+    const start = new Date(running.startedAt);
+    const since = `since ${startText(start, dayOf(now))}`;
+    return {
+      since,
+      status: `Clocked in ${since}`,
+      value: lengthText(minutesBetween(start, now)),
+      label: `this session · ${workedToday} today`,
+    };
+  }
+  if (sessions.length === 0) {
+    return { since: null, status: "Not clocked in", value: null, label: "no sessions today" };
+  }
+  const ends = sessions.map(({ endedAt }) => (endedAt === null ? 0 : Date.parse(endedAt)));
+  return {
+    since: null,
+    status: `Clocked out at ${timeOf(new Date(Math.max(...ends)))}`,
+    value: workedToday,
+    label: `worked today, in ${sessionCount(sessions.length)}`,
+  };
+}
