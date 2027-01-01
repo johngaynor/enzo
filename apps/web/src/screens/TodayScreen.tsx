@@ -1,56 +1,34 @@
+import { type Day, dayBefore, dayOf, isDayOpen, type TaskWithHistory } from "@enzo/shared";
 import {
-  type Day,
-  dayAfter,
-  dayBefore,
-  dayOf,
-  isDayOpen,
-  type TaskWithHistory,
-} from "@enzo/shared";
-import {
-  ArrowRight,
   Button,
   buttonVariants,
-  Calendar,
-  CalendarCheck,
-  CalendarOff,
   Card,
-  CardBody,
   Checkbox,
   ChevronLeft,
-  Confirmation,
   EmptyState,
   ErrorMessage,
   List,
   ListRow,
-  Menu,
-  type MenuItem,
   PageHeader,
-  Pencil,
   QuickAdd,
   SortableList,
-  useToast,
 } from "@enzo/ui";
 import { useIsMutating, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { useReachable } from "../api/connection.ts";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { UnreachableError } from "../api/http.ts";
 import {
-  type TaskToDelete,
-  type TaskToMove,
   taskQueries,
   useCompleteTask,
   useCreateTask,
-  useDeleteTask,
-  useMoveTask,
   useReopenTask,
   useReorderTasks,
 } from "../api/tasks.ts";
 import { weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
-import { EditTaskDialog } from "./EditTaskDialog.tsx";
-import { MoveTaskDialog } from "./MoveTaskDialog.tsx";
+import { CardFailures, useCardFailures } from "./cardFailures.tsx";
+import { useTaskMenu } from "./useTaskMenu.tsx";
 import { failureLine, writeFailed } from "./writeFailed.ts";
 
 /** What a task belongs to and how it got to its day, or nothing when there is none of it to say. */
@@ -77,28 +55,8 @@ function addingFailed(error: Error, title: string): string {
 
 type CardName = "tasks" | "unplanned";
 
-/** Why a write failed, and the card where John pressed. */
-type Failure = { card: CardName; line: string };
-
 /** The card of a day's list, or of the unplanned tasks for `null`. */
 const cardOf = (day: Day | null): CardName => (day === null ? "unplanned" : "tasks");
-
-/**
- * A dialog about one task, which is kept as it was picked. `opening` counts the
- * times it was opened, so that each starts afresh.
- */
-type TaskDialog = { open: boolean; opening: number; task?: TaskWithHistory };
-
-/** Why the writes made in a card failed, above its list or its empty state. */
-function CardFailures({ failures }: { failures: Failure[] }) {
-  return failures.length > 0 ? (
-    <CardBody>
-      {failures.map(({ line }) => (
-        <ErrorMessage key={line}>{line}</ErrorMessage>
-      ))}
-    </CardBody>
-  ) : null;
-}
 
 /**
  * Today's tasks in John's order, to add to, check off, reorder, edit or move, then
@@ -116,15 +74,7 @@ export function TodayScreen() {
   const unplanned = everUnplanned.filter(({ doneOn }) => doneOn === null || doneOn === today);
   const open = unplanned.filter((task) => task.doneOn === null).length;
 
-  // Why each write since the last press failed. Several can wait, and each may be refused.
-  const [failures, setFailures] = useState<Failure[]>([]);
-  const addFailure = (card: CardName, line: string) =>
-    setFailures((others) =>
-      others.some((other) => other.card === card && other.line === line)
-        ? others
-        : [...others, { card, line }],
-    );
-  const failuresIn = (card: CardName) => failures.filter((failure) => failure.card === card);
+  const { addFailure, failuresIn, clearFailures } = useCardFailures<CardName>();
 
   const complete = useCompleteTask({
     onFailed: (error, { task, day }) =>
@@ -135,81 +85,13 @@ export function TodayScreen() {
       addFailure(cardOf(day), writeFailed(error, task.title, "reopened")),
   });
 
-  const showToast = useToast();
-  const undo = useMoveTask({
-    // Where the task went may not be on this screen, so its own card can't say it.
-    onFailed: (error, { task }) => addFailure("tasks", writeFailed(error, task.title, "moved")),
+  const { menuOf, moveTo, dialogs } = useTaskMenu({
+    today,
+    deliverables,
+    shownDay: today,
+    onWrite: clearFailures,
+    onFailed: (line, day) => addFailure(cardOf(day), line),
   });
-  /** Says where a task went, unless it is where it was or on this day's list, which shows it. */
-  const sayMoved = (saved: TaskWithHistory, { task }: Pick<TaskToMove, "task">) => {
-    if (saved.day === task.day || saved.day === today) {
-      return;
-    }
-    const place = saved.day === null ? "unplanned" : weekdayDay(saved.day, today);
-    showToast({
-      // An edit may have given it a new title too.
-      text: `${saved.title} moved to ${place}.`,
-      action: {
-        label: "Undo move",
-        onSelect: () => {
-          setFailures([]);
-          undo.mutate({ task: saved, day: task.day });
-        },
-      },
-    });
-  };
-  const move = useMoveTask({
-    onSaved: sayMoved,
-    onFailed: (error, { task }) =>
-      addFailure(cardOf(task.day), writeFailed(error, task.title, "moved")),
-  });
-  const moveTo = (task: TaskWithHistory, day: Day | null) => {
-    setFailures([]);
-    move.mutate({ task, day });
-  };
-  const [moving, setMoving] = useState<TaskDialog>({ open: false, opening: 0 });
-  const [editing, setEditing] = useState<TaskDialog>({ open: false, opening: 0 });
-
-  const remove = useDeleteTask({
-    onFailed: (error, { task, day }) =>
-      addFailure(cardOf(day), writeFailed(error, task.title, "deleted")),
-  });
-  // What the confirmation asks about. It stays while the confirmation closes, which still names it.
-  const [deleting, setDeleting] = useState<{ open: boolean; asked?: TaskToDelete }>({
-    open: false,
-  });
-  const reachable = useReachable();
-
-  const menuItemsOf = (task: TaskWithHistory, day: Day | null): MenuItem[] => [
-    {
-      label: "Edit task",
-      icon: <Pencil />,
-      onSelect: () => setEditing(({ opening }) => ({ task, open: true, opening: opening + 1 })),
-    },
-    ...(day === null
-      ? [{ label: "Plan for today", icon: <CalendarCheck />, onSelect: () => moveTo(task, today) }]
-      : []),
-    {
-      label: "Move to tomorrow",
-      icon: <ArrowRight />,
-      onSelect: () => moveTo(task, dayAfter(today)),
-    },
-    {
-      label: "Move to another day",
-      icon: <Calendar />,
-      onSelect: () => setMoving(({ opening }) => ({ task, open: true, opening: opening + 1 })),
-    },
-    ...(day === null
-      ? []
-      : [
-          { label: "Move to unplanned", icon: <CalendarOff />, onSelect: () => moveTo(task, null) },
-        ]),
-    {
-      label: "Delete task",
-      destructive: true,
-      onSelect: () => setDeleting({ open: true, asked: { task, day } }),
-    },
-  ];
   const reorder = useReorderTasks({
     onFailed: (error) =>
       addFailure(
@@ -232,12 +114,12 @@ export function TodayScreen() {
         label={task.title}
         checked={task.doneOn !== null}
         onCheckedChange={(checked) => {
-          setFailures([]);
+          clearFailures();
           (checked ? complete : reopen).mutate({ task, day, today });
         }}
       />
     ),
-    after: <Menu label={`Open the menu for ${task.title}`} items={menuItemsOf(task, day)} />,
+    after: menuOf(task),
   });
 
   const create = useCreateTask();
@@ -275,7 +157,7 @@ export function TodayScreen() {
     }
     setDraft("");
     // Adding is a write too, and the lines about earlier ones go with it.
-    setFailures([]);
+    clearFailures();
     const saved = create.mutateAsync(
       // Just after midnight the screen may still show the day before, and the
       // server would count a task added there as carried over.
@@ -314,23 +196,7 @@ export function TodayScreen() {
       {failuresWithNoCard.map(({ card, line }) => (
         <ErrorMessage key={`${card} ${line}`}>{line}</ErrorMessage>
       ))}
-      {editing.task ? (
-        <EditTaskDialog
-          key={`edit ${editing.opening}`}
-          task={editing.task}
-          deliverables={deliverables}
-          open={editing.open}
-          today={today}
-          onSend={() => setFailures([])}
-          onSaved={(saved, edit) => {
-            // Without a day it moved nothing, though the task may have been moved elsewhere meanwhile.
-            if (edit.fields.day !== undefined) {
-              sayMoved(saved, edit);
-            }
-          }}
-          onClose={() => setEditing((last) => ({ ...last, open: false }))}
-        />
-      ) : null}
+      {dialogs}
       <QuickAdd
         label="New task for today"
         placeholder="Add a task for today"
@@ -342,34 +208,6 @@ export function TodayScreen() {
         // Another add, or a blank one, would take away the row of a task that isn't read yet.
         pending={create.isPending || adding !== undefined}
       />
-      {moving.task ? (
-        <MoveTaskDialog
-          key={moving.opening}
-          task={moving.task}
-          open={moving.open}
-          today={today}
-          onSend={() => setFailures([])}
-          onSaved={sayMoved}
-          onClose={() => setMoving((last) => ({ ...last, open: false }))}
-        />
-      ) : null}
-      {deleting.asked ? (
-        <Confirmation
-          // It shows over the whole page, so it makes way for the unreachable screen.
-          open={deleting.open && reachable}
-          onOpenChange={(open) => setDeleting((last) => ({ ...last, open }))}
-          title="Delete this task?"
-          confirmLabel="Delete task"
-          onConfirm={() => {
-            if (deleting.asked) {
-              setFailures([]);
-              remove.mutate(deleting.asked);
-            }
-          }}
-        >
-          {`${deleting.asked.task.title} will be deleted. Past snapshots do not change.`}
-        </Confirmation>
-      ) : null}
       {total > 0 ? (
         <Card title="Tasks" caption={`${done} of ${total} done`}>
           <CardFailures failures={failuresIn("tasks")} />
@@ -380,7 +218,7 @@ export function TodayScreen() {
               row: rowOf(task, today),
             }))}
             onReorder={(taskIds) => {
-              setFailures([]);
+              clearFailures();
               reorder.mutate({ day: today, taskIds });
             }}
             // While it shows, no row can be moved: the server refuses an order without the new task.

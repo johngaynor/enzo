@@ -16,6 +16,8 @@ import { deliverableQueries } from "../api/deliverables.ts";
 import { taskQueries } from "../api/tasks.ts";
 import { weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
+import { CardFailures, useCardFailures } from "./cardFailures.tsx";
+import { useTaskMenu } from "./useTaskMenu.tsx";
 
 /** Where a task on yesterday's list is now, or nothing when it is on no other. */
 function whereNow({ state, day }: DayTask, yesterday: Day, today: Day): string | undefined {
@@ -31,7 +33,7 @@ function whereNow({ state, day }: DayTask, yesterday: Day, today: Day): string |
   return day === today ? "Also on today's list" : `Also on the list for ${weekdayDay(day, today)}`;
 }
 
-/** Yesterday's tasks as that day sees them, to read, until the server says that the day is frozen. */
+/** Yesterday's tasks as that day sees them, to edit, move or delete until the server says that the day is frozen. */
 export function YesterdayScreen() {
   const { now } = useNow();
   const today = dayOf(now);
@@ -50,8 +52,20 @@ export function YesterdayScreen() {
     }
   }, [isOpen, yesterday, now, refetch]);
 
+  // The screen shows one card at a time, and each says what failed.
+  const { addFailure, failuresIn, clearFailures } = useCardFailures<"tasks">();
+  const failures = <CardFailures failures={failuresIn("tasks")} />;
+  const { menuOf, dialogs } = useTaskMenu({
+    today,
+    deliverables,
+    frozen: !isOpen,
+    onWrite: clearFailures,
+    onFailed: (line) => addFailure("tasks", line),
+  });
+
   let content = (
     <Card title="Tasks" caption={`${done} of ${tasks.length} done`}>
+      {failures}
       <List>
         {tasks.map((task) => (
           <ListRow
@@ -65,6 +79,7 @@ export function YesterdayScreen() {
               .join(" · ")}
             finished={task.state === "done"}
             before={<Checkbox label={task.title} checked={task.state === "done"} disabled />}
+            after={menuOf(task)}
           />
         ))}
       </List>
@@ -73,6 +88,7 @@ export function YesterdayScreen() {
   if (!isOpen) {
     content = (
       <Card>
+        {failures}
         <EmptyState
           action={
             <Link
@@ -91,6 +107,7 @@ export function YesterdayScreen() {
   } else if (tasks.length === 0) {
     content = (
       <Card>
+        {failures}
         <EmptyState>No tasks planned for yesterday.</EmptyState>
       </Card>
     );
@@ -114,6 +131,7 @@ export function YesterdayScreen() {
           </Link>
         }
       />
+      {dialogs}
       {content}
     </>
   );
