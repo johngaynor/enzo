@@ -34,7 +34,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/jobs/backup.ts`    | `runBackup`, the nightly copy of the database. Copy its shape for a job that must be `async`.                                       |
 | `src/jobs/scheduler.ts` | The `Job` type, `runJobs` and `startScheduler`.                                                                                     |
 | `src/routes/health.ts`  | The smallest real route. Copy its shape for a new route file.                                                                       |
-| `src/agent/agent.ts`    | `installAgent` and `removeAgent`, given `launchctl`, `fetch` and the clock. `agentFile.ts` beside it fills in `enzo.plist`.         |
+| `src/agent/agent.ts`    | `installAgent` and `removeAgent`, given the settings and what runs `launchctl`. `agentFile.ts` beside it fills in `enzo.plist`.     |
 | `src/testApp.ts`        | `buildTestApp`, `openTestDatabase` and `TEST_NOW`, for tests. It sits in `src` so that tests beside the code can import it.         |
 
 The error shape, its codes and the health shape are in `packages/shared/src/api.ts`.
@@ -51,6 +51,8 @@ The error shape, its codes and the health shape are in `packages/shared/src/api.
 | `ENZO_BACKUP_DIR`    | `backups` in the data folder | The folder for the nightly copies of the database, as a full path, such as one on another drive. Copies already in the old folder stay there. Don't share one folder between two databases: the copies have the same names. `npm run dev` clears this setting. |
 | `ENZO_ALLOWED_HOSTS` | none                         | More host names the server answers to, with commas between and no ports, such as the Mac Studio's private network name. Without it, a phone that opens that name gets a 403.                                                                                   |
 | `ENZO_LOG_LEVEL`     | `info`                       | How much the server logs.                                                                                                                                                                                                                                      |
+
+The launchd agent's server gets them from the agent file. `just agent-install` writes each one that is set in the shell there, keeps the others that the installed file has, and drops one that is set to empty. `ENZO_DATA_DIR` is the exception: the agent's is always `~/.enzo`. A new setting that the agent should take goes into `KEPT_SETTINGS` in `src/agent/agentFile.ts`.
 
 ## Folders
 

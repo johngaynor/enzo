@@ -44,7 +44,9 @@ start:
     npm run start
 
 # Have macOS run Enzo from this checkout whenever you are logged in, or replace
-# the agent that does. It builds nothing, so run `just build` first.
+# the agent that does. It builds nothing, so run `just build` first. The ENZO_*
+# settings in the shell, all but ENZO_DATA_DIR, go into the agent file, and the
+# next install keeps them.
 [no-exit-message]
 agent-install:
     @cd apps/server && node --import tsx src/agent/cli.ts install "$(command -v node)"

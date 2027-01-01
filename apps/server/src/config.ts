@@ -53,6 +53,8 @@ export type Config = {
   backupDir: string;
   /** The host names a request may be addressed to. */
   allowedHosts: string[];
+  /** The ones of them that ENZO_ALLOWED_HOSTS adds, in its order. */
+  extraHosts: string[];
   logLevel: string;
 };
 
@@ -75,9 +77,9 @@ export function readConfig(env: Record<string, string | undefined>, home: string
     throw new Error(`Enzo can't start because a setting isn't valid. ${problems}.`);
   }
   const settings = parsed.data;
-  const named = [settings.ENZO_HOST, ...settings.ENZO_ALLOWED_HOSTS].map(
-    (name) => normalizeHostName(name) as string,
-  );
+  // Never null, since the schema refuses a name that isn't bare.
+  const checkedName = (name: string) => normalizeHostName(name) as string;
+  const extraHosts = settings.ENZO_ALLOWED_HOSTS.map(checkedName);
   const dataDir = settings.ENZO_DATA_DIR ?? join(home, ".enzo");
 
   return {
@@ -85,7 +87,8 @@ export function readConfig(env: Record<string, string | undefined>, home: string
     port: settings.ENZO_PORT,
     databasePath: join(dataDir, "enzo.db"),
     backupDir: settings.ENZO_BACKUP_DIR ?? join(dataDir, "backups"),
-    allowedHosts: [...new Set([...LOCAL_HOSTS, ...named])],
+    allowedHosts: [...new Set([...LOCAL_HOSTS, checkedName(settings.ENZO_HOST), ...extraHosts])],
+    extraHosts,
     logLevel: settings.ENZO_LOG_LEVEL,
   };
 }

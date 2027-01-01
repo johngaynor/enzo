@@ -1,32 +1,26 @@
-import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { agentFile } from "./agentFile.ts";
-
-const PYTHON =
-  "import json, plistlib, sys; print(json.dumps(plistlib.loads(sys.stdin.buffer.read())))";
-
-/** Reads a property list with a real parser, which refuses one that isn't valid. */
-function parsePlist(text: string): unknown {
-  const options = { input: text, encoding: "utf8" } as const;
-  const json =
-    process.platform === "darwin"
-      ? execFileSync("plutil", ["-convert", "json", "-o", "-", "-"], options)
-      : execFileSync("python3", ["-c", PYTHON], options);
-  return JSON.parse(json);
-}
+import { parsePlist } from "./parsePlist.ts";
 
 describe("agentFile", () => {
-  it("is a valid property list that runs the server, whatever is in the paths", () => {
+  it("is a valid property list that runs the server, whatever is in the paths and settings", () => {
     const home = join("/", "made-up", "Sam & Alex");
     const repoDir = join("/", "made-up", "code <old> $& new", "enzo");
     const nodePath = join("/", "made-up", "tools & more", "bin", "node");
+    const settings = {
+      ENZO_HOST: "100.64.0.7",
+      ENZO_PORT: "8080",
+      ENZO_ALLOWED_HOSTS: "studio.example-net.ts.net, studio",
+      ENZO_BACKUP_DIR: join("/", "made-up", "copies & <old> $& {{node}}"),
+      ENZO_LOG_LEVEL: "debug",
+    };
 
-    expect(parsePlist(agentFile({ home, repoDir, nodePath }))).toEqual({
+    expect(parsePlist(agentFile({ home, repoDir, nodePath, settings }))).toEqual({
       Label: "local.enzo.server",
       ProgramArguments: [nodePath, "--import", "tsx", "src/index.ts"],
       WorkingDirectory: join(repoDir, "apps", "server"),
-      EnvironmentVariables: { ENZO_DATA_DIR: join(home, ".enzo") },
+      EnvironmentVariables: { ENZO_DATA_DIR: join(home, ".enzo"), ...settings },
       RunAtLoad: true,
       KeepAlive: true,
       ExitTimeOut: 20,
