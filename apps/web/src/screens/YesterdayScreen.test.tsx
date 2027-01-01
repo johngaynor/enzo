@@ -32,6 +32,7 @@ const longRun: DeliverableWithState = {
   notes: null,
   state: "in_progress",
   dueAfterGoalTarget: false,
+  movedFrom: null,
 };
 
 /** A time on Wed 10 Mar, on the app's clock. */
