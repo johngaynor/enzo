@@ -17,6 +17,7 @@ import {
   CardBody,
   Checkbox,
   ChevronLeft,
+  Confirmation,
   EmptyState,
   ErrorMessage,
   List,
@@ -32,13 +33,16 @@ import {
 import { useIsMutating, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { useRef, useState } from "react";
+import { useReachable } from "../api/connection.ts";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { UnreachableError } from "../api/http.ts";
 import {
+  type TaskToDelete,
   type TaskToMove,
   taskQueries,
   useCompleteTask,
   useCreateTask,
+  useDeleteTask,
   useMoveTask,
   useReopenTask,
   useReorderTasks,
@@ -166,6 +170,16 @@ export function TodayScreen() {
   const [moving, setMoving] = useState<TaskDialog>({ open: false, opening: 0 });
   const [editing, setEditing] = useState<TaskDialog>({ open: false, opening: 0 });
 
+  const remove = useDeleteTask({
+    onFailed: (error, { task, day }) =>
+      addFailure(cardOf(day), writeFailed(error, task.title, "deleted")),
+  });
+  // What the confirmation asks about. It stays while the confirmation closes, which still names it.
+  const [deleting, setDeleting] = useState<{ open: boolean; asked?: TaskToDelete }>({
+    open: false,
+  });
+  const reachable = useReachable();
+
   const menuItemsOf = (task: TaskWithHistory, day: Day | null): MenuItem[] => [
     {
       label: "Edit task",
@@ -190,6 +204,11 @@ export function TodayScreen() {
       : [
           { label: "Move to unplanned", icon: <CalendarOff />, onSelect: () => moveTo(task, null) },
         ]),
+    {
+      label: "Delete task",
+      destructive: true,
+      onSelect: () => setDeleting({ open: true, asked: { task, day } }),
+    },
   ];
   const reorder = useReorderTasks({
     onFailed: (error) =>
@@ -333,6 +352,23 @@ export function TodayScreen() {
           onSaved={sayMoved}
           onClose={() => setMoving((last) => ({ ...last, open: false }))}
         />
+      ) : null}
+      {deleting.asked ? (
+        <Confirmation
+          // It shows over the whole page, so it makes way for the unreachable screen.
+          open={deleting.open && reachable}
+          onOpenChange={(open) => setDeleting((last) => ({ ...last, open }))}
+          title="Delete this task?"
+          confirmLabel="Delete task"
+          onConfirm={() => {
+            if (deleting.asked) {
+              setFailures([]);
+              remove.mutate(deleting.asked);
+            }
+          }}
+        >
+          {`${deleting.asked.task.title} will be deleted. Past snapshots do not change.`}
+        </Confirmation>
       ) : null}
       {total > 0 ? (
         <Card title="Tasks" caption={`${done} of ${total} done`}>
