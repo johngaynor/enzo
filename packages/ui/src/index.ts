@@ -33,6 +33,7 @@ export { StatusLabel, type StatusLabelProps } from "./components/status-label/St
 export { Tabs, type TabsOption, type TabsProps } from "./components/tabs/Tabs.tsx";
 export { TextArea, type TextAreaProps } from "./components/text-area/TextArea.tsx";
 export { TextField, type TextFieldProps } from "./components/text-field/TextField.tsx";
+export { Timeline, type TimelineProps } from "./components/timeline/Timeline.tsx";
 export {
   type ToastOptions,
   ToastProvider,

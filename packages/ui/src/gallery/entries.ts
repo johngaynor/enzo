@@ -18,6 +18,7 @@ import { statusLabelGallery } from "../components/status-label/StatusLabel.galle
 import { tabsGallery } from "../components/tabs/Tabs.gallery.tsx";
 import { textAreaGallery } from "../components/text-area/TextArea.gallery.tsx";
 import { textFieldGallery } from "../components/text-field/TextField.gallery.tsx";
+import { timelineGallery } from "../components/timeline/Timeline.gallery.tsx";
 import { toastGallery } from "../components/toast/Toast.gallery.tsx";
 import type { GalleryEntry } from "./entry.ts";
 
@@ -35,6 +36,7 @@ export const entries: GalleryEntry[] = [
   listRowGallery,
   settingRowGallery,
   progressBarGallery,
+  timelineGallery,
   textFieldGallery,
   textAreaGallery,
   selectGallery,

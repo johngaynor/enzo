@@ -1,7 +1,7 @@
 /*
- * What the date picker knows about days. A day is text, such as 2027-03-10, from
- * 0001-01-01 to 9999-12-31. The dates inside are in UTC, so that no clock change
- * moves a day. Nothing here asks what the time is.
+ * What the date picker and the timeline know about days. A day is text, such as
+ * 2027-03-10, from 0001-01-01 to 9999-12-31. The dates inside are in UTC, so that
+ * no clock change moves a day. Nothing here asks what the time is.
  */
 
 const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -85,7 +85,38 @@ export function showMonth(day: string): string {
   return `${months[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }
 
-/** The day to open at: the picked one, or today when there is none. */
+/** How many days one day is after another: 0 for the same day, and below 0 for one before it. */
+export function daysBetween(from: string, to: string): number {
+  return (parse(to).getTime() - parse(from).getTime()) / 86_400_000;
+}
+
+/**
+ * Each calendar month from one day to another, both included: the month, such as
+ * "2027-01", its name without the year, and how many of its days are among them.
+ */
+export function monthsIn(
+  from: string,
+  to: string,
+): { month: string; name: string; days: number }[] {
+  const [first, last] = [parse(from), parse(to)];
+  const year = first.getUTCFullYear();
+  const start = first.getUTCMonth();
+  const count = (last.getUTCFullYear() - year) * 12 + last.getUTCMonth() - start + 1;
+
+  return Array.from({ length: count }, (_, place) => {
+    const date = dateAt(year, start + place, 1);
+    const firstDay = place === 0 ? first.getUTCDate() : 1;
+    const lastDay =
+      place === count - 1 ? last.getUTCDate() : lengthOf(date.getUTCFullYear(), date.getUTCMonth());
+    return {
+      month: dayOf(date).slice(0, 7),
+      name: months[date.getUTCMonth()] ?? "",
+      days: lastDay - firstDay + 1,
+    };
+  });
+}
+
+/** The day to open at:the picked one, or today when there is none. */
 export function openingDay(value: string, today: string): string {
   return isDay(value) ? value : today;
 }
