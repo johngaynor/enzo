@@ -2,7 +2,6 @@ import {
   DaySchema,
   EditStressRatingSchema,
   IdSchema,
-  isDay,
   NewStressRatingSchema,
   periodOf,
   type StressRating,
@@ -22,23 +21,12 @@ import {
 import { dayBounds } from "../domain/days.ts";
 import { NotFoundError } from "../domain/errors.ts";
 import { stressRange } from "../domain/stressRatings.ts";
+import { WeekParams } from "./weekParams.ts";
 
 export type StressRatingRouteOptions = {
   db: Db;
   now: () => Date;
 };
-
-/** Any day of a week whose Monday and Sunday can both be written as YYYY-MM-DD. */
-const WeekParams = z.object({
-  // A pipe and not a second refine, which would run on text that isn't a day
-  // too, and `periodOf` throws on that.
-  day: DaySchema.pipe(
-    z.string().refine((day) => {
-      const { firstDay, lastDay } = periodOf("weekly", day);
-      return isDay(firstDay) && isDay(lastDay);
-    }, "A day's week must be within the years 0000 to 9999"),
-  ),
-});
 
 const StressRatingParams = z.object({ id: z.coerce.number().pipe(IdSchema) });
 
