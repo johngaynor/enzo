@@ -5,6 +5,7 @@ import { columnsGallery } from "../components/columns/Columns.gallery.tsx";
 import { datePickerGallery } from "../components/date-picker/DatePicker.gallery.tsx";
 import { dialogGallery } from "../components/dialog/Dialog.gallery.tsx";
 import { emptyStateGallery } from "../components/empty-state/EmptyState.gallery.tsx";
+import { fullPageMessageGallery } from "../components/full-page-message/FullPageMessage.gallery.tsx";
 import { listRowGallery } from "../components/list-row/ListRow.gallery.tsx";
 import { pageHeaderGallery } from "../components/page-header/PageHeader.gallery.tsx";
 import { pageLayoutGallery } from "../components/page-layout/PageLayout.gallery.tsx";
@@ -24,6 +25,7 @@ export const entries: GalleryEntry[] = [
   pageLayoutGallery,
   cardGallery,
   emptyStateGallery,
+  fullPageMessageGallery,
   pageHeaderGallery,
   columnsGallery,
   statusLabelGallery,
