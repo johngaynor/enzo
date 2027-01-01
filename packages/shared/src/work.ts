@@ -37,6 +37,20 @@ export const StressRatingSchema = z.object({
 });
 export type StressRating = z.infer<typeof StressRatingSchema>;
 
+/**
+ * What is sent to save a stress rating. The server sets its time. The spaces
+ * around a note are dropped, and one with nothing left is `null`.
+ */
+export const NewStressRatingSchema = z.object({
+  level: StressRatingSchema.shape.level,
+  note: z
+    .string()
+    .trim()
+    .nullish()
+    .transform((note) => note || null),
+});
+export type NewStressRating = z.infer<typeof NewStressRatingSchema>;
+
 /** The part of a session that falls on one day, with the day and the week that it counts for. */
 export type SessionPart = { day: Day; week: Period; startedAt: string; endedAt: string };
 

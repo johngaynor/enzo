@@ -1,5 +1,10 @@
 import { Readable } from "node:stream";
-import { type ChatEvent, ChatEventSchema, ChatQuestionSchema } from "@enzo/shared";
+import {
+  type ChatEvent,
+  ChatEventSchema,
+  ChatQuestionSchema,
+  ChatStatusSchema,
+} from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { answerQuestion, type ChatLog, errorEvent } from "../ai/chat.ts";
@@ -22,6 +27,8 @@ export type ChatRouteOptions = {
  * ChatEvent. Once the stream has begun the status is 200, so a failure is an
  * `error` event. It first catches up on what is due, since no tool may write and
  * a day's tasks depend on it.
+ *
+ * GET /api/chat/status: which model answers, and whether questions leave the Mac Studio.
  */
 export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, options) => {
   const { db, now, model, tools } = options;
@@ -52,6 +59,11 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
       return Readable.from(asServerSentEvents(events, request.log));
     },
   );
+
+  app.get("/status", { schema: { response: { 200: ChatStatusSchema } } }, async () => ({
+    name: model.name,
+    sendsDataOut: model.sendsDataOut,
+  }));
 };
 
 /** Fastify doesn't check a stream against the response schema, so each event is checked here. */

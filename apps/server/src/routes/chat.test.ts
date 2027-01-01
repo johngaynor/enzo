@@ -5,6 +5,7 @@ import { ApiErrorSchema, type ChatEvent, ChatEventSchema } from "@enzo/shared";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { chatInstructions } from "../ai/instructions.ts";
+import { createAnthropicModel } from "../ai/model/anthropic.ts";
 import type { ChatModel, ModelRequest } from "../ai/model/model.ts";
 import { createScriptedModel, type ScriptedStep } from "../ai/model/scripted.ts";
 import { defineChatTool } from "../ai/tools/tool.ts";
@@ -262,6 +263,57 @@ describe("POST /api/chat", () => {
 
     await vi.waitFor(() => expect(given?.aborted).toBe(true));
     expect(scripted.requests).toHaveLength(1);
+    await app.close();
+  });
+
+  it.each([
+    [401, "authentication_error", "bad_key"],
+    [400, "invalid_request_error", "failed"],
+  ])("keeps the key out of the log and the answer after a %i", async (status, type, kind) => {
+    const key = "sk-ant-made-up-key";
+    const model = createAnthropicModel({
+      apiKey: key,
+      model: "made-up-model",
+      fetch: async () =>
+        Response.json(
+          { type: "error", error: { type, message: `Made up, with ${key} in it.` } },
+          { status },
+        ),
+    });
+    let logged = "";
+    const write = (line: string) => {
+      logged += line;
+    };
+    const { app } = await buildTestApp({ model, logger: { level: "trace", stream: { write } } });
+    const response = await app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
+
+    const events = eventsIn(response.body);
+    expect(events).toEqual([{ type: "error", kind, message: expect.any(String) }]);
+    expect(response.body).not.toContain(key);
+    expect(logged).toContain("/api/chat");
+    expect(logged).not.toContain(key);
+    await app.close();
+  });
+});
+
+describe("GET /api/chat/status", () => {
+  const claude = createAnthropicModel({
+    apiKey: "sk-ant-made-up-key",
+    model: "made-up-model",
+    fetch: async () => {
+      throw new Error("Asking for the status never calls the model");
+    },
+  });
+
+  it.each([
+    ["the stand-in", undefined, { name: "Scripted stand-in", sendsDataOut: false }],
+    ["Claude", claude, { name: "Claude (made-up-model)", sendsDataOut: true }],
+  ])("says that %s answers, and nothing else", async (_what, model, status) => {
+    const { app } = await buildTestApp({ model });
+    const response = await app.inject({ method: "GET", url: "/api/chat/status" });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(status);
     await app.close();
   });
 });

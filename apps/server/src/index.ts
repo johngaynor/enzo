@@ -25,16 +25,23 @@ const jobs = createJobs({ backupDir: config.backupDir });
 const db = openDatabase(config.databasePath);
 runMigrations(db);
 
+const { model, warning } = chooseModel({
+  keyFile: config.anthropicKeyFile,
+  model: config.anthropicModel,
+});
 const app = await buildApp({
   db,
   now,
   backupDir: config.backupDir,
-  model: chooseModel(),
+  model,
   webRoot,
   allowedHosts: config.allowedHosts,
   logger: { level: config.logLevel },
 });
 await app.ready();
+if (warning) {
+  app.log.warn(warning);
+}
 
 let scheduler: ReturnType<typeof startScheduler> | undefined;
 closeWithGrace({ delay: 10_000 }, async ({ err, signal }) => {
