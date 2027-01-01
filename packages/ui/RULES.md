@@ -63,3 +63,20 @@ Starts an action.
 - **`size="icon"`** is a square button holding one icon, and needs an `aria-label`.
 - The label is a verb with its object. A button never holds a value, a date or a count.
 - To go somewhere, use a link. A button does something.
+
+### PageHeader
+
+The top of every screen.
+
+- **One per screen,** since its title is the page's one `h1`.
+- **`title`** is the name of the screen, or of the goal it shows.
+- **`eyebrow`** is the small line above the title: a date, a period or the way back, such as "Thu 14 Jan". Leave it out when there is nothing to say.
+- **`actions`** are buttons, or links that look like one through `buttonVariants`, with at most one `primary`. They wrap below the title when they don't fit beside it.
+
+### Columns
+
+Splits a screen into what it is for, in the main column, and secondary facts at the side.
+
+- **The phone drops the side column,** below 768px, so nothing may be only there. Whatever is in it must also be reachable elsewhere.
+- On a wider window the side column sits to the right of the main one, or below it where both don't fit.
+- A screen with nothing for the side doesn't use it.

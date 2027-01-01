@@ -1,2 +1,4 @@
 export { Button, type ButtonProps, buttonVariants } from "./components/button/Button.tsx";
+export { Columns, type ColumnsProps } from "./components/columns/Columns.tsx";
+export { PageHeader, type PageHeaderProps } from "./components/page-header/PageHeader.tsx";
 export { cn } from "./lib/cn.ts";
