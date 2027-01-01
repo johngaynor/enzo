@@ -28,6 +28,10 @@ install:
 dev:
     npm run dev
 
+# Open the design system gallery: every token and component, in both modes.
+gallery:
+    npm run gallery --workspace @enzo/ui
+
 # Build the web app, which the server then serves.
 build:
     npm run build

@@ -2,3 +2,36 @@
 
 # The Linear team whose issues are the repo's cards.
 issues: LAB
+
+# GitHub merges a card's pull request by itself once the required check `tests`
+# passes.
+automerge: true
+
+# A pull request that changes any of these waits for a human to merge it, since
+# it could weaken the check that it has to pass, or change what agents are told.
+# This file always waits, with no need to list it. Each entry is one path, so a
+# new package.json or CLAUDE.md needs an entry of its own.
+automerge-except:
+  # What runs and picks the tests.
+  - .github/workflows/
+  - justfile
+  - scripts/
+  - vitest.config.ts
+  - biome.json
+  # Packages, and the scripts that `just test` runs in each one.
+  - package.json
+  - package-lock.json
+  - .npmrc
+  - apps/server/package.json
+  - apps/web/package.json
+  - packages/shared/package.json
+  - packages/ui/package.json
+  # What instructs the agents.
+  - CLAUDE.md
+  - apps/server/CLAUDE.md
+  - apps/web/CLAUDE.md
+  - packages/ui/CLAUDE.md
+  - packages/ui/RULES.md
+  - REVIEW.md
+  - .claude/
+  - .mcp.json
