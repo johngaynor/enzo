@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ApiErrorSchema } from "@enzo/shared";
 import { describe, expect, it, vi } from "vitest";
-import { workSessions } from "../db/schema.ts";
+import { snapshots, tasks, workSessions } from "../db/schema.ts";
+import { runCatchUp } from "../jobs/catchUp.ts";
 import { createJobs } from "../jobs/index.ts";
 import { runJobs } from "../jobs/scheduler.ts";
 import { buildTestApp } from "../testApp.ts";
@@ -79,6 +80,169 @@ describe("POST /api/work-sessions/clock-in, then clock-out", () => {
     }
     const before = db.select().from(workSessions).all();
     const response = await app.inject(request);
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual(refusal);
+    expect(db.select().from(workSessions).all()).toEqual(before);
+    await app.close();
+  });
+});
+
+describe("POST /api/work-sessions", () => {
+  const URL = "/api/work-sessions";
+  const NOW = new Date(2027, 2, 12, 9, 0);
+  type Times = { startedAt: string; endedAt: string | null };
+
+  it("adds a session to a day that is frozen, and leaves its snapshot as it is", async () => {
+    const { app, db } = await buildTestApp({ now: () => NOW });
+    const day = "2027-03-10";
+    db.insert(tasks).values({ title: "Water the plants", day, position: 0, doneOn: day }).run();
+    runCatchUp(db, NOW);
+    const before = db.select().from(snapshots).all();
+    const response = await app.inject({
+      method: "POST",
+      url: URL,
+      payload: { startedAt: "2027-03-10T12:00:00Z", endedAt: "2027-03-10T13:00:00Z" },
+    });
+    const added = {
+      id: 1,
+      startedAt: "2027-03-10T12:00:00.000Z",
+      endedAt: "2027-03-10T13:00:00.000Z",
+    };
+
+    expect(before.map(({ kind, periodStart }) => [kind, periodStart])).toEqual([["daily", day]]);
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toEqual(added);
+    const listed = await app.inject({ method: "GET", url: `${URL}?day=${day}` });
+    expect(listed.json()).toEqual([added]);
+    expect(db.select().from(snapshots).all()).toEqual(before);
+    await app.close();
+  });
+
+  const MORNING = { startedAt: at(10, 9), endedAt: at(10, 12) };
+  const LONG_AGO = {
+    startedAt: new Date(1990, 5, 1, 9, 0).toISOString(),
+    endedAt: new Date(1990, 5, 1, 17, 0).toISOString(),
+  };
+
+  it.each<[string, Times[], Times, string]>([
+    ["on a day decades ago", [], LONG_AGO, "1990-06-01"],
+    [
+      "that ends when the running one starts",
+      [{ startedAt: at(12, 8), endedAt: null }],
+      { startedAt: at(12, 7), endedAt: at(12, 8) },
+      "2027-03-12",
+    ],
+    [
+      "that starts when another ends",
+      [MORNING],
+      { startedAt: at(10, 12), endedAt: at(10, 13) },
+      "2027-03-10",
+    ],
+    [
+      "that ends when another starts",
+      [MORNING],
+      { startedAt: at(10, 8), endedAt: at(10, 9) },
+      "2027-03-10",
+    ],
+    ["that ends now", [], { startedAt: at(12, 8), endedAt: at(12, 9) }, "2027-03-12"],
+    ["with no length", [], { startedAt: at(10, 9), endedAt: at(10, 9) }, "2027-03-10"],
+    [
+      "with no length, when another starts",
+      [MORNING],
+      { startedAt: at(10, 9), endedAt: at(10, 9) },
+      "2027-03-10",
+    ],
+    [
+      "with no length, when another ends",
+      [MORNING],
+      { startedAt: at(10, 12), endedAt: at(10, 12) },
+      "2027-03-10",
+    ],
+  ])("adds one %s", async (_what, saved, sent, day) => {
+    const { app, db } = await buildTestApp({ now: () => NOW });
+    for (const session of saved) {
+      db.insert(workSessions).values(session).run();
+    }
+    const before = db.select().from(workSessions).all();
+    const response = await app.inject({ method: "POST", url: URL, payload: sent });
+    const added = { id: saved.length + 1, ...sent };
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toEqual(added);
+    const listed = (await app.inject({ method: "GET", url: `${URL}?day=${day}` })).json();
+    expect(listed).toHaveLength(before.length + 1);
+    expect(listed).toEqual(expect.arrayContaining([...before, added]));
+    await app.close();
+  });
+
+  const { startedAt, endedAt } = MORNING;
+
+  it.each([
+    ["no start", { endedAt }, "/startedAt"],
+    ["a start of null", { startedAt: null, endedAt }, "/startedAt"],
+    ["a start that isn't a moment", { startedAt: "2027-03-10", endedAt }, "/startedAt"],
+    ["no end", { startedAt }, "/endedAt"],
+    ["an end of null", { startedAt, endedAt: null }, "/endedAt"],
+    ["an end that isn't a moment", { startedAt, endedAt: "noon" }, "/endedAt"],
+    ["an end before the start", { startedAt, endedAt: at(10, 8) }, "/endedAt"],
+  ])("refuses %s, and saves nothing", async (_what, payload, path) => {
+    const { app, db } = await buildTestApp({ now: () => NOW });
+    const response = await app.inject({ method: "POST", url: URL, payload });
+
+    expect(response.statusCode).toBe(400);
+    const error = ApiErrorSchema.parse(response.json());
+    expect(error.code).toBe("invalid_input");
+    expect(error.issues?.map((issue) => issue.path)).toEqual([path]);
+    expect(db.select().from(workSessions).all()).toEqual([]);
+    await app.close();
+  });
+
+  const IN_FUTURE = { error: "A session can't be in the future.", code: "session_in_future" };
+  const OVERLAP = { error: "This session overlaps another one.", code: "session_overlap" };
+  const RUNNING = { startedAt: at(12, 7), endedAt: null };
+  const NO_LENGTH = { startedAt: at(10, 10), endedAt: at(10, 10) };
+  const JUST_LATER = new Date(NOW.getTime() + 1).toISOString();
+
+  it.each<[string, Times[], Times, typeof OVERLAP]>([
+    ["an end just later than now", [], { startedAt: at(12, 8), endedAt: JUST_LATER }, IN_FUTURE],
+    ["a start later than now", [], { startedAt: at(12, 10), endedAt: at(12, 11) }, IN_FUTURE],
+    [
+      "one in the future that overlaps another too",
+      [RUNNING],
+      { startedAt: at(12, 8), endedAt: at(12, 10) },
+      IN_FUTURE,
+    ],
+    ["the times of another", [MORNING], MORNING, OVERLAP],
+    [
+      "one that starts inside another",
+      [MORNING],
+      { startedAt: at(10, 11), endedAt: at(10, 13) },
+      OVERLAP,
+    ],
+    [
+      "one that ends inside another",
+      [MORNING],
+      { startedAt: at(10, 8), endedAt: at(10, 10) },
+      OVERLAP,
+    ],
+    ["one within another", [MORNING], { startedAt: at(10, 10), endedAt: at(10, 11) }, OVERLAP],
+    ["one around another", [MORNING], { startedAt: at(10, 8), endedAt: at(10, 13) }, OVERLAP],
+    ["one with no length inside another", [MORNING], NO_LENGTH, OVERLAP],
+    ["one around another with no length", [NO_LENGTH], MORNING, OVERLAP],
+    [
+      "one that the running one overlaps",
+      [RUNNING],
+      { startedAt: at(12, 8), endedAt: at(12, 9) },
+      OVERLAP,
+    ],
+  ])("refuses %s, and saves nothing", async (_what, saved, sent, refusal) => {
+    const { app, db } = await buildTestApp({ now: () => NOW });
+    for (const session of saved) {
+      db.insert(workSessions).values(session).run();
+    }
+    const before = db.select().from(workSessions).all();
+    const response = await app.inject({ method: "POST", url: URL, payload: sent });
 
     expect(response.statusCode).toBe(409);
     expect(response.json()).toEqual(refusal);

@@ -136,6 +136,8 @@ export {
 export {
   type HoursTarget,
   HoursTargetSchema,
+  type NewWorkSession,
+  NewWorkSessionSchema,
   type SessionPart,
   type StressRating,
   StressRatingSchema,

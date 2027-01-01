@@ -1,4 +1,4 @@
-import { type Day, dayOf, splitSession, type WorkSession } from "@enzo/shared";
+import { type Day, dayOf, type NewWorkSession, splitSession, type WorkSession } from "@enzo/shared";
 import { ConflictError } from "./errors.ts";
 
 /** Refuses a clock in while a session runs, so that there is one running session at most. */
@@ -22,6 +22,33 @@ export function runningOrRefuse(running: WorkSession | undefined): WorkSession {
  */
 export function momentEnded(session: Pick<WorkSession, "startedAt">, now: Date): string {
   return new Date(Math.max(now.getTime(), Date.parse(session.startedAt))).toISOString();
+}
+
+/** Refuses a session that ends later than `now`, as does any that starts later. */
+export function refuseInFuture(session: NewWorkSession, now: Date): void {
+  if (Date.parse(session.endedAt) > now.getTime()) {
+    throw new ConflictError("A session can't be in the future.", "session_in_future");
+  }
+}
+
+/**
+ * Refuses a session that overlaps one of the others: each starts before the
+ * other ends. A running one counts as ending at `now`.
+ */
+export function refuseOverlap(
+  session: NewWorkSession,
+  others: readonly Pick<WorkSession, "startedAt" | "endedAt">[],
+  now: Date,
+): void {
+  const start = Date.parse(session.startedAt);
+  const end = Date.parse(session.endedAt);
+  const overlaps = others.some((other) => {
+    const otherEnd = other.endedAt === null ? now.getTime() : Date.parse(other.endedAt);
+    return start < otherEnd && Date.parse(other.startedAt) < end;
+  });
+  if (overlaps) {
+    throw new ConflictError("This session overlaps another one.", "session_overlap");
+  }
 }
 
 /**
