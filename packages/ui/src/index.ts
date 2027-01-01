@@ -9,6 +9,11 @@ export {
   type ListRowProps,
 } from "./components/list-row/ListRow.tsx";
 export { PageHeader, type PageHeaderProps } from "./components/page-header/PageHeader.tsx";
+export {
+  PageLayout,
+  type PageLayoutItem,
+  type PageLayoutProps,
+} from "./components/page-layout/PageLayout.tsx";
 export { ProgressBar, type ProgressBarProps } from "./components/progress-bar/ProgressBar.tsx";
 export { StatusLabel, type StatusLabelProps } from "./components/status-label/StatusLabel.tsx";
 export { cn } from "./lib/cn.ts";
