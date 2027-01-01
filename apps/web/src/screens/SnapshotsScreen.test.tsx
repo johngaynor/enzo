@@ -265,6 +265,36 @@ describe("the Snapshots screen", () => {
     expect((await readRecord()).mark).toBe("Not yet frozen. Freezes Fri 12 Mar, 12:00");
   });
 
+  it("shows a day as frozen within a minute of noon, when it is left open", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let clock = new Date(2027, 2, 10, 11, 59);
+    renderApp({
+      path: "/snapshots?period=2027-03-09",
+      now: () => clock,
+      answers: {
+        [pathOf("2027-03-09")]: () => snapshot("2027-03-09", clock >= freezesAt("2027-03-09")),
+      },
+    });
+    expect((await readRecord()).mark).toBe("Not yet frozen. Freezes Wed 10 Mar, 12:00");
+
+    clock = new Date(2027, 2, 10, 12, 0);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+    await screen.findByText("Frozen Wed 10 Mar, 12:00");
+    expect((await readRecord()).article.classList).toContain("bg-surface-frozen");
+  });
+
+  it("asks again for a current day that the server's clock hadn't reached yet", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { server } = renderApp({ path: "/snapshots", now: () => new Date(2027, 2, 10, 0, 0) });
+    await screen.findByText("No snapshot of Wed 10 Mar.");
+
+    server.answers[pathOf("2027-03-10")] = snapshot("2027-03-10", false, march);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+    await screen.findByText("Daily snapshot · Wed 10 Mar");
+  });
+
   it("says so when the API has no snapshot of the day", async () => {
     renderApp({ path: "/snapshots?period=2027-01-04" });
 

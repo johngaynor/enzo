@@ -11,6 +11,7 @@ import {
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { snapshotQueries } from "../api/snapshots.ts";
 import { dayAndTime, weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
@@ -91,10 +92,22 @@ function DailyRecord({ snapshot, today }: { snapshot: DailySnapshot; today: Day 
 
 /** One day's snapshot, to read: the day in the address, or the current day so far. */
 export function SnapshotsScreen() {
-  const today = dayOf(useNow());
+  const now = useNow();
+  const today = dayOf(now);
   const { period } = route.useSearch();
   const day = period ?? today;
-  const { data: snapshot } = useSuspenseQuery(snapshotQueries.daily(day));
+  const { data: snapshot, refetch } = useSuspenseQuery(snapshotQueries.daily(day));
+
+  // While the screen is open, a day can freeze, or begin a moment before it does
+  // on the server. Ask again each minute until the answer has caught up.
+  useEffect(() => {
+    const isBehind = snapshot
+      ? !snapshot.isFrozen && now.getTime() >= new Date(snapshot.freezesAt).getTime()
+      : day === dayOf(now);
+    if (isBehind) {
+      void refetch();
+    }
+  }, [snapshot, day, now, refetch]);
 
   return (
     <>
