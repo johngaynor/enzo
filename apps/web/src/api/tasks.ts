@@ -35,12 +35,17 @@ export const taskQueries = {
     }),
 };
 
-export type TaskWriteOptions<Input> = {
+export type TaskWriteOptions<Input, Saved = TaskWithHistory> = {
   /**
    * Told of each write that failed, once the screen is back as it was. The
    * mutation's own `error` is only that of the last write, and several can wait.
    */
   onFailed?: (error: Error, input: Input) => void;
+  /**
+   * Told of each write that the server saved, with what it answered, before the
+   * lists are read again. It is told after John has left the screen too.
+   */
+  onSaved?: (saved: Saved, input: Input) => void;
 };
 
 /** One list that a write shows in, and that list with the write in it. */
@@ -49,8 +54,8 @@ type ListChange = {
   change: (tasks: TaskWithHistory[]) => TaskWithHistory[];
 };
 
-type TaskWrite<Input> = TaskWriteOptions<Input> & {
-  send: (input: Input) => Promise<unknown>;
+type TaskWrite<Input, Saved> = TaskWriteOptions<Input, Saved> & {
+  send: (input: Input) => Promise<Saved>;
   /** Each list that the write shows in, once. */
   changes: (input: Input) => ListChange[];
 };
@@ -84,7 +89,12 @@ function withoutWrite(failed: WaitingChange, later: Waiting[]): TaskWithHistory[
  * A write that one or more lists of tasks show at once, and take back if it
  * fails. The server gets such writes one at a time, in the order they were made.
  */
-function useTaskWrite<Input>({ send, changes, onFailed }: TaskWrite<Input>) {
+function useTaskWrite<Input, Saved = TaskWithHistory>({
+  send,
+  changes,
+  onFailed,
+  onSaved,
+}: TaskWrite<Input, Saved>) {
   const queryClient = useQueryClient();
   const waiting = waitingIn.get(queryClient) ?? [];
   waitingIn.set(queryClient, waiting);
@@ -105,6 +115,7 @@ function useTaskWrite<Input>({ send, changes, onFailed }: TaskWrite<Input>) {
       }
       return write;
     },
+    onSuccess: (saved, input) => onSaved?.(saved, input),
     onError: (error, input, write) => {
       if (write) {
         const later = waiting.slice(waiting.indexOf(write) + 1);
@@ -155,10 +166,9 @@ function useCheckOff(
       }),
     changes: (input) => {
       const { task, day } = input;
-      const { queryKey } = day === null ? taskQueries.unplanned() : taskQueries.day(day);
       return [
         {
-          queryKey,
+          queryKey: listKey(day),
           change: (tasks) =>
             tasks.map((other) =>
               other.id === task.id ? { ...other, doneOn: doneOn(input) } : other,
@@ -180,8 +190,8 @@ export function useReopenTask(options: TaskWriteOptions<TaskCheckOff> = {}) {
 }
 
 /** Puts a day's tasks in a new order. The day's list shows it at once. */
-export function useReorderTasks(options: TaskWriteOptions<ReorderTasks> = {}) {
-  return useTaskWrite<ReorderTasks>({
+export function useReorderTasks(options: TaskWriteOptions<ReorderTasks, TaskWithHistory[]> = {}) {
+  return useTaskWrite<ReorderTasks, TaskWithHistory[]>({
     ...options,
     send: (input) =>
       sendJson("/api/tasks/reorder", z.array(TaskWithHistorySchema), {
@@ -202,24 +212,32 @@ export function useReorderTasks(options: TaskWriteOptions<ReorderTasks> = {}) {
   });
 }
 
-/** An unplanned task, and the day to put it on. */
-export type TaskToMove = { task: TaskWithHistory; day: Day };
+/** A task, and the day to put it on, or `null` to leave it unplanned. */
+export type TaskToMove = { task: TaskWithHistory; day: Day | null };
 
-/** Puts an unplanned task last on a day. Both lists show it at once. */
+/** The key of a day's list, or of the unplanned tasks for `null`. */
+const listKey = (day: Day | null): QueryKey =>
+  (day === null ? taskQueries.unplanned() : taskQueries.day(day)).queryKey;
+
+/** Puts a task last on another day, or last among the unplanned ones. Both lists show it at once. */
 export function useMoveTask(options: TaskWriteOptions<TaskToMove> = {}) {
   return useTaskWrite<TaskToMove>({
     ...options,
     send: ({ task, day }) =>
       sendJson(`/api/tasks/${task.id}`, TaskWithHistorySchema, { method: "PATCH", body: { day } }),
-    changes: ({ task, day }) => [
-      {
-        queryKey: taskQueries.unplanned().queryKey,
-        change: (tasks) => tasks.filter((other) => other.id !== task.id),
-      },
-      {
-        queryKey: taskQueries.day(day).queryKey,
-        change: (tasks) => [...tasks, { ...task, day }],
-      },
-    ],
+    changes: ({ task, day }) => {
+      if (day === task.day) {
+        return [];
+      }
+      const without = (tasks: TaskWithHistory[]) => tasks.filter((other) => other.id !== task.id);
+      return [
+        { queryKey: listKey(task.day), change: without },
+        {
+          queryKey: listKey(day),
+          // It is there already when an earlier try was saved and only its answer was lost.
+          change: (tasks) => [...without(tasks), { ...task, day }],
+        },
+      ];
+    },
   });
 }
