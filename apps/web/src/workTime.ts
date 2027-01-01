@@ -1,4 +1,11 @@
-import { type Day, dayOf, localDate, type NewWorkSession, type WorkSession } from "@enzo/shared";
+import {
+  type Day,
+  dayOf,
+  localDate,
+  type NewWorkSession,
+  type WorkSession,
+  type WorkWeek,
+} from "@enzo/shared";
 import { dayAndTime, momentAt, timeOf } from "./days.ts";
 
 /** When a session began, such as "13:05", with its day when that isn't today. */
@@ -55,6 +62,38 @@ export function lengthText(minutes: number): string {
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
 }
 
+/** A length as it stands under a day's bar, where there is little room, such as "8h 05". */
+export const dayLengthText = (minutes: number) => lengthText(minutes).slice(0, -1);
+
+/**
+ * The whole minutes worked on each day of a week, and their sum, so that the total
+ * always fits the days beside it. `current` gives today's minutes as the clock counts
+ * them, in place of the server's. Leave it out for a week that is over.
+ */
+export function weekMinutes(
+  week: Pick<WorkWeek, "days">,
+  current?: { today: Day; minutes: number },
+): { days: { day: Day; minutes: number }[]; total: number } {
+  const days = week.days.map(({ day, workedMs }) => ({
+    day,
+    minutes: day === current?.today ? current.minutes : Math.round(workedMs / 60_000),
+  }));
+  return { days, total: days.reduce((sum, { minutes }) => sum + minutes, 0) };
+}
+
+/** An hours target as Enzo writes it, such as "40h", or "37h 30m" when it isn't whole. */
+export function targetText(hours: number): string {
+  const minutes = Math.round(hours * 60);
+  return minutes % 60 === 0 ? `${minutes / 60}h` : lengthText(minutes);
+}
+
+/** The hours where the bar of a target ends: the next 10 above it, so that there is room past the mark. */
+export const targetBarEnd = (hours: number) => (Math.floor(hours / 10) + 1) * 10;
+
+/** How much of these sessions is on the day of `now`, as the clock counts it. */
+export const workedMinutes = (sessions: WorkSession[], now: Date) =>
+  sessions.reduce((sum, session) => sum + minutesToday(session, now), 0);
+
 export const sessionCount = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
 
 /** What the work clock says, as plain text. */
@@ -71,9 +110,7 @@ export type ClockReading = {
 
 /** What the clock says of today's sessions, of which one with no end is running. */
 export function readClock(sessions: WorkSession[], now: Date): ClockReading {
-  const workedToday = lengthText(
-    sessions.reduce((sum, session) => sum + minutesToday(session, now), 0),
-  );
+  const workedToday = lengthText(workedMinutes(sessions, now));
   const running = sessions.find(({ endedAt }) => endedAt === null);
 
   if (running) {
