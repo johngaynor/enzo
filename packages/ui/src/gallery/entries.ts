@@ -1,3 +1,4 @@
+import { amountRowGallery } from "../components/amount-row/AmountRow.gallery.tsx";
 import { buttonGallery } from "../components/button/Button.gallery.tsx";
 import { cardGallery } from "../components/card/Card.gallery.tsx";
 import { chatAnswerGallery } from "../components/chat-answer/ChatAnswer.gallery.tsx";
@@ -64,6 +65,7 @@ export const entries: GalleryEntry[] = [
   statusLabelGallery,
   listRowGallery,
   dateChangeRowGallery,
+  amountRowGallery,
   sortableListGallery,
   settingRowGallery,
   progressBarGallery,

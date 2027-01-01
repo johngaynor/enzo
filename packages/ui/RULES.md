@@ -107,7 +107,7 @@ Groups a screen's content under a heading.
 
 - **`title`** is a short name in sentence case, such as "Tasks". Leave it out only when the page title already names the content.
 - **A `title` that is a link** is a plain link element with no class. The card gives it an underline on hover and the focus ring.
-- **`caption`** is a count, a date or a `FrozenMark`, such as "2 of 6 done". It may be a link to the screen that it sums up, such as "4 active" to Goals: a plain link element with no class, which the card gives the focus ring and an underline that always shows. It is never a button.
+- **`caption`** is a count, a date or a `FrozenMark`, such as "2 of 6 done". It may be a link to the screen that it sums up, such as "4 active" to Goals, or name where the rest of what it lists is, such as "All snapshots": a plain link element with no class, which the card gives the focus ring and an underline that always shows. It is never a button.
 - **`status`** is a `StatusLabel`, which stands after the caption, or two of them, such as a goal's status and its pace. Leave it out when the thing has no status.
 - **`actions`** is a `Menu` for the thing that the card shows, such as a goal. It keeps the top right corner at every width, and the title, caption and status wrap beside it.
 - **Text and other loose content go in a `CardBody`,** which has the card's padding.
@@ -223,6 +223,16 @@ Shows one time that a date was changed, such as a goal's target date: what moved
 - **`text`** is one sentence with both dates and a full stop: "Target date moved from 14 Mar to 28 Mar."
 - **`slip`** is how far it moved in days, always signed: "+14 days", "+1 day", or "−7 days" for an earlier date, with a minus sign and not a hyphen. It is a fact in the normal text colour, whichever way the date moved, and never takes a state colour.
 - **`time`** is when it was changed, always with its year: "Changed 6 Dec 2026, 19:42".
+
+### Amount row
+
+Shows one amount with its name, over a bar where it has a target, such as the hours worked in a past week.
+
+- **It goes in a `List`,** one row for each amount. Nothing in it can be pressed. For a task, deliverable or goal, or for a length beside a menu, use a list row.
+- **`name`** says what the amount is of, such as the week "4 to 10 Jan".
+- **`amount`** stands at its right, in the words of the caller: "41h 10m of 40h", or "22h 30m" with no target. Pass "–" when it is empty.
+- **`bar`** is a `ProgressBar` with a `target`, across the full width under both, whose `valueText` is the same as `amount`. Leave it out when there is no target.
+- **It is data, so it is ink,** and looks the same under, at and over the target. It has no word for either.
 
 ### Sortable list
 
