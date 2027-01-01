@@ -4,6 +4,10 @@ import {
   dayAfter,
   dayBefore,
   dayOf,
+  type Period,
+  type PeriodKind,
+  periodAfter,
+  periodBefore,
   type Snapshot,
 } from "@enzo/shared";
 import {
@@ -24,8 +28,10 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { snapshotQueries } from "../api/snapshots.ts";
-import { dayAndTime, weekdayDay } from "../days.ts";
+import { dayAndTime, firstTimelineDay, periodName, periodShown, weekdayDay } from "../days.ts";
+import { useNewDay } from "../useNewDay.ts";
 import { useNow } from "../useNow.ts";
+import { WeeklyRecord } from "./WeeklyRecord.tsx";
 
 const route = getRouteApi("/snapshots");
 
@@ -108,16 +114,20 @@ function DailyRecord({ snapshot, today }: { snapshot: DailySnapshot; today: Day 
   );
 }
 
+/** A link to the same kind of snapshot, of the period that holds this day. */
+const linkTo = (period: Day) => (
+  <Link from="/snapshots" to="/snapshots" search={(prev) => ({ ...prev, period })} />
+);
+
 /** The day shown, between links to the day before and the day after. None goes past the current day. */
 function DayStepper({ day, today }: { day: Day; today: Day }) {
-  const linkTo = (period: Day) => (
-    <Link from="/snapshots" to="/snapshots" search={(prev) => ({ ...prev, period })} />
-  );
-
   return (
     <Stepper
       value={weekdayDay(day, today)}
-      before={{ label: "Show the day before", link: linkTo(dayBefore(day)) }}
+      before={{
+        label: "Show the day before",
+        link: day > firstTimelineDay ? linkTo(dayBefore(day)) : undefined,
+      }}
       after={{
         label: "Show the day after",
         link: day < today ? linkTo(dayAfter(day)) : undefined,
@@ -126,41 +136,125 @@ function DayStepper({ day, today }: { day: Day; today: Day }) {
   );
 }
 
-/** One day's snapshot, or a sentence when there is none. Only this asks the server for a day. */
-function DailyView({ day, now }: { day: Day; now: Date }) {
-  const today = dayOf(now);
-  const { data: snapshot, refetch } = useSuspenseQuery(snapshotQueries.daily(day));
+const periodWords: Record<PeriodKind, string> = {
+  weekly: "week",
+  monthly: "month",
+  quarterly: "quarter",
+};
 
-  // While the screen is open, a day can freeze, or begin a moment before it does
-  // on the server. Ask again each minute until the answer has caught up.
-  useEffect(() => {
-    const isBehind = snapshot
-      ? !snapshot.isFrozen && now.getTime() >= new Date(snapshot.freezesAt).getTime()
-      : day === dayOf(now);
-    if (isBehind) {
-      void refetch();
-    }
-  }, [snapshot, day, now, refetch]);
-
-  return snapshot ? (
-    <DailyRecord snapshot={snapshot} today={today} />
-  ) : (
-    <Card>
-      <EmptyState>{`No snapshot of ${weekdayDay(day, today)}.`}</EmptyState>
-    </Card>
+/** The period shown, between links to the one before and the one after. None goes past the current one. */
+function PeriodStepper({ shown, today }: { shown: Period; today: Day }) {
+  const { kind, firstDay, lastDay } = shown;
+  return (
+    <Stepper
+      value={periodName(shown, today)}
+      before={{
+        label: `Show the ${periodWords[kind]} before`,
+        link: firstDay > firstTimelineDay ? linkTo(periodBefore(shown).firstDay) : undefined,
+      }}
+      after={{
+        label: `Show the ${periodWords[kind]} after`,
+        link: lastDay < today ? linkTo(periodAfter(shown).firstDay) : undefined,
+      }}
+    />
   );
 }
 
 /**
- * The snapshots, to read, of the kind in the address. For a daily one, that is
- * the day in the address, or the current day so far.
+ * While the screen is open, a period can freeze, or begin a moment before it does on
+ * the server. This asks again each minute until the answer has caught up.
+ */
+function useCatchUp({
+  snapshot,
+  isCurrent,
+  now,
+  refetch,
+}: {
+  snapshot: { isFrozen: boolean; freezesAt: string } | null;
+  /** Whether it is now in the period, which then has a snapshot. */
+  isCurrent: boolean;
+  now: Date;
+  refetch: () => unknown;
+}) {
+  useEffect(() => {
+    const isBehind = snapshot
+      ? !snapshot.isFrozen && now.getTime() >= new Date(snapshot.freezesAt).getTime()
+      : isCurrent;
+    if (isBehind) {
+      void refetch();
+    }
+  }, [snapshot, isCurrent, now, refetch]);
+}
+
+function NoSnapshot({ of }: { of: string }) {
+  return (
+    <Card>
+      <EmptyState>{`No snapshot of ${of}.`}</EmptyState>
+    </Card>
+  );
+}
+
+/** One day's snapshot, or a sentence when there is none. Only this asks the server for a day. */
+function DailyView({ day, now }: { day: Day; now: Date }) {
+  const today = dayOf(now);
+  const { data: snapshot, refetch } = useSuspenseQuery(snapshotQueries.daily(day));
+  useCatchUp({ snapshot, isCurrent: day === today, now, refetch });
+
+  return snapshot ? (
+    <DailyRecord snapshot={snapshot} today={today} />
+  ) : (
+    <NoSnapshot of={weekdayDay(day, today)} />
+  );
+}
+
+/** The snapshot of a longer period, or a sentence when there is none. Only this asks the server for one. */
+function PeriodView({ shown, now }: { shown: Period; now: Date }) {
+  const today = dayOf(now);
+  const name = periodName(shown, today);
+  const { data: snapshot, refetch } = useSuspenseQuery(snapshotQueries.period(shown));
+  const isCurrent = shown.firstDay <= today && today <= shown.lastDay;
+  useCatchUp({ snapshot, isCurrent, now, refetch });
+  // At midnight tasks are carried over, and what was due becomes overdue.
+  useNewDay(now, () => {
+    if (snapshot && !snapshot.isFrozen) {
+      void refetch();
+    }
+  });
+
+  if (!snapshot) {
+    return <NoSnapshot of={name} />;
+  }
+  // No tab shows a month or a quarter yet.
+  return snapshot.kind === "weekly" ? (
+    <WeeklyRecord snapshot={snapshot} name={name} today={today} />
+  ) : null;
+}
+
+/**
+ * The snapshots, to read, of the kind in the address. That is the one of the
+ * period that holds the day in the address, or of the current one so far.
  */
 export function SnapshotsScreen() {
   const { now } = useNow();
   const today = dayOf(now);
   const { kind, period } = route.useSearch();
   const navigate = useNavigate({ from: "/snapshots" });
-  const day = period ?? today;
+
+  let stepper = null;
+  let view = (
+    <Card>
+      <EmptyState>{`No ${kind} snapshots yet.`}</EmptyState>
+    </Card>
+  );
+  if (kind === "daily") {
+    const day = period ?? today;
+    stepper = <DayStepper day={day} today={today} />;
+    view = <DailyView day={day} now={now} />;
+  } else if (kind === "weekly") {
+    const shown = periodShown(kind, period, today);
+    stepper = <PeriodStepper shown={shown} today={today} />;
+    view = <PeriodView shown={shown} now={now} />;
+  }
 
   return (
     <>
@@ -174,15 +268,9 @@ export function SnapshotsScreen() {
             void navigate({ to: "/snapshots", search: (prev) => ({ ...prev, kind: picked }) })
           }
         />
-        {kind === "daily" ? <DayStepper day={day} today={today} /> : null}
+        {stepper}
       </Toolbar>
-      {kind === "daily" ? (
-        <DailyView day={day} now={now} />
-      ) : (
-        <Card>
-          <EmptyState>{`No ${kind} snapshots yet.`}</EmptyState>
-        </Card>
-      )}
+      {view}
     </>
   );
 }

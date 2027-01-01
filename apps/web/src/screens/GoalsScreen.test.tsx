@@ -1,11 +1,16 @@
 import {
   type ApiError,
   type DailySnapshot,
+  type Day,
   type DeliverableDetail,
   type DeliverableWithState,
+  daysIn,
   freezesAt,
   type GoalDetail,
   type GoalWithStatus,
+  periodFreezesAt,
+  periodOf,
+  type WeeklySnapshot,
 } from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -730,6 +735,28 @@ function cardOf(title: string): HTMLElement {
   return card;
 }
 
+/** A made-up snapshot of the week that starts on this Monday, with no tasks in it. */
+function weekOf(
+  monday: Day,
+  isFrozen: boolean,
+  deliverablesSlipped: WeeklySnapshot["content"]["deliverablesSlipped"] = [],
+): WeeklySnapshot {
+  const week = periodOf("weekly", monday);
+  return {
+    kind: "weekly",
+    periodStart: monday,
+    isFrozen,
+    freezesAt: periodFreezesAt(week).toISOString(),
+    content: {
+      counts: { planned: 0, done: 0, deliverablesFinished: 0 },
+      days: daysIn(week).map((day) => ({ day, planned: 0, done: 0 })),
+      deliverablesFinished: [],
+      deliverablesMovedForward: [],
+      deliverablesSlipped,
+    },
+  };
+}
+
 const menuOf = (title: string) => `Open the menu for ${title}`;
 
 /** Opens the Goals screen, with ways to pick from a goal's or a deliverable's menu and to see what was written. */
@@ -1244,6 +1271,40 @@ describe("editing a deliverable", () => {
     expect(field("Notes (optional)")).toHaveProperty("value", edited.notes ?? "");
   });
 
+  it("shows a moved due date in the current week, which was open just before", async () => {
+    const { user, server, router, editDeliverable } = await openWithMenus([marathon], [race]);
+    const path = "/api/snapshots/weekly/2027-03-08";
+    server.answers[path] = weekOf("2027-03-08", false);
+    const moved = { ...race, dueDate: "2027-03-28" };
+    server.answers["PATCH /api/deliverables/33"] = () => {
+      server.answers["/api/deliverables"] = [moved];
+      server.answers[path] = weekOf("2027-03-08", false, [
+        {
+          id: race.id,
+          title: race.title,
+          dueDateMoved: { from: race.dueDate, to: moved.dueDate },
+          becameOverdueOn: null,
+        },
+      ]);
+      return deliverableDetail(moved);
+    };
+    const openWeek = () =>
+      act(() => router.navigate({ to: "/snapshots", search: { kind: "weekly" } }));
+
+    await openWeek();
+    await screen.findByText("– No deliverables slipped");
+    await act(() => router.navigate({ to: "/goals" }));
+    await editDeliverable(race.title);
+    await changeDay(user, "Due date", "Sun 21 Mar", "Sun 28 Mar");
+    await user.click(button("Save deliverable"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await openWeek();
+    expect((await screen.findByText("+7 days")).parentElement?.textContent).toBe(
+      "Due 21 Mar to 28 Mar +7 days",
+    );
+  });
+
   it("checks the fields, and keeps what was typed when the server refuses", async () => {
     const { user, server, editDeliverable, writes } = await openWithMenus([marathon], [race]);
     server.answers["PATCH /api/deliverables/33"] = Response.json(refusal, { status: 500 });
@@ -1642,6 +1703,31 @@ describe("finishing a deliverable and reopening it", () => {
     await waitFor(async () => expect(await finishedInSnapshot()).toBe(true));
     await user.click(button("Reopen deliverable"));
     await waitFor(async () => expect(await finishedInSnapshot()).toBe(false));
+  });
+
+  it("doesn't ask again for a frozen week that was opened before", async () => {
+    const { server, router, queryClient, press, take } = await openWithBoxes(
+      [shoes, taper],
+      offPace,
+    );
+    take("25/finish", { goal: onPace, deliverables: [finished(shoes), taper] });
+    const path = "/api/snapshots/weekly/2027-01-04";
+    server.answers[path] = weekOf("2027-01-04", true);
+    const openWeek = async () => {
+      const search = { kind: "weekly", period: "2027-01-06" } as const;
+      await act(() => router.navigate({ to: "/snapshots", search }));
+      await screen.findByRole("article");
+    };
+
+    await openWeek();
+    await act(() => router.navigate({ to: "/goals" }));
+    await screen.findByRole("heading", { level: 1, name: "Goals" });
+    await press(shoes.title);
+    await screen.findByRole("button", { name: "Reopen deliverable" });
+    await openWeek();
+
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(server.requests.filter((request) => request.path === path)).toHaveLength(1);
   });
 
   const gone: ApiError = {

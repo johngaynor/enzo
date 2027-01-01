@@ -8,6 +8,8 @@ export type Fact = {
   name: string;
   /** What to say of it, such as "Moved to Thu 14 Jan". */
   detail?: string;
+  /** How far a date in the detail moved, signed, such as "+7 days". */
+  slip?: string;
 };
 
 export type FactListProps = Omit<ComponentProps<"div">, "title" | "children"> & {
@@ -26,12 +28,16 @@ export function FactList({ title, facts, empty, className, ...props }: FactListP
       <h2 className="text-lg font-semibold">{title}</h2>
       {facts.length > 0 ? (
         <ul className="divide-y">
-          {facts.map(({ id, name, detail }) => (
+          {facts.map(({ id, name, detail, slip }) => (
             <li key={id} className="flex justify-between gap-3 py-1.5">
               <span className="min-w-0 wrap-anywhere">{name}</span>
-              {detail ? (
+              {detail || slip ? (
                 <span className="min-w-0 text-right wrap-anywhere text-muted-foreground">
                   {detail}
+                  {detail && slip ? " " : null}
+                  {slip ? (
+                    <span className="font-medium whitespace-nowrap text-foreground">{slip}</span>
+                  ) : null}
                 </span>
               ) : null}
             </li>

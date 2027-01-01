@@ -23,10 +23,10 @@ import {
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { goalQueries } from "../api/goals.ts";
 import { firstTimelineDay, lastTimelineDay, monthAndYear, monthRange, quarterOf } from "../days.ts";
+import { useNewDay } from "../useNewDay.ts";
 import { useNow } from "../useNow.ts";
 import { paces, states } from "./statuses.ts";
 
@@ -125,22 +125,12 @@ export function TimelineScreen() {
   );
   const { now } = useNow();
   const today = dayOf(now);
-  const asking = useRef({ day: today, left: 0 });
 
-  // The server works out each state and pace for the day it is asked on. So when a day
-  // begins while the screen is open, ask again, and once more at the next look at the
-  // clock, since the server's own clock can be a moment behind.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `now` is each look at the clock.
-  useEffect(() => {
-    if (asking.current.day !== today) {
-      asking.current = { day: today, left: 2 };
-    }
-    if (asking.current.left > 0) {
-      asking.current.left -= 1;
-      void refetchGoals();
-      void refetchDeliverables();
-    }
-  }, [now, today, refetchGoals, refetchDeliverables]);
+  // The server works out each state and pace for the day it is asked on.
+  useNewDay(now, () => {
+    void refetchGoals();
+    void refetchDeliverables();
+  });
 
   const shown = periodOf(scale === "month" ? "monthly" : "quarterly", period ?? today);
   const { firstDay, lastDay } = shown;

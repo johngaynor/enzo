@@ -14,7 +14,7 @@ import {
 import { z } from "zod";
 import { goalQueries } from "./goals.ts";
 import { getJson, sendJson } from "./http.ts";
-import { snapshotQueries } from "./snapshots.ts";
+import { refreshSnapshots } from "./snapshots.ts";
 import { taskQueries } from "./tasks.ts";
 
 export const deliverableQueries = {
@@ -38,12 +38,14 @@ export const deliverableQueries = {
 /**
  * Asks again for the goals and the deliverables, for after a write to either. A
  * goal's progress and pace follow its deliverables, and whether a deliverable is
- * due after its goal's target date follows the goal.
+ * due after its goal's target date follows the goal. A snapshot that isn't frozen yet
+ * shows which deliverables were finished in its period, and whose due date moved.
  */
 export async function refreshGoalsAndDeliverables(queryClient: QueryClient): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: goalQueries.all() }),
     queryClient.invalidateQueries({ queryKey: deliverableQueries.all() }),
+    refreshSnapshots(queryClient),
   ]);
 }
 
@@ -79,12 +81,7 @@ function useFinishOrReopen(action: "finish" | "reopen") {
     mutationKey: finishOrReopenKey,
     mutationFn: (id: number) =>
       sendJson(`/api/deliverables/${id}/${action}`, DeliverableDetailSchema, { method: "POST" }),
-    // A snapshot that isn't frozen yet shows which deliverables were finished in its period.
-    onSettled: () =>
-      Promise.all([
-        refreshGoalsAndDeliverables(queryClient),
-        queryClient.invalidateQueries({ queryKey: snapshotQueries.all() }),
-      ]),
+    onSettled: () => refreshGoalsAndDeliverables(queryClient),
   });
 }
 

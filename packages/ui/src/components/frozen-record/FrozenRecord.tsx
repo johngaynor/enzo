@@ -24,6 +24,19 @@ export function FrozenMark({ frozenAt, freezesAt }: FrozenMarkProps) {
   );
 }
 
+export type FrozenRecordTitleProps = ComponentProps<"h2">;
+
+/** Heads a section of a `FrozenRecord` that brings no title of its own, such as "Tasks by day". */
+export function FrozenRecordTitle({ className, ...props }: FrozenRecordTitleProps) {
+  return (
+    <h2
+      data-slot="frozen-record-title"
+      className={cn("text-lg font-semibold", className)}
+      {...props}
+    />
+  );
+}
+
 export type FrozenRecordProps = ComponentProps<"article"> &
   FrozenMarkProps & {
     /** What the record shows first, such as a large count. It is shown as it is. */
