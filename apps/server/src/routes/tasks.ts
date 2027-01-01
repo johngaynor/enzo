@@ -40,6 +40,7 @@ import {
   withHistory,
 } from "../domain/tasks.ts";
 import { runCarryOver } from "../jobs/carryOver.ts";
+import { runCatchUp } from "../jobs/catchUp.ts";
 
 export type TaskRouteOptions = {
   db: Db;
@@ -111,9 +112,9 @@ function readTasks(db: Queryable, day: Day | null): TaskWithHistory[] {
  * yesterday's list, which is open until noon, a task goes back to yesterday and
  * counts for it. Nothing done on a frozen day is reopened.
  *
- * Every route but the delete first carries over what is due, outside its own
- * transaction, so that it stays saved when the route then refuses. One that can
- * leave a task unfinished on a past day does so again after its write.
+ * Every route first catches up on what is due, outside its own transaction, so
+ * that it stays saved when the route then refuses. One that can leave a task
+ * unfinished on a past day carries it over after its write.
  */
 export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, options) => {
   const { db, now } = options;
@@ -124,7 +125,7 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
     async (request, reply) => {
       const moment = now();
       const { day = null, deliverableId } = request.body;
-      runCarryOver(db, moment);
+      runCatchUp(db, moment);
       reply.code(201);
       return inTransaction(db, (tx) => {
         if (deliverableId != null) {
@@ -143,7 +144,7 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
     { schema: { querystring: TaskListQuery, response: { 200: z.array(TaskWithHistorySchema) } } },
     async (request) => {
       const { day, deliverableId } = request.query;
-      runCarryOver(db, now());
+      runCatchUp(db, now());
       if (deliverableId === undefined) {
         return readTasks(db, day ?? null);
       }
@@ -158,7 +159,7 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
     async (request) => {
       const { day, taskIds } = request.body;
       const moment = now();
-      runCarryOver(db, moment);
+      runCatchUp(db, moment);
       return inTransaction(db, (tx) => {
         refuseFrozenDay(day, moment);
         const saved = listTasks(tx, day).map(({ task }) => task);
@@ -183,7 +184,7 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
     async (request) => {
       const moment = now();
       const edit = request.body;
-      runCarryOver(db, moment);
+      runCatchUp(db, moment);
       return inTransaction(db, (tx) => {
         const { task } = taskOrRefuse(tx, request.params.id);
         if (edit.deliverableId != null) {
@@ -209,7 +210,7 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
   app.post("/:id/complete", { schema: checkOff }, async (request) => {
     const moment = now();
     const day = request.body?.day ?? null;
-    runCarryOver(db, moment);
+    runCatchUp(db, moment);
     return inTransaction(db, (tx) => {
       const { task, moves } = taskOrRefuse(tx, request.params.id);
       refuseFrozenDay(day, moment);
@@ -235,7 +236,7 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
   app.post("/:id/reopen", { schema: checkOff }, async (request) => {
     const moment = now();
     const day = request.body?.day ?? null;
-    runCarryOver(db, moment);
+    runCatchUp(db, moment);
     return inTransaction(db, (tx) => {
       const { task, moves } = taskOrRefuse(tx, request.params.id);
       refuseFrozenDay(day, moment);
@@ -251,6 +252,7 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
     "/:id",
     { schema: { params: TaskParams, response: { 204: z.undefined() } } },
     async (request, reply) => {
+      runCatchUp(db, now());
       if (!deleteTask(db, request.params.id)) {
         throw noSuchTask();
       }
