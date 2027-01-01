@@ -1,6 +1,8 @@
 import {
-  type DeliverableWithState,
+  type DeliverableDetail,
+  DeliverableDetailSchema,
   DeliverableWithStateSchema,
+  EditDeliverableSchema,
   type Goal,
   IdSchema,
   NewDeliverableSchema,
@@ -9,15 +11,23 @@ import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import {
   addDeliverable,
+  addDeliverableDateChange,
   type DeliverableAndTarget,
   deleteDeliverable,
   findDeliverable,
+  listDeliverableDateChanges,
   listDeliverables,
   saveDeliverableFinishedOn,
+  updateDeliverable,
 } from "../db/deliverables.ts";
 import { findGoal, saveGoalAchievedOn } from "../db/goals.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
-import { dayFinished, withState } from "../domain/deliverables.ts";
+import {
+  dayFinished,
+  dueDateChange,
+  refuseDueBeforeStart,
+  withState,
+} from "../domain/deliverables.ts";
 import { NotFoundError } from "../domain/errors.ts";
 import { dayAchieved } from "../domain/goals.ts";
 
@@ -31,7 +41,7 @@ const DeliverableParams = z.object({ id: z.coerce.number().pipe(IdSchema) });
 /** What every route that answers with one saved deliverable takes and gives. */
 const oneDeliverable = {
   params: DeliverableParams,
-  response: { 200: DeliverableWithStateSchema },
+  response: { 200: DeliverableDetailSchema },
 };
 
 function goalOrRefuse(db: Queryable, id: number): Goal {
@@ -50,10 +60,11 @@ function deliverableOrRefuse(db: Queryable, id: number): DeliverableAndTarget {
   return found;
 }
 
-/** One deliverable as the API gives it. */
-function readDeliverable(db: Queryable, id: number, now: Date): DeliverableWithState {
+/** One deliverable as every route that answers with a single deliverable gives it. */
+function readDeliverable(db: Queryable, id: number, now: Date): DeliverableDetail {
   const { deliverable, goalTargetDate } = deliverableOrRefuse(db, id);
-  return withState(deliverable, goalTargetDate, now);
+  const dateChanges = listDeliverableDateChanges(db, id);
+  return { ...withState(deliverable, goalTargetDate, now), dateChanges };
 }
 
 /** Brings a goal's achieved day in line with its deliverables, after a change to them. */
@@ -64,10 +75,11 @@ function updateGoalAchieved(tx: Queryable, goalId: number, now: Date): void {
 }
 
 /**
- * /api/deliverables: create a deliverable, list them, read one, finish it,
- * reopen it and delete it. A deliverable is always given with its state.
- * Creating, finishing, reopening and deleting one also save whether its goal is
- * achieved.
+ * /api/deliverables: create a deliverable, list them, read one, edit it, finish
+ * it, reopen it and delete it. A deliverable is always given with its state, and
+ * one that is answered alone also has its due date changes. Creating, finishing,
+ * reopening and deleting one also save whether its goal is achieved, and moving
+ * one does so for both goals.
  */
 export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> = async (
   app,
@@ -77,7 +89,7 @@ export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> =
 
   app.post(
     "/",
-    { schema: { body: NewDeliverableSchema, response: { 201: DeliverableWithStateSchema } } },
+    { schema: { body: NewDeliverableSchema, response: { 201: DeliverableDetailSchema } } },
     async (request, reply) => {
       const moment = now();
       reply.code(201);
@@ -85,7 +97,7 @@ export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> =
         const goal = goalOrRefuse(tx, request.body.goalId);
         const added = addDeliverable(tx, request.body);
         updateGoalAchieved(tx, goal.id, moment);
-        return withState(added, goal.targetDate, moment);
+        return readDeliverable(tx, added.id, moment);
       });
     },
   );
@@ -108,6 +120,31 @@ export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> =
 
   app.get("/:id", { schema: oneDeliverable }, async (request) =>
     readDeliverable(db, request.params.id, now()),
+  );
+
+  app.patch(
+    "/:id",
+    { schema: { ...oneDeliverable, body: EditDeliverableSchema } },
+    async (request) => {
+      const moment = now();
+      const edit = request.body;
+      return inTransaction(db, (tx) => {
+        const { deliverable } = deliverableOrRefuse(tx, request.params.id);
+        const goalId =
+          edit.goalId === undefined ? deliverable.goalId : goalOrRefuse(tx, edit.goalId).id;
+        refuseDueBeforeStart(deliverable, edit);
+        const change = dueDateChange(deliverable, edit, moment);
+        updateDeliverable(tx, deliverable.id, edit);
+        if (change) {
+          addDeliverableDateChange(tx, deliverable.id, change);
+        }
+        if (goalId !== deliverable.goalId) {
+          updateGoalAchieved(tx, deliverable.goalId, moment);
+          updateGoalAchieved(tx, goalId, moment);
+        }
+        return readDeliverable(tx, deliverable.id, moment);
+      });
+    },
   );
 
   app.post("/:id/finish", { schema: oneDeliverable }, async (request) => {
