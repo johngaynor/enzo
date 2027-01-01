@@ -1,0 +1,55 @@
+import type { Day, NewTask, Task, TaskMove } from "@enzo/shared";
+import { asc, eq, getTableColumns, isNull, max, type SQL } from "drizzle-orm";
+import type { Queryable } from "./open.ts";
+import { taskMoves, tasks } from "./schema.ts";
+
+/** A task's row, with every one of its task moves. */
+export type TaskAndMoves = { task: Task; moves: TaskMove[] };
+
+/** The tasks of one day, or the unplanned ones for `null`. */
+function inList(day: Day | null): SQL {
+  return day === null ? isNull(tasks.day) : eq(tasks.day, day);
+}
+
+/** Saves a new task, last in its day or last among the unplanned ones, and gives back its row. */
+export function addTask(db: Queryable, task: NewTask): Task {
+  const { title, day = null, deliverableId } = task;
+  const last = db
+    .select({ position: max(tasks.position) })
+    .from(tasks)
+    .where(inList(day))
+    .get();
+  const position = (last?.position ?? -1) + 1;
+  return db.insert(tasks).values({ title, day, deliverableId, position }).returning().get();
+}
+
+/** The tasks that fit a condition on `tasks`, by position and then id. */
+function selectWithMoves(db: Queryable, condition: SQL): TaskAndMoves[] {
+  const found: TaskAndMoves[] = db
+    .select()
+    .from(tasks)
+    .where(condition)
+    .orderBy(asc(tasks.position), asc(tasks.id))
+    .all()
+    .map((task) => ({ task, moves: [] }));
+  const byId = new Map(found.map((each) => [each.task.id, each]));
+  const moves = db
+    .select(getTableColumns(taskMoves))
+    .from(taskMoves)
+    .innerJoin(tasks, eq(taskMoves.taskId, tasks.id))
+    .where(condition)
+    .all();
+  for (const move of moves) {
+    byId.get(move.taskId)?.moves.push(move);
+  }
+  return found;
+}
+
+export function findTask(db: Queryable, id: number): TaskAndMoves | undefined {
+  return selectWithMoves(db, eq(tasks.id, id))[0];
+}
+
+/** Every task of a day, done ones too, or every unplanned one for `null`, by position and then id. */
+export function listTasks(db: Queryable, day: Day | null): TaskAndMoves[] {
+  return selectWithMoves(db, inList(day));
+}
