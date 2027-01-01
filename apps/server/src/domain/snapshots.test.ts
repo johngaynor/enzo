@@ -1,6 +1,6 @@
 import type { Task, TaskMove } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
-import { dailyContent } from "./snapshots.ts";
+import { dailyContent, weeklyContent } from "./snapshots.ts";
 
 const DAY_BEFORE = "2027-03-09";
 const DAY = "2027-03-10";
@@ -151,6 +151,36 @@ describe("dailyContent", () => {
       carriedOver: 3,
       movedByHand: 4,
       deliverablesFinished: 1,
+    });
+  });
+});
+
+describe("weeklyContent", () => {
+  it("gives the planned and done counts of each day and their sums, with 0 for a day with no content", () => {
+    const open = { task: TASK, moves: [] };
+    const done = { task: { ...TASK, id: 2, doneOn: DAY }, moves: [] };
+
+    expect(
+      weeklyContent([
+        { day: DAY_BEFORE, content: undefined },
+        { day: DAY, content: dailyContent(DAY, [open, done], [], []) },
+        {
+          day: NEXT_DAY,
+          content: dailyContent(
+            NEXT_DAY,
+            [{ task: { ...TASK, day: NEXT_DAY, doneOn: NEXT_DAY }, moves: [CARRIED] }],
+            [],
+            [],
+          ),
+        },
+      ]),
+    ).toEqual({
+      counts: { planned: 3, done: 2 },
+      days: [
+        { day: DAY_BEFORE, planned: 0, done: 0 },
+        { day: DAY, planned: 2, done: 1 },
+        { day: NEXT_DAY, planned: 1, done: 1 },
+      ],
     });
   });
 });

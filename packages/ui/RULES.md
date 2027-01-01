@@ -234,9 +234,20 @@ Shows a count large over its label, such as "14 of 24" over "Tasks done".
 
 - **`size="large"`** is for the one headline of a record, such as a snapshot. The default is for one of several side by side.
 - **`value`** is written by the caller, as "14 of 24" or a number. Pass "–" when it is empty.
-- **`label`** says what is counted, in sentence case, such as "Tasks done".
+- **`label`** says what is counted, in sentence case, such as "Tasks done". Under the headline of a record it may read on from the value in lower case: "4 of 6" over "tasks done".
 - **`eyebrow`** is the small line above the value. It names the record and its period, such as "Weekly snapshot · 4 to 10 Jan". Leave it out when there is nothing to say.
 - **It is data, so it is ink,** and takes no state colour.
+- **Several figures of one record go in a `FigureRow`,** such as the counts of a day. It sets them side by side, each at least 132px wide, and wraps those that don't fit.
+
+### Fact list
+
+Shows a few facts to read, such as the tasks done on a day, each a name with a muted detail at the right.
+
+- **Use it in a record,** such as a snapshot, where nothing can be pressed. For things that John opens, checks off or moves, use list rows in a card.
+- **`title`** says what the facts have in common, in sentence case, such as "Carried over or moved".
+- **A fact's `detail`** is what there is to say of it, such as "Moved to Thu 14 Jan" or what it belongs to. Leave it out when there is nothing to say.
+- **`empty`** stands in place of the list when there are no facts. It is an en dash and what there is none of, with no full stop: "– No tasks done".
+- **Several lists of one record go in a `FactColumns`.** It sets them side by side where each has at least 280px, and in one column otherwise, as on the phone.
 
 ### Text field
 

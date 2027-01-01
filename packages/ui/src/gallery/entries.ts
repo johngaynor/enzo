@@ -8,6 +8,7 @@ import { dayBarsGallery } from "../components/day-bars/DayBars.gallery.tsx";
 import { dialogGallery } from "../components/dialog/Dialog.gallery.tsx";
 import { emptyStateGallery } from "../components/empty-state/EmptyState.gallery.tsx";
 import { errorMessageGallery } from "../components/error-message/ErrorMessage.gallery.tsx";
+import { factListGallery } from "../components/fact-list/FactList.gallery.tsx";
 import { figureGallery } from "../components/figure/Figure.gallery.tsx";
 import { frozenRecordGallery } from "../components/frozen-record/FrozenRecord.gallery.tsx";
 import { fullPageMessageGallery } from "../components/full-page-message/FullPageMessage.gallery.tsx";
@@ -45,6 +46,7 @@ export const entries: GalleryEntry[] = [
   timelineGallery,
   dayBarsGallery,
   figureGallery,
+  factListGallery,
   textFieldGallery,
   quickAddGallery,
   textAreaGallery,

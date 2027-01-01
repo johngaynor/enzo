@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Figure } from "./Figure.tsx";
+import { Figure, FigureRow } from "./Figure.tsx";
 
 const css = readFileSync(new URL("../../tokens/theme.css", import.meta.url), "utf8");
 
@@ -62,5 +62,12 @@ describe("Figure", () => {
     expect(renderToStaticMarkup(<Figure value="31 of 38" label="Tasks done" />)).toMatch(
       /^<div[^>]*><span[^>]*>31 of 38<\/span><span[^>]*>Tasks done<\/span><\/div>$/,
     );
+  });
+});
+
+describe("FigureRow", () => {
+  it("has columns of at least 132px, or one as wide as there is room for", () => {
+    const html = renderToStaticMarkup(<FigureRow>figures</FigureRow>);
+    expect(html).toContain("grid-cols-[repeat(auto-fit,minmax(min(--spacing(33),100%),1fr))]");
   });
 });
