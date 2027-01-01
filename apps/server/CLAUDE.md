@@ -28,7 +28,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/db/migrate.ts`     | `runMigrations`, which applies the migrations safely at start.                                                                      |
 | `src/db/schema.ts`      | Every table, and the `moment` column type. After a change, run `npm run db:generate --workspace @enzo/server` and commit the files. |
 | `src/db/meta.ts`        | `getMeta` and `setMeta` on the `app_meta` table. See "Jobs" for when to use it.                                                     |
-| `src/db/backup.ts`      | `backupDatabase`, which makes one copy, and `listBackups`, the whole copies in the folder, newest first.                            |
+| `src/db/backup.ts`      | `backupDatabase`, which makes a copy, `listBackups`, the whole copies, newest first, and `lastBackupAt`, when the newest was made.  |
 | `src/domain/backups.ts` | Which night a backup is for, when a night begins, how many copies are kept, and the names of the files.                             |
 | `src/jobs/index.ts`     | `createJobs`, which takes the backup folder and returns the list of jobs. Add each new job to it.                                   |
 | `src/jobs/backup.ts`    | `runBackup`, the nightly copy of the database. Copy its shape for a job that must be `async`.                                       |
@@ -66,7 +66,7 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 
 ## Building the app
 
-- **`buildApp` takes everything that varies as options:** the clock, the database, the allowed host names, the logger setting. It reads no environment variables and never calls `listen`. That is what lets every test build its own server.
+- **`buildApp` takes everything that varies as options:** the clock, the database, the backup folder, the allowed host names, the logger setting. It reads no environment variables and never calls `listen`. That is what lets every test build its own server.
 - **`index.ts` stays small.** It reads and checks the environment once, opens the database, runs migrations, calls `buildApp`, starts the jobs, and listens. A bad setting stops the server at start with a clear message.
 - **Pass dependencies down as plugin options, not as decorators.** `app.register(taskRoutes, { prefix: "/api/tasks", db, now })`. Options are typed without extending Fastify's types, and a test can pass its own. If something must be shared as a decorator later, wrap that plugin in `fastify-plugin`, give it a name, and read it with `getDecorator<T>()`.
 - **Register route plugins by hand in `app.ts`,** in one list. Enzo has few enough that `@fastify/autoload` would only hide the list.
@@ -207,7 +207,7 @@ Enzo has no accounts, so the network is its lock. A web page open in the same br
 
 ## Tests
 
-- **Build a new app for each test with `buildTestApp()`,** which opens a throwaway database in memory, applies the real migrations, and stops the clock at `TEST_NOW` unless the test passes its own `now`. Never a mock of the database. A test that must reopen the file uses a temporary folder.
+- **Build a new app for each test with `buildTestApp()`,** which opens a throwaway database in memory, applies the real migrations, uses an empty temporary backup folder unless the test passes its own `backupDir`, and stops the clock at `TEST_NOW` unless the test passes its own `now`. Never a mock of the database. A test that must reopen the file uses a temporary folder.
 - **Test routes through `app.inject`,** and check the status and the JSON. Close the app at the end.
 - **Test `domain` and `jobs` by calling the functions,** with no server at all. Most rules should be covered there, and route tests then check the wiring: a good request, a bad input, a missing row.
 - **Pass `now` as a value.** Test midnight, noon, and a server that was off for several days.

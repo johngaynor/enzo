@@ -1,6 +1,6 @@
 import type { DeliverableState, GoalPace, GoalProgress } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
-import { goalPace, goalProgress, goalStatus } from "./goals.ts";
+import { goalPace, goalProgress, goalStatus, momentDropped } from "./goals.ts";
 
 const GOAL = { targetDate: "2027-10-17", droppedAt: null, achievedOn: null };
 const DROPPED_AT = "2027-05-01T09:00:00.000Z";
@@ -70,5 +70,14 @@ describe("goalProgress and goalPace", () => {
     const deliverables = states.map((state) => ({ state }));
     expect(goalProgress(deliverables)).toStrictEqual(progress);
     expect(goalPace(deliverables)).toBe(pace);
+  });
+});
+
+describe("momentDropped", () => {
+  it.each([
+    ["now for a goal that isn't dropped", null, LONG_AFTER.toISOString()],
+    ["the first moment for one that is", DROPPED_AT, DROPPED_AT],
+  ])("is %s", (_what, droppedAt, moment) => {
+    expect(momentDropped({ droppedAt }, LONG_AFTER)).toBe(moment);
   });
 });

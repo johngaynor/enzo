@@ -39,3 +39,8 @@ export function goalPace(
   }
   return deliverables.some(({ state }) => state === "overdue") ? "off_pace" : "on_pace";
 }
+
+/** The moment to record when a goal is dropped at `now`. One dropped already keeps its first. */
+export function momentDropped(goal: Pick<Goal, "droppedAt">, now: Date): string {
+  return goal.droppedAt ?? now.toISOString();
+}
