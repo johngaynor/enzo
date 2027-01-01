@@ -1,5 +1,6 @@
 import {
   type Day,
+  type EditTask,
   type ReorderTasks,
   type TaskWithHistory,
   TaskWithHistorySchema,
@@ -239,5 +240,18 @@ export function useMoveTask(options: TaskWriteOptions<TaskToMove> = {}) {
         },
       ];
     },
+  });
+}
+
+/** A task, and the fields of it to change. */
+export type TaskToEdit = { task: TaskWithHistory; fields: EditTask };
+
+/** Changes the fields of a task that it is given. No list shows it before the server has saved it. */
+export function useEditTask(options: TaskWriteOptions<TaskToEdit> = {}) {
+  return useTaskWrite<TaskToEdit>({
+    ...options,
+    send: ({ task, fields }) =>
+      sendJson(`/api/tasks/${task.id}`, TaskWithHistorySchema, { method: "PATCH", body: fields }),
+    changes: () => [],
   });
 }

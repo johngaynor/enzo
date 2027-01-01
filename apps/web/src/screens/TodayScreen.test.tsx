@@ -1,4 +1,4 @@
-import type { ApiError, DeliverableWithState, TaskWithHistory } from "@enzo/shared";
+import type { ApiError, DeliverableWithState, EditTask, TaskWithHistory } from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -46,11 +46,12 @@ async function openToday(
   tasks: unknown,
   now?: RenderAppOptions["now"],
   unplanned: TaskWithHistory[] = [],
+  deliverables = [longRun],
 ) {
   const app = renderApp({
     path: "/",
     now,
-    answers: { "/api/tasks": taskLists(tasks, unplanned), "/api/deliverables": [longRun] },
+    answers: { "/api/tasks": taskLists(tasks, unplanned), "/api/deliverables": deliverables },
   });
   await screen.findByRole("heading", { level: 1, name: "Today" });
   return app;
@@ -716,22 +717,31 @@ const toasts = () => all("toast").map((toast) => toast.querySelector("p")?.textC
 /** The titles in the first or second card. Unlike a role, a slot is found behind an open dialog too. */
 const titlesIn = (card: number) => texts("list-row-title", all("card")[card]);
 
-/** Opens Today with a server that saves each move and puts the task last, as the real one does. */
-async function openMoves(tasks: TaskWithHistory[], unplanned: TaskWithHistory[] = []) {
-  const app = await openToday(tasks, undefined, unplanned);
+/** Opens Today with a server that saves each edit and puts a moved task last, as the real one does. */
+async function openMoves(
+  tasks: TaskWithHistory[],
+  unplanned: TaskWithHistory[] = [],
+  deliverables = [longRun],
+) {
+  const app = await openToday(tasks, undefined, unplanned, deliverables);
   const { answers, requests } = app.server;
   const user = userEvent.setup();
   let saved = [...tasks, ...unplanned];
   answers["/api/tasks"] = ({ search }: StubRequest) =>
     saved.filter(({ day }) => search === (day === null ? "?unplanned=true" : `?day=${day}`));
-  const saveMove = (moving: TaskWithHistory, day: string | null) => {
-    const moved = { ...moving, day };
-    saved = [...saved.filter(({ id }) => id !== moving.id), moved];
-    return moved;
+  const saveEdit = (editing: TaskWithHistory, fields: EditTask) => {
+    const before = saved.find(({ id }) => id === editing.id) ?? editing;
+    const after = { ...before, ...fields };
+    saved =
+      after.day === before.day
+        ? saved.map((other) => (other.id === after.id ? after : other))
+        : [...saved.filter(({ id }) => id !== after.id), after];
+    return after;
   };
+  const saveMove = (moving: TaskWithHistory, day: string | null) => saveEdit(moving, { day });
   for (const each of saved) {
     answers[`PATCH /api/tasks/${each.id}`] = ({ body }: StubRequest) =>
-      saveMove(each, (body as { day: string | null }).day);
+      saveEdit(each, body as EditTask);
   }
   const pick = async (title: string, item: string) => {
     await user.click(button(`Open the menu for ${title}`));
@@ -740,6 +750,7 @@ async function openMoves(tasks: TaskWithHistory[], unplanned: TaskWithHistory[] 
   return {
     ...app,
     user,
+    saveEdit,
     saveMove,
     pick,
     /** Opens the dialog for a task, and picks this day of March 2027 in it. */
@@ -761,17 +772,17 @@ describe("moving a task from Today", () => {
     {
       from: "Tasks",
       title: "Call the dentist",
-      items: ["Move to tomorrow", "Move to another day", "Move to unplanned"],
+      items: ["Edit task", "Move to tomorrow", "Move to another day", "Move to unplanned"],
     },
     {
       from: "Tasks, for a done one",
       title: "Run 6 miles",
-      items: ["Move to tomorrow", "Move to another day", "Move to unplanned"],
+      items: ["Edit task", "Move to tomorrow", "Move to another day", "Move to unplanned"],
     },
     {
       from: "Unplanned",
       title: "Renew the passport",
-      items: ["Plan for today", "Move to tomorrow", "Move to another day"],
+      items: ["Edit task", "Plan for today", "Move to tomorrow", "Move to another day"],
     },
   ])("has a menu in each row of $from", async ({ title, items }) => {
     const { user } = await openMoves([run, dentist], [passport]);
@@ -951,5 +962,295 @@ describe("moving a task from Today", () => {
     expect(texts("error-message")).toEqual(shown ? [says] : []);
     expect(texts("error-message", all("card")[0])).toEqual(shown ? [says] : []);
     expect(toasts()).toEqual([]);
+  });
+});
+
+type User = ReturnType<typeof userEvent.setup>;
+
+const finishedLessons: DeliverableWithState = {
+  ...longRun,
+  id: 35,
+  title: "Finish lessons 1 to 10",
+  finishedOn: "2027-03-05",
+  state: "finished",
+};
+const finishedChapter = { ...finishedLessons, id: 36, title: "Chapter 2 draft" };
+
+const editDialog = () => screen.queryByRole("dialog", { name: "Edit task" });
+const titleField = () => screen.getByRole("textbox", { name: "Title" });
+const select = (name: string) => screen.getByRole("combobox", { name });
+const DELIVERABLE = "Deliverable (optional)";
+
+/** Opens the "Edit task" dialog from the menu of a task's row. */
+async function openEdit(user: User, title: string) {
+  await user.click(button(`Open the menu for ${title}`));
+  await user.click(await screen.findByRole("menuitem", { name: "Edit task" }));
+  return screen.findByRole("dialog", { name: "Edit task" });
+}
+
+/** Opens a select by keyboard, moves to this option and picks it. Gives all that it listed. */
+async function choose(user: User, name: string, option: string) {
+  const focused = (title: string | null) =>
+    waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("option", { name: title ?? "" })),
+    );
+  const picked = select(name).textContent;
+  act(() => select(name).focus());
+  await user.keyboard("{Enter}");
+  await screen.findByRole("listbox");
+  await focused(picked);
+  const listed = screen.getAllByRole("option").map(({ textContent }) => textContent);
+  const [from, to] = [listed.indexOf(picked), listed.indexOf(option)];
+  for (let at = from; at !== to; at += Math.sign(to - from)) {
+    await user.keyboard(to > from ? "{ArrowDown}" : "{ArrowUp}");
+    await focused(listed[at + Math.sign(to - from)] ?? "");
+  }
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+  expect(select(name).textContent).toBe(option);
+  return listed;
+}
+
+/** Picks "Pick a day", and then this day of March 2027. */
+async function choosePickedDay(user: User, day: string) {
+  await choose(user, "Day", "Pick a day");
+  await user.click(button("Date, Wed 10 Mar"));
+  await user.click(await screen.findByRole("button", { name: day }));
+  await screen.findByRole("button", { name: `Date, ${day}` });
+}
+
+async function retitle(user: User, title: string) {
+  await user.clear(titleField());
+  await user.type(titleField(), title);
+}
+
+describe("editing a task from Today", () => {
+  it.each([
+    {
+      name: "a planned task of a finished deliverable",
+      editing: { ...lesson, deliverableId: finishedLessons.id },
+      day: "Wed 10 Mar",
+      date: "Date, Wed 10 Mar",
+      deliverable: "Finish lessons 1 to 10",
+      offers: ["None", "Complete a 10-mile run", "Finish lessons 1 to 10"],
+    },
+    {
+      name: "an unplanned task of no deliverable",
+      editing: { ...lesson, day: null },
+      day: "No day",
+      date: "Date, Wed 10 Mar",
+      deliverable: "None",
+      offers: ["None", "Complete a 10-mile run"],
+    },
+    {
+      name: "a task of a day that the list doesn't name",
+      editing: { ...lesson, day: "2027-03-12" },
+      day: "Pick a day",
+      date: "Date, Fri 12 Mar",
+      deliverable: "None",
+      offers: ["None", "Complete a 10-mile run"],
+    },
+  ])("asks for what there is to change, filled in, for $name", async (row) => {
+    const { editing } = row;
+    await openToday(
+      editing.day === null ? [] : [editing],
+      undefined,
+      editing.day === null ? [editing] : [],
+      [longRun, finishedLessons, finishedChapter],
+    );
+    const user = userEvent.setup();
+
+    const dialog = await openEdit(user, editing.title);
+
+    const picksDay = row.day === "Pick a day";
+    const labels = ["Title", "Day", "Date", DELIVERABLE];
+    expect(texts("field-label", dialog)).toEqual(
+      picksDay ? labels : labels.filter((label) => label !== "Date"),
+    );
+    expect(texts("dialog-actions", dialog)).toEqual(["CancelSave task"]);
+    expect(titleField()).toHaveProperty("value", "Spanish lesson 14");
+    expect(select("Day").textContent).toBe(row.day);
+    expect(select(DELIVERABLE).textContent).toBe(row.deliverable);
+    expect(await choose(user, DELIVERABLE, "None")).toEqual(row.offers);
+
+    expect(await choose(user, "Day", "Pick a day")).toEqual([
+      "Wed 10 Mar",
+      "Thu 11 Mar",
+      "Pick a day",
+      "No day",
+    ]);
+    expect(texts("field-label", dialog)).toEqual(labels);
+    expect(button(row.date)).toBeTruthy();
+  });
+
+  it("sends only the new title and deliverable, and shows both once they are saved", async () => {
+    const { server, user, saveEdit, moves } = await openMoves([dentist, lesson]);
+    const edited = held();
+    server.answers["PATCH /api/tasks/1"] = edited.answer;
+    await openEdit(user, "Call the dentist");
+    await retitle(user, " Call the physio ");
+    await choose(user, DELIVERABLE, "Complete a 10-mile run");
+
+    await user.click(button("Save task"));
+
+    await waitFor(() => expect(button("Save task")).toHaveProperty("disabled", true));
+    const controls = [titleField(), select("Day"), select(DELIVERABLE), button("Cancel")];
+    for (const control of controls) {
+      expect(control).toHaveProperty("disabled", true);
+    }
+    await user.keyboard("{Escape}");
+    expect(editDialog()).not.toBeNull();
+    expect(titlesIn(0)).toEqual(["Call the dentist", "Spanish lesson 14"]);
+    const fields = { title: "Call the physio", deliverableId: longRun.id };
+    expect(moves()).toEqual([fields]);
+
+    edited.release(saveEdit(dentist, fields));
+    await waitFor(() => expect(editDialog()).toBeNull());
+    expect(titles(tasksCard())).toEqual(["Call the physio", "Spanish lesson 14"]);
+    expect(texts("list-row-detail")).toEqual(["Complete a 10-mile run"]);
+    expect(toasts()).toEqual([]);
+  });
+
+  it.each([
+    {
+      name: "an unplanned task to today",
+      editing: passport,
+      option: "Wed 10 Mar",
+      sent: { day: "2027-03-10" },
+      planned: ["Spanish lesson 14", "Renew the passport"],
+      unplanned: [],
+      says: [],
+    },
+    {
+      name: "a planned task to no day",
+      editing: dentist,
+      option: "No day",
+      sent: { day: null },
+      planned: ["Spanish lesson 14"],
+      unplanned: ["Call the dentist"],
+      says: ["Call the dentist moved to unplanned."],
+    },
+    {
+      name: "a planned task to another day, with a new title",
+      editing: dentist,
+      title: "Call the physio",
+      picked: "Fri 12 Mar",
+      sent: { title: "Call the physio", day: "2027-03-12" },
+      planned: ["Spanish lesson 14"],
+      unplanned: [],
+      says: ["Call the physio moved to Fri 12 Mar."],
+      undone: ["Spanish lesson 14", "Call the physio"],
+    },
+    {
+      name: "a task to yesterday, which the server carries back",
+      editing: dentist,
+      picked: "Tue 9 Mar",
+      answered: "2027-03-10",
+      sent: { day: "2027-03-09" },
+      planned: ["Call the dentist", "Spanish lesson 14"],
+      unplanned: [],
+      says: [],
+    },
+  ])("shows the task where the server put it: $name", async (row) => {
+    const { editing, title, option, picked, answered, undone } = row;
+    const { server, user, saveMove, moves, settled } = await openMoves(
+      editing.day === null ? [lesson] : [dentist, lesson],
+      editing.day === null ? [editing] : [],
+    );
+    if (answered) {
+      server.answers[`PATCH /api/tasks/${editing.id}`] = () => saveMove(editing, answered);
+    }
+    await openEdit(user, editing.title);
+    if (title) {
+      await retitle(user, title);
+    }
+    if (option) {
+      await choose(user, "Day", option);
+    }
+    if (picked) {
+      await choosePickedDay(user, picked);
+    }
+
+    await user.click(button("Save task"));
+
+    await waitFor(() => expect(editDialog()).toBeNull());
+    expect(moves()).toEqual([row.sent]);
+    expect(titles(tasksCard())).toEqual(row.planned);
+    expect(unplannedHeading() ? titles(unplannedCard()) : []).toEqual(row.unplanned);
+    expect(toasts()).toEqual(row.says);
+
+    if (undone) {
+      await user.click(button("Undo move"));
+      await waitFor(() => expect(titles(tasksCard())).toEqual(undone));
+      await settled();
+      expect(titles(tasksCard())).toEqual(undone);
+      expect(moves()).toEqual([row.sent, { day: editing.day }]);
+    }
+  });
+
+  it.each([
+    { name: "says what is missing, with a title of only spaces", title: "   ", closes: false },
+    { name: "closes, with nothing changed", title: " Call the dentist ", closes: true },
+  ])("sends nothing and $name", async ({ title, closes }) => {
+    const { user, moves } = await openMoves([dentist]);
+    const dialog = await openEdit(user, "Call the dentist");
+    await retitle(user, title);
+    expect(texts("field-error", dialog)).toEqual([]);
+
+    await user.click(button("Save task"));
+
+    if (closes) {
+      await waitFor(() => expect(editDialog()).toBeNull());
+    } else {
+      await waitFor(() => expect(texts("field-error", dialog)).toEqual(["Enter a title."]));
+      expect(editDialog()).not.toBeNull();
+    }
+    expect(moves()).toEqual([]);
+  });
+
+  it("keeps what was typed and says why in the dialog alone when the server refuses", async () => {
+    const { server, user, moves } = await openMoves([dentist, lesson]);
+    server.answers["PATCH /api/tasks/1"] = frozen();
+    const dialog = await openEdit(user, "Call the dentist");
+    await retitle(user, "Call the physio");
+    await choosePickedDay(user, "Mon 1 Mar");
+    await choose(user, DELIVERABLE, "Complete a 10-mile run");
+    await user.click(button("Save task"));
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toBe("Call the dentist couldn't be changed. That day is frozen.");
+    expect(all("dialog-body", dialog)[0]?.lastElementChild).toBe(alert);
+    expect(all("error-message")).toEqual([alert]);
+    expect(moves()).toHaveLength(1);
+    expect(titleField()).toHaveProperty("value", "Call the physio");
+    expect(select("Day").textContent).toBe("Pick a day");
+    expect(button("Date, Mon 1 Mar")).toBeTruthy();
+    expect(select(DELIVERABLE).textContent).toBe("Complete a 10-mile run");
+    expect(button("Save task")).toHaveProperty("disabled", false);
+    expect(titlesIn(0)).toEqual(["Call the dentist", "Spanish lesson 14"]);
+    expect(toasts()).toEqual([]);
+  });
+
+  it("puts the old title back after a save with no answer, which may have been saved", async () => {
+    const { server, user, saveEdit, moves } = await openMoves([dentist]);
+    server.answers["PATCH /api/tasks/1"] = new TypeError("Failed to fetch");
+    await openEdit(user, "Call the dentist");
+    await retitle(user, "Call the physio");
+    await user.click(button("Save task"));
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    await waitFor(() => expect(editDialog()).toBeNull());
+
+    server.answers["PATCH /api/tasks/1"] = ({ body }: StubRequest) =>
+      saveEdit(dentist, body as EditTask);
+    await user.click(button("Try again"));
+    const dialog = await screen.findByRole("dialog", { name: "Edit task" });
+    expect(within(dialog).getByRole("alert").textContent).toBe(
+      "The server didn't answer when you changed Call the dentist. The list shows whether it was saved.",
+    );
+    await retitle(user, "Call the dentist");
+    await user.click(button("Save task"));
+
+    await waitFor(() => expect(editDialog()).toBeNull());
+    expect(moves()).toEqual([{ title: "Call the physio" }, { title: "Call the dentist" }]);
   });
 });
