@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DaySchema, IdSchema, MomentSchema, TitleInputSchema } from "./api.ts";
+import { DeliverableWithStateSchema } from "./deliverables.ts";
 
 /**
  * A goal. Whether it is active, achieved, missed or dropped is worked out from
@@ -19,9 +20,31 @@ export type Goal = z.infer<typeof GoalSchema>;
 export const GoalStatusSchema = z.enum(["active", "achieved", "missed", "dropped"]);
 export type GoalStatus = z.infer<typeof GoalStatusSchema>;
 
-/** A goal as the API gives it, with its status worked out at that moment. */
-export const GoalWithStatusSchema = GoalSchema.extend({ status: GoalStatusSchema });
+/** How many of a goal's deliverables are finished, out of all of them. */
+export const GoalProgressSchema = z.object({
+  finished: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+});
+export type GoalProgress = z.infer<typeof GoalProgressSchema>;
+
+/** A goal is off pace when one of its unfinished deliverables is overdue. */
+export const GoalPaceSchema = z.enum(["on_pace", "off_pace"]);
+export type GoalPace = z.infer<typeof GoalPaceSchema>;
+
+/** A goal as the API lists it, with its status, progress and pace worked out at that moment. */
+export const GoalWithStatusSchema = GoalSchema.extend({
+  status: GoalStatusSchema,
+  progress: GoalProgressSchema,
+  /** `null` when the goal has no deliverables. */
+  pace: GoalPaceSchema.nullable(),
+});
 export type GoalWithStatus = z.infer<typeof GoalWithStatusSchema>;
+
+/** A goal as the API gives it alone, with its deliverables by start date and then id. */
+export const GoalDetailSchema = GoalWithStatusSchema.extend({
+  deliverables: z.array(DeliverableWithStateSchema),
+});
+export type GoalDetail = z.infer<typeof GoalDetailSchema>;
 
 /** One time that a goal's target date was changed. */
 export const GoalDateChangeSchema = z.object({
