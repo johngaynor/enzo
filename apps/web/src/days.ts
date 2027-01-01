@@ -1,41 +1,21 @@
 import {
   type Day,
   dayOf,
+  monthNames,
   type Period,
   type PeriodKind,
   periodOf,
   quarterNumber,
+  shortDay,
+  shortMonthNames,
+  weekdayDay,
 } from "@enzo/shared";
+
+export { shortDay, weekdayDay };
 
 /** The first and the last day that the timeline in `@enzo/ui` can draw. */
 export const firstTimelineDay: Day = "0001-01-01";
 export const lastTimelineDay: Day = "9999-12-31";
-
-// Not `Intl`, which writes "Sept" in some browsers. The date picker writes "Sep".
-const monthNames = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-const months = monthNames.map((name) => name.slice(0, 3));
-const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-/** A day as Enzo writes it, "28 Mar", with the year only when it isn't today's. */
-export function shortDay(day: Day, today: Day): string {
-  // At noon, so that no clock change moves the day.
-  const date = new Date(`${day}T12:00`);
-  const shown = `${date.getDate()} ${months[date.getMonth()]}`;
-  return day.slice(0, 4) === today.slice(0, 4) ? shown : `${shown} ${date.getFullYear()}`;
-}
 
 /** The days from one to another, such as "4 to 10 Jan" or "15 Feb to 7 Mar", and "4 Jan" for one day. */
 export function dayRange(start: Day, end: Day, today: Day): string {
@@ -45,12 +25,6 @@ export function dayRange(start: Day, end: Day, today: Day): string {
   }
   const sameMonth = start.slice(0, 7) === end.slice(0, 7);
   return `${sameMonth ? Number(start.slice(8)) : shortDay(start, today)} to ${last}`;
-}
-
-/** A day with its weekday, "Tue 12 Jan", with the year only when it isn't today's. */
-export function weekdayDay(day: Day, today: Day): string {
-  const date = new Date(`${day}T12:00`);
-  return `${weekdays[date.getDay()]} ${shortDay(day, today)}`;
 }
 
 /** A moment's local time on the 24-hour clock, such as 09:41. */
@@ -68,7 +42,8 @@ export function dayAndTime(moment: Date, today: Day): string {
 /** A moment's day and time, always with the year, such as "6 Dec 2026, 19:42". */
 export function momentWithYear(moment: Date): string {
   const day = dayOf(moment);
-  return `${Number(day.slice(8))} ${months[monthIndex(day)]} ${yearOf(day)}, ${timeOf(moment)}`;
+  const month = shortMonthNames[monthIndex(day)];
+  return `${Number(day.slice(8))} ${month} ${yearOf(day)}, ${timeOf(moment)}`;
 }
 
 /** How far a date moved from one day to another, signed: "+14 days", "+1 day" or "−7 days". */
@@ -86,7 +61,8 @@ export function quarterOf(day: Day): string {
 
 /** The months from one day to another in the same year, such as "Apr to Jun 2027". */
 export function monthRange(start: Day, end: Day): string {
-  return `${months[monthIndex(start)]} to ${months[monthIndex(end)]} ${yearOf(end)}`;
+  const [first, last] = [shortMonthNames[monthIndex(start)], shortMonthNames[monthIndex(end)]];
+  return `${first} to ${last} ${yearOf(end)}`;
 }
 
 /** The same months as `monthRange`, in full, such as "April to June 2027". */

@@ -11,9 +11,11 @@ import { defineChatTool } from "./tools/tool.ts";
 const readGoal = defineChatTool({
   name: "read_goal",
   description: "Reads one goal.",
+  access: "read",
+  data: "plans",
   input: z.object({ title: z.string() }),
   status: ({ title }) => `Reading ${title}`,
-  run: ({ title }, now) => `${title}, as of ${now.toISOString()}`,
+  run: ({ title }, now) => ({ text: `${title}, as of ${now.toISOString()}`, source: title }),
 });
 
 /** Asks one question and collects what came back, what the model got and what was logged. */
@@ -38,7 +40,10 @@ async function ask(steps: ScriptedStep[], options: Partial<AnswerOptions> = {}) 
 }
 
 const asksFor = (tool: string, input: unknown) => ({ toolRequests: [{ id: "a", tool, input }] });
-const answered = (text: string) => ({ type: "done", message: { from: "enzo", text } });
+const answered = (text: string, source?: string) => ({
+  type: "done",
+  message: { from: "enzo", text, source },
+});
 
 describe("answerQuestion", () => {
   it("streams a plain answer and stops", async () => {
@@ -83,11 +88,13 @@ describe("answerQuestion", () => {
     const slowFirst = defineChatTool({
       name: "read_goal",
       description: "Reads one goal.",
+      access: "read",
+      data: "plans",
       input: z.object({ title: z.string() }),
       status: ({ title }) => `Reading ${title}`,
       run: async ({ title }, now) => {
         await new Promise((resolve) => setTimeout(resolve, title === "Run a marathon" ? 20 : 0));
-        return `${title}, as of ${now.toISOString()}`;
+        return { text: `${title}, as of ${now.toISOString()}`, source: title };
       },
     });
     const { events, requests } = await ask(
@@ -101,7 +108,7 @@ describe("answerQuestion", () => {
       { type: "status", text: "Reading Learn to sail" },
       { type: "text", text: "\n\n" },
       { type: "text", text: "Both are on pace." },
-      answered("Let me look.\n\nBoth are on pace."),
+      answered("Let me look.\n\nBoth are on pace.", "From: Run a marathon, and Learn to sail"),
     ]);
     expect(requests).toHaveLength(2);
     const at = TEST_NOW.toISOString();
@@ -118,11 +125,36 @@ describe("answerQuestion", () => {
     ]);
   });
 
+  // Each list is one round, and a title that isn't text makes the tool fail.
+  it.each([
+    ["one source", [["Sail"]], "From: Sail"],
+    ["two sources, from two rounds", [["Sail"], ["Run"]], "From: Sail, and Run"],
+    ["three sources", [["Sail", "Run"], ["Read"]], "From: Sail, Run, and Read"],
+    ["a source that was read twice", [["Sail", "Run"], ["Sail"]], "From: Sail, and Run"],
+    ["a tool that failed beside one that ran", [[3, "Run"]], "From: Run"],
+    ["only a tool that failed", [[3]], undefined],
+  ])("says where the answer came from: %s", async (_what, rounds, source) => {
+    const { events } = await ask([
+      ...rounds.map((titles) => ({
+        toolRequests: titles.map((title, index) => ({
+          id: String(index),
+          tool: "read_goal",
+          input: { title },
+        })),
+      })),
+      { text: ["On pace."] },
+    ]);
+
+    expect(events.at(-1)).toEqual(answered("On pace.", source));
+  });
+
   const SECRET = "made-up private title";
   const failing = (error: unknown, where: "run" | "status" = "run") =>
     defineChatTool({
       name: "read_goal",
       description: "Fails.",
+      access: "read",
+      data: "plans",
       input: z.object({ title: z.string() }),
       status: () => {
         if (where === "status") {
@@ -237,11 +269,13 @@ describe("answerQuestion", () => {
     const leavesDuringRun = defineChatTool({
       name: "read_goal",
       description: "The caller leaves while it runs.",
+      access: "read",
+      data: "plans",
       input: z.object({}),
       status: () => "Reading",
       run: () => {
         caller.abort();
-        return "Too late";
+        return { text: "Too late", source: "a goal" };
       },
     });
     const { events, requests } = await ask(
