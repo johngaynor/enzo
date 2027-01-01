@@ -54,6 +54,22 @@ export const EditWorkSessionSchema = z
   .refine(isEndOnOrAfterStart, endBeforeStartIssue());
 export type EditWorkSession = z.infer<typeof EditWorkSessionSchema>;
 
+/** A time worked, in whole milliseconds, so that the days of a week always add up to its total. */
+const WorkedMsSchema = z.number().int().nonnegative();
+
+/** What GET /api/work-sessions/week/:day answers: how long was worked in a week. */
+export const WorkWeekSchema = z.object({
+  /** The Monday of the week. */
+  firstDay: DaySchema,
+  /** The Sunday of the week. */
+  lastDay: DaySchema,
+  /** Each day from Monday to Sunday, also one with no work. */
+  days: z.array(z.object({ day: DaySchema, workedMs: WorkedMsSchema })).length(7),
+  /** The sum of the days. */
+  workedMs: WorkedMsSchema,
+});
+export type WorkWeek = z.infer<typeof WorkWeekSchema>;
+
 /** The hours to work each week from a day on, or `null` for no target from that day on. */
 export const HoursTargetSchema = z.object({
   id: IdSchema,
