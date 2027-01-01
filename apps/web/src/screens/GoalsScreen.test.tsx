@@ -312,6 +312,23 @@ describe("adding a goal", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("makes way for the unreachable screen, and is back with what was typed", async () => {
+    const { user, server } = await openAddGoal();
+    server.answers["POST /api/goals"] = new TypeError("Failed to fetch");
+    await user.type(field("Title"), "Read 12 books");
+    await pickMarch28(user);
+    await user.click(button("Add goal"));
+
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await user.click(button("Try again"));
+    const dialog = await screen.findByRole("dialog", { name: "Add goal" });
+    expect(field("Title")).toHaveProperty("value", "Read 12 books");
+    expect(button(march28)).toBeTruthy();
+    expect(within(dialog).getByRole("alert").textContent).toBe("Enzo's server can't be reached");
+  });
+
   it("stays on the screen while the dialog holds something typed", async () => {
     const { user, router } = await openAddGoal();
     await user.type(field("Title"), "Read 12 books");

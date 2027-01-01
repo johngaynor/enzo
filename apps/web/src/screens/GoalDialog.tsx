@@ -2,6 +2,7 @@ import type { Day, Goal, NewGoal } from "@enzo/shared";
 import { Button, DatePicker, Dialog, ErrorMessage, TextArea, TextField } from "@enzo/ui";
 import { useBlocker } from "@tanstack/react-router";
 import { useState } from "react";
+import { useReachable } from "../api/connection.ts";
 
 export type GoalDialogProps = {
   open: boolean;
@@ -42,6 +43,7 @@ export function GoalDialog({
   });
   const [draft, setDraft] = useState(first);
   const [submitted, setSubmitted] = useState(false);
+  const reachable = useReachable();
   const change = (part: Partial<typeof draft>) => setDraft((now) => ({ ...now, ...part }));
 
   const goal = {
@@ -70,7 +72,9 @@ export function GoalDialog({
 
   return (
     <Dialog
-      open={open}
+      // A dialog shows over the whole page, so it makes way for the unreachable
+      // screen itself. The draft stays here, and is back with the dialog.
+      open={open && reachable}
       onOpenChange={(next) => {
         if (!next) {
           close();
