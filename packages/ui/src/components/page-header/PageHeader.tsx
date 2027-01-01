@@ -8,10 +8,19 @@ export type PageHeaderProps = Omit<ComponentProps<"header">, "title" | "children
   eyebrow?: ReactNode;
   /** Buttons, or links that look like one. They wrap below the title when they don't fit. */
   actions?: ReactNode;
+  /** A few small words after the actions, such as "Open until 12:00". */
+  caption?: ReactNode;
 };
 
 /** The top of a screen: its title, a small line above it and its actions on the right. */
-export function PageHeader({ title, eyebrow, actions, className, ...props }: PageHeaderProps) {
+export function PageHeader({
+  title,
+  eyebrow,
+  actions,
+  caption,
+  className,
+  ...props
+}: PageHeaderProps) {
   return (
     <header
       data-slot="page-header"
@@ -26,7 +35,12 @@ export function PageHeader({ title, eyebrow, actions, className, ...props }: Pag
         ) : null}
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions || caption ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {actions}
+          {caption ? <span className="text-xs text-muted-foreground">{caption}</span> : null}
+        </div>
+      ) : null}
     </header>
   );
 }

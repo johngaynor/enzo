@@ -6,6 +6,7 @@ import { renderApp } from "../test/renderApp.tsx";
 const answers = {
   "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
   "/api/goals": [],
+  "/api/tasks": [],
   "/api/deliverables": [],
 };
 const nothingYet = "Nothing to show here yet.";
@@ -39,21 +40,20 @@ const titles = () => [...document.querySelectorAll("h1")].map((title) => title.t
 
 describe("the placeholder screens", () => {
   it.each([
-    { path: "/", title: "Today", requests: 1 },
-    { path: "/yesterday", title: "Yesterday", requests: 0 },
-    { path: "/goals/12", title: "Goal", requests: 0 },
-    { path: "/deliverables/34", title: "Deliverable", requests: 0 },
-    { path: "/timeline", title: "Timeline", requests: 0 },
-    { path: "/snapshots", title: "Snapshots", requests: 0 },
-    { path: "/settings", title: "Settings", requests: 0 },
-  ])("shows $title and an empty state at $path", async ({ path, title, requests }) => {
+    { path: "/yesterday", title: "Yesterday" },
+    { path: "/goals/12", title: "Goal" },
+    { path: "/deliverables/34", title: "Deliverable" },
+    { path: "/timeline", title: "Timeline" },
+    { path: "/snapshots", title: "Snapshots" },
+    { path: "/settings", title: "Settings" },
+  ])("shows $title and an empty state at $path", async ({ path, title }) => {
     const { server } = renderApp({ path, answers });
 
     await screen.findByRole("heading", { level: 1, name: title });
     expect(titles()).toEqual([title]);
     expect(screen.getByText(nothingYet).closest('[data-slot="empty-state"]')).not.toBeNull();
     expect(screen.getAllByRole("main")).toHaveLength(1);
-    expect(server.requests).toHaveLength(requests);
+    expect(server.requests).toEqual([]);
   });
 
   it.each(["/goals/abc", "/deliverables/abc", "/nowhere"])(
@@ -141,7 +141,7 @@ describe("the navigation", () => {
     await screen.findByRole("heading", { level: 1, name: "Today" });
     expect(part("rail").closest("[hidden]")).toBeNull();
 
-    server.answers["/api/health"] = new TypeError("Failed to fetch");
+    server.answers["/api/tasks"] = new TypeError("Failed to fetch");
     await act(() => queryClient.invalidateQueries());
 
     await screen.findByRole("heading", { level: 1, name: "Can't reach the Mac Studio" });

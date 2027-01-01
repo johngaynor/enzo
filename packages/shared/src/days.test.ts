@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayAfter, dayOf, freezesAt, isDayOpen } from "./days.ts";
+import { dayAfter, dayBefore, dayOf, freezesAt, isDayOpen } from "./days.ts";
 
 describe("a day stays open until noon the next day", () => {
   it("is open during the day itself", () => {
@@ -34,6 +34,18 @@ describe("dayAfter", () => {
     ["a year below 100", "0099-12-31", "0100-01-01"],
   ])("gives the next day after %s", (_what, day, next) => {
     expect(dayAfter(day)).toBe(next);
+  });
+});
+
+describe("dayBefore", () => {
+  it.each([
+    ["the start of a month", "2027-04-01", "2027-03-31"],
+    ["the start of a year", "2028-01-01", "2027-12-31"],
+    ["March 1", "2027-03-01", "2027-02-28"],
+    ["March 1 in a leap year", "2028-03-01", "2028-02-29"],
+    ["a year below 100", "0100-01-01", "0099-12-31"],
+  ])("gives the day before %s", (_what, day, before) => {
+    expect(dayBefore(day)).toBe(before);
   });
 });
 

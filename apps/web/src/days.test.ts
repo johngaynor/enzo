@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayRange, quarterOf, shortDay } from "./days.ts";
+import { dayRange, quarterOf, shortDay, weekdayDay } from "./days.ts";
 
 describe("shortDay", () => {
   it.each([
@@ -24,6 +24,16 @@ describe("dayRange", () => {
     { start: "2027-01-04", end: "2028-01-10", shown: "4 Jan to 10 Jan 2028" },
   ])("writes $start to $end as $shown in 2027", ({ start, end, shown }) => {
     expect(dayRange(start, end, "2027-01-01")).toBe(shown);
+  });
+});
+
+describe("weekdayDay", () => {
+  it.each([
+    { day: "2027-01-12", shown: "Tue 12 Jan" },
+    { day: "2027-03-14", shown: "Sun 14 Mar" },
+    { day: "2026-12-31", shown: "Thu 31 Dec 2026" },
+  ])("writes $day as $shown in 2027", ({ day, shown }) => {
+    expect(weekdayDay(day, "2027-03-10")).toBe(shown);
   });
 });
 
