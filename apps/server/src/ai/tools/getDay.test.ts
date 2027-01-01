@@ -53,6 +53,22 @@ describe("get_day", () => {
     expect(JSON.parse(text)).toEqual({ day, tasks: expected });
   });
 
+  it("leaves out a task done on the day that isn't on its list, and tells the model so", async () => {
+    const db = openTestDatabase();
+    db.insert(tasks)
+      .values([
+        { title: "Buy shoes", doneOn: DAY, position: 0 },
+        { title: "Call the bank", day: "2027-03-12", doneOn: DAY, position: 0 },
+      ])
+      .run();
+    const tool = getDayTool(db);
+
+    expect(JSON.parse((await tool.run({ day: DAY }, MORNING)).text).tasks).toEqual([]);
+    expect(tool.description).toContain(
+      "A task that was done on this day but is planned for another, or for none, isn't on this list, so the list may not hold everything done that day.",
+    );
+  });
+
   it("names the day as Enzo writes it", async () => {
     const tool = toolWithTasks();
 
