@@ -2,8 +2,13 @@ import { Download } from "lucide-react";
 import type { GalleryEntry } from "../../gallery/entry.ts";
 import { Button } from "../button/Button.tsx";
 import { Card } from "../card/Card.tsx";
+import { Checkbox } from "../checkbox/Checkbox.tsx";
 import { StatusLabel } from "../status-label/StatusLabel.tsx";
 import { SettingRow } from "./SettingRow.tsx";
+
+/** A long name, which the row shows and its checkbox takes as its label. */
+const carriedOver =
+  "Show how many times a task has carried over from one day to the next, beside its name on the Today screen";
 
 export const settingRowGallery: GalleryEntry = {
   name: "SettingRow",
@@ -34,11 +39,8 @@ export const settingRowGallery: GalleryEntry = {
                 Thu 14 Jan, 02:00
               </span>
             </SettingRow>
-            <SettingRow
-              name="Show how many times a task has carried over from one day to the next, beside its name on the Today screen"
-              caption="A small plain number beside the task."
-            >
-              On
+            <SettingRow name={carriedOver} caption="A small plain number beside the task.">
+              <Checkbox label={carriedOver} defaultChecked />
             </SettingRow>
           </Card>
         </div>
