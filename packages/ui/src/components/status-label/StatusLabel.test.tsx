@@ -7,7 +7,7 @@ import { StatusLabel, type StatusLabelProps } from "./StatusLabel.tsx";
 type Row = {
   status: StatusLabelProps["status"];
   word: string;
-  /** None for the status that has a ring. */
+  /** None for a status that has a ring. */
   icon: LucideIcon | null;
   color: string;
 };
@@ -24,6 +24,7 @@ const rows: Row[] = [
   { status: "missed", word: "Missed", icon: X, color: "text-state-done" },
   { status: "dropped", word: "Dropped", icon: Ban, color: "text-state-skipped" },
   { status: "connected", word: "Connected", icon: CircleCheck, color: "text-success" },
+  { status: "clocked-in", word: "Clocked in", icon: null, color: "text-foreground" },
 ];
 
 /** The words in some HTML, without its tags. */
@@ -47,11 +48,14 @@ describe("StatusLabel", () => {
     if (icon) expect(html).toContain(shapesOf(icon));
   });
 
-  it("marks what is in progress with a brand ring in place of an icon", () => {
-    const html = renderToStaticMarkup(<StatusLabel status="in-progress" />);
-    expect(html).not.toContain("<svg");
-    expect(html).toContain("border-brand");
-  });
+  it.each(["in-progress", "clocked-in"] as const)(
+    "marks %s with a brand ring in place of an icon",
+    (status) => {
+      const html = renderToStaticMarkup(<StatusLabel status={status} />);
+      expect(html).not.toContain("<svg");
+      expect(html).toContain("border-brand");
+    },
+  );
 
   it("shows a detail after the word", () => {
     const html = renderToStaticMarkup(<StatusLabel status="finished" detail="2 Jan" />);
