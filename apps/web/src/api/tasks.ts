@@ -222,9 +222,10 @@ export type TaskCheckOff = {
   /**
    * The day whose list it is pressed on, or `null` on the unplanned list. One
    * before `today` is the list of `seenOn`, and the task may be on another by now.
+   * On a deliverable's list it is the task's own day.
    */
   day: Day | null;
-  /** The day it is now, which an unplanned task counts for when it is checked off. */
+  /** The day it is now, which a task of a later day or of none counts for when it is checked off. */
   today: Day;
 };
 
@@ -244,11 +245,25 @@ function useCheckOff(
     changes: (input) => {
       const { task, day, today } = input;
       const countsFor = doneOn(input);
+      // Checked off for a day that is over, it goes back there. Where a reopened one
+      // goes is the server's to decide.
+      const backTo = countsFor !== null && countsFor < today ? { day: countsFor } : {};
+      const ofDeliverable =
+        task.deliverableId === null
+          ? []
+          : [
+              listChange(taskQueries.deliverable(task.deliverableId).queryKey, (tasks) =>
+                tasks.map((other) =>
+                  other.id === task.id ? { ...other, doneOn: countsFor, ...backTo } : other,
+                ),
+              ),
+            ];
       if (day === null || day >= today) {
         return [
           listChange(listKey(day), (tasks) =>
             tasks.map((other) => (other.id === task.id ? { ...other, doneOn: countsFor } : other)),
           ),
+          ...ofDeliverable,
         ];
       }
       const state: DayTask["state"] = countsFor === null ? "open" : "done";
@@ -258,24 +273,28 @@ function useCheckOff(
           other.id === task.id ? { ...other, doneOn: countsFor, state } : other,
         ),
       }));
-      // Checked off for a day that is over, it goes back there from the list it is on now.
-      // Where a reopened one goes is the server's to decide.
+      // One that goes back to that day leaves the list it is on now.
       return countsFor === null || task.day === day
-        ? [seen]
-        : [seen, listChange(listKey(task.day), without(task))];
+        ? [seen, ...ofDeliverable]
+        : [seen, listChange(listKey(task.day), without(task)), ...ofDeliverable];
     },
   });
 }
 
 /**
- * Checks a task off. Its list shows it at once. On the list of a day that is
- * over, the task counts for that day, and the list it is on now loses it.
+ * Checks a task off. Its day's list and its deliverable's show it at once. On the
+ * list of a day that is over, the task counts for that day, and the list it is on
+ * now loses it. Any other task counts for today, as the server has it.
  */
 export function useCompleteTask(options: TaskWriteOptions<TaskCheckOff> = {}) {
-  return useCheckOff("complete", ({ day, today }) => day ?? today, options);
+  return useCheckOff(
+    "complete",
+    ({ day, today }) => (day !== null && day < today ? day : today),
+    options,
+  );
 }
 
-/** Opens a task that was checked off. The list it is pressed on shows it at once. */
+/** Opens a task that was checked off. Its day's list and its deliverable's show it at once. */
 export function useReopenTask(options: TaskWriteOptions<TaskCheckOff> = {}) {
   return useCheckOff("reopen", () => null, options);
 }

@@ -25,31 +25,35 @@ import {
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { Fragment, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { goalQueries } from "../api/goals.ts";
-import { type TaskToAdd, taskQueries } from "../api/tasks.ts";
+import { type TaskToAdd, taskQueries, useCompleteTask, useReopenTask } from "../api/tasks.ts";
 import { weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
+import { CardFailures, useCardFailures } from "./cardFailures.tsx";
 import { DateChangesCard } from "./DateChangesCard.tsx";
 import { states } from "./statuses.ts";
 import { useAddTask } from "./useAddTask.ts";
 import { useDeliverableActions } from "./useDeliverableActions.tsx";
+import { useTaskMenu } from "./useTaskMenu.tsx";
 import { useWriteFailures } from "./useWriteFailures.ts";
+import { writeFailed } from "./writeFailed.ts";
 
 const route = getRouteApi("/deliverables/$deliverableId");
 
-/** What a row shows of a task, which has no id while it is being added. */
-type TaskRow = Pick<TaskWithHistory, "title" | "day" | "doneOn"> & { key: number | "added" };
+/** What a row shows of a task. One that is being added has no id yet, and no task to change. */
+type TaskRow = Pick<TaskWithHistory, "title" | "day" | "doneOn"> & {
+  key: number | "added";
+  task?: TaskWithHistory;
+};
 
 /** A row for each task, and one for the added task in the place that the API will give it. */
 function rowsOf(tasks: TaskWithHistory[], added: TaskToAdd | undefined): TaskRow[] {
-  const rows: TaskRow[] = tasks.map(({ id, title, day, doneOn }) => ({
-    key: id,
-    title,
-    day,
-    doneOn,
-  }));
+  const rows: TaskRow[] = tasks.map((task) => {
+    const { id, title, day, doneOn } = task;
+    return { key: id, title, day, doneOn, task };
+  });
   if (!added) {
     return rows;
   }
@@ -102,12 +106,24 @@ type TasksCardProps = {
   look: () => Date;
   /** Called as each new task is sent. */
   onSend: () => void;
+  tasks: TaskWithHistory[];
+  /** Why the writes to its tasks failed, above the list. */
+  failures: ReactNode;
+  onCheck: (task: TaskWithHistory, checked: boolean) => void;
+  menuOf: (task: TaskWithHistory) => ReactNode;
 };
 
 /** A deliverable's tasks by day, under the field that adds one for a day or with none. */
-function TasksCard({ deliverableId, today, look, onSend }: TasksCardProps) {
-  // Not the detail's own, since a write to a task changes the cached lists of tasks.
-  const { data: tasks } = useSuspenseQuery(taskQueries.deliverable(deliverableId));
+function TasksCard({
+  deliverableId,
+  today,
+  look,
+  onSend,
+  tasks,
+  failures,
+  onCheck,
+  menuOf,
+}: TasksCardProps) {
   const [dayChoice, setDayChoice] = useState("none");
   const [pickedDay, setPickedDay] = useState(today);
 
@@ -172,18 +188,27 @@ function TasksCard({ deliverableId, today, look, onSend }: TasksCardProps) {
           }
         />
       </CardBody>
+      {failures}
       {rows.length > 0 ? (
         groupsOf(rows, today).map((group) => (
           <Fragment key={group.heading}>
             <CardSubheading>{group.heading}</CardSubheading>
             <List>
-              {group.rows.map(({ key, title, day, doneOn }) => (
+              {group.rows.map(({ key, title, day, doneOn, task }) => (
                 <ListRow
                   key={key}
                   title={title}
                   detail={day === null ? "No day" : weekdayDay(day, today)}
                   finished={doneOn !== null}
-                  before={<Checkbox label={title} checked={doneOn !== null} disabled />}
+                  before={
+                    <Checkbox
+                      label={title}
+                      checked={doneOn !== null}
+                      disabled={!task}
+                      onCheckedChange={(checked) => task && onCheck(task, checked)}
+                    />
+                  }
+                  after={task && menuOf(task)}
                 />
               ))}
             </List>
@@ -197,18 +222,27 @@ function TasksCard({ deliverableId, today, look, onSend }: TasksCardProps) {
 }
 
 /**
- * One deliverable, to finish, edit or delete: its tasks by day, to add to, and beside
- * them what it is, how it stands and how its due date has moved.
+ * One deliverable, to finish, edit or delete: its tasks by day, to add to, check off,
+ * edit or delete, and beside them what it is, how it stands and how its due date has moved.
  */
 export function DeliverableScreen() {
   const { deliverableId } = route.useParams();
   const navigate = route.useNavigate();
   const { data: deliverable } = useSuspenseQuery(deliverableQueries.detail(deliverableId));
+  // Not the detail's own, since a write to a task changes the cached lists of tasks.
+  const { data: tasks, refetch } = useSuspenseQuery(taskQueries.deliverable(deliverableId));
   const { data: goals } = useSuspenseQuery(goalQueries.list());
+  const { data: deliverables } = useSuspenseQuery(deliverableQueries.list());
   const { now, look } = useNow();
   const today = dayOf(now);
   const { goalId, title, state, startDate, dueDate, finishedOn, notes } = deliverable;
   const { failures, clearFailures, showFailure } = useWriteFailures();
+  const { addFailure, failuresIn, clearFailures: clearTaskFailures } = useCardFailures<"tasks">();
+  // A write of the deliverable or of a task takes away what either said of an earlier one.
+  const clearAll = () => {
+    clearFailures();
+    clearTaskFailures();
+  };
   const { finish, reopen, edit, askToDelete, deleting, beingWritten, dialogs } =
     useDeliverableActions({
       today,
@@ -224,10 +258,44 @@ export function DeliverableScreen() {
           "The server didn't answer when you deleted the deliverable. It is still here, so you can delete it again.",
       },
       onDeleted: () => navigate({ to: "/goals/$goalId", params: { goalId }, replace: true }),
-      clearFailures,
-      showFailure,
+      clearFailures: clearAll,
+      showFailure: (write, unanswered) => {
+        clearTaskFailures();
+        showFailure(write, unanswered);
+      },
     });
   const writing = deleting || beingWritten(deliverable);
+
+  // While the screen is open, the day can change, and the server then carries over what was
+  // left open. Checked off with the day it had before, a task would count for that day.
+  const readOn = useRef(today);
+  useEffect(() => {
+    if (readOn.current !== today) {
+      readOn.current = today;
+      void refetch();
+    }
+  }, [today, refetch]);
+
+  const taskFailures = <CardFailures failures={failuresIn("tasks")} />;
+  const completeTask = useCompleteTask({
+    onFailed: (error, { task }) =>
+      addFailure("tasks", writeFailed(error, task.title, "checked off")),
+  });
+  const reopenTask = useReopenTask({
+    onFailed: (error, { task }) => addFailure("tasks", writeFailed(error, task.title, "reopened")),
+  });
+  const checkTask = (task: TaskWithHistory, checked: boolean) => {
+    clearAll();
+    const write = checked ? completeTask : reopenTask;
+    write.mutate({ task, day: task.day, today });
+  };
+  const { menuOf, dialogs: taskDialogs } = useTaskMenu({
+    today,
+    deliverables,
+    listsEveryDay: true,
+    onWrite: clearAll,
+    onFailed: (line) => addFailure("tasks", line),
+  });
 
   const goalLink = (
     <Link to="/goals/$goalId" params={{ goalId }}>
@@ -300,6 +368,7 @@ export function DeliverableScreen() {
         <ErrorMessage key={line}>{line}</ErrorMessage>
       ))}
       {dialogs}
+      {taskDialogs}
       <Columns
         keepSide
         side={
@@ -316,7 +385,11 @@ export function DeliverableScreen() {
           today={today}
           look={look}
           // Adding is a write too, and the lines about earlier ones go with it.
-          onSend={clearFailures}
+          onSend={clearAll}
+          tasks={tasks}
+          failures={taskFailures}
+          onCheck={checkTask}
+          menuOf={menuOf}
         />
       </Columns>
     </>
