@@ -25,7 +25,7 @@ export type TabsProps<Value extends string> = {
 
 const optionVariants = cva(
   [
-    "relative inline-flex min-w-0 flex-1 items-center justify-center px-1.5 md:flex-none md:px-2.5",
+    "relative inline-flex flex-1 items-center justify-center px-1.5 md:flex-none md:px-2.5",
     "rounded-md text-ui font-medium whitespace-nowrap select-none",
     "transition-colors duration-(--duration-fast) outline-none",
     "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
