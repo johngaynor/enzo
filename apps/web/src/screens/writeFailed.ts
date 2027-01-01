@@ -12,7 +12,7 @@ export function failureLine(error: Error, did: string, failed: string): string {
 export function writeFailed(
   error: Error,
   title: string,
-  done: "checked off" | "reopened" | "moved" | "deleted",
+  done: "checked off" | "reopened" | "moved" | "changed" | "deleted",
 ): string {
   return failureLine(error, `${done} ${title}`, `${title} couldn't be ${done}`);
 }
