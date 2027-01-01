@@ -25,7 +25,6 @@ export function AddSession({ open, today, onSend, onClose }: FormProps) {
       open={open}
       title="Add session"
       submitLabel="Add session"
-      start={{ startDay: today, startTime: "", endDay: today, endTime: "" }}
       today={today}
       pending={add.isPending}
       error={

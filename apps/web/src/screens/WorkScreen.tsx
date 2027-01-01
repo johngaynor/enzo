@@ -1,4 +1,4 @@
-import { type Day, dayOf, type WorkSession } from "@enzo/shared";
+import { dayOf, type WorkSession } from "@enzo/shared";
 import {
   Button,
   Card,
@@ -7,7 +7,9 @@ import {
   List,
   ListRow,
   ListRowValue,
+  Menu,
   PageHeader,
+  Pencil,
   Play,
   Plus,
   Square,
@@ -19,10 +21,11 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { HttpError } from "../api/http.ts";
 import { useClockIn, useClockOut, workSessionQueries } from "../api/workSessions.ts";
-import { dayAndTime, timeOf, weekdayDay } from "../days.ts";
+import { timeOf, weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
-import { lengthText, minutesBetween, minutesToday } from "../workTime.ts";
+import { lengthText, minutesBetween, minutesToday, sessionTitle, startText } from "../workTime.ts";
 import { AddSession } from "./AddSession.tsx";
+import { useSessionActions } from "./useSessionActions.tsx";
 import { useWriteFailures } from "./useWriteFailures.ts";
 
 /** How often the screen asks for the sessions again, for a press on another device. */
@@ -37,10 +40,6 @@ const LOOK_EVERY_MS = 1_000;
  * count taps, so the click's own count can't tell.
  */
 const REST_MS = 500;
-
-/** When a session began, such as "13:05", with its day when that isn't today. */
-const startText = (start: Date, today: Day) =>
-  dayOf(start) === today ? timeOf(start) : dayAndTime(start, today);
 
 const sessionCount = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
 
@@ -74,14 +73,22 @@ function readClock(
   };
 }
 
+type SessionRowProps = {
+  session: WorkSession;
+  now: Date;
+  onEdit: () => void;
+  onDelete: () => void;
+};
+
 /** One of today's sessions: when it ran and how long it was, all of it and not only today's part. */
-function SessionRow({ session, now }: { session: WorkSession; now: Date }) {
+function SessionRow({ session, now, onEdit, onDelete }: SessionRowProps) {
   const today = dayOf(now);
+  const title = sessionTitle(session, today);
   const start = new Date(session.startedAt);
   const end = session.endedAt === null ? null : new Date(session.endedAt);
   return (
     <ListRow
-      title={`${startText(start, today)} to ${end ? timeOf(end) : "now"}`}
+      title={title}
       detail={
         dayOf(start) === today ? undefined : `${lengthText(minutesToday(session, now))} of it today`
       }
@@ -89,6 +96,13 @@ function SessionRow({ session, now }: { session: WorkSession; now: Date }) {
         <>
           {end ? null : <StatusLabel status="running" />}
           <ListRowValue>{lengthText(minutesBetween(start, end ?? now))}</ListRowValue>
+          <Menu
+            label={`Open the menu for the session ${title}`}
+            items={[
+              { label: "Edit session", icon: <Pencil />, onSelect: onEdit },
+              { label: "Delete session", destructive: true, onSelect: onDelete },
+            ]}
+          />
         </>
       }
     />
@@ -121,31 +135,49 @@ export function WorkScreen() {
     return () => clearTimeout(timer);
   }, [resting, saving]);
 
-  /** The last press that failed: the server's code, and what ran at the first read after it. */
-  const failed = useRef<{ code?: string; runningId?: number | null }>({});
-  // A failure's line goes once the clock has changed since, or when it says what isn't so.
+  /**
+   * The last press of the clock, if it failed: the server's code, and what ran at the first
+   * read after it. It is `null` once a delete was sent since, whose line doesn't go by the clock.
+   */
+  const lastPress = useRef<{ code?: string; runningId?: number | null } | null>(null);
+  const { edit, askToDelete, deleting, dialogs } = useSessionActions({
+    today,
+    clearFailures,
+    showFailure: (write, unanswered) => {
+      lastPress.current = null;
+      showFailure(write, unanswered);
+    },
+  });
+
+  // The line of a failed press goes once the clock has changed since, or when it says what isn't so.
   useEffect(() => {
+    const pressed = lastPress.current;
     // While the sessions are stale, they may be from before the press.
-    if (failures.length === 0 || isStale) {
+    if (pressed === null || failures.length === 0 || isStale) {
       return;
     }
-    const { code } = failed.current;
-    if (failed.current.runningId === undefined) {
-      failed.current.runningId = runningId;
+    const { code } = pressed;
+    if (pressed.runningId === undefined) {
+      pressed.runningId = runningId;
     }
     const isUntrue =
       (code === "already_clocked_in" && runningId === null) ||
       (code === "not_clocked_in" && runningId !== null);
-    if (isUntrue || failed.current.runningId !== runningId) {
+    if (isUntrue || pressed.runningId !== runningId) {
       clearFailures();
     }
   }, [failures, isStale, runningId, clearFailures]);
 
+  // A clock out must not end a session that is being deleted.
+  const clockOff = saving || resting || deleting;
+
   const press = (write: Promise<unknown>, did: string) => {
     setResting(true);
-    failed.current = {};
+    const pressed: { code?: string } = {};
+    lastPress.current = pressed;
     write.catch((error: Error) => {
-      failed.current = { code: error instanceof HttpError ? error.code : undefined };
+      // Not set on the ref, since a delete may have been sent meanwhile.
+      pressed.code = error instanceof HttpError ? error.code : undefined;
     });
     showFailure(
       write,
@@ -166,6 +198,7 @@ export function WorkScreen() {
         onSend={clearFailures}
         onClose={() => setAdding(({ opening }) => ({ open: false, opening }))}
       />
+      {dialogs}
       <Card>
         <TimeClock
           {...readClock(sessions, running, now)}
@@ -173,7 +206,7 @@ export function WorkScreen() {
             running ? (
               <Button
                 variant="primary"
-                disabled={saving || resting}
+                disabled={clockOff}
                 onClick={() => press(clockOut.mutateAsync(), "clocked out")}
               >
                 <Square />
@@ -182,7 +215,7 @@ export function WorkScreen() {
             ) : (
               <Button
                 variant="primary"
-                disabled={saving || resting}
+                disabled={clockOff}
                 onClick={() => press(clockIn.mutateAsync(), "clocked in")}
               >
                 <Play />
@@ -210,7 +243,13 @@ export function WorkScreen() {
         ) : (
           <List>
             {sessions.map((session) => (
-              <SessionRow key={session.id} session={session} now={now} />
+              <SessionRow
+                key={session.id}
+                session={session}
+                now={now}
+                onEdit={() => edit(session)}
+                onDelete={() => askToDelete(session)}
+              />
             ))}
           </List>
         )}
