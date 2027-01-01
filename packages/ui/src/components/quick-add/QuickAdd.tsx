@@ -64,11 +64,12 @@ export function QuickAdd({
         value={value}
         onValueChange={(next) => onValueChange(next)}
         error={error}
-        className={controls ? "grow basis-full md:basis-60" : "flex-1"}
+        className={controls ? "grow basis-full md:basis-44" : "flex-1"}
       />
       {controls ? (
         // Its children are items of the form's own row, sized here whatever width they take elsewhere.
-        <div data-slot="quick-add-controls" className="contents *:w-auto *:grow md:*:grow-0">
+        // From `md` they share the line equally with the field, each with room for a day and its year.
+        <div data-slot="quick-add-controls" className="contents *:w-auto *:grow md:*:basis-44">
           {controls}
         </div>
       ) : null}

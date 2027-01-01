@@ -334,7 +334,7 @@ Adds one thing to the list below it by its title alone, such as a task on Today.
 - **Use it where the title is all that is needed,** or the title and one choice that has a good first pick, such as the day of a deliverable's task. To ask for more, such as a goal's target date, use a dialog.
 - **It goes under the `PageHeader`,** above the cards, or in a `CardBody` at the top of the card that it adds to.
 - **Its button is the screen's one `primary`.** Where the screen has another, such as "Finish deliverable", set `submitVariant` to `secondary`.
-- **`controls`** is that one choice: a `Select`, with a `DatePicker` after it while "Pick a day" is picked. Each has `hideLabel`. They stand between the field and the button. On the phone, below 768px, the field has a line of its own and they go under it. On a wider window, what doesn't fit wraps. They need no `className`.
+- **`controls`** is that one choice: a `Select`, with a `DatePicker` after it while "Pick a day" is picked. Each has `hideLabel`. They stand between the field and the button. On the phone, below 768px, the field has a line of its own and they go under it. On a wider window, the field and the controls share the line equally, and what doesn't fit wraps. They need no `className`.
 - **`label`** says what the field adds, such as "New task for today". Only a screen reader hears it, so **`placeholder`** says the same as an invitation: "Add a task for today".
 - **`submitLabel`** is a verb with its object, such as "Add task". The button brings its own plus icon.
 - **The screen holds the `value`,** and empties it in `onSubmit`, which Enter and the button both call.

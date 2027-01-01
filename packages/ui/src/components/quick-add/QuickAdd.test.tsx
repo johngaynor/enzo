@@ -64,16 +64,17 @@ describe("QuickAdd", () => {
     expect(places).toEqual(places.toSorted((a, b) => a - b));
     expect(classesOf(html, "quick-add")).toContain("flex-wrap");
     expect(classesOf(html, "field")).toEqual(
-      expect.arrayContaining(["grow", "basis-full", "md:basis-60"]),
+      expect.arrayContaining(["grow", "basis-full", "md:basis-44"]),
     );
     expect(classesOf(html, "field")).not.toContain("flex-1");
-    // Each control is an item of the form's own row. It starts from the width of its content,
-    // so that one that doesn't fit wraps, where a basis of 0 would cut its text off.
+    // Each control is an item of the form's own row. On the phone it starts from the width of its
+    // content, and from `md` from the field's own basis, so that they share the line equally.
+    // One that doesn't fit wraps, where a basis of 0 would cut its text off.
     expect(classesOf(html, "quick-add-controls")).toEqual([
       "contents",
       "*:w-auto",
       "*:grow",
-      "md:*:grow-0",
+      "md:*:basis-44",
     ]);
     expect(tagOf(show(), "quick-add-controls")).toBeUndefined();
   });
