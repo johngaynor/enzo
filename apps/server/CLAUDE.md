@@ -61,13 +61,14 @@ The launchd agent's server gets them from the agent file. `just agent-install` w
 
 ```text
 src/
-  index.ts     the only file that listens on a port or starts the clock. Only it and agent/cli.ts read the environment
+  index.ts     the only file that listens on a port or starts the clock. Only it, agent/cli.ts and seed/cli.ts read the environment
   app.ts       buildApp(options): builds the whole server and returns it without listening
   routes/      one file per resource, each a Fastify plugin: goals.ts, tasks.ts, ...
   domain/      rules as plain functions: no Fastify, no Drizzle, no clock of their own
   db/          the connection, the Drizzle schema, the queries, and migrations/
   jobs/        what runs on the clock, as plain functions that take `now` and the database
   agent/       what makes macOS run the server by itself. cli.ts runs by hand, never in the server
+  seed/        the made-up data of the development database. cli.ts is what `just seed` runs, never in the server
 ```
 
 A request moves one way: a route checks the input, calls `domain` or `db`, and returns the result. `domain` never imports from `routes` or `db`. `db` never imports from `routes`. Only files in `db/` import Drizzle or `better-sqlite3`.
@@ -209,7 +210,7 @@ Enzo has no accounts, so the network is its lock. A web page open in the same br
 
 ## Logging and stopping
 
-- **Use Fastify's logger, and `request.log` inside a request.** `index.ts` turns it on, and tests leave it off. No `console.log` outside `index.ts` and `agent/cli.ts`.
+- **Use Fastify's logger, and `request.log` inside a request.** `index.ts` turns it on, and tests leave it off. No `console.log` outside `index.ts`, `agent/cli.ts` and `seed/cli.ts`.
 - **Don't log request bodies.** They hold personal data. The default request log, with the method, path, status and time taken, is enough.
 - **`index.ts` stops the server with `close-with-grace`,** which calls `app.close()` on a signal or an uncaught error. Fastify then lets requests in flight finish and runs the `onClose` hooks.
 - **Whatever starts Enzo on the Mac Studio must run `node --import tsx src/index.ts` itself,** from `apps/server`. A stop signal sent to `npm` or `just` doesn't reach the server, which would leave it running and holding the port. The launchd agent that `just agent-install` makes from `agent/enzo.plist` does this.

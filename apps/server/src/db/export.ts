@@ -1,4 +1,5 @@
 import type { Export } from "@enzo/shared";
+import { sql } from "drizzle-orm";
 import type { Queryable } from "./open.ts";
 import {
   appMeta,
@@ -28,4 +29,29 @@ export function readEveryTable(db: Queryable): Omit<Export, "exportedAt"> {
     settings: db.select().from(settings).all(),
     appMeta: db.select().from(appMeta).all(),
   };
+}
+
+/**
+ * Deletes every row of every table, and has SQLite hand out ids from 1 again.
+ * Ids may start over only because the snapshots go too: one that stayed could
+ * hold the id of a deleted row. Only the seed of the development database calls
+ * this, inside its transaction.
+ */
+export function clearEveryTable(db: Queryable): void {
+  // Rows that point at others go before the ones they point at.
+  const tables = [
+    taskMoves,
+    tasks,
+    deliverableDateChanges,
+    deliverables,
+    goalDateChanges,
+    goals,
+    snapshots,
+    settings,
+    appMeta,
+  ];
+  for (const table of tables) {
+    db.delete(table).run();
+  }
+  db.run(sql`delete from sqlite_sequence`);
 }
