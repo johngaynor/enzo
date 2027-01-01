@@ -69,7 +69,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(exportRoutes, { prefix: "/api/export", db, now });
   await app.register(goalRoutes, { prefix: "/api/goals", db, now });
   await app.register(deliverableRoutes, { prefix: "/api/deliverables", db, now });
-  await app.register(taskRoutes, { prefix: "/api/tasks", db });
+  await app.register(taskRoutes, { prefix: "/api/tasks", db, now });
   await app.register(settingRoutes, { prefix: "/api/settings", db });
   await app.register(backupRoutes, { prefix: "/api/backups", backupDir });
 

@@ -1,6 +1,6 @@
-import type { TaskMove } from "@enzo/shared";
+import type { EditTask, TaskMove } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
-import { withHistory } from "./tasks.ts";
+import { moveByHand, withHistory } from "./tasks.ts";
 
 const TASK = {
   id: 1,
@@ -67,5 +67,26 @@ describe("withHistory", () => {
       carryOverCount: count,
       movedFrom: from,
     });
+  });
+});
+
+describe("moveByHand", () => {
+  const now = new Date("2027-03-10T09:00:00.000Z");
+  const left = {
+    fromDay: "2027-03-10",
+    reason: "by_hand",
+    movedAt: "2027-03-10T09:00:00.000Z",
+  };
+
+  it.each<[string, string | null, EditTask, object | undefined]>([
+    ["a move to a later day", TASK.day, { day: "2027-03-11" }, { ...left, toDay: "2027-03-11" }],
+    ["a move to an earlier day", TASK.day, { day: "2027-03-09" }, { ...left, toDay: "2027-03-09" }],
+    ["a move to unplanned", TASK.day, { day: null }, { ...left, toDay: null }],
+    ["no move for an unplanned task given a day", null, { day: "2027-03-11" }, undefined],
+    ["no move for the same day", TASK.day, { day: TASK.day }, undefined],
+    ["no move for an unplanned task that stays so", null, { day: null }, undefined],
+    ["no move when no day is sent", TASK.day, { title: "Run 6 km" }, undefined],
+  ])("gives %s", (_what, day, edit, move) => {
+    expect(moveByHand({ day }, edit, now)).toEqual(move);
   });
 });
