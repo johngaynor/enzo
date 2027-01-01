@@ -619,6 +619,7 @@ describe("GET /api/snapshots/monthly/:day", () => {
         content: {
           counts: { due: 4, delivered: 2 },
           deliverablesDue: [shoes, plan, run, scale],
+          dueDatesMoved: [],
           goals: standing,
         },
       });
@@ -626,6 +627,57 @@ describe("GET /api/snapshots/monthly/:day", () => {
 
     const listed = await app.inject({ method: "GET", url: "/api/goals" });
     expect(listed.json()).toEqual(standing.map((goal) => expect.objectContaining(goal)));
+    await app.close();
+  });
+
+  it("lists each deliverable whose due date was moved so far once, by start date and then id", async () => {
+    const { app, db } = await buildTestApp({ now: () => NINE });
+    db.insert(goals)
+      .values([
+        { id: 1, title: "Run a marathon", targetDate: "2027-09-01" },
+        {
+          id: 2,
+          title: "Learn the cello",
+          targetDate: "2027-06-30",
+          droppedAt: "2027-03-02T09:00:00.000Z",
+        },
+      ])
+      .run();
+    db.insert(deliverables)
+      .values([
+        { id: 1, goalId: 1, title, startDate: "2027-03-05", dueDate: "2027-03-20" },
+        {
+          id: 2,
+          goalId: 1,
+          title: "A half marathon",
+          startDate: "2027-03-01",
+          dueDate: "2027-05-20",
+        },
+        { id: 3, goalId: 1, title: "New shoes", startDate: "2027-03-01", dueDate: "2027-03-25" },
+        { id: 4, goalId: 2, title: "Play a scale", startDate: "2027-02-20", dueDate: "2027-03-30" },
+        { id: 5, goalId: 1, title: "A plan", startDate: "2027-02-10", dueDate: "2027-03-15" },
+      ])
+      .run();
+    for (const [id, dueDate] of [
+      [1, "2027-03-27"],
+      [2, "2027-05-27"],
+      [3, "2027-03-18"],
+      [4, "2027-04-06"],
+    ]) {
+      const moved = await app.inject({
+        method: "PATCH",
+        url: `/api/deliverables/${id}`,
+        payload: { dueDate },
+      });
+      expect(moved.statusCode).toBe(200);
+    }
+
+    expect((await readMonthly(app, TODAY)).content.dueDatesMoved).toEqual([
+      { id: 4, title: "Play a scale", from: "2027-03-30", to: "2027-04-06" },
+      { id: 2, title: "A half marathon", from: "2027-05-20", to: "2027-05-27" },
+      { id: 3, title: "New shoes", from: "2027-03-25", to: "2027-03-18" },
+      { id: 1, title, from: "2027-03-20", to: "2027-03-27" },
+    ]);
     await app.close();
   });
 
@@ -638,25 +690,37 @@ describe("GET /api/snapshots/monthly/:day", () => {
         periodStart: "2027-03-01",
         isFrozen: false,
         freezesAt: new Date(2027, 3, 1, 12, 0).toISOString(),
-        content: { counts: { due: 0, delivered: 0 }, deliverablesDue: [], goals: [] },
+        content: {
+          counts: { due: 0, delivered: 0 },
+          deliverablesDue: [],
+          dueDatesMoved: [],
+          goals: [],
+        },
       });
     }
     await app.close();
   });
 
-  it.each<[string, "PATCH" | "POST", string, object?]>([
-    ["finishing a deliverable", "POST", "/api/deliverables/1/finish"],
-    ["moving its due date", "PATCH", "/api/deliverables/1", { dueDate: "2027-04-08" }],
-    ["dropping its goal", "POST", "/api/goals/1/drop"],
+  it.each<[string, "PATCH" | "POST", string, object | undefined, object[]]>([
+    ["finishing a deliverable", "POST", "/api/deliverables/1/finish", undefined, []],
+    [
+      "moving its due date",
+      "PATCH",
+      "/api/deliverables/1",
+      { dueDate: "2027-04-08" },
+      [{ id: 1, title, from: "2027-03-20", to: "2027-04-08" }],
+    ],
+    ["dropping its goal", "POST", "/api/goals/1/drop", undefined, []],
     [
       "moving the goal's target date past another's",
       "PATCH",
       "/api/goals/1",
       { targetDate: "2027-11-01" },
+      [],
     ],
   ])(
     "keeps last month as its last day ended: %s on the 1st",
-    async (_what, method, url, payload) => {
+    async (_what, method, url, payload, movedInApril) => {
       const { app, db } = await buildTestApp({ now: () => new Date(2027, 3, 1, 11, 59) });
       const marathon = { id: 1, title: "Run a marathon", targetDate: "2027-09-01" };
       const cello = { id: 2, title: "Learn the cello", targetDate: "2027-10-01" };
@@ -665,9 +729,18 @@ describe("GET /api/snapshots/monthly/:day", () => {
       db.insert(deliverables)
         .values({ ...run, goalId: 1, startDate: "2027-03-01" })
         .run();
+      db.insert(deliverableDateChanges)
+        .values({
+          deliverableId: 1,
+          oldDate: "2027-03-13",
+          newDate: "2027-03-20",
+          changedAt: new Date(2027, 2, 10, 9, 0).toISOString(),
+        })
+        .run();
       const asItEnded = {
         counts: { due: 1, delivered: 0 },
         deliverablesDue: [{ ...run, finishedOn: null }],
+        dueDatesMoved: [{ id: 1, title, from: "2027-03-13", to: "2027-03-20" }],
         goals: [
           {
             ...marathon,
@@ -684,6 +757,8 @@ describe("GET /api/snapshots/monthly/:day", () => {
       expect(changed.statusCode).toBe(200);
 
       expect((await readMonthly(app, "2027-03-31")).content).toEqual(asItEnded);
+      const april = await readMonthly(app, "2027-04-01");
+      expect(april.content.dueDatesMoved).toEqual(movedInApril);
       await app.close();
     },
   );

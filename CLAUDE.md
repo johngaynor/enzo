@@ -14,7 +14,7 @@ packages/
   ui/         @enzo/ui       the design system: tokens, components, gallery, RULES.md
   shared/     @enzo/shared   what web and server must agree on: types, input checks, date rules
 scripts/      helpers for the justfile
-justfile      test, changed, lint, format, dev, gallery, build, start, agent-install, agent-remove, agent-check
+justfile      test, changed, lint, format, dev, gallery, build, start, agent-install, agent-remove, agent-check, update
 ```
 
 Inside `apps/server/src`, as each is first needed: `routes/` for the API, `domain/` for rules such as carry-over and freezing as plain functions with no web or database code, `db/` for SQLite access and migrations, `jobs/` for anything that runs on the clock, and `agent/` for what makes macOS run the server by itself.

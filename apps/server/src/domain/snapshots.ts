@@ -19,7 +19,7 @@ import {
   type WeeklySnapshotContent,
 } from "@enzo/shared";
 import type { DateChange } from "./dateChanges.ts";
-import { deliverableAtStartOf, deliverableState } from "./deliverables.ts";
+import { deliverableAtStartOf, deliverableState, dueDateMovedIn } from "./deliverables.ts";
 import { NotFoundError } from "./errors.ts";
 import { goalAtEndOf, goalPace, goalProgress } from "./goals.ts";
 import { isNewer } from "./tasks.ts";
@@ -333,7 +333,8 @@ export function quarterlyContent(
  * What the monthly snapshot of a month shows at `now`, from every goal and every
  * deliverable, each with all of its date changes, oldest first. Each is judged as the
  * month's last day ended, so that finishing or dropping it or changing its date later
- * leaves the month as it was. In the month in progress each is judged at `now`.
+ * leaves the month as it was. In the month in progress each is judged at `now`. The due
+ * dates moved keep the order that the deliverables are given in.
  */
 export function monthlyContent(
   goals: MonthGoal[],
@@ -350,12 +351,18 @@ export function monthlyContent(
     .filter(({ dueDate }) => dueDate >= month.firstDay && dueDate <= month.lastDay)
     .map(({ id, title, dueDate, finishedOn }) => ({ id, title, dueDate, finishedOn }))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.id - b.id);
+  const dueDatesMoved = deliverables.flatMap(({ deliverable, dateChanges }) => {
+    const { id, title } = deliverable;
+    const moved = dueDateMovedIn(deliverable, dateChanges, month);
+    return moved ? { id, title, ...moved } : [];
+  });
   return {
     counts: {
       due: deliverablesDue.length,
       delivered: deliverablesDue.filter(({ finishedOn }) => finishedOn !== null).length,
     },
     deliverablesDue,
+    dueDatesMoved,
     goals: goalsIn(goals, asItEnded, month, now),
   };
 }

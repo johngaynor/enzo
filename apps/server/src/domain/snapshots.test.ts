@@ -314,35 +314,42 @@ describe("monthlyContent", () => {
 
   type Due = { dueDate: string; finishedOn: string | null };
 
-  it.each<[string, Due, DateChange[], Due | null]>([
+  type Moved = { from: string; to: string };
+
+  it.each<[string, Due, DateChange[], Due | null, Moved | null]>([
     [
       "finished on the last day",
       { dueDate: MARCH_20, finishedOn: MARCH_31 },
       [],
       { dueDate: MARCH_20, finishedOn: MARCH_31 },
+      null,
     ],
     [
       "finished on the day after",
       { dueDate: MARCH_20, finishedOn: APRIL_1 },
       [],
       { dueDate: MARCH_20, finishedOn: null },
+      null,
     ],
     [
       "moved out of the month in its last minute",
       { dueDate: APRIL_8, finishedOn: null },
       changes(MARCH_20, [APRIL_8, at(31, 23, 59)]),
       null,
+      { from: MARCH_20, to: APRIL_8 },
     ],
     [
       "moved out of the month at the first moment after it",
       { dueDate: APRIL_8, finishedOn: null },
       changes(MARCH_20, [APRIL_8, APRIL_1_MIDNIGHT]),
       { dueDate: MARCH_20, finishedOn: null },
+      null,
     ],
     [
       "moved into the month after it",
       { dueDate: MARCH_20, finishedOn: null },
       changes(APRIL_8, [MARCH_20, APRIL_1_MIDNIGHT]),
+      null,
       null,
     ],
     [
@@ -350,30 +357,68 @@ describe("monthlyContent", () => {
       { dueDate: MARCH_25, finishedOn: null },
       changes(MARCH_20, [MARCH_25, APRIL_1_MIDNIGHT]),
       { dueDate: MARCH_20, finishedOn: null },
+      null,
     ],
     [
       "moved in the month and again after it",
       { dueDate: APRIL_8, finishedOn: null },
       changes(MARCH_20, [MARCH_25, at(10, 9)], [APRIL_8, APRIL_1_MIDNIGHT]),
       { dueDate: MARCH_25, finishedOn: null },
+      { from: MARCH_20, to: MARCH_25 },
     ],
-  ])("judges a deliverable as the month's last day ended: %s", (_what, now, dateChanges, then) => {
-    const run = { id: 1, title: "A 10 km run" };
-    const deliverable = { ...run, goalId: 1, startDate: "2027-03-01", ...now };
-
-    expect(
-      monthlyContent(
-        [],
-        [{ deliverable, dateChanges }],
-        periodOf("monthly", DAY),
-        new Date(2027, 3, 1, 9, 0),
+    [
+      "moved earlier, and due after the month both times",
+      { dueDate: APRIL_1, finishedOn: null },
+      changes(APRIL_8, [APRIL_1, at(10, 9)]),
+      null,
+      { from: APRIL_8, to: APRIL_1 },
+    ],
+    [
+      "moved in the last minute before the month and at its first moment",
+      { dueDate: APRIL_8, finishedOn: null },
+      changes(
+        MARCH_20,
+        [MARCH_25, new Date(2027, 1, 28, 23, 59).toISOString()],
+        [APRIL_8, at(1, 0)],
       ),
-    ).toEqual({
-      counts: { due: then ? 1 : 0, delivered: then?.finishedOn ? 1 : 0 },
-      deliverablesDue: then ? [{ ...run, ...then }] : [],
-      goals: [],
-    });
-  });
+      null,
+      { from: MARCH_25, to: APRIL_8 },
+    ],
+    [
+      "moved twice in the month",
+      { dueDate: MARCH_25, finishedOn: null },
+      changes(MARCH_20, [APRIL_8, at(10, 9)], [MARCH_25, at(11, 9)]),
+      { dueDate: MARCH_25, finishedOn: null },
+      { from: MARCH_20, to: MARCH_25 },
+    ],
+    [
+      "moved in the month and put back",
+      { dueDate: MARCH_20, finishedOn: null },
+      changes(MARCH_20, [APRIL_8, at(10, 9)], [MARCH_20, at(11, 9)]),
+      { dueDate: MARCH_20, finishedOn: null },
+      null,
+    ],
+  ])(
+    "judges a deliverable as the month's last day ended: %s",
+    (_what, now, dateChanges, then, moved) => {
+      const run = { id: 1, title: "A 10 km run" };
+      const deliverable = { ...run, goalId: 1, startDate: "2027-03-01", ...now };
+
+      expect(
+        monthlyContent(
+          [],
+          [{ deliverable, dateChanges }],
+          periodOf("monthly", DAY),
+          new Date(2027, 3, 1, 9, 0),
+        ),
+      ).toEqual({
+        counts: { due: then ? 1 : 0, delivered: then?.finishedOn ? 1 : 0 },
+        deliverablesDue: then ? [{ ...run, ...then }] : [],
+        dueDatesMoved: moved ? [{ ...run, ...moved }] : [],
+        goals: [],
+      });
+    },
+  );
 
   const MARATHON = {
     id: 1,
