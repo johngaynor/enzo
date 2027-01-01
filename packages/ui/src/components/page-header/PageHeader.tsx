@@ -1,0 +1,32 @@
+import type { ComponentProps, ReactNode } from "react";
+import { cn } from "../../lib/cn.ts";
+
+export type PageHeaderProps = Omit<ComponentProps<"header">, "title" | "children"> & {
+  /** The page's name, shown as its one `h1`. */
+  title: string;
+  /** The small line above the title, such as a date. */
+  eyebrow?: ReactNode;
+  /** Buttons, or links that look like one. They wrap below the title when they don't fit. */
+  actions?: ReactNode;
+};
+
+/** The top of a screen: its title, a small line above it and its actions on the right. */
+export function PageHeader({ title, eyebrow, actions, className, ...props }: PageHeaderProps) {
+  return (
+    <header
+      data-slot="page-header"
+      className={cn("flex flex-wrap items-end justify-between gap-4", className)}
+      {...props}
+    >
+      <div className="min-w-0">
+        {eyebrow ? (
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            {eyebrow}
+          </div>
+        ) : null}
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      </div>
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+    </header>
+  );
+}

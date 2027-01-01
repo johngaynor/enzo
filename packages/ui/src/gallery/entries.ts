@@ -1,6 +1,13 @@
 import { buttonGallery } from "../components/button/Button.gallery.tsx";
+import { columnsGallery } from "../components/columns/Columns.gallery.tsx";
+import { pageHeaderGallery } from "../components/page-header/PageHeader.gallery.tsx";
 import { statusLabelGallery } from "../components/status-label/StatusLabel.gallery.tsx";
 import type { GalleryEntry } from "./entry.ts";
 
 /** Every component's gallery entry, in the order the gallery shows them. Add new ones here. */
-export const entries: GalleryEntry[] = [buttonGallery, statusLabelGallery];
+export const entries: GalleryEntry[] = [
+  buttonGallery,
+  pageHeaderGallery,
+  columnsGallery,
+  statusLabelGallery,
+];
