@@ -51,6 +51,23 @@ export const NewStressRatingSchema = z.object({
 });
 export type NewStressRating = z.infer<typeof NewStressRatingSchema>;
 
+/**
+ * What is sent to edit a stress rating. A field that is left out stays as it is,
+ * and a note of `null`, or with only spaces, takes the note away. Its time can't
+ * be changed.
+ */
+export const EditStressRatingSchema = z.object({
+  level: StressRatingSchema.shape.level.optional(),
+  // Not the note of NewStressRatingSchema, which makes one that is left out `null`.
+  note: z
+    .string()
+    .trim()
+    .transform((note) => note || null)
+    .nullable()
+    .optional(),
+});
+export type EditStressRating = z.infer<typeof EditStressRatingSchema>;
+
 /** The part of a session that falls on one day, with the day and the week that it counts for. */
 export type SessionPart = { day: Day; week: Period; startedAt: string; endedAt: string };
 

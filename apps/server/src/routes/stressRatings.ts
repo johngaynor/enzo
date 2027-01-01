@@ -1,18 +1,48 @@
-import { DaySchema, NewStressRatingSchema, StressRatingSchema } from "@enzo/shared";
+import {
+  DaySchema,
+  EditStressRatingSchema,
+  IdSchema,
+  NewStressRatingSchema,
+  type StressRating,
+  StressRatingSchema,
+} from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
-import { type Db, inTransaction } from "../db/open.ts";
-import { addStressRating, listStressRatings } from "../db/stressRatings.ts";
+import { type Db, inTransaction, type Queryable } from "../db/open.ts";
+import {
+  addStressRating,
+  deleteStressRating,
+  findStressRating,
+  listStressRatings,
+  updateStressRating,
+} from "../db/stressRatings.ts";
 import { dayBounds } from "../domain/days.ts";
+import { NotFoundError } from "../domain/errors.ts";
 
 export type StressRatingRouteOptions = {
   db: Db;
   now: () => Date;
 };
 
+const StressRatingParams = z.object({ id: z.coerce.number().pipe(IdSchema) });
+
+function noSuchRating(): NotFoundError {
+  return new NotFoundError("There is no rating with that number.");
+}
+
+function ratingOrRefuse(db: Queryable, id: number): StressRating {
+  const found = findStressRating(db, id);
+  if (!found) {
+    throw noSuchRating();
+  }
+  return found;
+}
+
 /**
- * /api/stress-ratings: save a rating, which is always made now, and list those
- * of one day, newest first. No snapshot holds ratings, so nothing catches up first.
+ * /api/stress-ratings: save a rating, which is always made now, list those of
+ * one day, newest first, edit the level or the note of one, and delete one. No
+ * snapshot holds ratings, so nothing catches up first, and a rating can be
+ * edited and deleted on a frozen day too.
  */
 export const stressRatingRoutes: FastifyPluginAsyncZod<StressRatingRouteOptions> = async (
   app,
@@ -43,6 +73,34 @@ export const stressRatingRoutes: FastifyPluginAsyncZod<StressRatingRouteOptions>
     async (request) => {
       const { from, until } = dayBounds(request.query.day);
       return listStressRatings(db, from.toISOString(), until.toISOString());
+    },
+  );
+
+  app.patch(
+    "/:id",
+    {
+      schema: {
+        params: StressRatingParams,
+        body: EditStressRatingSchema,
+        response: { 200: StressRatingSchema },
+      },
+    },
+    async (request) =>
+      inTransaction(db, (tx) => {
+        const { id } = ratingOrRefuse(tx, request.params.id);
+        updateStressRating(tx, id, request.body);
+        return ratingOrRefuse(tx, id);
+      }),
+  );
+
+  app.delete(
+    "/:id",
+    { schema: { params: StressRatingParams, response: { 204: z.undefined() } } },
+    async (request, reply) => {
+      if (!deleteStressRating(db, request.params.id)) {
+        throw noSuchRating();
+      }
+      reply.code(204);
     },
   );
 };

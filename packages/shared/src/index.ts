@@ -144,6 +144,8 @@ export {
   TaskWithHistorySchema,
 } from "./tasks.ts";
 export {
+  type EditStressRating,
+  EditStressRatingSchema,
   type HoursTarget,
   HoursTargetSchema,
   type NewStressRating,
