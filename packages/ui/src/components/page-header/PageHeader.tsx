@@ -1,6 +1,36 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { cn } from "../../lib/cn.ts";
 import { linkTarget } from "../../lib/titleLink.ts";
+import { Button } from "../button/Button.tsx";
+
+export type PageHeaderButtonProps = {
+  /** An icon element, such as `<Plus />`. On the phone it is all that shows. */
+  icon: ReactElement;
+  /** A verb with its object, or what it starts. On the phone only a screen reader hears it. */
+  label: string;
+  onClick: () => void;
+};
+
+/** A button for a header's `actions` that is only its icon on the phone. */
+export function PageHeaderButton({ icon, label, onClick }: PageHeaderButtonProps) {
+  return (
+    <Button
+      onClick={onClick}
+      className={cn(
+        // On the phone it looks like a ghost button, and is a finger's target whatever the pointer.
+        "max-md:size-11 max-md:bg-transparent max-md:px-0 max-md:text-foreground max-md:hover:bg-accent",
+        "max-md:[&_svg:not([class*='size-'])]:size-5",
+        // It is taller than the title there, and stands centred on it without moving it.
+        "max-md:-my-1.5",
+        // Its icon, and not its empty ground, ends where the content below it does.
+        "max-md:-mr-3",
+      )}
+    >
+      {icon}
+      <span className="max-md:sr-only">{label}</span>
+    </Button>
+  );
+}
 
 export type PageHeaderProps = Omit<ComponentProps<"header">, "title" | "children"> & {
   /** The page's name, shown as its one `h1`. */

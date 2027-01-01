@@ -1,4 +1,4 @@
-import { type Day, dayOf, type Task } from "@enzo/shared";
+import { type Day, dayOf, type NewStressRating, periodOf, type Task } from "@enzo/shared";
 import {
   addDeliverable,
   addDeliverableDateChange,
@@ -16,12 +16,16 @@ import {
   saveGoalDroppedAt,
   updateGoal,
 } from "../db/goals.ts";
+import { addHoursTarget } from "../db/hoursTargets.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import { setSetting } from "../db/settings.ts";
+import { addStressRating } from "../db/stressRatings.ts";
 import { addTask, addTaskMove, nextPosition, saveTaskDoneOn, updateTask } from "../db/tasks.ts";
+import { addWorkSession, saveWorkSessionEndedAt } from "../db/workSessions.ts";
 import { dayFinished, deliverableState, dueDateChange } from "../domain/deliverables.ts";
 import { dayAchieved, momentDropped, targetDateChange } from "../domain/goals.ts";
 import { dayCompleted, moveByHand } from "../domain/tasks.ts";
+import { momentEnded } from "../domain/workSessions.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 
 /** How many rows the database holds after a seed. */
@@ -219,13 +223,35 @@ const TASKS: SeedTask[] = [
   { title: "Plan a 16 km route", day: null, deliverable: "Run 16 km" },
 ];
 
+/** When work starts and ends on each past weekday, as an hour and a minute. */
+const WORK_HOURS: { from: [hour: number, minute: number]; to: [hour: number, minute: number] }[] = [
+  { from: [9, 0], to: [12, 30] },
+  { from: [13, 15], to: [17, 0] },
+];
+
+/**
+ * How stressful work felt at the end of each past weekday, over and over from
+ * the first one on. There are seven, so that a level isn't always on the same
+ * day of the week.
+ */
+const STRESS: NewStressRating[] = [
+  { level: 2, note: null },
+  { level: 3, note: null },
+  { level: 4, note: "Three calls in a row" },
+  { level: 1, note: "A quiet day" },
+  { level: 5, note: "Two deadlines on one day" },
+  { level: 3, note: null },
+  { level: 2, note: null },
+];
+
 /** The ids of the goals and the deliverables made so far, by title. */
 type SeedIds = { goals: Map<string, number>; deliverables: Map<string, number> };
 
 /**
- * Replaces everything in the database with made-up goals, deliverables and
- * tasks, and says how many rows it then holds. It lives through the days before
- * `now`, morning and evening, and writes as the routes do, with the same
+ * Replaces everything in the database with made-up goals, deliverables, tasks,
+ * work sessions, hours targets and stress ratings, and says how many rows of the
+ * main tables it then holds. It lives through the days before `now`, morning
+ * and evening, and writes as the routes do, with the same
  * functions in the same order, so that the carry-overs and the snapshots are
  * those that the server saves by itself.
  *
@@ -240,6 +266,12 @@ export function seed(db: Db, now: Date): SeedCounts {
     const ids: SeedIds = { goals: new Map(), deliverables: new Map() };
     /** The ids of the tasks to check off on each day. Those for today or later stay open. */
     const toCheckOff = new Map<number, number[]>();
+    /** The second one starts on a Monday, since a target is for a whole week. */
+    const hoursTargets = [
+      { hoursPerWeek: 40, appliesFrom: dayAt(now, FIRST_DAY) },
+      { hoursPerWeek: 36, appliesFrom: periodOf("weekly", dayAt(now, -30)).firstDay },
+    ];
+    let daysWorked = 0;
 
     for (let offset = FIRST_DAY; offset < 0; offset += 1) {
       const morning = momentAt(now, offset, 8);
@@ -258,6 +290,15 @@ export function seed(db: Db, now: Date): SeedCounts {
         }
         const doneOn = offset + daysLate + daysMoved;
         toCheckOff.set(doneOn, [...(toCheckOff.get(doneOn) ?? []), task.id]);
+      }
+
+      const today = dayOf(morning);
+      for (const target of hoursTargets.filter(({ appliesFrom }) => appliesFrom === today)) {
+        addHoursTarget(tx, target);
+      }
+      if (isWeekday(morning)) {
+        workOneDay(tx, now, offset, STRESS[daysWorked % STRESS.length]);
+        daysWorked += 1;
       }
 
       const evening = momentAt(now, offset, 21);
@@ -289,9 +330,33 @@ export function seed(db: Db, now: Date): SeedCounts {
   });
 }
 
-/** An hour, in local time, of the day that is a number of days after the day of `now`. */
-function momentAt(now: Date, offset: number, hour: number): Date {
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, hour);
+/** A time, in local time, of the day that is a number of days after the day of `now`. */
+function momentAt(now: Date, offset: number, hour: number, minute = 0): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, hour, minute);
+}
+
+/** Whether a moment is on a Monday to Friday, local time. */
+function isWeekday(moment: Date): boolean {
+  return moment.getDay() !== 0 && moment.getDay() !== 6;
+}
+
+/** Clocks in and out through one day, and rates its stress as the last session ends. */
+function workOneDay(
+  tx: Queryable,
+  now: Date,
+  offset: number,
+  stress: NewStressRating | undefined,
+): void {
+  let end: string | undefined;
+  for (const { from, to } of WORK_HOURS) {
+    const startedAt = momentAt(now, offset, ...from).toISOString();
+    const session = addWorkSession(tx, { startedAt, endedAt: null });
+    end = momentEnded(session, momentAt(now, offset, ...to));
+    saveWorkSessionEndedAt(tx, session.id, end);
+  }
+  if (stress && end !== undefined) {
+    addStressRating(tx, stress, end);
+  }
 }
 
 /** The local day that is a number of days after the day of `now`, or before it when negative. */

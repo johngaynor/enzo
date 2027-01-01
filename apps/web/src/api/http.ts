@@ -109,6 +109,38 @@ export function sendJson<T>(path: string, parser: Parser<T>, options: SendOption
 }
 
 /**
+ * Posts to the server and gives the answer's body to read as it arrives. It
+ * waits for as long as it takes, since a streamed answer has no first byte
+ * until there is something to say. Only the caller's signal ends the wait.
+ */
+export async function sendForStream(
+  path: string,
+  options: { body: unknown; signal: AbortSignal },
+): Promise<ReadableStream<Uint8Array>> {
+  const { signal } = options;
+  let response: Response;
+  let body: unknown;
+  try {
+    response = await fetch(path, {
+      method: "POST",
+      headers: { Accept: "text/event-stream", "Content-Type": "application/json" },
+      body: JSON.stringify(options.body),
+      signal,
+    });
+    if (response.ok && response.body) {
+      return response.body;
+    }
+    body = await readJson(response);
+  } catch (error) {
+    if (signal.aborted) {
+      throw error;
+    }
+    throw new UnreachableError(error);
+  }
+  throw new HttpError(response.status, body);
+}
+
+/**
  * For loaders: turns the server's 404 into the not found screen.
  * `await orNotFound(queryClient.query(...))`
  */

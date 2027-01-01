@@ -15,6 +15,7 @@ export {
 } from "./components/card/Card.tsx";
 export { ChatAnswer, type ChatAnswerProps } from "./components/chat-answer/ChatAnswer.tsx";
 export { ChatBox, type ChatBoxProps } from "./components/chat-box/ChatBox.tsx";
+export { ChatLayout, type ChatLayoutProps } from "./components/chat-layout/ChatLayout.tsx";
 export { ChatQuestion, type ChatQuestionProps } from "./components/chat-question/ChatQuestion.tsx";
 export { ChatStatus, type ChatStatusProps } from "./components/chat-status/ChatStatus.tsx";
 export { Checkbox, type CheckboxProps } from "./components/checkbox/Checkbox.tsx";
@@ -87,7 +88,12 @@ export {
 export { Loader, type LoaderProps } from "./components/loader/Loader.tsx";
 export { Menu, type MenuItem, type MenuProps } from "./components/menu/Menu.tsx";
 export { Note, type NoteProps } from "./components/note/Note.tsx";
-export { PageHeader, type PageHeaderProps } from "./components/page-header/PageHeader.tsx";
+export {
+  PageHeader,
+  PageHeaderButton,
+  type PageHeaderButtonProps,
+  type PageHeaderProps,
+} from "./components/page-header/PageHeader.tsx";
 export {
   PageLayout,
   type PageLayoutItem,
@@ -140,6 +146,7 @@ export {
   ChevronRight,
   Download,
   ListChecks,
+  MessageSquare,
   Pencil,
   Plus,
   Settings2,
