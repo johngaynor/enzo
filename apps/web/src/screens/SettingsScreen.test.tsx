@@ -681,6 +681,105 @@ describe("the weekly target", () => {
     expect(field().value).toBe("30");
   });
 
+  it("goes to another screen once what was typed is saved", async () => {
+    const answer = held();
+    const { server, router, user, sent } = await openTarget(40, {
+      [PUT_TARGET]: answer.answer,
+      "/api/goals": [],
+    });
+    await type(user, "30");
+
+    // As with the browser's own way back, which doesn't leave the field first.
+    void router.navigate({ to: "/goals" });
+    await waitFor(() => expect(sent()).toEqual([30]));
+    expect(field().value).toBe("30");
+
+    server.answers[WEEK] = weekWith(30);
+    answer.release(savedAs(30));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    expect(sent()).toEqual([30]);
+  });
+
+  it.each([
+    { typed: "30", way: "a link", sends: [30] },
+    { typed: "30", way: "the browser", sends: [30] },
+    { typed: "200", way: "a link", sends: [] },
+    { typed: "200", way: "the browser", sends: [] },
+  ])("stays once to say why '$typed' isn't saved, when left by $way", async (row) => {
+    const { router, user, sent } = await openTarget(40, {
+      [PUT_TARGET]: refusal("The disk is full."),
+      "/api/goals": [],
+    });
+    const go = async () => {
+      if (row.way === "a link") {
+        await user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+      } else {
+        void router.navigate({ to: "/goals" });
+      }
+    };
+    await type(user, row.typed);
+
+    await go();
+    await waitFor(() =>
+      expect([...workAlerts(), ...description()]).toEqual(
+        row.sends.length > 0
+          ? ["The target couldn't be saved. The disk is full.", "hours a week"]
+          : ["hours a week", WRONG],
+      ),
+    );
+    await act(async () => {});
+    expect(router.state.location.pathname).toBe("/settings");
+    expect(field().value).toBe(row.typed);
+
+    await go();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    expect(sent()).toEqual(row.sends);
+  });
+
+  it("doesn't send what is half typed when the unreachable screen hides it", async () => {
+    const { server, queryClient, user, sent } = await openTarget(40, {
+      "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+      [PUT_TARGET]: savedAs(3),
+    });
+    await type(user, "3");
+
+    server.answers["/api/backups"] = new TypeError("Failed to fetch");
+    await act(() => queryClient.invalidateQueries());
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    server.answers["/api/backups"] = { lastBackupAt: null };
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    expect(field().value).toBe("3");
+    expect(sent()).toEqual([]);
+  });
+
+  it("shows a target that is saved just after a new week has begun", async () => {
+    let now = new Date(2027, 2, 14, 23, 59, 50);
+    const { user, sent } = await openTarget(
+      40,
+      {
+        [PUT_TARGET]: { ...savedAs(35), appliesFrom: "2027-03-15" },
+        "/api/work-sessions/week/2027-03-15": weekWith(35, 15),
+      },
+      () => now,
+    );
+    now = new Date(2027, 2, 15, 0, 0, 10);
+
+    await type(user, "35");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(sent()).toEqual([35]));
+    await user.tab();
+    await act(async () => {});
+    // What is typed next isn't a draft left from before.
+    await waitFor(() => expect(field().value).toBe("35"));
+    await user.click(field());
+    await user.tab();
+
+    expect(field().value).toBe("35");
+    expect(sent()).toEqual([35]);
+  });
+
   it("has no card until the week is there", async () => {
     const answer = held();
     await openSettings({ answers: { [WEEK]: answer.answer } });

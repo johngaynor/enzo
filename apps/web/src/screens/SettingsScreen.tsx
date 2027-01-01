@@ -16,6 +16,7 @@ import {
   TextField,
 } from "@enzo/ui";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { getRouteApi, useBlocker } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { backupQueries } from "../api/backups.ts";
 import { useExportData } from "../api/export.ts";
@@ -27,6 +28,8 @@ import { dayAndTime } from "../days.ts";
 import { currentLook, type Density, type Mode, saveDensity, saveMode } from "../look.ts";
 import { useNow } from "../useNow.ts";
 import { failureLine } from "./writeFailed.ts";
+
+const root = getRouteApi("__root__");
 
 const modes: TabsOption<Mode>[] = [
   { value: "system", label: "System" },
@@ -59,7 +62,8 @@ function readHours(typed: string) {
 
 /** The hours to work each week, which the server keeps. It is there once this week has been read. */
 function WorkCard() {
-  const { now } = useNow();
+  const { now, look } = useNow();
+  const connection = root.useRouteContext({ select: (context) => context.connection });
   const { data: week } = useQuery(workSessionQueries.week(dayOf(now)));
   // The last target that the server gave, for when a new week begins and can't be read. Without
   // it the card would go, and what was typed with it. It is undefined before the first answer.
@@ -74,17 +78,18 @@ function WorkCard() {
   // The last hours that were sent, until they are saved. Not read from the mutation, since the
   // field can be left before the screen has rendered that it is pending.
   const lastSent = useRef<{ hoursPerWeek: number | null; hasFailed: boolean } | null>(null);
+  // Whether what was typed could not be saved, once that is known.
+  const isUnsaved = useRef(Promise.resolve(false));
+  const hasStayed = useRef(false);
 
   const target = week ? week.hoursTarget : lastTarget;
-  if (target === undefined) {
-    return null;
-  }
   const text = draft ?? String(target ?? "");
 
   const save = (by: "enter" | "leaving") => {
     const hours = readHours(text);
     if (!hours.success) {
       setIsWrong(true);
+      isUnsaved.current = Promise.resolve(true);
       return;
     }
     const { hoursPerWeek } = hours.data;
@@ -95,17 +100,21 @@ function WorkCard() {
     }
     if (!isPending && hoursPerWeek === target) {
       lastSent.current = null;
+      isUnsaved.current = Promise.resolve(false);
       setDraft(null);
       setHoursTarget.reset();
       return;
     }
-    // Enter tries again. The field is also left when the unreachable screen hides it.
+    // Enter tries again.
     if (by === "leaving" && isLastSent) {
       return;
     }
+    // The server goes by the time, and the week on the screen can be over by now.
+    look();
     lastSent.current = { hoursPerWeek, hasFailed: false };
+    hasStayed.current = false;
     // Only the callbacks of the last write are called.
-    setHoursTarget.mutate(hours.data, {
+    const saving = setHoursTarget.mutateAsync(hours.data, {
       onSuccess: (saved) => {
         lastSent.current = null;
         setLastTarget(saved.hoursPerWeek);
@@ -115,7 +124,29 @@ function WorkCard() {
         lastSent.current = { hoursPerWeek, hasFailed: true };
       },
     });
+    isUnsaved.current = saving.then(
+      () => false,
+      () => true,
+    );
   };
+
+  // Going to another screen saves what was typed and waits for it. When it can't be saved, John
+  // stays once, to see why, since that would be gone with the screen. Going again drops it.
+  useBlocker({
+    shouldBlockFn: async () => {
+      save("leaving");
+      if (!(await isUnsaved.current) || hasStayed.current) {
+        return false;
+      }
+      hasStayed.current = true;
+      return true;
+    },
+    disabled: draft === null,
+  });
+
+  if (target === undefined) {
+    return null;
+  }
 
   return (
     <Card title="Work">
@@ -138,13 +169,19 @@ function WorkCard() {
           onValueChange={(typed) => {
             setDraft(typed);
             setIsWrong(false);
+            hasStayed.current = false;
           }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.repeat) {
               save("enter");
             }
           }}
-          onBlur={() => save("leaving")}
+          onBlur={() => {
+            // The unreachable screen hides the field, which also leaves it. John hasn't then.
+            if (connection.isReachable()) {
+              save("leaving");
+            }
+          }}
           error={
             isWrong ? "Enter a number of hours above 0, up to 168, or leave it empty." : undefined
           }
