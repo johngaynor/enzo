@@ -42,7 +42,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/ai/model/model.ts` | `ChatModel`, which every provider supplies, Enzo's shapes for a conversation and a tool request, and `ModelError`.                  |
 | `src/ai/model/`         | `createAnthropicModel` in `anthropic.ts`, and `createScriptedModel`, the stand-in for tests of the chat. See "The chat's model".    |
 | `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, for what the model may call. `app.ts` passes the list, which is empty for now.                     |
-| `src/testApp.ts`        | `buildTestApp`, `openTestDatabase` and `TEST_NOW`, for tests. It sits in `src` so that tests beside the code can import it.         |
+| `src/testApp.ts`        | `buildTestApp`, `openTestDatabase`, `listTables` and `TEST_NOW`, for tests. In `src`, so that tests beside the code can import it.  |
 
 The error shape, its codes and the health shape are in `packages/shared/src/api.ts`. The rules for weeks, months and quarters, such as `periodOf` and `periodFreezesAt`, are in `packages/shared/src/periods.ts`. `splitSession`, which says the day and the week that each part of a work session counts for, is in `packages/shared/src/work.ts`.
 
