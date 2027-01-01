@@ -1,4 +1,5 @@
 import type {
+  ApiError,
   DeliverableDetail,
   DeliverableWithState,
   GoalWithStatus,
@@ -68,6 +69,7 @@ async function openDeliverable(
   shown: DeliverableDetail,
   tasks: TaskWithHistory[] = [],
   now: Date | (() => Date) = january,
+  goals: GoalWithStatus[] = [spanish, marathon],
 ) {
   const app = renderApp({
     path: `/deliverables/${shown.id}`,
@@ -75,7 +77,7 @@ async function openDeliverable(
     answers: {
       [`/api/deliverables/${shown.id}`]: shown,
       "/api/tasks": tasks,
-      "/api/goals": [spanish, marathon],
+      "/api/goals": goals,
     },
   });
   await screen.findByRole("heading", { level: 1, name: shown.title });
@@ -209,8 +211,8 @@ describe("the Deliverable screen", () => {
     );
     expect(muted.map((title) => title.textContent)).toEqual(done);
 
-    // There is nothing to press yet, and the phone keeps the side column, after the tasks.
-    expect(within(screen.getByRole("main")).queryByRole("button")).toBeNull();
+    // There is nothing to press in the card yet, and the phone keeps the side column, after the tasks.
+    expect(within(card).queryByRole("button")).toBeNull();
     const side = cardOf("About").closest("aside");
     expect(side?.contains(card)).toBe(false);
     expect(side?.classList.contains("hidden")).toBe(false);
@@ -328,6 +330,337 @@ describe("the Deliverable screen", () => {
     const card = cardOf("Date changes");
     expect(texts("empty-state", card)).toEqual(["The due date has not moved."]);
     expect(all("list", card)).toEqual([]);
+  });
+});
+
+type User = ReturnType<typeof userEvent.setup>;
+
+const finished = deliverable({ state: "finished", finishedOn: "2027-01-14" });
+const refusal: ApiError = { error: "Something went wrong on the server.", code: "internal" };
+
+const button = (name: string) => screen.getByRole("button", { name });
+const field = (name: string) => screen.getByRole("textbox", { name });
+const goalPicker = () => screen.getByRole("combobox", { name: "Goal" });
+
+/** The name of each button in the header, and whether it can be pressed. */
+const headerButtons = () =>
+  within(all("page-header")[0] as HTMLElement)
+    .getAllByRole("button")
+    .map((element) => [element.textContent, !element.hasAttribute("disabled")]);
+
+/** What the About card says of how the deliverable stands. */
+const standing = () => [
+  ...texts("status-label", cardOf("About")),
+  /Finished.*$/.exec(texts("detail-list", cardOf("About"))[0] ?? "")?.[0],
+];
+
+/** Opens a deliverable's screen, with ways to change it and to see what was written. */
+async function openToChange(shown: DeliverableDetail, goals?: GoalWithStatus[]) {
+  const app = await openDeliverable(shown, [], january, goals);
+  const { answers, requests } = app.server;
+  return {
+    ...app,
+    user: userEvent.setup(),
+    /**
+     * Has the server hold its answer to a write until the function this returns is
+     * called, and give the deliverable like `after`, if there is one, from then on.
+     */
+    hold: (write: string, answer: unknown, after?: DeliverableDetail) => {
+      let release = () => {};
+      answers[write] = () =>
+        new Promise((resolve) => {
+          release = () => {
+            if (after) {
+              answers["/api/deliverables/34"] = after;
+            }
+            resolve(answer);
+          };
+        });
+      return () => release();
+    },
+    /** Has the server give no such deliverable any more. */
+    forget: () => {
+      delete answers["/api/deliverables/34"];
+      answers["/api/deliverables"] = [];
+    },
+    /** Has the server give what the screens around this one ask for. */
+    answerOthers: () => {
+      answers["/api/goals/5"] = { ...marathon, deliverables: [], dateChanges: [] };
+      answers["/api/settings"] = [];
+      answers["/api/backups"] = { lastBackupAt: null };
+    },
+    writes: () =>
+      requests
+        .filter(({ method }) => method !== "GET")
+        .map(({ method, path, body }) => [`${method} ${path}`, body]),
+  };
+}
+
+/** Presses "Delete deliverable", which asks first, and gives the question. */
+async function askToDelete(user: User) {
+  await user.click(button("Delete deliverable"));
+  return screen.findByRole("alertdialog", { name: "Delete this deliverable?" });
+}
+
+/** Presses a button of an open question, which closes it. */
+async function answer(user: User, question: HTMLElement, name: string) {
+  await user.click(within(question).getByRole("button", { name }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+}
+
+describe("finishing the deliverable and reopening it", () => {
+  it("waits for the answer, then shows what the server gives, both ways", async () => {
+    const { user, hold, writes } = await openToChange(deliverable());
+    const finish = hold("POST /api/deliverables/34/finish", finished, finished);
+    const reopen = hold("POST /api/deliverables/34/reopen", deliverable(), deliverable());
+    const others = [
+      ["Edit deliverable", true],
+      ["Delete deliverable", true],
+    ];
+    expect(headerButtons()).toEqual([["Finish deliverable", true], ...others]);
+    expect(standing()).toEqual(["In progress", "Finished–"]);
+
+    await user.click(button("Finish deliverable"));
+    await waitFor(() =>
+      expect(headerButtons()).toEqual([["Finish deliverable", false], ...others]),
+    );
+    expect(standing()).toEqual(["In progress", "Finished–"]);
+    finish();
+    await waitFor(() => expect(headerButtons()).toEqual([["Reopen deliverable", true], ...others]));
+    expect(standing()).toEqual(["Finished", "FinishedThu 14 Jan"]);
+
+    await user.click(button("Reopen deliverable"));
+    await waitFor(() =>
+      expect(headerButtons()).toEqual([["Reopen deliverable", false], ...others]),
+    );
+    reopen();
+    await waitFor(() => expect(headerButtons()).toEqual([["Finish deliverable", true], ...others]));
+    expect(standing()).toEqual(["In progress", "Finished–"]);
+
+    expect(writes()).toEqual([
+      ["POST /api/deliverables/34/finish", undefined],
+      ["POST /api/deliverables/34/reopen", undefined],
+    ]);
+    expect(all("toast")).toEqual([]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("editing the deliverable", () => {
+  it("starts from the deliverable of a goal that is over, and shows the new due date and how it moved", async () => {
+    const before = deliverable({ notes: "Long run on Saturdays." });
+    const after = {
+      ...before,
+      dueDate: "2027-02-21",
+      dateChanges: [
+        {
+          id: 8,
+          deliverableId: 34,
+          oldDate: "2027-02-14",
+          newDate: "2027-02-21",
+          changedAt: january.toISOString(),
+        },
+      ],
+    };
+    const missed: GoalWithStatus = { ...marathon, targetDate: "2027-01-10", status: "missed" };
+    const passport: GoalWithStatus = {
+      ...marathon,
+      id: 2,
+      title: "Renew the passport",
+      status: "dropped",
+      droppedAt: "2027-01-02T09:00:00.000Z",
+    };
+    const app = await openToChange(before, [passport, missed, spanish]);
+    const { user, server, writes } = app;
+    server.answers["PATCH /api/deliverables/34"] = () => {
+      server.answers["/api/deliverables/34"] = after;
+      return after;
+    };
+
+    await user.click(button("Edit deliverable"));
+    await screen.findByRole("dialog", { name: "Edit deliverable" });
+    expect(field("Title")).toHaveProperty("value", before.title);
+    expect(field("Notes (optional)")).toHaveProperty("value", before.notes);
+    expect(button("Start date, Mon 4 Jan")).toBeTruthy();
+    expect(goalPicker().textContent).toBe(missed.title);
+    await user.click(field("Title"));
+    await user.tab();
+    await user.keyboard("{Enter}");
+    const picked = await screen.findByRole("option", { name: missed.title });
+    await waitFor(() => expect(document.activeElement).toBe(picked));
+    expect(screen.getAllByRole("option").map(({ textContent }) => textContent)).toEqual([
+      missed.title,
+      spanish.title,
+    ]);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+
+    await user.click(button("Due date, Sun 14 Feb"));
+    await user.click(await screen.findByRole("button", { name: "Sun 21 Feb" }));
+    await screen.findByRole("button", { name: "Due date, Sun 21 Feb" });
+    await user.click(button("Save deliverable"));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(writes()).toEqual([["PATCH /api/deliverables/34", { dueDate: "2027-02-21" }]]);
+    expect(texts("detail-list", cardOf("About"))[0]).toContain("Due dateSun 21 Feb");
+    expect(texts("date-change-row", cardOf("Date changes"))).toEqual([
+      "Due date moved from 14 Feb to 21 Feb. +7 daysChanged 14 Jan 2027, 09:00",
+    ]);
+  });
+
+  it("stays on the screen while the dialog holds an unsaved change", async () => {
+    const { user, router, answerOthers } = await openToChange(deliverable());
+    answerOthers();
+    await user.click(button("Edit deliverable"));
+    await screen.findByRole("dialog", { name: "Edit deliverable" });
+    await user.type(field("Title"), " again");
+
+    // Not awaited, since a blocked navigation may never settle. It stands in for going
+    // back, which the history of a test does without asking, unlike a browser's.
+    void router.navigate({ to: "/settings" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(router.state.location.pathname).toBe("/deliverables/34");
+    expect(field("Title")).toHaveProperty("value", "Complete a 10-mile run again");
+
+    await user.click(button("Cancel"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    void router.navigate({ to: "/settings" });
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+  });
+});
+
+describe("deleting the deliverable", () => {
+  it("asks first, and then opens its goal in place of the deliverable's address", async () => {
+    const app = await openToChange(deliverable());
+    const { user, router, server, forget, answerOthers, writes } = app;
+    answerOthers();
+    void router.navigate({ to: "/settings" });
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    void router.navigate({ to: "/deliverables/$deliverableId", params: { deliverableId: 34 } });
+    await screen.findByRole("heading", { level: 1, name: "Complete a 10-mile run" });
+    server.answers["DELETE /api/deliverables/34"] = () => {
+      forget();
+      return 204;
+    };
+
+    const question = await askToDelete(user);
+    expect(texts("confirmation-text", question)).toEqual([
+      "Complete a 10-mile run will be deleted. Its tasks stay as standalone tasks.",
+    ]);
+    await answer(user, question, "Cancel");
+    expect(writes()).toEqual([]);
+
+    await answer(user, await askToDelete(user), "Delete deliverable");
+    await screen.findByRole("heading", { level: 1, name: marathon.title });
+    expect(router.state.location.pathname).toBe("/goals/5");
+    expect(writes()).toEqual([["DELETE /api/deliverables/34", undefined]]);
+
+    router.history.back();
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+  });
+
+  it("can't be changed meanwhile, and leaves John where he went", async () => {
+    const app = await openToChange(deliverable());
+    const { user, router, queryClient, hold, forget, answerOthers } = app;
+    answerOthers();
+    const release = hold("DELETE /api/deliverables/34", 204);
+    await answer(user, await askToDelete(user), "Delete deliverable");
+    await waitFor(() =>
+      expect(headerButtons()).toEqual([
+        ["Finish deliverable", false],
+        ["Edit deliverable", false],
+        ["Delete deliverable", false],
+      ]),
+    );
+
+    void router.navigate({ to: "/settings" });
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    forget();
+    release();
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(router.state.location.pathname).toBe("/settings");
+  });
+
+  it("shows the not found screen when no answer came and the deliverable is gone", async () => {
+    const { user, router, server, forget } = await openToChange(deliverable());
+    server.answers["DELETE /api/deliverables/34"] = () => {
+      forget();
+      return new TypeError("Failed to fetch");
+    };
+    await answer(user, await askToDelete(user), "Delete deliverable");
+
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    await user.click(button("Try again"));
+    await screen.findByRole("heading", { level: 1, name: "Not found" });
+    expect(router.state.location.pathname).toBe("/deliverables/34");
+    expect(screen.queryByText("Complete a 10-mile run")).toBeNull();
+  });
+});
+
+describe("a change to the deliverable that failed", () => {
+  const finish = { does: "a finish", start: deliverable(), item: "Finish deliverable" };
+  const reopen = { does: "a reopen", start: finished, item: "Reopen deliverable" };
+  const remove = { does: "a delete", start: deliverable(), item: "Delete deliverable" };
+  const refused = { name: "was refused", answers: true, says: refusal.error };
+  const unanswered = (says: string) => ({ name: "got no answer", answers: false, says });
+
+  it.each([
+    { ...finish, ...refused },
+    {
+      ...finish,
+      ...unanswered(
+        "The server didn't answer, so the deliverable may already be finished. Check its state before you finish it again.",
+      ),
+    },
+    { ...reopen, ...refused },
+    {
+      ...reopen,
+      ...unanswered(
+        "The server didn't answer, so the deliverable may already be reopened. Check its state before you reopen it again.",
+      ),
+    },
+    { ...remove, ...refused },
+    {
+      ...remove,
+      ...unanswered(
+        "The server didn't answer when you deleted the deliverable. It is still here, so you can delete it again.",
+      ),
+    },
+  ])("says why under the header until the next write, after $does that $name", async (row) => {
+    const { user, server, hold } = await openToChange(row.start);
+    const failure = row.answers
+      ? Response.json(refusal, { status: 500 })
+      : new TypeError("Failed to fetch");
+    for (const write of ["POST /finish", "POST /reopen", "DELETE "]) {
+      server.answers[write.replace(" ", " /api/deliverables/34")] = failure;
+    }
+
+    if (row.item === "Delete deliverable") {
+      await answer(user, await askToDelete(user), row.item);
+    } else {
+      await user.click(button(row.item));
+    }
+    if (!row.answers) {
+      await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+      await user.click(button("Try again"));
+    }
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(row.says);
+    const [header] = all("page-header");
+    expect(header?.compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(alert.compareDocumentPosition(cardOf("Tasks"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    const next = row.start === finished ? "reopen" : "finish";
+    const release = hold(`POST /api/deliverables/34/${next}`, row.start);
+    const primary = next === "finish" ? "Finish deliverable" : "Reopen deliverable";
+    await waitFor(() => expect(button(primary)).toHaveProperty("disabled", false));
+    await user.click(button(primary));
+    await waitFor(() => expect(button(primary)).toHaveProperty("disabled", true));
+    expect(screen.queryByRole("alert")).toBeNull();
+    release();
+    await waitFor(() => expect(button(primary)).toHaveProperty("disabled", false));
   });
 });
 
