@@ -62,6 +62,13 @@ async function readWeeks(app: FastifyInstance) {
   return response.json();
 }
 
+/** The 1st of each month that GET /api/snapshots/monthly answers. */
+async function readMonths(app: FastifyInstance) {
+  const response = await app.inject({ method: "GET", url: "/api/snapshots/monthly" });
+  expect(response.statusCode).toBe(200);
+  return response.json();
+}
+
 /** A saved snapshot with made-up content, which the lists don't read. */
 function savedRow(periodStart: string, kind: "daily" | "weekly" | "monthly" | "quarterly") {
   return { kind, periodStart, frozenAt: NOON.toISOString(), content: {} };
@@ -549,6 +556,47 @@ describe("GET /api/snapshots/weekly/:day", () => {
       error: "There is no snapshot of that week.",
       code: "not_found",
     });
+    await app.close();
+  });
+});
+
+describe("GET /api/snapshots/monthly", () => {
+  it("lists the 1st of every month that has a monthly snapshot, newest first, and no other kind", async () => {
+    const { app, db } = await buildTestApp({ now: () => NINE });
+    db.insert(snapshots)
+      .values([
+        savedRow("2027-01-01", "monthly"),
+        savedRow("2027-02-01", "monthly"),
+        savedRow("2026-12-01", "monthly"),
+        savedRow("2027-03-09", "daily"),
+        savedRow("2027-03-01", "weekly"),
+        savedRow("2026-10-01", "quarterly"),
+      ])
+      .run();
+
+    expect(await readMonths(app)).toEqual({ months: ["2027-02-01", "2027-01-01", "2026-12-01"] });
+    await app.close();
+  });
+
+  it("gives an empty list when no month has one", async () => {
+    const { app } = await buildTestApp({ now: () => NINE });
+
+    expect(await readMonths(app)).toEqual({ months: [] });
+    await app.close();
+  });
+
+  it("leaves out a month that is open or to come, though it was saved", async () => {
+    const { app, db } = await buildTestApp({ now: () => new Date(2027, 3, 1, 11, 59, 59) });
+    db.insert(snapshots)
+      .values([
+        savedRow("2027-02-01", "monthly"),
+        savedRow("2027-03-01", "monthly"),
+        savedRow("2027-04-01", "monthly"),
+        savedRow("2027-05-01", "monthly"),
+      ])
+      .run();
+
+    expect(await readMonths(app)).toEqual({ months: ["2027-02-01"] });
     await app.close();
   });
 });
@@ -1491,6 +1539,18 @@ describe("a frozen month", () => {
         content: live.content,
       }),
     ]);
+    await app.close();
+  });
+
+  it("is in the list of months from noon on the 1st, though no job ran", async () => {
+    const { app, setClock } = await appWithLastMonth();
+    expect(await readMonths(app)).toEqual({ months: [] });
+
+    setClock(FREEZES_AT);
+    expect(await readMonths(app)).toEqual({ months: [FIRST_DAY] });
+
+    setClock(new Date(2027, 4, 1, 12, 0));
+    expect(await readMonths(app)).toEqual({ months: [APRIL_1, FIRST_DAY] });
     await app.close();
   });
 
