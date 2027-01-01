@@ -3,6 +3,9 @@ import {
   dayOf,
   localDate,
   type NewWorkSession,
+  type Period,
+  periodBefore,
+  periodOf,
   type WorkSession,
   type WorkWeek,
 } from "@enzo/shared";
@@ -85,6 +88,21 @@ export function weekMinutes(
 export function targetText(hours: number): string {
   const minutes = Math.round(hours * 60);
   return minutes % 60 === 0 ? `${minutes / 60}h` : lengthText(minutes);
+}
+
+/** What was worked in a week, such as "29h 35m of 40h". With no target it is "29h 35m", or "–" for nothing. */
+export function workedText(minutes: number, hoursTarget: number | null): string {
+  if (hoursTarget !== null) {
+    return `${lengthText(minutes)} of ${targetText(hoursTarget)}`;
+  }
+  return minutes === 0 ? "–" : lengthText(minutes);
+}
+
+/** The three weeks before the one that holds today, newest first. */
+export function pastWeeks(today: Day): Period[] {
+  const last = periodBefore(periodOf("weekly", today));
+  const secondLast = periodBefore(last);
+  return [last, secondLast, periodBefore(secondLast)];
 }
 
 /** The hours where the bar of a target ends: the next 10 above it, so that there is room past the mark. */

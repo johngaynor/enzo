@@ -1,3 +1,4 @@
+export { AmountRow, type AmountRowProps } from "./components/amount-row/AmountRow.tsx";
 export { Button, type ButtonProps, buttonVariants } from "./components/button/Button.tsx";
 export {
   Card,

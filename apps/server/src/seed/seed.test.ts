@@ -181,7 +181,7 @@ describe("seed", () => {
 
   it("works each past weekday, rates its stress, changes the hours target once, ends a session today, and is clocked in now", () => {
     const db = openTestDatabase();
-    // A Thursday. The day 90 days before it is a Friday, and the one 30 days before it a Tuesday.
+    // A Thursday. The day 90 days before it is a Friday, and the one 10 days before it a Monday.
     seed(db, new Date(2027, 3, 1, 9, 0));
     const { workSessions, stressRatings, hoursTargets } = readEveryTable(db);
 
@@ -212,7 +212,7 @@ describe("seed", () => {
       hoursTargets.map(({ hoursPerWeek, appliesFrom }) => ({ hoursPerWeek, appliesFrom })),
     ).toEqual([
       { hoursPerWeek: 40, appliesFrom: "2026-12-28" },
-      { hoursPerWeek: 36, appliesFrom: "2027-03-01" },
+      { hoursPerWeek: 36, appliesFrom: "2027-03-22" },
     ]);
   });
 
