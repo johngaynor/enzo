@@ -1,6 +1,7 @@
 import type { GalleryEntry } from "../../gallery/entry.ts";
 import { buttonVariants } from "../button/Button.tsx";
 import { Card } from "../card/Card.tsx";
+import { Loader } from "../loader/Loader.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 
 export const emptyStateGallery: GalleryEntry = {
@@ -31,6 +32,16 @@ export const emptyStateGallery: GalleryEntry = {
         <div className="w-full">
           <Card>
             <EmptyState>No deliverables due this week.</EmptyState>
+          </Card>
+        </div>
+      ),
+    },
+    {
+      label: "With a mark",
+      render: () => (
+        <div className="w-full">
+          <Card>
+            <EmptyState mark={<Loader label="Loading" />}>Loading…</EmptyState>
           </Card>
         </div>
       ),

@@ -38,3 +38,88 @@
     line-height: var(--ui-leading);
   }
 }
+
+/*
+ * The Loader. Each tick lights and fades in turn, a fifteenth of the loop after
+ * the one before it, so eleven steps are ticks and four are the gap at the
+ * bottom. The loop is longer than --duration-slow, and the duration tokens
+ * can't stop it, so it has its own rule for reduced motion.
+ */
+@keyframes loader-run {
+  0% {
+    stroke: var(--tick);
+  }
+  6.67% {
+    stroke: var(--foreground);
+  }
+  30%,
+  100% {
+    stroke: var(--tick);
+  }
+}
+
+@layer components {
+  [data-slot="loader"] line {
+    stroke: var(--tick);
+    animation: loader-run 1.6s linear infinite;
+  }
+
+  [data-slot="loader"] line:nth-child(2) {
+    animation-delay: 0.107s;
+  }
+
+  [data-slot="loader"] line:nth-child(3) {
+    animation-delay: 0.213s;
+  }
+
+  [data-slot="loader"] line:nth-child(4) {
+    animation-delay: 0.32s;
+  }
+
+  [data-slot="loader"] line:nth-child(5) {
+    animation-delay: 0.427s;
+  }
+
+  [data-slot="loader"] line:nth-child(6) {
+    animation-delay: 0.533s;
+  }
+
+  [data-slot="loader"] line:nth-child(7) {
+    animation-delay: 0.64s;
+  }
+
+  [data-slot="loader"] line:nth-child(8) {
+    animation-delay: 0.747s;
+  }
+
+  [data-slot="loader"] line:nth-child(9) {
+    animation-delay: 0.853s;
+  }
+
+  [data-slot="loader"] line:nth-child(10) {
+    animation-delay: 0.96s;
+  }
+
+  [data-slot="loader"] line:nth-child(11) {
+    animation-delay: 1.067s;
+  }
+
+  /* A still run, with its head at the top. */
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="loader"] line {
+      animation: none;
+    }
+
+    [data-slot="loader"] line:nth-child(4) {
+      stroke: color-mix(in oklab, var(--foreground) 43%, var(--tick));
+    }
+
+    [data-slot="loader"] line:nth-child(5) {
+      stroke: color-mix(in oklab, var(--foreground) 71%, var(--tick));
+    }
+
+    [data-slot="loader"] line:nth-child(6) {
+      stroke: var(--foreground);
+    }
+  }
+}
