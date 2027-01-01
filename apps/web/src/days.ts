@@ -1,4 +1,11 @@
-import { type Day, dayOf, quarterNumber } from "@enzo/shared";
+import {
+  type Day,
+  dayOf,
+  type Period,
+  type PeriodKind,
+  periodOf,
+  quarterNumber,
+} from "@enzo/shared";
 
 /** The first and the last day that the timeline in `@enzo/ui` can draw. */
 export const firstTimelineDay: Day = "0001-01-01";
@@ -85,6 +92,26 @@ export function monthRange(start: Day, end: Day): string {
 /** The calendar month that a day is in, such as "January 2027". */
 export function monthAndYear(day: Day): string {
   return `${monthNames[monthIndex(day)]} ${yearOf(day)}`;
+}
+
+/** The last day of the last week whose days can all be written. */
+const lastWeekEnd: Day = "9999-12-26";
+
+/**
+ * The week, month or quarter that holds the day in the address, or the current one
+ * when there is none, or when it is in a week with days that can't be written.
+ */
+export function periodShown(kind: PeriodKind, day: Day | undefined, today: Day): Period {
+  const canShow = day !== undefined && (kind !== "weekly" || day <= lastWeekEnd);
+  return periodOf(kind, canShow ? day : today);
+}
+
+/** A period as Enzo writes it: "4 to 10 Jan", "January 2027" or "Jan to Mar 2027". */
+export function periodName({ kind, firstDay, lastDay }: Period, today: Day): string {
+  if (kind === "weekly") {
+    return dayRange(firstDay, lastDay, today);
+  }
+  return kind === "monthly" ? monthAndYear(firstDay) : monthRange(firstDay, lastDay);
 }
 
 const yearOf = (day: Day) => Number(day.slice(0, 4));

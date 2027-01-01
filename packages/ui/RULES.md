@@ -232,6 +232,7 @@ Shows a record that freezes, such as a snapshot, and says whether it can still c
 - **`frozenAt` and `freezesAt`** are text from the caller, a day and a 24-hour time such as "Mon 11 Jan, 12:00". Leave out `freezesAt` when the screen says it elsewhere.
 - **`heading`** is shown as it is, so it brings its own text style and heading element.
 - **Each child is one section,** with its own padding and hairline, so it needs no `CardBody`.
+- **A `FrozenRecordTitle`** heads a section that isn't a fact list, such as "Tasks by day" over its day bars. It goes in the same child as what it heads, since each child is a section. A fact list brings its own title.
 - Never put a `FrozenRecord` in a card.
 - **`FrozenMark` stands alone** in a card's `caption` where the card isn't the record itself, as for yesterday.
 - The mark is words with an icon, never colour alone. It is not a control.
@@ -287,6 +288,7 @@ Shows a few facts to read, such as the tasks done on a day, each a name with a m
 - **Use it in a record,** such as a snapshot, where nothing can be pressed. For things that John opens, checks off or moves, use list rows in a card.
 - **`title`** says what the facts have in common, in sentence case, such as "Carried over or moved".
 - **A fact's `detail`** is what there is to say of it, such as "Moved to Thu 14 Jan" or what it belongs to. Leave it out when there is nothing to say.
+- **A fact's `slip`** is how far a date in its detail moved, always signed: "Due 7 Feb to 14 Feb" and then "+7 days". It is in the normal text colour, whichever way the date moved, and never takes a state colour. Leave it out when no date moved.
 - **`empty`** stands in place of the list when there are no facts. It is an en dash and what there is none of, with no full stop: "– No tasks done".
 - **Several lists of one record go in a `FactColumns`.** It sets them side by side where each has at least 280px, and in one column otherwise, as on the phone.
 

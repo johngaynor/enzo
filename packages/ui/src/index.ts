@@ -56,6 +56,8 @@ export {
   type FrozenMarkProps,
   FrozenRecord,
   type FrozenRecordProps,
+  FrozenRecordTitle,
+  type FrozenRecordTitleProps,
 } from "./components/frozen-record/FrozenRecord.tsx";
 export {
   FullPageMessage,

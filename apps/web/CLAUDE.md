@@ -20,6 +20,7 @@ apps/web/src/
   main.tsx           starts the look, makes the QueryClient and the router, then renders
   look.ts            this device's mode and density: reads, applies and saves them
   useNow.ts          the time, for a screen that changes with it while it is open
+  useNewDay.ts       asks the server again when a day begins while a screen is open
   router.tsx         createAppRouter(context, history?), which tests call too
   routeTree.gen.ts   generated. Commit it, never edit it
   routes/            one file per URL, kept thin
@@ -116,7 +117,7 @@ export const Route = createFileRoute("/goals/$goalId")({
 - **The `QueryClient` reaches routes through router context,** never a module import. `main.tsx` creates one, and each test creates its own.
 - **The clock is in router context too,** as `now: () => Date`. A loader reads `context.now()`. A screen reads `getRouteApi("/goals/$goalId").useRouteContext({ select: (c) => c.now })`. One that must change with the time while it is open, such as at noon, uses `useNow()` instead, and its `look()` for a write that goes by the time, since the screen's own time can be a minute old. Never call `new Date()` for the current time, so that tests can pass their own.
 - **An answer counts as fresh for 10 seconds,** the default in `api/queryClient.ts`. It stops a screen asking twice for the same thing, and writes still refresh what they change.
-- **A frozen snapshot never changes, so its queries use `staleTime: Infinity`.** A period in progress uses the default.
+- **A frozen snapshot never changes, so its queries use `staleTime: Infinity`.** A period in progress uses the default. The query of a week, month or quarter also has `gcTime: Infinity`, since the cache otherwise drops an answer that no screen has shown for 5 minutes.
 - **`networkMode` is `"always"`.** Enzo talks to a machine on the home network, and the browser's "online" signal says nothing about whether that machine is reachable.
 - **Nothing from `/api` is stored on the phone:** no persisted query cache, and no service worker caching of `/api`.
 - **An endpoint that answers with no body, such as a 204, is parsed with `z.void()`.**

@@ -1,7 +1,12 @@
 import { Clock, Lock, type LucideIcon } from "lucide-react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { FrozenMark, type FrozenMarkProps, FrozenRecord } from "./FrozenRecord.tsx";
+import {
+  FrozenMark,
+  type FrozenMarkProps,
+  FrozenRecord,
+  FrozenRecordTitle,
+} from "./FrozenRecord.tsx";
 
 /** The words in some HTML, without its tags. */
 const textOf = (html: string) => html.replace(/<[^>]*>/g, "");
@@ -86,5 +91,13 @@ describe("FrozenRecord", () => {
     expect(html).toMatch(
       /<div data-slot="frozen-record-section"[^>]*><p>Tasks by day<\/p><\/div><div data-slot="frozen-record-section"[^>]*><p>Slipped<\/p><\/div><\/article>$/,
     );
+  });
+});
+
+describe("FrozenRecordTitle", () => {
+  it("is a heading of the second level, as large as the title of a fact list", () => {
+    const html = renderToStaticMarkup(<FrozenRecordTitle>Tasks by day</FrozenRecordTitle>);
+    expect(html).toMatch(/^<h2 .*>Tasks by day<\/h2>$/);
+    expect(classesOf(html, "frozen-record-title")).toEqual([["text-lg", "font-semibold"]]);
   });
 });

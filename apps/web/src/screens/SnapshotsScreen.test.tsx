@@ -1,4 +1,14 @@
-import { type DailySnapshot, type DailySnapshotContent, type Day, freezesAt } from "@enzo/shared";
+import {
+  type DailySnapshot,
+  type DailySnapshotContent,
+  type Day,
+  daysIn,
+  freezesAt,
+  periodFreezesAt,
+  periodOf,
+  type WeeklySnapshot,
+  type WeeklySnapshotContent,
+} from "@enzo/shared";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -75,6 +85,93 @@ const march: DailySnapshotContent = {
   deliverablesFinished: [],
 };
 
+/** The address that the API gives a week at, by its Monday. */
+const weekPathOf = (monday: Day) => `/api/snapshots/weekly/${monday}`;
+
+/**
+ * What the API gives for the week that starts on this Monday, with made-up content.
+ * `counts` has how many tasks were done and planned on each day, from Monday on.
+ */
+function week(
+  monday: Day,
+  isFrozen: boolean,
+  counts: [done: number, planned: number][] = [],
+  lists: Partial<WeeklySnapshotContent> = {},
+): WeeklySnapshot {
+  const period = periodOf("weekly", monday);
+  const days = daysIn(period).map((day, index) => {
+    const [done, planned] = counts[index] ?? [0, 0];
+    return { day, done, planned };
+  });
+  const sum = (key: "done" | "planned") => days.reduce((total, day) => total + day[key], 0);
+  return {
+    kind: "weekly",
+    periodStart: monday,
+    isFrozen,
+    freezesAt: periodFreezesAt(period).toISOString(),
+    content: {
+      counts: {
+        planned: sum("planned"),
+        done: sum("done"),
+        deliverablesFinished: lists.deliverablesFinished?.length ?? 0,
+      },
+      days,
+      deliverablesFinished: [],
+      deliverablesMovedForward: [],
+      deliverablesSlipped: [],
+      ...lists,
+    },
+  };
+}
+
+/** 4 to 10 Jan, with the numbers of the prototype. */
+const januaryWeek = week(
+  "2027-01-04",
+  true,
+  [
+    [5, 6],
+    [5, 5],
+    [4, 6],
+    [4, 5],
+    [5, 6],
+    [4, 5],
+    [4, 5],
+  ],
+  {
+    deliverablesFinished: [
+      { id: 31, title: "Buy race shoes", finishedOn: "2027-01-08" },
+      { id: 32, title: "Chapter 2 draft", finishedOn: "2027-01-09" },
+      // Reopened, and finished again on another day.
+      { id: 31, title: "Buy race shoes", finishedOn: "2027-01-10" },
+    ],
+    deliverablesMovedForward: [
+      { id: 34, title: "Complete a 10-mile run", tasksDone: 3 },
+      { id: 36, title: "Chapter 3 draft", tasksDone: 1 },
+      { id: 31, title: "Buy race shoes", tasksDone: 0 },
+    ],
+    deliverablesSlipped: [
+      {
+        id: 34,
+        title: "Complete a 10-mile run",
+        dueDateMoved: { from: "2027-02-07", to: "2027-02-14" },
+        becameOverdueOn: null,
+      },
+      {
+        id: 37,
+        title: "Finish lessons 1 to 20",
+        dueDateMoved: null,
+        becameOverdueOn: "2027-01-10",
+      },
+      {
+        id: 38,
+        title: "Plan the spring",
+        dueDateMoved: { from: "2026-12-31", to: "2027-01-09" },
+        becameOverdueOn: "2027-01-10",
+      },
+    ],
+  },
+);
+
 const texts = (elements: Iterable<Element>) => [...elements].map((element) => element.textContent);
 
 /** What the record on the page says, part by part. */
@@ -105,18 +202,37 @@ const titles = () => texts(document.querySelectorAll("h1"));
 
 const BEFORE = "Show the day before";
 const AFTER = "Show the day after";
+const WEEK_BEFORE = "Show the week before";
+const WEEK_AFTER = "Show the week after";
 
-/** The day that stands between the two day buttons. */
+/** What nothing in a record may be. */
+const CONTROLS = "a, button, input, select, textarea, [tabindex], [contenteditable]";
+
+/** The week's bars: what a screen reader hears, and the day that is marked as today. */
+function readBars(article: Element) {
+  const marked = article.querySelector('[data-slot="day-bars-today"]');
+  return {
+    title: article.querySelector('[data-slot="frozen-record-title"]')?.textContent,
+    label: article.querySelector('[data-slot="day-bars"]')?.getAttribute("aria-label"),
+    today: marked
+      ?.closest('[data-slot="day-bars-day"]')
+      ?.querySelector('[data-slot="day-bars-name"]')?.textContent,
+  };
+}
+
+/** The day or the week that stands between the two steps. */
 const steppedTo = () => document.querySelector('[data-slot="stepper"]')?.textContent;
 
 /** The labels of the tabs that are picked. */
 const pickedTabs = () => texts(document.querySelectorAll('[aria-pressed="true"]'));
 
 const kinds = [
-  { kind: "weekly", tab: "Weekly" },
-  { kind: "monthly", tab: "Monthly" },
-  { kind: "quarterly", tab: "Quarterly" },
+  { kind: "weekly", tab: "Weekly", sentence: "No snapshot of 11 to 17 Jan." },
+  { kind: "monthly", tab: "Monthly", sentence: "No monthly snapshots yet." },
+  { kind: "quarterly", tab: "Quarterly", sentence: "No quarterly snapshots yet." },
 ];
+/** The kinds that the screen doesn't show yet. */
+const emptyKinds = kinds.filter(({ kind }) => kind !== "weekly");
 
 afterEach(() => {
   vi.useRealTimers();
@@ -161,11 +277,7 @@ describe("the Snapshots screen", () => {
       },
       nothingFinished,
     ]);
-    expect(
-      record.article.querySelectorAll(
-        "a, button, input, select, textarea, [tabindex], [contenteditable]",
-      ),
-    ).toHaveLength(0);
+    expect(record.article.querySelectorAll(CONTROLS)).toHaveLength(0);
     expect(server.requests.map((request) => request.path)).toEqual([pathOf("2027-01-12")]);
   });
 
@@ -264,6 +376,139 @@ describe("the Snapshots screen", () => {
     );
   });
 
+  it("shows a frozen week as the API gives it, asked for by its Monday, with nothing to press", async () => {
+    const { server } = renderApp({
+      path: "/snapshots?kind=weekly&period=2027-01-06",
+      answers: { [weekPathOf("2027-01-04")]: januaryWeek },
+    });
+
+    const record = await readRecord();
+    expect(titles()).toEqual(["Snapshots"]);
+    expect(pickedTabs()).toEqual(["Weekly"]);
+    expect(steppedTo()).toBe("4 to 10 Jan");
+    expect(record.article.classList).toContain("bg-surface-frozen");
+    expect(record.headline).toEqual(["Weekly snapshot · 4 to 10 Jan", "31 of 38", "tasks done"]);
+    expect(record.mark).toBe("Frozen Mon 11 Jan, 12:00");
+    expect(readBars(record.article)).toEqual({
+      title: "Tasks by day",
+      label:
+        "Tasks done out of tasks planned: Mon 4 Jan 5 of 6, Tue 5 Jan 5 of 5, Wed 6 Jan 4 of 6, " +
+        "Thu 7 Jan 4 of 5, Fri 8 Jan 5 of 6, Sat 9 Jan 4 of 5, Sun 10 Jan 4 of 5",
+      today: undefined,
+    });
+    expect(record.lists).toEqual([
+      {
+        title: "Deliverables finished",
+        rows: [
+          ["Buy race shoes", "Fri 8 Jan"],
+          ["Chapter 2 draft", "Sat 9 Jan"],
+          ["Buy race shoes", "Sun 10 Jan"],
+        ],
+      },
+      {
+        title: "Moved forward",
+        rows: [
+          ["Complete a 10-mile run", "3 tasks done"],
+          ["Chapter 3 draft", "1 task done"],
+          ["Buy race shoes", "Finished"],
+        ],
+      },
+      {
+        title: "Slipped",
+        rows: [
+          ["Complete a 10-mile run", "Due 7 Feb to 14 Feb +7 days"],
+          ["Finish lessons 1 to 20", "Became overdue Sun 10 Jan"],
+          ["Plan the spring", "Became overdue Sun 10 Jan · Due 31 Dec 2026 to 9 Jan +9 days"],
+        ],
+      },
+    ]);
+    expect(record.article.querySelectorAll(CONTROLS)).toHaveLength(0);
+    expect(server.requests.map((request) => request.path)).toEqual([weekPathOf("2027-01-04")]);
+  });
+
+  it("shows a dash and three sentences for a week with nothing in it", async () => {
+    renderApp({
+      path: "/snapshots?kind=weekly&period=2026-12-28",
+      answers: { [weekPathOf("2026-12-28")]: week("2026-12-28", true) },
+    });
+
+    const { headline, lists } = await readRecord();
+    expect(headline).toEqual(["Weekly snapshot · 28 Dec 2026 to 3 Jan", "–", "tasks done"]);
+    expect(lists).toEqual([
+      nothingFinished,
+      { title: "Moved forward", rows: [], empty: "– No deliverables moved forward" },
+      { title: "Slipped", rows: [], empty: "– No deliverables slipped" },
+    ]);
+  });
+
+  it.each([
+    "/snapshots?kind=weekly",
+    "/snapshots?kind=weekly&period=2027-03-14",
+    "/snapshots?kind=weekly&period=abc",
+    // Weeks with days that can't be written.
+    "/snapshots?kind=weekly&period=0000-05-01",
+    "/snapshots?kind=weekly&period=9999-12-27",
+  ])("shows the current week so far at %s", async (path) => {
+    const { server } = renderApp({
+      path,
+      answers: {
+        [weekPathOf("2027-03-08")]: week("2027-03-08", false, [
+          [2, 3],
+          [1, 1],
+          [0, 2],
+        ]),
+      },
+    });
+
+    const record = await readRecord();
+    expect(steppedTo()).toBe("8 to 14 Mar");
+    expect(record.article.classList).toContain("bg-card");
+    expect(record.article.classList).not.toContain("bg-surface-frozen");
+    expect(record.headline).toEqual(["Weekly snapshot · 8 to 14 Mar", "3 of 6", "tasks done"]);
+    expect(record.mark).toBe("Not yet frozen. Freezes Mon 15 Mar, 12:00");
+    expect(readBars(record.article)).toMatchObject({ title: "Tasks by day", today: "Wed 10" });
+    expect(record.lists).toHaveLength(3);
+    expect(new Set(server.requests.map((request) => request.path))).toEqual(
+      new Set([weekPathOf("2027-03-08")]),
+    );
+  });
+
+  it("steps a week at a time, over one with no snapshot, and keeps the week in the address", async () => {
+    const answers = {
+      [weekPathOf("2027-01-04")]: januaryWeek,
+      [weekPathOf("2026-12-21")]: week("2026-12-21", true),
+    };
+    const { router, unmount } = renderApp({
+      path: "/snapshots?kind=weekly&period=2027-01-06",
+      answers,
+    });
+    const expectWeek = async (monday: Day, name: string, sentence: string) => {
+      await screen.findByText(sentence);
+      expect(steppedTo()).toBe(name);
+      expect(router.state.location.search).toEqual({ kind: "weekly", period: monday });
+    };
+    const step = async (label: string) =>
+      userEvent.click(await screen.findByRole("link", { name: label }));
+    const between = "28 Dec 2026 to 3 Jan";
+    const first = "21 to 27 Dec 2026";
+
+    await screen.findByText("Weekly snapshot · 4 to 10 Jan");
+    await step(WEEK_BEFORE);
+    await expectWeek("2026-12-28", between, `No snapshot of ${between}.`);
+    await step(WEEK_BEFORE);
+    await expectWeek("2026-12-21", first, `Weekly snapshot · ${first}`);
+    const { href } = router.state.location;
+    await step(WEEK_AFTER);
+    await expectWeek("2026-12-28", between, `No snapshot of ${between}.`);
+    await step(WEEK_AFTER);
+    await expectWeek("2027-01-04", "4 to 10 Jan", "Weekly snapshot · 4 to 10 Jan");
+
+    unmount();
+    renderApp({ path: href, answers });
+    await screen.findByText(`Weekly snapshot · ${first}`);
+    expect(steppedTo()).toBe(first);
+  });
+
   it("steps a day at a time, over a day with no snapshot, and keeps the day in the address", async () => {
     const answers = {
       [pathOf("2027-01-12")]: snapshot("2027-01-12", true, january),
@@ -305,16 +550,55 @@ describe("the Snapshots screen", () => {
   });
 
   it.each([
-    { day: "the current day", path: "/snapshots", canStep: false },
-    { day: "the current day by name", path: "/snapshots?period=2027-03-10", canStep: false },
-    { day: "a later day", path: "/snapshots?period=2027-03-11", canStep: false },
-    { day: "the day before", path: "/snapshots?period=2027-03-09", canStep: true },
-  ])("lets John step to the day after from $day: $canStep", async ({ path, canStep }) => {
-    renderApp({ path });
+    { from: "the current day", search: "", label: AFTER, canStep: false },
+    { from: "the current day by name", search: "period=2027-03-10", label: AFTER, canStep: false },
+    { from: "a later day", search: "period=2027-03-11", label: AFTER, canStep: false },
+    { from: "the day before", search: "period=2027-03-09", label: AFTER, canStep: true },
+    { from: "the current week", search: "kind=weekly", label: WEEK_AFTER, canStep: false },
+    {
+      from: "a day of the current week",
+      search: "kind=weekly&period=2027-03-08",
+      label: WEEK_AFTER,
+      canStep: false,
+    },
+    {
+      from: "a later week",
+      search: "kind=weekly&period=2027-03-15",
+      label: WEEK_AFTER,
+      canStep: false,
+    },
+    {
+      from: "the last week that can be written",
+      search: "kind=weekly&period=9999-12-26",
+      label: WEEK_AFTER,
+      canStep: false,
+    },
+    {
+      from: "the week before",
+      search: "kind=weekly&period=2027-03-07",
+      label: WEEK_AFTER,
+      canStep: true,
+    },
+    { from: "the first day", search: "period=0001-01-01", label: BEFORE, canStep: false },
+    { from: "the second day", search: "period=0001-01-02", label: BEFORE, canStep: true },
+    {
+      from: "the first week",
+      search: "kind=weekly&period=0001-01-07",
+      label: WEEK_BEFORE,
+      canStep: false,
+    },
+    {
+      from: "the second week",
+      search: "kind=weekly&period=0001-01-08",
+      label: WEEK_BEFORE,
+      canStep: true,
+    },
+  ])("has a link to “$label” from $from: $canStep", async ({ search, label, canStep }) => {
+    renderApp({ path: `/snapshots?${search}` });
     await screen.findByText(/^No snapshot of/);
 
-    expect(screen.queryAllByRole("link", { name: AFTER })).toHaveLength(canStep ? 1 : 0);
-    const buttons = screen.queryAllByRole<HTMLButtonElement>("button", { name: AFTER });
+    expect(screen.queryAllByRole("link", { name: label })).toHaveLength(canStep ? 1 : 0);
+    const buttons = screen.queryAllByRole<HTMLButtonElement>("button", { name: label });
     expect(buttons.map((button) => button.disabled)).toEqual(canStep ? [] : [true]);
   });
 
@@ -334,20 +618,20 @@ describe("the Snapshots screen", () => {
   });
 
   it.each(kinds)("keeps $kind in the address, and the day for the way back", async (row) => {
-    const { kind, tab } = row;
+    const { kind, tab, sentence } = row;
     const answers = { [pathOf("2027-01-12")]: snapshot("2027-01-12", true, january) };
     const first = renderApp({ path: "/snapshots?period=2027-01-12", answers });
     await screen.findByRole("article");
 
     await userEvent.click(screen.getByRole("button", { name: tab }));
 
-    await screen.findByText(`No ${kind} snapshots yet.`);
+    await screen.findByText(sentence);
     expect(pickedTabs()).toEqual([tab]);
     expect(first.router.state.location.search).toEqual({ kind, period: "2027-01-12" });
 
     first.unmount();
     const { router } = renderApp({ path: first.router.state.location.href, answers });
-    await screen.findByText(`No ${kind} snapshots yet.`);
+    await screen.findByText(sentence);
     expect(pickedTabs()).toEqual([tab]);
 
     await userEvent.click(screen.getByRole("button", { name: "Daily" }));
@@ -357,19 +641,15 @@ describe("the Snapshots screen", () => {
     expect(router.state.location.search).toEqual({ kind: "daily", period: "2027-01-12" });
   });
 
-  it.each(kinds)("shows one card for $kind, with no day to step from or ask for", async (row) => {
+  it.each(emptyKinds)("shows one card for $kind, with nothing to step or ask for", async (row) => {
     const { server } = renderApp({ path: `/snapshots?kind=${row.kind}&period=2027-01-12` });
 
-    await screen.findByText(`No ${row.kind} snapshots yet.`);
+    await screen.findByText(row.sentence);
     expect(titles()).toEqual(["Snapshots"]);
-    expect(texts(document.querySelectorAll('[data-slot="card"]'))).toEqual([
-      `No ${row.kind} snapshots yet.`,
-    ]);
+    expect(texts(document.querySelectorAll('[data-slot="card"]'))).toEqual([row.sentence]);
     expect(steppedTo()).toBeUndefined();
-    for (const name of [BEFORE, AFTER]) {
-      expect(screen.queryByRole("link", { name })).toBeNull();
-      expect(screen.queryByRole("button", { name })).toBeNull();
-    }
+    expect(screen.queryByRole("link", { name: /^Show the/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Show the/ })).toBeNull();
     expect(server.requests).toEqual([]);
   });
 
@@ -393,44 +673,136 @@ describe("the Snapshots screen", () => {
     expect((await readRecord()).mark).toBe("Not yet frozen. Freezes Fri 12 Mar, 12:00");
   });
 
-  it("shows a day as frozen within a minute of noon, when it is left open", async () => {
+  it.each([
+    {
+      name: "a day",
+      search: "period=2027-03-09",
+      path: pathOf("2027-03-09"),
+      answer: (isFrozen: boolean) => snapshot("2027-03-09", isFrozen),
+      noon: new Date(2027, 2, 10, 12, 0),
+      freezes: "Wed 10 Mar, 12:00",
+    },
+    {
+      name: "last week",
+      search: "kind=weekly&period=2027-03-01",
+      path: weekPathOf("2027-03-01"),
+      answer: (isFrozen: boolean) => week("2027-03-01", isFrozen),
+      noon: new Date(2027, 2, 8, 12, 0),
+      freezes: "Mon 8 Mar, 12:00",
+    },
+  ])("shows $name as frozen within a minute of noon, when it is left open", async (row) => {
+    const { search, path, answer, noon, freezes } = row;
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    let clock = new Date(2027, 2, 10, 11, 59);
+    let clock = new Date(noon.getTime() - 60_000);
     renderApp({
-      path: "/snapshots?period=2027-03-09",
+      path: `/snapshots?${search}`,
       now: () => clock,
-      answers: {
-        [pathOf("2027-03-09")]: () => snapshot("2027-03-09", clock >= freezesAt("2027-03-09")),
-      },
+      answers: { [path]: () => answer(clock >= noon) },
     });
-    expect((await readRecord()).mark).toBe("Not yet frozen. Freezes Wed 10 Mar, 12:00");
+    expect((await readRecord()).mark).toBe(`Not yet frozen. Freezes ${freezes}`);
 
-    clock = new Date(2027, 2, 10, 12, 0);
+    clock = noon;
     await act(() => vi.advanceTimersByTimeAsync(60_000));
 
-    await screen.findByText("Frozen Wed 10 Mar, 12:00");
+    await screen.findByText(`Frozen ${freezes}`);
     expect((await readRecord()).article.classList).toContain("bg-surface-frozen");
   });
 
-  it("asks again for a current day that the server's clock hadn't reached yet", async () => {
+  it.each([
+    {
+      name: "day",
+      address: "/snapshots",
+      now: new Date(2027, 2, 10, 0, 0),
+      path: pathOf("2027-03-10"),
+      answer: snapshot("2027-03-10", false, march),
+      sentence: "No snapshot of Wed 10 Mar.",
+      eyebrow: "Daily snapshot · Wed 10 Mar",
+    },
+    {
+      name: "week",
+      address: "/snapshots?kind=weekly",
+      now: new Date(2027, 2, 8, 0, 0),
+      path: weekPathOf("2027-03-08"),
+      answer: week("2027-03-08", false),
+      sentence: "No snapshot of 8 to 14 Mar.",
+      eyebrow: "Weekly snapshot · 8 to 14 Mar",
+    },
+  ])("asks again for a current $name that the server's clock hadn't reached yet", async (row) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { server } = renderApp({ path: "/snapshots", now: () => new Date(2027, 2, 10, 0, 0) });
-    await screen.findByText("No snapshot of Wed 10 Mar.");
+    const { server } = renderApp({ path: row.address, now: () => new Date(row.now) });
+    await screen.findByText(row.sentence);
 
-    server.answers[pathOf("2027-03-10")] = snapshot("2027-03-10", false, march);
+    server.answers[row.path] = row.answer;
     await act(() => vi.advanceTimersByTimeAsync(60_000));
 
-    await screen.findByText("Daily snapshot · Wed 10 Mar");
+    await screen.findByText(row.eyebrow);
   });
 
-  it("says so when the API has no snapshot of the day", async () => {
-    renderApp({ path: "/snapshots?period=2027-01-04" });
+  it.each([
+    { server: "moves on with it", minutesBehind: 0 },
+    { server: "is a moment behind", minutesBehind: 1 },
+  ])("shows the open week's new numbers after midnight when the server $server", async (row) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let clock = new Date(2027, 2, 10, 23, 59);
+    const path = weekPathOf("2027-03-08");
+    const { server } = renderApp({
+      path: "/snapshots?kind=weekly",
+      now: () => clock,
+      answers: { [path]: week("2027-03-08", false, [[1, 2]]) },
+    });
+    const headline = async () => (await readRecord()).headline[1];
+    expect(await headline()).toBe("1 of 2");
+    const passMinute = async () => {
+      clock = new Date(clock.getTime() + 60_000);
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+    };
 
-    const sentence = await screen.findByText("No snapshot of Mon 4 Jan.");
+    for (let minute = 0; minute < row.minutesBehind; minute++) {
+      await passMinute();
+      expect(await headline()).toBe("1 of 2");
+    }
+    // The open tasks of the day before are carried over, and count on the new one too.
+    server.answers[path] = week("2027-03-08", false, [
+      [1, 2],
+      [0, 0],
+      [0, 0],
+      [0, 1],
+    ]);
+    await passMinute();
+
+    await screen.findByText("1 of 3");
+    expect(readBars((await readRecord()).article).today).toBe("Thu 11");
+  });
+
+  it("doesn't ask again for a frozen week that is left open over midnight", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let clock = new Date(2027, 2, 10, 23, 59);
+    const { server } = renderApp({
+      path: "/snapshots?kind=weekly&period=2027-01-04",
+      now: () => clock,
+      answers: { [weekPathOf("2027-01-04")]: januaryWeek },
+    });
+    await screen.findByRole("article");
+
+    for (let minute = 0; minute < 3; minute++) {
+      clock = new Date(clock.getTime() + 60_000);
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+    }
+
+    expect(server.requests).toHaveLength(1);
+  });
+
+  it.each([
+    { search: "period=2027-01-04", sentence: "No snapshot of Mon 4 Jan." },
+    { search: "kind=weekly&period=2027-01-04", sentence: "No snapshot of 4 to 10 Jan." },
+  ])("says “$sentence” when the API has none", async ({ search, sentence }) => {
+    renderApp({ path: `/snapshots?${search}` });
+
+    const shown = await screen.findByText(sentence);
     expect(titles()).toEqual(["Snapshots"]);
     const cards = document.querySelectorAll('[data-slot="card"]');
-    expect(texts(cards)).toEqual(["No snapshot of Mon 4 Jan."]);
-    expect(cards[0]?.contains(sentence)).toBe(true);
+    expect(texts(cards)).toEqual([sentence]);
+    expect(cards[0]?.contains(shown)).toBe(true);
     expect(screen.queryByRole("article")).toBeNull();
   });
 
@@ -445,19 +817,23 @@ describe("the Snapshots screen", () => {
   });
 
   it.each([
-    { name: "a frozen day", day: "2027-01-12", isFrozen: true, seconds: 11, requests: 1 },
-    { name: "a frozen day", day: "2027-01-12", isFrozen: true, seconds: 240, requests: 1 },
-    { name: "an open day", day: "2027-03-10", isFrozen: false, seconds: 5, requests: 1 },
-    { name: "an open day", day: "2027-03-10", isFrozen: false, seconds: 11, requests: 2 },
-  ])("asks $requests time(s) for $name opened twice, $seconds seconds apart", async (row) => {
-    const { day, isFrozen, seconds, requests } = row;
+    { kind: "daily", day: "2027-01-12", isFrozen: true, seconds: 11, requests: 1 },
+    { kind: "daily", day: "2027-01-12", isFrozen: true, seconds: 240, requests: 1 },
+    { kind: "daily", day: "2027-03-10", isFrozen: false, seconds: 5, requests: 1 },
+    { kind: "daily", day: "2027-03-10", isFrozen: false, seconds: 11, requests: 2 },
+    // Longer than the cache keeps an answer that no screen shows, unless it is told to.
+    { kind: "weekly", day: "2027-01-04", isFrozen: true, seconds: 360, requests: 1 },
+    { kind: "weekly", day: "2027-03-08", isFrozen: false, seconds: 11, requests: 2 },
+  ])("asks $requests time(s) for $kind $day opened twice, $seconds seconds apart", async (row) => {
+    const { kind, day, isFrozen, seconds, requests } = row;
     vi.useFakeTimers({ shouldAdvanceTime: true });
+    const path = kind === "daily" ? pathOf(day) : weekPathOf(day);
     const { router, server } = renderApp({
-      path: `/snapshots?period=${day}`,
-      answers: { [pathOf(day)]: snapshot(day, isFrozen) },
+      path: `/snapshots?kind=${kind}&period=${day}`,
+      answers: { [path]: kind === "daily" ? snapshot(day, isFrozen) : week(day, isFrozen) },
     });
     const asked = () =>
-      server.requests.filter((request: StubRequest) => request.path === pathOf(day)).length;
+      server.requests.filter((request: StubRequest) => request.path === path).length;
     await screen.findByRole("article");
     expect(asked()).toBe(1);
 
