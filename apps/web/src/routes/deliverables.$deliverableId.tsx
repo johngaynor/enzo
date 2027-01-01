@@ -21,11 +21,12 @@ export const Route = createFileRoute("/deliverables/$deliverableId")({
   staticData: { navigationItem: "goals" },
   loader: async ({ context, params }) => {
     const { queryClient } = context;
-    // No `staleTime: "static"`, which would open a deleted deliverable from the cache.
+    const { deliverableId } = params;
     await Promise.all([
-      orNotFound(queryClient.query(deliverableQueries.detail(params.deliverableId))),
-      queryClient.query(taskQueries.deliverable(params.deliverableId)),
-      queryClient.query(goalQueries.list()),
+      // No `staleTime: "static"`, which would open a deleted deliverable from the cache.
+      orNotFound(queryClient.query(deliverableQueries.detail(deliverableId))),
+      queryClient.query({ ...taskQueries.deliverable(deliverableId), staleTime: "static" }),
+      queryClient.query({ ...goalQueries.list(), staleTime: "static" }),
     ]);
   },
   component: DeliverableScreen,

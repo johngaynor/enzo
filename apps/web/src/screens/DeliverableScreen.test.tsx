@@ -7,6 +7,8 @@ import type {
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { goalQueries } from "../api/goals.ts";
+import { taskQueries } from "../api/tasks.ts";
 import { renderApp } from "../test/renderApp.tsx";
 
 afterEach(() => {
@@ -234,6 +236,40 @@ describe("the Deliverable screen", () => {
     expect(all("card-caption", card)).toEqual([]);
     expect(groups()).toEqual([]);
     expect(all("list", card)).toEqual([]);
+  });
+
+  it("opens without waiting for the lists that the cache holds, and asks for them again", async () => {
+    const shown = deliverable();
+    const { dateChanges, tasks, ...listed } = shown;
+    const { server, queryClient } = renderApp({
+      path: "/goals",
+      now: january,
+      answers: {
+        "/api/goals": [marathon],
+        "/api/deliverables": [listed],
+        "/api/deliverables/34": shown,
+        "/api/tasks": [task({ id: 1, title: "Run 6 miles", day: "2027-01-14" })],
+      },
+    });
+    const link = await screen.findByRole("link", { name: shown.title });
+    await queryClient.query(taskQueries.deliverable(34));
+    const never = new Promise(() => {});
+    server.answers["/api/tasks"] = never;
+    server.answers["/api/goals"] = never;
+    for (const queries of [taskQueries, goalQueries]) {
+      await queryClient.invalidateQueries({ queryKey: queries.all(), refetchType: "none" });
+    }
+    const before = server.requests.length;
+
+    await userEvent.click(link);
+
+    await screen.findByRole("heading", { level: 1, name: shown.title });
+    expect(groups()).toEqual([["Planned", ["Run 6 miles, Thu 14 Jan"]]]);
+    expect(within(cardOf("About")).getByRole("link").textContent).toBe(marathon.title);
+    const asked = () => new Set(server.requests.slice(before).map(({ path }) => path));
+    await waitFor(() =>
+      expect(asked()).toEqual(new Set(["/api/deliverables/34", "/api/goals", "/api/tasks"])),
+    );
   });
 
   it("moves a done task to those done earlier once its day is over", async () => {
