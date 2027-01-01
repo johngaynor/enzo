@@ -16,6 +16,11 @@ export function addDeliverable(db: Queryable, deliverable: NewDeliverable): Deli
     .get();
 }
 
+/** Saves the day a deliverable was finished, or `null` for one that isn't. */
+export function saveDeliverableFinishedOn(db: Queryable, id: number, finishedOn: Day | null): void {
+  db.update(deliverables).set({ finishedOn }).where(eq(deliverables.id, id)).run();
+}
+
 function selectWithTarget(db: Queryable) {
   return db
     .select({ deliverable: deliverables, goalTargetDate: goals.targetDate })

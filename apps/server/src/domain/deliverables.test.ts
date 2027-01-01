@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deliverableState, withState } from "./deliverables.ts";
+import { dayFinished, deliverableState, withState } from "./deliverables.ts";
 
 const RACE = {
   id: 1,
@@ -41,6 +41,15 @@ describe("deliverableState", () => {
     ],
   ])("is %s", (_what, deliverable, now, state) => {
     expect(deliverableState(deliverable, now)).toBe(state);
+  });
+});
+
+describe("dayFinished", () => {
+  it.each([
+    ["today for an unfinished one", null, "2027-05-03"],
+    ["the first day for a finished one", "2027-05-02", "2027-05-02"],
+  ])("is %s", (_what, finishedOn, day) => {
+    expect(dayFinished({ finishedOn }, new Date(2027, 4, 3, 23, 59, 59))).toBe(day);
   });
 });
 

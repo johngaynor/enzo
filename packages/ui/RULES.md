@@ -64,6 +64,15 @@ Starts an action.
 - The label is a verb with its object. A button never holds a value, a date or a count.
 - To go somewhere, use a link. A button does something.
 
+### Checkbox
+
+Checks off a task or a deliverable, or turns a setting on.
+
+- **It takes effect at once,** with no button to save it. For an action, use a button.
+- **`label`** is the name of what it checks, such as "Run 6 miles". Only a screen reader hears it, so the name always shows beside the box too.
+- **A checked box is `primary`,** never `brand`.
+- In a `ListRow`, a checked box goes with `finished`, which mutes the title.
+
 ### Page layout
 
 Puts the navigation around a screen: a rail on the left from 768px wide, and a tab bar with a top bar below that.
@@ -152,3 +161,13 @@ Shows how many of a set are finished, such as the deliverables of a goal.
 - **`label`** says what is counted, such as "Deliverables finished". Only a screen reader hears it.
 - **It is data, so it is ink,** and takes no state colour. A status beside it says whether the goal is on pace.
 - Over the total the bar stays full, and the count still gives the real numbers: "7 of 5".
+
+### Text field
+
+Asks for one line of text, such as the title of a task.
+
+- **`label`** is a short noun in sentence case, such as "Title", and is always given. Add "(optional)" where the field may stay empty.
+- **`hideLabel`** keeps the label for a screen reader only. Use it only where the field's place makes its purpose plain, such as adding a task on Today. A placeholder never stands in for the label.
+- **`hint`** says what John needs to know before he types.
+- **`error`** says what is wrong and how to put it right, in one plain sentence with a full stop: "Enter a title." It shows under the hint and doesn't replace it. The screen decides when there is one.
+- It fills the width of what it sits in. A `className` goes around the label, field, hint and error together.

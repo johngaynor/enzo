@@ -22,6 +22,11 @@ export function deliverableState(
   return today < deliverable.startDate ? "upcoming" : "in_progress";
 }
 
+/** The day to record when a deliverable is finished at `now`. One finished already keeps its first. */
+export function dayFinished(deliverable: Pick<Deliverable, "finishedOn">, now: Date): Day {
+  return deliverable.finishedOn ?? dayOf(now);
+}
+
 /** A deliverable with its state, and whether it is due later than its goal's target date. */
 export function withState(
   deliverable: Deliverable,
