@@ -1,4 +1,4 @@
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { GalleryEntry } from "../../gallery/entry.ts";
 import { buttonVariants } from "../button/Button.tsx";
 import { PageHeader } from "./PageHeader.tsx";
@@ -21,6 +21,29 @@ export const pageHeaderGallery: GalleryEntry = {
               </a>
             }
             caption="Open until 12:00"
+          />
+        </div>
+      ),
+    },
+    {
+      label: "With the way back",
+      render: () => (
+        <div className="w-full">
+          <PageHeader
+            title="Yesterday"
+            eyebrow={
+              <>
+                <a href="#today">Today</a>
+                <ChevronRight />
+                Wed 13 Jan
+              </>
+            }
+            actions={
+              <a href="#today" className={buttonVariants()}>
+                Go to today
+                <ChevronRight />
+              </a>
+            }
           />
         </div>
       ),

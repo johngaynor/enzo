@@ -48,7 +48,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs, menus, toasts, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-lg` for buttons, inputs, menus, toasts, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title or an eyebrow, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
 - `rounded-md` is for a choice inside Tabs or a select's list, and an item in a menu. `shadow-ring` is the thin edge of the picked one in Tabs.
 - Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`, and a lifted row has `shadow-raised`.
 
@@ -113,6 +113,7 @@ Says that a card or a screen has nothing to show.
 - **One plain sentence** saying what there is none of, with a full stop: "No tasks planned for today." No praise and no nudge.
 - **At most one `action`,** the next useful step. When it goes somewhere, such as "Open goals", it is a link styled with `buttonVariants()`.
 - It goes straight into a `Card`, not in a `CardBody`, since it has padding of its own.
+- **A card whose content can't be shown any more uses it too,** such as for a day that is frozen: "Yesterday is frozen. Nothing here can be changed." Its action is a link to where the content is now, such as "Open daily snapshot".
 - **A screen that is loading or has failed uses it too.** Loading says "Loading…" and has no `PageHeader`. A failed screen says the error's own message, with "Try again" as its action.
 
 ### FullPageMessage
@@ -133,6 +134,7 @@ The top of every screen.
 - **One per screen,** since its title is the page's one `h1`.
 - **`title`** is the name of the screen, or of the goal it shows.
 - **`eyebrow`** is the small line above the title: a date, a period or the way back, such as "Thu 14 Jan". Leave it out when there is nothing to say.
+- **The way back in an `eyebrow`** is a plain link element with no class, then a `ChevronRight`, then where John is now: "Today", the icon and "Wed 13 Jan". The header gives the link the focus ring and the `foreground` colour on hover, with no underline, and the icon its size.
 - **`actions`** are buttons, or links where they go somewhere, with at most one `primary`. They wrap below the title when they don't fit beside it.
 - **`caption`** is a few small, muted words after the actions that say something about them, such as "Open until 12:00". It is never an action.
 
