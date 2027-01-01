@@ -29,8 +29,8 @@ export type Answers = Record<string, Answer>;
 export type RenderAppOptions = {
   /** The address to open. */
   path?: string;
-  /** The clock. */
-  now?: Date;
+  /** The clock: one fixed time, or a function for a test that moves it. */
+  now?: Date | (() => Date);
   /** The server's answers. Change them later with the returned `server.answers`. */
   answers?: Answers;
 };
@@ -101,7 +101,7 @@ export function renderApp(options: RenderAppOptions = {}) {
   // The app's own query client, but a failure shows at once rather than after a retry.
   const queryClient = createQueryClient({ connection, retries: 0 });
   const router = createAppRouter(
-    { queryClient, connection, now: () => now },
+    { queryClient, connection, now: typeof now === "function" ? now : () => now },
     createMemoryHistory({ initialEntries: [path] }),
   );
 
