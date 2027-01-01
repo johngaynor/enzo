@@ -92,7 +92,7 @@ export async function* askAll(options: AskOptions): AsyncGenerator<AskResult | A
   };
 }
 
-/** Asks one question through the chat's loop, with what the chat's route gives it. */
+/** Asks one question through the chat's loop, as the chat's route does, but saves nothing. */
 async function ask(
   { model, db, now, log }: AskOptions,
   question: AskQuestion,
@@ -108,6 +108,8 @@ async function ask(
     // Nobody leaves before the answer.
     signal: new AbortController().signal,
     log,
+    // Saves nothing, unlike the route: a new row would count as changed data.
+    recorder: { called: () => {}, answered: () => {} },
   });
   for await (const event of events) {
     if (event.type === "done") {

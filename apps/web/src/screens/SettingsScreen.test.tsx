@@ -507,6 +507,19 @@ describe("the export", () => {
         content: { goals: [{ id: 1, title: "Run a half marathon" }], note: null },
       },
     ],
+    conversations: [{ id: 1, startedAt: MOMENT }],
+    conversationMessages: [
+      {
+        id: 1,
+        conversationId: 1,
+        turn: 1,
+        from: "john",
+        text: "What is left?",
+        source: null,
+        state: null,
+      },
+    ],
+    tokenUses: [{ id: 1, calledAt: MOMENT, model: "Made up", tokensIn: 1200, tokensOut: 34 }],
     settings: [{ name: "show-carry-over-count", value: "off" }],
     appMeta: [{ key: "carried-over-through", value: "2027-03-09" }],
   });

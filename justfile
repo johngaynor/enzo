@@ -2,16 +2,25 @@
 
 # Install, check formatting, lint rules and the import rules between packages,
 # check the types, then run the tests. The lint and the types cover the whole
-# repo, whatever the areas. With no areas, all of the tests run.
-# Areas: web, server, ui, shared. Example: `just test server shared`.
+# repo, whatever the areas. With no areas, all of the tests run but those of
+# `browser`, which need Chromium. Naming that area downloads it first.
+# Areas: web, server, ui, shared, browser. Example: `just test server shared`.
 test *areas: install
+    {{ if areas =~ '(^| )browser( |$)' { "npx --no-install playwright install chromium" } else { "" } }}
     npm run lint
     npm run typecheck
-    npx --no-install vitest run {{ if areas == "" { "" } else { "--project " + replace(areas, " ", " --project ") } }}
+    npx --no-install vitest run {{ if areas == "" { "--project '!browser'" } else { "--project " + replace(areas, " ", " --project ") } }}
+
+# Run the browser tests: the built web app and the real server, in headless
+# Chromium. Downloads Chromium unless it is there. No lint and no type check.
+browser: install
+    npx --no-install playwright install chromium
+    npx --no-install vitest run --project browser
 
 # Reads changed file paths on standard input and prints the test areas they need,
-# one per line. Ends with code 1 when a change needs every test. hive runs this
-# for `hive test --changed`, before anything is installed.
+# one per line. Ends with code 1 when a change needs every area that plain
+# `just test` runs. hive runs this for `hive test --changed`, before anything is
+# installed.
 changed:
     @awk -f scripts/changed.awk
 

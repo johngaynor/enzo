@@ -154,31 +154,19 @@ describe("an answer", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("is asked for with the earlier turns that have an answer", async () => {
+  it("is sent alone, with the conversation's id once the server has given it", async () => {
     const { stream, sent } = await openChat();
     await ask("What is left?");
+    await stream().send({ type: "conversation", id: 7 });
     await stream().send(done("Two are left.", "From: your goals"));
     await ask("And by when?");
-    await stream().send(text("By 1 "));
     await press("Stop the answer");
     await ask("Why?");
-    await press("Stop the answer");
-    await ask("How many?");
 
-    const first = [
-      { from: "john", text: "What is left?" },
-      { from: "enzo", text: "Two are left." },
-    ];
-    const second = [
-      { from: "john", text: "And by when?" },
-      { from: "enzo", text: "By 1 " },
-    ];
     expect(sent()).toEqual([
-      { conversation: [], question: "What is left?" },
-      { conversation: first, question: "And by when?" },
-      { conversation: [...first, ...second], question: "Why?" },
-      // The one before was stopped with nothing written.
-      { conversation: [...first, ...second], question: "How many?" },
+      { question: "What is left?" },
+      { conversationId: 7, question: "And by when?" },
+      { conversationId: 7, question: "Why?" },
     ]);
   });
 });
@@ -187,6 +175,7 @@ describe("the conversation", () => {
   it("is cleared by New conversation, also during an answer", async () => {
     const { stream, sent, givenUp } = await openChat();
     await ask("What is left?");
+    await stream().send({ type: "conversation", id: 7 });
     await stream().send(text("Two deliverables"));
     await userEvent.type(box(), "And by");
 
@@ -199,7 +188,7 @@ describe("the conversation", () => {
     expect(box().value).toBe("");
 
     await ask("hello");
-    expect(sent().at(-1)).toEqual({ conversation: [], question: "hello" });
+    expect(sent().at(-1)).toEqual({ question: "hello" });
   });
 
   it("is kept while John is on another screen, and goes on, until the page is reloaded", async () => {

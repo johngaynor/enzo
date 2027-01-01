@@ -13,7 +13,7 @@
     "dev": "npm run dev --workspace @enzo/server & npm run dev --workspace @enzo/web & wait",
     "build": "npm run build --workspace @enzo/web",
     "start": "npm run start --workspace @enzo/server",
-    "typecheck": "npm run typecheck --workspaces",
+    "typecheck": "npm run typecheck --workspaces && tsc --noEmit -p browser",
     "test": "vitest run",
     "lint": "biome check .",
     "format": "biome check --write ."

@@ -13,11 +13,13 @@ import {
   type WeeklySnapshotWeeks,
 } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
+import { addConversation, addQuestion } from "../db/conversations.ts";
 import { readEveryTable } from "../db/export.ts";
 import { addGoal } from "../db/goals.ts";
 import { setMeta } from "../db/meta.ts";
 import type { Db } from "../db/open.ts";
 import { addSnapshot, readDailyContent } from "../db/snapshots.ts";
+import { addTokenUse } from "../db/tokenUses.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 import { buildTestApp, listTables, openTestDatabase, TEST_NOW } from "../testApp.ts";
 import { seed } from "./seed.ts";
@@ -214,6 +216,9 @@ describe("seed", () => {
     setMeta(twice, "made-up", "value");
     addSnapshot(twice, "daily", TODAY, TEST_NOW.toISOString(), readDailyContent(twice, TODAY));
     addGoal(twice, { title: "Learn to sail", targetDate: TODAY });
+    const at = TEST_NOW.toISOString();
+    addQuestion(twice, addConversation(twice, at).id, 1, "What is left?");
+    addTokenUse(twice, { calledAt: at, model: "Made up", tokensIn: 1200, tokensOut: 34 });
     seed(twice, TEST_NOW);
 
     expect(readEveryTable(twice)).toEqual(expected);

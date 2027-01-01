@@ -205,6 +205,70 @@ export const snapshots = sqliteTable(
   ],
 );
 
+export const conversations = sqliteTable("conversations", {
+  id: id(),
+  startedAt: moment("started_at").notNull(),
+});
+
+/** What was said in a conversation. A turn is one question, and its answer once that has ended. */
+export const conversationMessages = sqliteTable(
+  "conversation_messages",
+  {
+    id: id(),
+    conversationId: integer("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    /** From 1. */
+    turn: integer("turn").notNull(),
+    // SavedMessageSchema in @enzo/shared lists these and the states too.
+    from: text("from", { enum: ["john", "enzo"] }).notNull(),
+    text: text("text").notNull(),
+    source: text("source"),
+    /** What became of an answer. A question has none. */
+    state: text("state", { enum: ["finished", "stopped", "failed"] }),
+  },
+  (table) => [
+    // So that two questions asked at once can't mix their answers.
+    uniqueIndex("conversation_messages_place").on(table.conversationId, table.turn, table.from),
+    check(
+      "conversation_messages_turn",
+      sql`${table.turn} >= 1 and typeof(${table.turn}) = 'integer'`,
+    ),
+    check("conversation_messages_from", sql`${table.from} in ('john', 'enzo')`),
+    check(
+      "conversation_messages_state",
+      sql`${table.state} is null or ${table.state} in ('finished', 'stopped', 'failed')`,
+    ),
+    check(
+      "conversation_messages_state_of_answers",
+      sql`(${table.from} = 'john') = (${table.state} is null)`,
+    ),
+  ],
+);
+
+/**
+ * One row for each call to the model. It points at no conversation, so that
+ * deleting one keeps what it cost. A call that ended before the model gave its
+ * counts has neither.
+ */
+export const tokenUses = sqliteTable(
+  "token_uses",
+  {
+    id: id(),
+    calledAt: moment("called_at").notNull(),
+    model: text("model").notNull(),
+    tokensIn: integer("tokens_in"),
+    tokensOut: integer("tokens_out"),
+  },
+  (table) => [
+    // TokenUseSchema in @enzo/shared has these limits too.
+    check(
+      "token_uses_counts",
+      sql`(${table.tokensIn} is null and ${table.tokensOut} is null) or (typeof(${table.tokensIn}) = 'integer' and typeof(${table.tokensOut}) = 'integer' and ${table.tokensIn} >= 0 and ${table.tokensOut} >= 0)`,
+    ),
+  ],
+);
+
 /** What John has set, one row per name. What the server notes for itself goes in `app_meta`. */
 export const settings = sqliteTable("settings", {
   name: text("name").primaryKey(),

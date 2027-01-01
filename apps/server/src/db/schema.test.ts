@@ -1,13 +1,16 @@
 import {
+  ConversationSchema,
   DeliverableDateChangeSchema,
   DeliverableSchema,
   GoalDateChangeSchema,
   GoalSchema,
   HoursTargetSchema,
+  SavedMessageSchema,
   SettingSchema,
   StressRatingSchema,
   TaskMoveSchema,
   TaskSchema,
+  TokenUseSchema,
   WorkSessionSchema,
 } from "@enzo/shared";
 import { eq } from "drizzle-orm";
@@ -15,6 +18,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openTestDatabase } from "../testApp.ts";
 import { closeDatabase, type Db } from "./open.ts";
 import {
+  conversationMessages,
+  conversations,
   deliverableDateChanges,
   deliverables,
   goalDateChanges,
@@ -25,6 +30,7 @@ import {
   stressRatings,
   taskMoves,
   tasks,
+  tokenUses,
   workSessions,
 } from "./schema.ts";
 
@@ -112,6 +118,23 @@ function addStressRating(more: Partial<typeof stressRatings.$inferInsert> = {}):
   return db.insert(stressRatings).values(row).returning().get().id;
 }
 
+function addConversation(): number {
+  return db.insert(conversations).values({ startedAt: MOMENT }).returning().get().id;
+}
+
+function addMessage(
+  conversationId: number,
+  more: Partial<typeof conversationMessages.$inferInsert> = {},
+): number {
+  const row = { conversationId, turn: 1, from: "john" as const, text: "What is left?", ...more };
+  return db.insert(conversationMessages).values(row).returning().get().id;
+}
+
+function addTokenUse(more: Partial<typeof tokenUses.$inferInsert> = {}): number {
+  const row = { calledAt: MOMENT, model: "Made up", tokensIn: 1200, tokensOut: 34, ...more };
+  return db.insert(tokenUses).values(row).returning().get().id;
+}
+
 /** A goal with one of everything that hangs from it. */
 function addGoalWithEverything() {
   const goalId = addGoal();
@@ -135,6 +158,9 @@ function readEverything() {
     hoursTargets: db.select().from(hoursTargets).all(),
     stressRatings: db.select().from(stressRatings).all(),
     snapshots: db.select().from(snapshots).all(),
+    conversations: db.select().from(conversations).all(),
+    conversationMessages: db.select().from(conversationMessages).all(),
+    tokenUses: db.select().from(tokenUses).all(),
     settings: db.select().from(settings).all(),
   };
 }
@@ -219,6 +245,26 @@ describe("the tables", () => {
       frozenAt: MOMENT,
       content: { goals: [{ id: 1, title: "Run a marathon" }], done: 3, note: null },
     };
+    const conversation = { id: 1, startedAt: MOMENT };
+    const question = {
+      id: 1,
+      conversationId: 1,
+      turn: 1,
+      from: "john" as const,
+      text: "What is left?",
+      source: null,
+      state: null,
+    };
+    const answer = {
+      ...question,
+      id: 2,
+      from: "enzo" as const,
+      text: "Two deliverables are left.",
+      source: "From: your goals",
+      state: "finished" as const,
+    };
+    const counted = { id: 1, calledAt: MOMENT, model: "Made up", tokensIn: 1200, tokensOut: 34 };
+    const uncounted = { ...counted, id: 2, tokensIn: null, tokensOut: null };
     const setting = { name: "week-starts-on", value: "monday" };
     const saved = {
       goals: [fullGoal, emptyGoal],
@@ -231,6 +277,9 @@ describe("the tables", () => {
       hoursTargets: [hoursTarget, noHoursTarget],
       stressRatings: [fullRating, emptyRating],
       snapshots: [snapshot],
+      conversations: [conversation],
+      conversationMessages: [question, answer],
+      tokenUses: [counted, uncounted],
       settings: [setting],
     };
 
@@ -244,6 +293,9 @@ describe("the tables", () => {
     db.insert(hoursTargets).values(saved.hoursTargets).run();
     db.insert(stressRatings).values(saved.stressRatings).run();
     db.insert(snapshots).values(saved.snapshots).run();
+    db.insert(conversations).values(saved.conversations).run();
+    db.insert(conversationMessages).values(saved.conversationMessages).run();
+    db.insert(tokenUses).values(saved.tokenUses).run();
     db.insert(settings).values(saved.settings).run();
 
     const rows = readEverything();
@@ -263,6 +315,9 @@ describe("the tables", () => {
       hoursTargets: HoursTargetSchema.array().parse(rows.hoursTargets),
       stressRatings: StressRatingSchema.array().parse(rows.stressRatings),
       snapshots: rows.snapshots,
+      conversations: ConversationSchema.array().parse(rows.conversations),
+      conversationMessages: SavedMessageSchema.array().parse(rows.conversationMessages),
+      tokenUses: TokenUseSchema.array().parse(rows.tokenUses),
       settings: SettingSchema.array().parse(rows.settings),
     }).toStrictEqual(saved);
   });
@@ -397,6 +452,60 @@ describe("the database's own checks", () => {
       () => addStressRating({ level: 2.5 }),
       "CHECK constraint failed: stress_ratings_level",
     ],
+    [
+      "a turn below 1",
+      () => addMessage(addConversation(), { turn: 0 }),
+      "CHECK constraint failed: conversation_messages_turn",
+    ],
+    [
+      "a turn that isn't whole",
+      () => addMessage(addConversation(), { turn: 1.5 }),
+      "CHECK constraint failed: conversation_messages_turn",
+    ],
+    [
+      "a message from someone else",
+      () => addMessage(addConversation(), { from: "system" as "enzo", state: "finished" }),
+      "CHECK constraint failed: conversation_messages_from",
+    ],
+    [
+      "an unknown state of an answer",
+      () => addMessage(addConversation(), { from: "enzo", state: "tired" as "failed" }),
+      "CHECK constraint failed: conversation_messages_state",
+    ],
+    [
+      "a question with a state",
+      () => addMessage(addConversation(), { state: "finished" }),
+      "CHECK constraint failed: conversation_messages_state_of_answers",
+    ],
+    [
+      "an answer with no state",
+      () => addMessage(addConversation(), { from: "enzo" }),
+      "CHECK constraint failed: conversation_messages_state_of_answers",
+    ],
+    [
+      "a second question in the same turn",
+      () => {
+        const conversationId = addConversation();
+        addMessage(conversationId);
+        addMessage(conversationId);
+      },
+      "UNIQUE constraint failed: conversation_messages.conversation_id, conversation_messages.turn, conversation_messages.from",
+    ],
+    [
+      "only one count of tokens",
+      () => addTokenUse({ tokensOut: null }),
+      "CHECK constraint failed: token_uses_counts",
+    ],
+    [
+      "a count of tokens below 0",
+      () => addTokenUse({ tokensIn: -1 }),
+      "CHECK constraint failed: token_uses_counts",
+    ],
+    [
+      "a count of tokens that isn't whole",
+      () => addTokenUse({ tokensOut: 1.5 }),
+      "CHECK constraint failed: token_uses_counts",
+    ],
   ])("refuse %s", (_what, change, message) => {
     expect(refusalOf(change)).toContain(message);
   });
@@ -417,6 +526,7 @@ describe("the database's own checks", () => {
     ["a target of every hour of the week", () => addHoursTarget({ hoursPerWeek: 168 })],
     ["the lowest stress level", () => addStressRating({ level: 1 })],
     ["the highest stress level", () => addStressRating({ level: 5 })],
+    ["a call of 0 tokens", () => addTokenUse({ tokensIn: 0, tokensOut: 0 })],
   ])("accept %s", (_what, change) => {
     expect(change).not.toThrow();
   });
@@ -450,6 +560,9 @@ describe("the id of a deleted row", () => {
     ["work_sessions", () => addWorkSession()],
     ["hours_targets", () => addHoursTarget()],
     ["stress_ratings", () => addStressRating()],
+    ["conversations", () => addConversation()],
+    ["conversation_messages", () => addMessage(addConversation())],
+    ["token_uses", () => addTokenUse()],
   ])("is never handed out again in %s", (table, add) => {
     addGoalWithEverything();
     const deleted = add();
