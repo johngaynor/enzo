@@ -2,6 +2,7 @@ import type { ApiError, GoalDetail, GoalWithStatus } from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { deliverableQueries } from "../api/deliverables.ts";
 import { renderApp } from "../test/renderApp.tsx";
 
 type Own = Partial<GoalWithStatus> & Pick<GoalWithStatus, "id" | "title">;
@@ -386,6 +387,9 @@ const menuOf = (title: string) => `Open the menu for ${title}`;
 async function openWithMenus(goals: GoalWithStatus[]) {
   const app = await openGoals(goals);
   const user = userEvent.setup();
+  // Another screen has read the deliverables, which a change to a goal makes out of date.
+  const { queryKey } = deliverableQueries.list();
+  app.queryClient.setQueryData(queryKey, []);
   const pick = async (title: string, item: string) => {
     await user.click(await screen.findByRole("button", { name: menuOf(title) }));
     await user.click(await screen.findByRole("menuitem", { name: item }));
@@ -401,6 +405,7 @@ async function openWithMenus(goals: GoalWithStatus[]) {
       await pick(title, "Drop goal");
       return screen.findByRole("alertdialog", { name: "Drop this goal?" });
     },
+    deliverablesAreStale: () => app.queryClient.getQueryState(queryKey)?.isInvalidated,
     writes: () =>
       app.server.requests
         .filter(({ method }) => method !== "GET")
@@ -457,7 +462,10 @@ describe("editing a goal", () => {
       shown: undefined,
     },
   ])("starts from the goal, saves and shows the change, with $name", async (row) => {
-    const { user, server, edit, writes } = await openWithMenus([marathon, book]);
+    const { user, server, edit, writes, deliverablesAreStale } = await openWithMenus([
+      marathon,
+      book,
+    ]);
     const edited = { ...marathon, ...row.sent, ...row.answer };
     server.answers["PATCH /api/goals/5"] = () => {
       server.answers["/api/goals"] = [edited, book];
@@ -474,6 +482,7 @@ describe("editing a goal", () => {
     const { title } = marathon;
     // Only what was changed, since the list may be older than what the server has.
     expect(writes()).toEqual([["PATCH /api/goals/5", row.sent]]);
+    expect(deliverablesAreStale()).toBe(true);
     if (row.shown) {
       const card = cardOf(title);
       expect([...texts("card-caption", card), ...texts("card-note", card)]).toEqual(row.shown);
@@ -503,7 +512,10 @@ describe("editing a goal", () => {
 
 describe("dropping a goal", () => {
   it("asks first, and moves the goal to Dropped only once that is confirmed", async () => {
-    const { user, server, askToDrop, writes } = await openWithMenus([book, spanish]);
+    const { user, server, askToDrop, writes, deliverablesAreStale } = await openWithMenus([
+      book,
+      spanish,
+    ]);
     server.answers["POST /api/goals/9/drop"] = () => {
       server.answers["/api/goals"] = [book, dropped(spanish)];
       return detailOf(dropped(spanish));
@@ -527,6 +539,7 @@ describe("dropping a goal", () => {
     await waitFor(() => expect(links(grid())).toEqual([[book.title, "/goals/7"]]));
     expect(links(cardOf("Dropped"))).toEqual([[spanish.title, "/goals/9"]]);
     expect(writes()).toEqual([["POST /api/goals/9/drop", undefined]]);
+    expect(deliverablesAreStale()).toBe(true);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
