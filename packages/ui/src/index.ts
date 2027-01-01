@@ -116,6 +116,7 @@ export {
   CalendarOff,
   Camera,
   ChartNoAxesGantt,
+  Check,
   ChevronLeft,
   ChevronRight,
   Download,

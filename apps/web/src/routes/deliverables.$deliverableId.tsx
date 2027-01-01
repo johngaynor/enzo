@@ -27,6 +27,7 @@ export const Route = createFileRoute("/deliverables/$deliverableId")({
       orNotFound(queryClient.query(deliverableQueries.detail(deliverableId))),
       queryClient.query({ ...taskQueries.deliverable(deliverableId), staleTime: "static" }),
       queryClient.query({ ...goalQueries.list(), staleTime: "static" }),
+      queryClient.query({ ...deliverableQueries.list(), staleTime: "static" }),
     ]);
   },
   component: DeliverableScreen,
