@@ -22,16 +22,32 @@ export type DeliverableActionsOptions = Pick<
   today: Day;
   /** The goals to pick from. */
   goals: GoalWithStatus[];
+  /** What the screen says once the server is back, after a write that got no answer. Left out, it points to the list. */
+  unanswered?: { finish: string; reopen: string; delete: string };
+  /** Called once a deliverable is deleted, unless John has left the screen by then. */
+  onDeleted?: () => void;
+};
+
+const checkTheList = {
+  finish:
+    "The server didn't answer, so the deliverable may already be finished. Check the list before you finish it again.",
+  reopen:
+    "The server didn't answer, so the deliverable may already be reopened. Check the list before you reopen it again.",
+  delete:
+    "The server didn't answer, so the deliverable may already be deleted. Check the list before you delete it again.",
 };
 
 /**
- * All that John does with a goal's deliverables: the box and the menu of each row, and
- * the dialogs, the confirmation and the toast that they lead to. The screen renders
- * `dialogs` once, outside its cards, since a row may go while one is open.
+ * All that John does with deliverables: the box and the menu of each row in a list, the
+ * same actions for the buttons of a deliverable's own screen, and the dialogs, the
+ * confirmation and the toast that they lead to. The screen renders `dialogs` once,
+ * outside its cards, since a row may go while one is open.
  */
 export function useDeliverableActions({
   today,
   goals,
+  unanswered = checkTheList,
+  onDeleted,
   clearFailures,
   showFailure,
 }: DeliverableActionsOptions) {
@@ -47,22 +63,28 @@ export function useDeliverableActions({
   const remove = useDeleteDeliverable();
   const finish = useFinishDeliverable();
   const reopen = useReopenDeliverable();
-  const beingWritten = useDeliverablesBeingWritten();
+  const idsBeingWritten = useDeliverablesBeingWritten();
   const showToast = useToast();
 
+  const beingWritten = (deliverable: DeliverableWithState) =>
+    idsBeingWritten.includes(deliverable.id);
+
+  const edit = (deliverable: DeliverableWithState) =>
+    setEditing(({ opening }) => ({ deliverable, open: true, opening: opening + 1 }));
+
+  const askToDelete = (deliverable: DeliverableWithState) =>
+    setDeleting({ deliverable, open: true });
+
   const deleteDeliverable = (deliverable: DeliverableWithState) =>
-    showFailure(
-      remove.mutateAsync(deliverable.id),
-      "The server didn't answer, so the deliverable may already be deleted. Check the list before you delete it again.",
-    );
+    showFailure(remove.mutateAsync(deliverable.id, { onSuccess: onDeleted }), unanswered.delete);
 
   const reopenDeliverable = (deliverable: DeliverableWithState) =>
-    showFailure(
-      reopen.mutateAsync(deliverable.id),
-      "The server didn't answer, so the deliverable may already be reopened. Check the list before you reopen it again.",
-    );
+    showFailure(reopen.mutateAsync(deliverable.id), unanswered.reopen);
 
   const finishDeliverable = (deliverable: DeliverableWithState) =>
+    showFailure(finish.mutateAsync(deliverable.id), unanswered.finish);
+
+  const finishFromList = (deliverable: DeliverableWithState) =>
     showFailure(
       finish.mutateAsync(deliverable.id).then(() =>
         // Its goal may be achieved now, which takes the box to untick off the Goals screen.
@@ -71,7 +93,7 @@ export function useDeliverableActions({
           action: { label: "Reopen deliverable", onSelect: () => reopenDeliverable(deliverable) },
         }),
       ),
-      "The server didn't answer, so the deliverable may already be finished. Check the list before you finish it again.",
+      unanswered.finish,
     );
 
   const dialogs = (
@@ -122,10 +144,8 @@ export function useDeliverableActions({
       <Checkbox
         label={deliverable.title}
         checked={deliverable.state === "finished"}
-        disabled={beingWritten.includes(deliverable.id)}
-        onCheckedChange={(finished) =>
-          (finished ? finishDeliverable : reopenDeliverable)(deliverable)
-        }
+        disabled={beingWritten(deliverable)}
+        onCheckedChange={(finished) => (finished ? finishFromList : reopenDeliverable)(deliverable)}
       />
     ),
     menuOf: (deliverable: DeliverableWithState) => (
@@ -135,17 +155,26 @@ export function useDeliverableActions({
           {
             label: "Edit deliverable",
             icon: <Pencil />,
-            onSelect: () =>
-              setEditing(({ opening }) => ({ deliverable, open: true, opening: opening + 1 })),
+            onSelect: () => edit(deliverable),
           },
           {
             label: "Delete deliverable",
             destructive: true,
-            onSelect: () => setDeleting({ deliverable, open: true }),
+            onSelect: () => askToDelete(deliverable),
           },
         ]}
       />
     ),
+    /** Finishes it with no toast, for a screen whose own button undoes that. */
+    finish: finishDeliverable,
+    reopen: reopenDeliverable,
+    /** Opens the dialog that edits this deliverable. */
+    edit,
+    askToDelete,
+    /** Whether a delete waits for its answer. */
+    deleting: remove.isPending,
+    /** Whether this deliverable is being finished or reopened now. */
+    beingWritten,
     dialogs,
   };
 }
