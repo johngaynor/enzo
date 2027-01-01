@@ -12,6 +12,7 @@ import {
   periodOf,
   type TaskWithHistory,
   type WeeklySnapshot,
+  type WorkSession,
 } from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -66,6 +67,8 @@ const taskLists = (tasks: unknown, unplanned: unknown) => (request: StubRequest)
 /** The address that the API gives the week of Wed 10 Mar at. */
 const weekPath = "/api/snapshots/weekly/2027-03-08";
 
+const sessionsPath = "/api/work-sessions";
+
 async function openToday(
   tasks: unknown,
   now?: RenderAppOptions["now"],
@@ -76,6 +79,8 @@ async function openToday(
   goals?: Answer,
   /** Left out, the week of 8 Mar has no snapshot, and Today has no This week card. */
   thisWeek?: Answer,
+  /** Left out, the work sessions can't be read, and Today has no Work clock card. */
+  sessions?: Answer,
 ) {
   const app = renderApp({
     path: "/",
@@ -86,6 +91,7 @@ async function openToday(
       "/api/settings": [{ name: "show-carry-over-count", value: showCount }],
       "/api/goals": goals,
       [weekPath]: thisWeek,
+      [sessionsPath]: sessions,
     },
   });
   await screen.findByRole("heading", { level: 1, name: "Today" });
@@ -231,7 +237,9 @@ describe("the Today screen", () => {
       "Today",
     ]);
     expect(screen.getAllByRole("main")).toHaveLength(1);
-    expect(server.requests.map((request) => request.path).sort()).toEqual([
+    // The work sessions can't be read here, so they are asked for more than once.
+    const asked = server.requests.filter(({ path }) => path !== sessionsPath);
+    expect(asked.map((request) => request.path).sort()).toEqual([
       "/api/deliverables",
       "/api/goals",
       "/api/settings",
@@ -299,6 +307,132 @@ describe("the Today screen", () => {
     });
 
     expect(yesterdayLink()).toBeNull();
+  });
+});
+
+/** A made-up work session, which runs when it has no end. */
+const session = (id: number, start: Date, end?: Date): WorkSession => ({
+  id,
+  startedAt: start.toISOString(),
+  endedAt: end?.toISOString() ?? null,
+});
+
+describe("the work clock on Today", () => {
+  const morning = session(1, at(8, 2), at(11, 37));
+  const running = session(2, at(13, 5));
+
+  /** Opens Today with these sessions and one task. */
+  const openWithClock = (sessions: WorkSession[], now: Date | (() => Date) = at(14, 42)) =>
+    openToday(
+      [task({ id: 1, title: "Call the dentist" })],
+      now,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      sessions,
+    );
+
+  const clockCard = () => screen.queryByRole("region", { name: "Work clock" });
+  /** What each row of the card says, and whether it has the ring. */
+  const clock = () =>
+    all("list-row", clockCard() ?? document.createElement("section")).map((row) => ({
+      title: within(row).getByRole("link").textContent,
+      detail: texts("list-row-detail", row)[0],
+      ring: all("running-mark", row).length === 1,
+    }));
+
+  it.each([
+    {
+      state: "a running session after a finished one",
+      sessions: [morning, running],
+      now: at(14, 42),
+      shows: {
+        title: "Clocked in since 13:05",
+        detail: "1h 37m this session · 5h 12m today",
+        ring: true,
+      },
+    },
+    {
+      state: "a session that runs since an earlier day",
+      sessions: [session(1, new Date(2027, 2, 9, 22, 10))],
+      now: at(14, 42),
+      shows: {
+        title: "Clocked in since Tue 9 Mar, 22:10",
+        detail: "16h 32m this session · 14h 42m today",
+        ring: true,
+      },
+    },
+    {
+      state: "two finished sessions",
+      sessions: [morning, session(2, at(13, 5), at(17, 50))],
+      now: at(18, 0),
+      shows: {
+        title: "Clocked out at 17:50",
+        detail: "8h 20m worked today, in 2 sessions",
+        ring: false,
+      },
+    },
+    {
+      state: "no session",
+      sessions: [],
+      now: at(8, 0),
+      shows: { title: "Not clocked in", detail: "No sessions today", ring: false },
+    },
+  ])("shows $state in one row", async ({ sessions, now, shows }) => {
+    await openWithClock(sessions, now);
+
+    expect(clock()).toEqual([shows]);
+  });
+
+  it("stands first, above the field for a new task, and opens Work", async () => {
+    const { router } = await openWithClock([running]);
+
+    const main = document.querySelector('[data-slot="columns"]')?.firstElementChild;
+    expect([...(main?.children ?? [])]).toEqual([
+      clockCard(),
+      field().closest("form"),
+      cardCalled("Tasks"),
+    ]);
+
+    await userEvent.click(screen.getByRole("link", { name: "Clocked in since 13:05" }));
+    await screen.findByRole("heading", { level: 1, name: "Work" });
+    expect(router.state.location.pathname).toBe("/work");
+  });
+
+  it("shows a clock in on another device within 10 seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { server } = await openWithClock([]);
+    expect(clock()[0]?.title).toBe("Not clocked in");
+
+    server.answers[sessionsPath] = [running];
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+    expect(clock()[0]?.title).toBe("Clocked in since 13:05");
+  });
+
+  it("counts a new minute within a second", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let now = new Date(2027, 2, 10, 14, 41, 59);
+    await openWithClock([running], () => now);
+    expect(clock()[0]?.detail).toBe("1h 36m this session · 1h 36m today");
+
+    now = at(14, 42);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+    expect(clock()[0]?.detail).toBe("1h 37m this session · 1h 37m today");
+  });
+
+  it("goes when the sessions can't be read again, and keeps the tasks", async () => {
+    const { server, queryClient } = await openWithClock([running]);
+    expect(clockCard()).not.toBeNull();
+
+    server.answers[sessionsPath] = 500;
+    await act(() => queryClient.invalidateQueries());
+
+    await waitFor(() => expect(clockCard()).toBeNull());
+    expect(texts("list-row-title")).toEqual(["Call the dentist"]);
   });
 });
 

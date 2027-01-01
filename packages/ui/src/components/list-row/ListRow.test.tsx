@@ -1,12 +1,27 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { titleLink } from "../../lib/titleLink.ts";
-import { ListRow, ListRowValue } from "./ListRow.tsx";
+import { List, ListRow, ListRowValue } from "./ListRow.tsx";
 
 /** The class of the part with this `data-slot`, or undefined when the part isn't there. */
 function classOf(html: string, slot: string) {
   return html.match(new RegExp(`data-slot="${slot}" class="([^"]*)"`))?.[1];
 }
+
+describe("List", () => {
+  it("has a hairline above its first row, but not as the first thing in a card", () => {
+    const html = renderToStaticMarkup(
+      <List>
+        <ListRow title="Run 6 miles" />
+      </List>,
+    );
+    // React escapes the > and the & of the class name.
+    const classes = classOf(html, "list")?.replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+    expect(classes?.split(" ")).toEqual(
+      expect.arrayContaining(["border-t", "[[data-slot=card]>&:first-child]:border-t-0"]),
+    );
+  });
+});
 
 describe("ListRow", () => {
   it("shows what comes before, the title, its muted detail and what comes after, in that order", () => {

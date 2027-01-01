@@ -105,7 +105,7 @@ Enzo's logo: eleven rev ticks around a core.
 
 Groups a screen's content under a heading.
 
-- **`title`** is a short name in sentence case, such as "Tasks". Leave it out only when the page title already names the content.
+- **`title`** is a short name in sentence case, such as "Tasks". Leave it out only when the page title already names the content, or in a card of a single row whose own title says what it is, such as the work clock on Today. That card has an `aria-label` instead.
 - **A `title` that is a link** is a plain link element with no class. The card gives it an underline on hover and the focus ring.
 - **`caption`** is a count, a date or a `FrozenMark`, such as "2 of 6 done". It may be a link to the screen that it sums up, such as "4 active" to Goals: a plain link element with no class, which the card gives the focus ring and an underline that always shows. It is never a button.
 - **`status`** is a `StatusLabel`, which stands after the caption, or two of them, such as a goal's status and its pace. Leave it out when the thing has no status.
@@ -115,7 +115,7 @@ Groups a screen's content under a heading.
 - **A `CardSubheading`** names one of several lists in a card, in a word or two in sentence case, such as "Planned" and "Unplanned". It goes straight into the card with its `List` after it. Leave it out with a list that has no rows.
 - **Several cards of one kind go in a `CardGrid`,** such as the active goals. It sets them side by side where each has at least 480px, and in one column otherwise. Cards of different kinds go one under the other, without it.
 - **The cards of a screen of settings go in a `CardStack`.** It sets them one under the other, 720px wide at most, and as wide as the screen on a phone.
-- **A list goes straight into the card,** so that its lines run the full width.
+- **A list goes straight into the card,** so that its lines run the full width. With nothing above it in the card, it draws no line at its top, where the card's edge is.
 - **`footer`** is one `ghost` button under a hairline, for adding to what the card holds, such as "Add deliverable". Leave it out when there is nothing to add.
 - Never put a card in a card.
 - Its shadow is `shadow-raised`, never `shadow-overlay`.
@@ -197,6 +197,7 @@ Says what state something is in, by an icon and its word. The caller says which 
 - **`connected`** is for the connection to the Mac Studio, never for a goal or deliverable.
 - **`clocked-in`** is for a work session that is running, with when it began as its `detail`: "Clocked in since 13:05". A clock that isn't running has no status label.
 - **`running`** is for that same session where it is a row in a list, beside its length. A finished session has no status label.
+- **A `RunningMark`** is the ring alone, for the `before` of a row whose title already says that the clock runs: "Clocked in since 13:05". A screen reader doesn't hear it. Everywhere else the ring comes with its word, in a status label.
 - Off pace and Overdue are amber, never `destructive`. The ring of In progress, of Clocked in and of Running is `brand`, and the words are not.
 - **`detail`** is a short fact after the word, most often a date: "Finished 2 Jan". Leave it out when the row shows the date already.
 - It is not a control. For an action, use a button.
@@ -207,7 +208,7 @@ Shows one task, deliverable, goal, conversation or work session in a list. A `Li
 
 - **`title`** is the thing's name, as text or a link. A long one wraps. A link is a plain link element with no class, and the row gives it an underline on hover and the focus ring.
 - **`detail`** is one line of context, such as "Carried over 1 time", or a `ProgressBar`.
-- **`before`** is for a checkbox. **`after`** is for a button, a status or a `ListRowValue`. The caller brings these controls, and each works by keyboard and is named after its row: "Open the menu for Run 6 miles".
+- **`before`** is for a checkbox or a `RunningMark`. **`after`** is for a button, a status or a `ListRowValue`. The caller brings these controls, and each works by keyboard and is named after its row: "Open the menu for Run 6 miles".
 - **A `ListRowValue`** is a short figure in `after`, such as how long a work session was: "3h 35m". It goes after a status and before a menu, so that the figures of a list line up. It is data, so it is ink.
 - **`afterWide`** is for a button before those in `after`, such as "Plan for today". The phone drops it, below 768px, so what it does must also be in the row's menu.
 - **A drag handle** comes from a `SortableList`, never from the caller.
