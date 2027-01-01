@@ -252,15 +252,19 @@
                   },
                   {
                     "group": [
-                      "**/workSessions.ts",
-                      "**/stressRatings.ts",
-                      "**/hoursTargets.ts",
-                      "**/export.ts"
+                      "**/workSessions",
+                      "**/workSessions.*",
+                      "**/stressRatings",
+                      "**/stressRatings.*",
+                      "**/hoursTargets",
+                      "**/hoursTargets.*",
+                      "**/export",
+                      "**/export.*"
                     ],
                     "message": "The chat has no knowledge of the Work area, so nothing in apps/server/src/ai imports Work code."
                   },
                   {
-                    "group": ["**/db/schema.ts"],
+                    "group": ["**/db/schema", "**/db/schema.*"],
                     "importNamePattern": "(\\*|workSessions|hoursTargets|stressRatings)",
                     "message": "The chat has no knowledge of the Work area, so nothing in apps/server/src/ai imports Work code."
                   }
@@ -296,15 +300,19 @@
                   },
                   {
                     "group": [
-                      "**/workSessions.ts",
-                      "**/stressRatings.ts",
-                      "**/hoursTargets.ts",
-                      "**/export.ts"
+                      "**/workSessions",
+                      "**/workSessions.*",
+                      "**/stressRatings",
+                      "**/stressRatings.*",
+                      "**/hoursTargets",
+                      "**/hoursTargets.*",
+                      "**/export",
+                      "**/export.*"
                     ],
                     "message": "The chat has no knowledge of the Work area, so nothing in apps/server/src/ai imports Work code."
                   },
                   {
-                    "group": ["**/db/schema.ts"],
+                    "group": ["**/db/schema", "**/db/schema.*"],
                     "importNamePattern": "(\\*|workSessions|hoursTargets|stressRatings)",
                     "message": "The chat has no knowledge of the Work area, so nothing in apps/server/src/ai imports Work code."
                   }
