@@ -33,7 +33,11 @@ export {
   isDay,
   isDayOpen,
   localDate,
+  monthNames,
   parts,
+  shortDay,
+  shortMonthNames,
+  weekdayDay,
 } from "./days.ts";
 export {
   type Deliverable,
