@@ -27,6 +27,8 @@ describe("SettingRow", () => {
     expect(classesOf(html, "setting-row-caption")).toEqual(
       expect.arrayContaining(["text-xs", "text-muted-foreground"]),
     );
+    // A value in plain text has no weight of its own.
+    expect(classesOf(html, "setting-row-control")).toContain("font-medium");
   });
 
   it.each([undefined, false, ""])("leaves no empty line when the caption is %j", (caption) => {

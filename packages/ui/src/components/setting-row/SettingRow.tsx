@@ -38,7 +38,10 @@ export function SettingRow({ name, caption, children, className, ...props }: Set
           </div>
         ) : null}
       </div>
-      <div data-slot="setting-row-control" className="flex min-w-0 items-center gap-2 text-ui">
+      <div
+        data-slot="setting-row-control"
+        className="flex min-w-0 items-center gap-2 text-ui font-medium"
+      >
         {children}
       </div>
     </div>
