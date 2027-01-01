@@ -173,6 +173,8 @@ export {
   NewWorkSessionSchema,
   SESSION_END_BEFORE_START,
   type SessionPart,
+  type SetHoursTarget,
+  SetHoursTargetSchema,
   type StressRating,
   StressRatingSchema,
   type StressWeek,

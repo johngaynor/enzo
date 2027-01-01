@@ -10,6 +10,7 @@ import {
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
+import { listHoursTargets } from "../db/hoursTargets.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import {
   addWorkSession,
@@ -21,6 +22,7 @@ import {
   updateWorkSession,
 } from "../db/workSessions.ts";
 import { NotFoundError } from "../domain/errors.ts";
+import { targetOfWeek } from "../domain/hoursTargets.ts";
 import {
   momentEnded,
   refuseInFuture,
@@ -57,8 +59,9 @@ function sessionOrRefuse(db: Queryable, id: number): WorkSession {
  * sessions are part of neither carry-over nor any snapshot.
  *
  * GET /week/:day takes any day of a week, also one to come. It gives the week's
- * Monday and Sunday, the time worked on each of its days, and the total. A
- * running session counts up to now.
+ * Monday and Sunday, the time worked on each of its days, the total, and the
+ * hours target that applied to it, which is `null` when there was none. A running
+ * session counts up to now.
  */
 export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> = async (
   app,
@@ -123,7 +126,9 @@ export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> =
       const moment = now();
       const week = periodOf("weekly", request.params.day);
       const { firstDay, lastDay } = week;
-      return { firstDay, lastDay, ...workedInWeek(listWorkSessions(db), week, moment) };
+      const worked = workedInWeek(listWorkSessions(db), week, moment);
+      const hoursTarget = targetOfWeek(listHoursTargets(db), week);
+      return { firstDay, lastDay, ...worked, hoursTarget };
     },
   );
 
