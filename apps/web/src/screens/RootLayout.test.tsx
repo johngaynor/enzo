@@ -5,6 +5,7 @@ import { renderApp } from "../test/renderApp.tsx";
 
 const answers = {
   "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+  "/api/settings": [],
   "/api/goals": [],
   "/api/tasks": [],
   "/api/deliverables": [],

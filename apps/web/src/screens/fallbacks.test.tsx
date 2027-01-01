@@ -29,7 +29,7 @@ describe("the screens that stand in for another", () => {
   ])("shows the $name screen in Enzo's look, inside the navigation", async (row) => {
     renderApp({
       path: row.path,
-      answers: { "/api/tasks": row.answer, "/api/deliverables": [] },
+      answers: { "/api/tasks": row.answer, "/api/deliverables": [], "/api/settings": [] },
     });
 
     const text = await screen.findByText(row.text);
@@ -49,7 +49,7 @@ describe("the error screen", () => {
     const failure = Response.json({ error: "Broken", code: "internal" }, { status: 500 });
     const { server } = renderApp({
       path: "/",
-      answers: { "/api/tasks": failure, "/api/deliverables": [] },
+      answers: { "/api/tasks": failure, "/api/deliverables": [], "/api/settings": [] },
     });
 
     expect(await screen.findByText("Something went wrong")).toBeTruthy();
@@ -62,7 +62,10 @@ describe("the error screen", () => {
   });
 
   it("shows when an answer has the wrong shape, without blaming the connection", async () => {
-    renderApp({ path: "/", answers: { "/api/tasks": [{ id: 1 }], "/api/deliverables": [] } });
+    renderApp({
+      path: "/",
+      answers: { "/api/tasks": [{ id: 1 }], "/api/deliverables": [], "/api/settings": [] },
+    });
 
     expect(await screen.findByText("Something went wrong")).toBeTruthy();
     expect(screen.queryByText("Can't reach the Mac Studio")).toBeNull();

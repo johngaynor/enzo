@@ -36,6 +36,7 @@ import { useRef, useState } from "react";
 import { useReachable } from "../api/connection.ts";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { UnreachableError } from "../api/http.ts";
+import { isSettingOn, settingQueries } from "../api/settings.ts";
 import {
   type TaskToDelete,
   type TaskToMove,
@@ -54,13 +55,19 @@ import { MoveTaskDialog } from "./MoveTaskDialog.tsx";
 import { failureLine, writeFailed } from "./writeFailed.ts";
 
 /** What a task belongs to and how it got to its day, or nothing when there is none of it to say. */
-function detailOf(task: TaskWithHistory, deliverable: string | undefined, today: Day) {
+function detailOf(
+  task: TaskWithHistory,
+  deliverable: string | undefined,
+  today: Day,
+  showCarryOverCount: boolean,
+) {
   const { day, movedFrom, carryOverCount } = task;
   const parts = [
     deliverable,
     // A task taken off its day and put back was last moved from that same day.
     movedFrom !== null && movedFrom !== day && `Moved here from ${weekdayDay(movedFrom, today)}`,
-    carryOverCount > 0 &&
+    showCarryOverCount &&
+      carryOverCount > 0 &&
       `Carried over ${carryOverCount} ${carryOverCount === 1 ? "time" : "times"}`,
   ];
   return parts.filter(Boolean).join(" · ");
@@ -111,6 +118,7 @@ export function TodayScreen() {
   const { data: tasks } = useSuspenseQuery(taskQueries.day(today));
   const { data: everUnplanned } = useSuspenseQuery(taskQueries.unplanned());
   const { data: deliverables } = useSuspenseQuery(deliverableQueries.list());
+  const { data: settings } = useSuspenseQuery(settingQueries.list());
   const deliverableTitles = new Map(deliverables.map(({ id, title }) => [id, title]));
   const done = tasks.filter((task) => task.doneOn !== null).length;
   const unplanned = everUnplanned.filter(({ doneOn }) => doneOn === null || doneOn === today);
@@ -225,6 +233,7 @@ export function TodayScreen() {
       task,
       task.deliverableId === null ? undefined : deliverableTitles.get(task.deliverableId),
       today,
+      isSettingOn(settings, "show-carry-over-count"),
     ),
     finished: task.doneOn !== null,
     before: (

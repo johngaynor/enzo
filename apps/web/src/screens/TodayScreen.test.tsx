@@ -5,6 +5,7 @@ import {
   type DeliverableWithState,
   type EditTask,
   freezesAt,
+  type OnOff,
   type TaskWithHistory,
 } from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
@@ -56,11 +57,16 @@ async function openToday(
   now?: RenderAppOptions["now"],
   unplanned: TaskWithHistory[] = [],
   deliverables = [longRun],
+  showCount: OnOff = "on",
 ) {
   const app = renderApp({
     path: "/",
     now,
-    answers: { "/api/tasks": taskLists(tasks, unplanned), "/api/deliverables": deliverables },
+    answers: {
+      "/api/tasks": taskLists(tasks, unplanned),
+      "/api/deliverables": deliverables,
+      "/api/settings": [{ name: "show-carry-over-count", value: showCount }],
+    },
   });
   await screen.findByRole("heading", { level: 1, name: "Today" });
   return app;
@@ -155,6 +161,25 @@ describe("the Today screen", () => {
     expect(all("list-row-detail").flatMap((detail) => [...detail.children])).toEqual([]);
   });
 
+  it("leaves out how many times a task has carried over when that is off", async () => {
+    const own = { deliverableId: longRun.id, movedFrom: "2027-01-12", carryOverCount: 2 };
+    await openToday(
+      [
+        task({ id: 1, title: "Run 6 miles", ...own }),
+        task({ id: 2, title: "Call the dentist", carryOverCount: 1 }),
+      ],
+      undefined,
+      [task({ id: 3, title: "Renew the passport", day: null, carryOverCount: 1 })],
+      [longRun],
+      "off",
+    );
+
+    const details = (card: string) =>
+      all("list-row", cardCalled(card)).map((row) => texts("list-row-detail", row));
+    expect(details("Tasks")).toEqual([["Complete a 10-mile run · Moved here from Tue 12 Jan"], []]);
+    expect(details("Unplanned")).toEqual([[]]);
+  });
+
   it("says so when there are no tasks, with a link to the goals", async () => {
     const { server } = await openToday([]);
 
@@ -172,6 +197,7 @@ describe("the Today screen", () => {
     expect(screen.getAllByRole("main")).toHaveLength(1);
     expect(server.requests.map((request) => request.path).sort()).toEqual([
       "/api/deliverables",
+      "/api/settings",
       "/api/tasks",
       "/api/tasks",
     ]);
@@ -497,6 +523,7 @@ describe("adding a task for today", () => {
       answers: {
         "/api/tasks": taskLists([spanish], []),
         "/api/deliverables": [],
+        "/api/settings": [],
         "POST /api/tasks": Response.json(added, { status: 201 }),
         [path]: dailySnapshot("2027-03-10", 1),
       },

@@ -50,7 +50,7 @@ function deliverable(own: OwnDeliverable): DeliverableWithState {
 async function openGoals(goals: GoalWithStatus[], deliverables: DeliverableWithState[] = []) {
   const app = renderApp({
     path: "/goals",
-    answers: { "/api/goals": goals, "/api/deliverables": deliverables },
+    answers: { "/api/goals": goals, "/api/deliverables": deliverables, "/api/settings": [] },
   });
   await screen.findByRole("heading", { level: 1, name: "Goals" });
   return app;

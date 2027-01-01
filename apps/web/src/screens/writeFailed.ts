@@ -1,10 +1,18 @@
 import { UnreachableError } from "../api/http.ts";
 
-/** What couldn't be done, and why: what John `did`, such as "reopened Run 6 miles", and how it `failed`. */
-export function failureLine(error: Error, did: string, failed: string): string {
+/**
+ * What couldn't be done, and why: what John `did`, such as "reopened Run 6 miles", how
+ * it `failed`, and the part of the screen that shows how it is now.
+ */
+export function failureLine(
+  error: Error,
+  did: string,
+  failed: string,
+  shownBy: "list" | "box" = "list",
+): string {
   // This is read once the server is back. What was sent may have reached it, and only its answer been lost.
   return error instanceof UnreachableError
-    ? `The server didn't answer when you ${did}. The list shows whether it was saved.`
+    ? `The server didn't answer when you ${did}. The ${shownBy} shows whether it was saved.`
     : `${failed}. ${error.message}`;
 }
 
