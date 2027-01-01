@@ -1,7 +1,9 @@
 import {
   type Day,
+  dayAfter,
   dayOf,
   type EditTask,
+  isDayOpen,
   type Task,
   type TaskMove,
   type TaskWithHistory,
@@ -54,6 +56,22 @@ export function moveByHand(
     return undefined;
   }
   return { fromDay: task.day, toDay: edit.day, reason: "by_hand", movedAt: now.toISOString() };
+}
+
+/** The task move that a carry-over at `now` adds for each task left unfinished on a day. */
+export function moveByCarryOver(
+  day: Day,
+  now: Date,
+): Pick<TaskMove, "fromDay" | "toDay" | "reason" | "movedAt"> {
+  const movedAt = now.toISOString();
+  return { fromDay: day, toDay: dayAfter(day), reason: "carry_over", movedAt };
+}
+
+/** Refuses to put a task on a day that is frozen at `now`. Unplanned, which is `null`, never is. */
+export function refuseFrozenDay(day: Day | null, now: Date): void {
+  if (day !== null && !isDayOpen(day, now)) {
+    throw new ConflictError("That day is frozen.", "day_frozen");
+  }
 }
 
 /** Refuses a new order for a day unless it has exactly the day's tasks, each of them once. */

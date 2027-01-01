@@ -32,6 +32,7 @@ import {
 import { NotFoundError } from "../domain/errors.ts";
 import { dayAchieved } from "../domain/goals.ts";
 import { withHistory } from "../domain/tasks.ts";
+import { runCarryOver } from "../jobs/carryOver.ts";
 
 export type DeliverableRouteOptions = {
   db: Db;
@@ -82,7 +83,8 @@ function updateGoalAchieved(tx: Queryable, goalId: number, now: Date): void {
  * it, reopen it and delete it. A deliverable is always given with its state, and
  * one that is answered alone also has its due date changes and its tasks.
  * Creating, finishing, reopening and deleting one also save whether its goal is
- * achieved, and moving one does so for both goals.
+ * achieved, and moving one does so for both goals. A route that gives a saved
+ * one's tasks first carries over those that are due.
  */
 export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> = async (
   app,
@@ -121,9 +123,11 @@ export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> =
     },
   );
 
-  app.get("/:id", { schema: oneDeliverable }, async (request) =>
-    readDeliverable(db, request.params.id, now()),
-  );
+  app.get("/:id", { schema: oneDeliverable }, async (request) => {
+    const moment = now();
+    runCarryOver(db, moment);
+    return readDeliverable(db, request.params.id, moment);
+  });
 
   app.patch(
     "/:id",
@@ -131,6 +135,7 @@ export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> =
     async (request) => {
       const moment = now();
       const edit = request.body;
+      runCarryOver(db, moment);
       return inTransaction(db, (tx) => {
         const { deliverable } = deliverableOrRefuse(tx, request.params.id);
         const goalId =
@@ -152,6 +157,7 @@ export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> =
 
   app.post("/:id/finish", { schema: oneDeliverable }, async (request) => {
     const moment = now();
+    runCarryOver(db, moment);
     return inTransaction(db, (tx) => {
       const { deliverable } = deliverableOrRefuse(tx, request.params.id);
       saveDeliverableFinishedOn(tx, deliverable.id, dayFinished(deliverable, moment));
@@ -162,6 +168,7 @@ export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> =
 
   app.post("/:id/reopen", { schema: oneDeliverable }, async (request) => {
     const moment = now();
+    runCarryOver(db, moment);
     return inTransaction(db, (tx) => {
       const { deliverable } = deliverableOrRefuse(tx, request.params.id);
       saveDeliverableFinishedOn(tx, deliverable.id, null);

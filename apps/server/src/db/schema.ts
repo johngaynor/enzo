@@ -36,8 +36,8 @@ const moment = customType<{ data: string; driverData: number }>({
 
 /**
  * Small facts the server keeps about itself, one row per name. A job records
- * here how far it has got, such as the last day it carried over, so that it
- * can catch up after the Mac Studio was off.
+ * here how far it has got when nothing else in the data says so, so that it can
+ * catch up after the Mac Studio was off.
  */
 export const appMeta = sqliteTable("app_meta", {
   key: text("key").primaryKey(),

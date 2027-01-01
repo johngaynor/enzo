@@ -189,6 +189,17 @@ Shows a record that freezes, such as a snapshot, and says whether it can still c
 - **`FrozenMark` stands alone** in a card's `caption` where the card isn't the record itself, as for yesterday.
 - The mark is words with an icon, never colour alone. It is not a control.
 
+### Day bars
+
+Compares the days of a week, each as a bar of what was done out of what was planned. For one set, such as the deliverables of a goal, use a progress bar.
+
+- **`label`** says what is counted, such as "Tasks done out of tasks planned". Only a screen reader hears it, followed by every day's numbers.
+- **Days are text** in the form `2027-01-04`, in the order they are shown.
+- **`today`** comes from the screen, and is left out for a week that is over.
+- **`size="small"`** is for a side column, such as "This week" on Today. It shows no counts, so the week's total stands in words beside it.
+- **A day with nothing planned or done has no bar,** and its count is an en dash. When more was done than planned the bar is full, and the count gives the real numbers: "7/5".
+- **It is data, so it is ink.** Only today's mark is red, a `needle` line under its bar.
+
 ### Figure
 
 Shows a count large over its label, such as "14 of 24" over "Tasks done".

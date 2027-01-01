@@ -1,7 +1,13 @@
 import type { EditTask, TaskMove } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
 import { ConflictError } from "./errors.ts";
-import { dayCompleted, moveByHand, refuseChangedDay, withHistory } from "./tasks.ts";
+import {
+  dayCompleted,
+  moveByHand,
+  refuseChangedDay,
+  refuseFrozenDay,
+  withHistory,
+} from "./tasks.ts";
 
 const TASK = {
   id: 1,
@@ -98,6 +104,23 @@ describe("moveByHand", () => {
     ["no move when no day is sent", TASK.day, { title: "Run 6 km" }, undefined],
   ])("gives %s", (_what, day, edit, move) => {
     expect(moveByHand({ day }, edit, now)).toEqual(move);
+  });
+});
+
+describe("refuseFrozenDay", () => {
+  const noon = new Date(2027, 2, 11, 12, 0);
+
+  it.each([
+    ["yesterday just before noon", "2027-03-10", new Date(2027, 2, 11, 11, 59, 59, 999)],
+    ["no day", null, noon],
+  ])("allows %s", (_what, day, now) => {
+    expect(() => refuseFrozenDay(day, now)).not.toThrow();
+  });
+
+  it("refuses yesterday from noon", () => {
+    expect(() => refuseFrozenDay("2027-03-10", noon)).toThrow(
+      new ConflictError("That day is frozen.", "day_frozen"),
+    );
   });
 });
 

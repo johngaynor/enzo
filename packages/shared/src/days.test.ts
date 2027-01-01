@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayOf, freezesAt, isDayOpen } from "./days.ts";
+import { dayAfter, dayOf, freezesAt, isDayOpen } from "./days.ts";
 
 describe("a day stays open until noon the next day", () => {
   it("is open during the day itself", () => {
@@ -22,6 +22,18 @@ describe("a day stays open until noon the next day", () => {
 describe("dayOf", () => {
   it("gives the local day of a moment", () => {
     expect(dayOf(new Date(2027, 0, 5, 0, 0, 1))).toBe("2027-01-05");
+  });
+});
+
+describe("dayAfter", () => {
+  it.each([
+    ["the end of a month", "2027-03-31", "2027-04-01"],
+    ["the end of a year", "2027-12-31", "2028-01-01"],
+    ["February 28 in a leap year", "2028-02-28", "2028-02-29"],
+    ["February 29", "2028-02-29", "2028-03-01"],
+    ["a year below 100", "0099-12-31", "0100-01-01"],
+  ])("gives the next day after %s", (_what, day, next) => {
+    expect(dayAfter(day)).toBe(next);
   });
 });
 

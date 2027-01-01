@@ -267,11 +267,11 @@ describe("PATCH /api/tasks/:id", () => {
 
 describe("POST /api/tasks/:id/complete and /api/tasks/:id/reopen", () => {
   it.each([
-    ["the day before", "2027-03-09"],
-    ["the day itself", DAY],
-    ["the day after", OTHER_DAY],
-    ["no day", null],
-  ])("completes and reopens a task planned for %s", async (_what, day) => {
+    ["the day before", "2027-03-09", DAY, OTHER_DAY],
+    ["the day itself", DAY, DAY, OTHER_DAY],
+    ["the day after", OTHER_DAY, OTHER_DAY, OTHER_DAY],
+    ["no day", null, null, null],
+  ])("completes and reopens a task planned for %s", async (_what, day, completedOn, reopenedOn) => {
     let now = new Date(2027, 2, 10, 23, 59, 59);
     const { app, db } = await buildTestApp({ now: () => now });
     const title = "Run 5 km";
@@ -289,8 +289,18 @@ describe("POST /api/tasks/:id/complete and /api/tasks/:id/reopen", () => {
         { ...move, fromDay: "2027-03-06", reason: "by_hand" },
       ])
       .run();
-    const [task, other] = db.select().from(tasks).all();
+    const [saved, other] = db.select().from(tasks).all();
+    let task = saved;
     const moves = db.select().from(taskMoves).all();
+
+    /** Expects the task on `toDay` from here on, carried over at `now` if that is another day. */
+    function expectCarriedTo(toDay: string | null) {
+      if (task && toDay !== task.day) {
+        const carried = { fromDay: task.day, toDay, reason: "carry_over" as const };
+        moves.push({ ...carried, id: moves.length + 1, taskId: 1, movedAt: now.toISOString() });
+        task = { ...task, day: toDay, position: 0 };
+      }
+    }
 
     async function expectDoneOn(action: "complete" | "reopen", doneOn: string | null) {
       const response = await app.inject({ method: "POST", url: `/api/tasks/1/${action}` });
@@ -298,20 +308,105 @@ describe("POST /api/tasks/:id/complete and /api/tasks/:id/reopen", () => {
       expect(response.json()).toEqual({
         ...task,
         doneOn,
-        carryOverCount: 1,
+        carryOverCount: moves.length - 1,
         movedFrom: "2027-03-06",
       });
       expect(db.select().from(tasks).all()).toEqual([{ ...task, doneOn }, other]);
       expect(db.select().from(taskMoves).all()).toEqual(moves);
     }
 
+    expectCarriedTo(completedOn);
     await expectDoneOn("complete", "2027-03-10");
     now = new Date(2027, 2, 11, 9, 0);
     await expectDoneOn("complete", "2027-03-10");
+    expectCarriedTo(reopenedOn);
     await expectDoneOn("reopen", null);
     await expectDoneOn("reopen", null);
     await app.close();
   });
+});
+
+describe("an unfinished task from a past day", () => {
+  const TODAY = "2027-03-13";
+  const title = "Run 5 km";
+  const CARRIED = { id: 1, day: TODAY, doneOn: null, carryOverCount: 3 };
+  const one = (fields: object) => expect.objectContaining(fields);
+
+  it.each([
+    ["creating another", "POST", "", { title, day: TODAY }, null, one({ id: 2, position: 1 })],
+    ["the day's list", "GET", `?day=${TODAY}`, undefined, null, [one(CARRIED)]],
+    ["the deliverable's list", "GET", "?deliverableId=1", undefined, null, [one(CARRIED)]],
+    ["a reorder", "POST", "/reorder", { day: TODAY, taskIds: [1] }, null, [one(CARRIED)]],
+    ["an edit", "PATCH", "/1", { title: "Run 6 km" }, null, one(CARRIED)],
+    ["completing it", "POST", "/1/complete", undefined, null, one({ ...CARRIED, doneOn: TODAY })],
+    ["reopening it", "POST", "/1/reopen", undefined, DAY, one(CARRIED)],
+  ] as const)(
+    "is carried over first, with no job run: %s",
+    async (_what, method, rest, payload, doneOn, answer) => {
+      const { app, db } = await buildTestApp({ now: () => new Date(2027, 2, 13, 9, 0) });
+      addRace(db);
+      db.insert(tasks).values({ title, day: DAY, position: 0, deliverableId: 1, doneOn }).run();
+      const response = await app.inject({ method, url: `/api/tasks${rest}`, payload });
+
+      expect(response.json()).toEqual(answer);
+      await app.close();
+    },
+  );
+});
+
+describe("putting a task on yesterday", () => {
+  // Task 1 is on today, March 11, and task 2 was left unfinished yesterday.
+  const SAVED = [
+    { id: 1, title: "Run 5 km", day: OTHER_DAY, position: 0 },
+    { id: 2, title: "Stretch", day: DAY, position: 0 },
+  ];
+  const payload = { title: "Run 6 km", day: DAY };
+  const WRITES = [
+    ["creating one", "POST", "", 201, { id: 3, movedFrom: null }],
+    ["moving one", "PATCH", "/1", 200, { id: 1, movedFrom: OTHER_DAY }],
+  ] as const;
+
+  it.each(WRITES)(
+    "is answered before noon with the task carried over: %s",
+    async (_what, method, rest, status, fields) => {
+      const { app, db } = await buildTestApp({ now: () => new Date(2027, 2, 11, 11, 59) });
+      db.insert(tasks).values(SAVED).run();
+      const response = await app.inject({ method, url: `/api/tasks${rest}`, payload });
+
+      expect(response.statusCode).toBe(status);
+      expect(response.json()).toEqual({
+        ...fields,
+        title: "Run 6 km",
+        day: OTHER_DAY,
+        deliverableId: null,
+        doneOn: null,
+        position: 2,
+        carryOverCount: 1,
+      });
+      await app.close();
+    },
+  );
+
+  it.each(WRITES)(
+    "is refused after noon, and keeps what was carried over: %s",
+    async (_what, method, rest) => {
+      const { app, db } = await buildTestApp({ now: () => new Date(2027, 2, 11, 12, 1) });
+      db.insert(tasks).values(SAVED).run();
+      const [today, yesterday] = db.select().from(tasks).all();
+      const response = await app.inject({ method, url: `/api/tasks${rest}`, payload });
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toEqual({ error: "That day is frozen.", code: "day_frozen" });
+      expect(db.select().from(tasks).all()).toEqual([
+        today,
+        { ...yesterday, day: OTHER_DAY, position: 1 },
+      ]);
+      expect(db.select().from(taskMoves).all()).toEqual([
+        expect.objectContaining({ taskId: 2, fromDay: DAY, reason: "carry_over" }),
+      ]);
+      await app.close();
+    },
+  );
 });
 
 describe("a missing row", () => {

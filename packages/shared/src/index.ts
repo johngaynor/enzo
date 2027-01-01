@@ -12,7 +12,7 @@ export {
   TitleInputSchema,
 } from "./api.ts";
 export { type LastBackup, LastBackupSchema } from "./backups.ts";
-export { type Day, dayOf, freezesAt, isDay, isDayOpen } from "./days.ts";
+export { type Day, dayAfter, dayOf, freezesAt, isDay, isDayOpen } from "./days.ts";
 export {
   type Deliverable,
   type DeliverableDateChange,
