@@ -270,6 +270,16 @@ Shows a few facts to read, such as the tasks done on a day, each a name with a m
 - **`empty`** stands in place of the list when there are no facts. It is an en dash and what there is none of, with no full stop: "– No tasks done".
 - **Several lists of one record go in a `FactColumns`.** It sets them side by side where each has at least 280px, and in one column otherwise, as on the phone.
 
+### Count list
+
+Shows a few counts to read, one under the other, such as how yesterday stands so far. Each is a muted label with its count at the right.
+
+- **Use it in a `CardBody` of a narrow card,** such as one in the side column. For the counts of a record side by side, use figures. For things with names, such as the tasks done, use a fact list.
+- **It brings no heading.** The card's `title` says what the counts are of.
+- **A `label`** says what is counted, in sentence case, such as "Carried over to Thu 14 Jan". No two in a list are the same.
+- **A `count`** is a number. The list writes 0 as an en dash itself.
+- **`caption`** is one small, muted sentence under the counts that says something about them all, such as "Freezes Thu 14 Jan, 12:00." Leave it out when there is nothing to say.
+
 ### Text field
 
 Asks for one line of text, such as the title of a task.
