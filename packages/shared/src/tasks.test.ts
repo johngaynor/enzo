@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EditTaskSchema, NewTaskSchema } from "./tasks.ts";
+import { EditTaskSchema, NewTaskSchema, ReorderTasksSchema } from "./tasks.ts";
 
 const TASK = { title: "Run 5 km", day: "2027-03-10", deliverableId: 1 };
 
@@ -40,5 +40,27 @@ describe("EditTaskSchema", () => {
   ])("refuses %s", (_what, input, field) => {
     const result = EditTaskSchema.safeParse(input);
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([[field]]);
+  });
+});
+
+describe("ReorderTasksSchema", () => {
+  const ORDER = { day: "2027-03-10", taskIds: [3, 1, 2] };
+
+  it.each([
+    ["a day and its tasks", ORDER],
+    ["an empty list", { ...ORDER, taskIds: [] }],
+  ])("accepts %s", (_what, input) => {
+    expect(ReorderTasksSchema.parse(input)).toStrictEqual(input);
+  });
+
+  it.each([
+    ["no day", { taskIds: ORDER.taskIds }, ["day"]],
+    ["a day that isn't real", { ...ORDER, day: "2027-02-31" }, ["day"]],
+    ["no list", { day: ORDER.day }, ["taskIds"]],
+    ["id 0", { ...ORDER, taskIds: [3, 0] }, ["taskIds", 1]],
+    ["the same id twice", { ...ORDER, taskIds: [3, 1, 3] }, ["taskIds"]],
+  ])("refuses %s", (_what, input, path) => {
+    const result = ReorderTasksSchema.safeParse(input);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([path]);
   });
 });

@@ -1,4 +1,5 @@
 import type { Task, TaskMove, TaskWithHistory } from "@enzo/shared";
+import { ConflictError } from "./errors.ts";
 
 /** Whether `move` was made after `other`. Of two at the same moment, the one with the higher id was. */
 function isNewer(move: TaskMove, other: TaskMove): boolean {
@@ -21,4 +22,15 @@ export function withHistory(task: Task, moves: TaskMove[]): TaskWithHistory {
     }
   }
   return { ...task, carryOverCount, movedFrom: lastLeft?.fromDay ?? null };
+}
+
+/** Refuses a new order for a day unless it has exactly the day's tasks, each of them once. */
+export function refuseChangedDay(tasks: Pick<Task, "id">[], taskIds: number[]): void {
+  const sent = new Set(taskIds);
+  if (taskIds.length !== tasks.length || !tasks.every((task) => sent.has(task.id))) {
+    throw new ConflictError(
+      "The tasks of that day have changed. Load them again.",
+      "day_tasks_changed",
+    );
+  }
 }

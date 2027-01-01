@@ -47,9 +47,9 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs, menus and navigation items, `rounded-sm` for checkboxes, badges and chart bars, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-lg` for buttons, inputs, menus, toasts and navigation items, `rounded-sm` for checkboxes, badges and chart bars, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
 - `rounded-md` is for a choice inside Tabs or a select's list. `shadow-ring` is the thin edge of the picked one in Tabs.
-- Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`.
+- Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`.
 
 ## Components
 
@@ -237,3 +237,15 @@ Asks for what a screen needs to add or edit something, without leaving the page.
 - **The screen closes it:** when `onOpenChange` gives `false`, on "Cancel", and after a submit that worked. A submit that fails leaves it open, with the `error` on its field.
 - **A press outside doesn't close it,** so that typed text isn't lost. Escape does.
 - **The body is one column** of fields. It scrolls when it is taller than the window, and the title and actions stay in view.
+
+### Toast
+
+Reports what the app just did, at the bottom of the window, and then goes by itself.
+
+- **It states a fact and never praises or nudges:** "Spanish lesson 14 moved to Fri 15 Jan.", not "Nice work!" or "Time to plan Friday".
+- **`text`** is one short sentence with a full stop. A long one wraps.
+- **`action`** is one button at most, which undoes what the toast reports. Its label is a verb with its object, such as "Undo move".
+- **Nothing may be only there,** since it is gone after 5 seconds, or 10 with an action. The time stands still while the pointer or the focus is on it. What it reports also shows on the screen, and what it undoes can be undone elsewhere.
+- **One shows at a time.** A new one takes the place of the one before.
+- **A failure isn't a toast.** It shows where it happened, such as the `error` of a text field.
+- **One `ToastProvider`** goes around the whole app. `useToast()` inside it gives the function that shows a toast.
