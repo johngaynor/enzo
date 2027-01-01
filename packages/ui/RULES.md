@@ -224,6 +224,16 @@ Shows how many of a set are finished, such as the deliverables of a goal.
 - **It is data, so it is ink,** and takes no state colour. A status beside it says whether the goal is on pace.
 - Over the total the bar stays full, and the count still gives the real numbers: "7 of 5".
 
+### Level meter
+
+Shows a rating of 1 to 5 at a glance in a row, as five small marks with the first ones filled. For how many of a set are finished, use a progress bar.
+
+- **The number always shows as text beside it,** which the screen brings, since the marks alone are hard to count.
+- **`label`** says what is rated, such as "Stress". Only a screen reader hears it, followed by "3 of 5".
+- **`level`** is a whole number from 1 to 5. Something that isn't rated has no meter.
+- **It is data, so it is ink,** the same at every level. No level has a good or bad colour.
+- It only shows a rating. It is not a control.
+
 ### Frozen record
 
 Shows a record that freezes, such as a snapshot, and says whether it can still change. Once it is frozen it sits on `surface-frozen`, and until then on `card`.
