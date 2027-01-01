@@ -161,6 +161,7 @@ export function DeliverableDialog({
       />
       <TextArea
         label="Notes (optional)"
+        rows={2}
         value={draft.notes}
         onChange={(event) => change({ notes: event.target.value })}
         disabled={pending}
