@@ -1,0 +1,77 @@
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { readConfig } from "./config.ts";
+
+const home = join("/", "made-up", "home");
+
+describe("readConfig", () => {
+  it("listens on this computer only and keeps its data outside the repo by default", () => {
+    const config = readConfig({}, home);
+
+    expect(config.host).toBe("127.0.0.1");
+    expect(config.port).toBe(4317);
+    expect(config.databasePath).toBe(join(home, ".enzo", "enzo.db"));
+    expect(config.allowedHosts).toEqual(["localhost", "127.0.0.1", "[::1]"]);
+  });
+
+  it("treats an empty setting as not set", () => {
+    const config = readConfig({ ENZO_HOST: "", ENZO_PORT: " ", ENZO_DATA_DIR: "" }, home);
+
+    expect(config.host).toBe("127.0.0.1");
+    expect(config.port).toBe(4317);
+    expect(config.databasePath).toBe(join(home, ".enzo", "enzo.db"));
+  });
+
+  it("adds the listening address and the extra names to the allowed hosts", () => {
+    const config = readConfig(
+      {
+        ENZO_HOST: "100.64.0.7",
+        ENZO_PORT: "8080",
+        ENZO_DATA_DIR: join("/", "made-up", "data"),
+        ENZO_ALLOWED_HOSTS: "Studio.Example-Net.ts.net, studio",
+      },
+      home,
+    );
+
+    expect(config.port).toBe(8080);
+    expect(config.databasePath).toBe(join("/", "made-up", "data", "enzo.db"));
+    expect(config.allowedHosts).toEqual([
+      "localhost",
+      "127.0.0.1",
+      "[::1]",
+      "100.64.0.7",
+      "studio.example-net.ts.net",
+      "studio",
+    ]);
+  });
+
+  it("puts brackets round an IPv6 address, as a Host header has them", () => {
+    const config = readConfig({ ENZO_HOST: "fd7a:115c:a1e0::7" }, home);
+
+    expect(config.host).toBe("fd7a:115c:a1e0::7");
+    expect(config.allowedHosts).toContain("[fd7a:115c:a1e0::7]");
+  });
+
+  it("refuses to listen on every address", () => {
+    expect(() => readConfig({ ENZO_HOST: "0.0.0.0" }, home)).toThrow(/ENZO_HOST/);
+    expect(() => readConfig({ ENZO_HOST: "::" }, home)).toThrow(/ENZO_HOST/);
+  });
+
+  it("stops with a message that names the bad setting", () => {
+    const bad: Array<[string, string]> = [
+      ["ENZO_PORT", "seventy"],
+      ["ENZO_PORT", "70000"],
+      ["ENZO_PORT", "0x50"],
+      ["ENZO_PORT", "1e3"],
+      ["ENZO_LOG_LEVEL", "loud"],
+      ["ENZO_DATA_DIR", "data"],
+      ["ENZO_DATA_DIR", "~/.enzo"],
+      ["ENZO_ALLOWED_HOSTS", "studio:4317"],
+      ["ENZO_ALLOWED_HOSTS", "http://studio.example"],
+      ["ENZO_HOST", "studio.example:4317"],
+    ];
+    for (const [name, value] of bad) {
+      expect(() => readConfig({ [name]: value }, home), `${name}=${value}`).toThrow(name);
+    }
+  });
+});

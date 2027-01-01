@@ -1,0 +1,27 @@
+import type { FastifyInstance } from "fastify";
+import { type AppOptions, buildApp } from "./app.ts";
+import { runMigrations } from "./db/migrate.ts";
+import { type Db, openDatabase } from "./db/open.ts";
+
+/** A throwaway database in memory, with the real migrations applied. For tests. */
+export function openTestDatabase(): Db {
+  const db = openDatabase(":memory:");
+  runMigrations(db);
+  return db;
+}
+
+/** The time in a test that doesn't pass its own: 9 in the morning on March 10, 2027. */
+export const TEST_NOW = new Date(2027, 2, 10, 9, 0);
+
+/**
+ * The real app on a throwaway database, with a clock that stands still at
+ * TEST_NOW unless the test passes its own. For tests. Close the app at the
+ * end of the test, which closes the database too.
+ */
+export async function buildTestApp(
+  options: Partial<AppOptions> = {},
+): Promise<{ app: FastifyInstance; db: Db }> {
+  const db = options.db ?? openTestDatabase();
+  const app = await buildApp({ now: () => TEST_NOW, ...options, db });
+  return { app, db };
+}
