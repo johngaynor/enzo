@@ -11,6 +11,8 @@ export const KEPT_SETTINGS = [
   "ENZO_ALLOWED_HOSTS",
   "ENZO_BACKUP_DIR",
   "ENZO_LOG_LEVEL",
+  "ENZO_ANTHROPIC_KEY_FILE",
+  "ENZO_ANTHROPIC_MODEL",
 ] as const;
 
 export type AgentFileOptions = {

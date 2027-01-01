@@ -1,13 +1,16 @@
-import { DaySchema, WorkSessionSchema } from "@enzo/shared";
+import { DaySchema, IdSchema, WorkSessionSchema } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { type Db, inTransaction } from "../db/open.ts";
 import {
   addWorkSession,
+  deleteWorkSession,
   findRunningWorkSession,
+  findWorkSession,
   listWorkSessions,
   saveWorkSessionEndedAt,
 } from "../db/workSessions.ts";
+import { NotFoundError } from "../domain/errors.ts";
 import {
   momentEnded,
   refuseSecondClockIn,
@@ -22,9 +25,10 @@ export type WorkSessionRouteOptions = {
 
 /**
  * /api/work-sessions: clock in, which starts a session, clock out, which ends
- * the running one, and list the sessions that touch a day, each with its real
- * start and end. No route catches up on what is due first, since sessions are
- * part of neither carry-over nor any snapshot.
+ * the running one, list the sessions that touch a day, each with its real start
+ * and end, and delete one, finished or running, also on a day that is frozen. No
+ * route catches up on what is due first, since sessions are part of neither
+ * carry-over nor any snapshot.
  */
 export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> = async (
   app,
@@ -65,6 +69,26 @@ export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> =
       const moment = now();
       const { day } = request.query;
       return listWorkSessions(db).filter((session) => touchesDay(session, day, moment));
+    },
+  );
+
+  app.delete(
+    "/:id",
+    {
+      schema: {
+        params: z.object({ id: z.coerce.number().pipe(IdSchema) }),
+        response: { 204: z.undefined() },
+      },
+    },
+    async (request, reply) => {
+      inTransaction(db, (tx) => {
+        const session = findWorkSession(tx, request.params.id);
+        if (!session) {
+          throw new NotFoundError("There is no work session with that number.");
+        }
+        deleteWorkSession(tx, session.id);
+      });
+      reply.code(204);
     },
   );
 };
