@@ -1,4 +1,4 @@
-import { Ellipsis, GripVertical } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { useState } from "react";
 import type { GalleryEntry } from "../../gallery/entry.ts";
 import { Button } from "../button/Button.tsx";
@@ -16,14 +16,7 @@ function TaskRow({ title, detail, finished }: { title: string; detail: string; f
       title={title}
       detail={detail}
       finished={checked}
-      before={
-        <>
-          <Button variant="ghost" size="icon" aria-label={`Move ${title}`}>
-            <GripVertical />
-          </Button>
-          <Checkbox label={title} checked={checked} onCheckedChange={setChecked} />
-        </>
-      }
+      before={<Checkbox label={title} checked={checked} onCheckedChange={setChecked} />}
       after={
         <Button variant="ghost" size="icon" aria-label={`Open the menu for ${title}`}>
           <Ellipsis />
