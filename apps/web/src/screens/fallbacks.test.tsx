@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { renderApp } from "../test/renderApp.tsx";
@@ -11,6 +11,7 @@ describe("the screens that stand in for another", () => {
       answer: () => new Promise(() => {}),
       titles: [],
       text: "Loading…",
+      waits: ["Loading"],
     },
     {
       name: "error",
@@ -18,6 +19,7 @@ describe("the screens that stand in for another", () => {
       answer: Response.json({ error: "Broken", code: "internal" }, { status: 500 }),
       titles: ["Something went wrong"],
       text: "Broken",
+      waits: [],
     },
     {
       name: "not found",
@@ -25,6 +27,7 @@ describe("the screens that stand in for another", () => {
       answer: [],
       titles: ["Not found"],
       text: "Nothing lives at this address.",
+      waits: [],
     },
   ])("shows the $name screen in Enzo's look, inside the navigation", async (row) => {
     renderApp({
@@ -37,7 +40,13 @@ describe("the screens that stand in for another", () => {
       row.titles,
     );
     expect(text.closest('[data-slot="card"] > [data-slot="empty-state"]')).not.toBeNull();
-    expect(screen.getByRole("main").contains(text)).toBe(true);
+    const main = screen.getByRole("main");
+    expect(main.contains(text)).toBe(true);
+    expect(
+      within(main)
+        .queryAllByRole("progressbar")
+        .map((wait) => wait.getAttribute("aria-label")),
+    ).toEqual(row.waits);
     const rail = document.querySelector('[data-slot="page-layout-rail"]');
     expect(rail).not.toBeNull();
     expect(rail?.closest("[hidden]")).toBeNull();
