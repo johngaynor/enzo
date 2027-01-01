@@ -262,6 +262,17 @@
   --text-ui: var(--ui-text);
   --text-ui--line-height: var(--ui-leading);
 
+  /* Figures, the same in both densities: a record's headline, 56px and 44px on a phone, and 26px for one of several. */
+  --text-display: 3.5rem;
+  --text-display--line-height: 3.5rem;
+  --text-display--letter-spacing: -0.03em;
+  --text-display-sm: 2.75rem;
+  --text-display-sm--line-height: 3rem;
+  --text-display-sm--letter-spacing: -0.03em;
+  --text-figure: 1.625rem;
+  --text-figure--line-height: 1.875rem;
+  --text-figure--letter-spacing: -0.02em;
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
