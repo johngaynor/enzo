@@ -21,7 +21,9 @@ describe("FullPageMessage", () => {
       html.match(
         /^<main\b[^>]*class="([^"]*)"[^>]*><span class="([^"]*)">Enzo<\/span><div class="([^"]*)">(.*)<\/div><\/main>$/,
       ) ?? [];
-    expect(page?.split(" ")).toEqual(expect.arrayContaining(["min-h-dvh", "flex", "flex-col"]));
+    expect(page?.split(" ")).toEqual(
+      expect.arrayContaining(["min-h-dvh", "flex", "flex-col", "gap-5", "md:gap-6"]),
+    );
     expect(brand?.split(" ")).toEqual(expect.arrayContaining(["text-lg", "font-semibold"]));
     expect(block?.split(" ")).toEqual(
       expect.arrayContaining(["flex-1", "items-center", "justify-center", "text-center"]),
