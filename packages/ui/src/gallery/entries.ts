@@ -22,11 +22,13 @@ import { selectGallery } from "../components/select/Select.gallery.tsx";
 import { settingRowGallery } from "../components/setting-row/SettingRow.gallery.tsx";
 import { sortableListGallery } from "../components/sortable-list/SortableList.gallery.tsx";
 import { statusLabelGallery } from "../components/status-label/StatusLabel.gallery.tsx";
+import { stepperGallery } from "../components/stepper/Stepper.gallery.tsx";
 import { tabsGallery } from "../components/tabs/Tabs.gallery.tsx";
 import { textAreaGallery } from "../components/text-area/TextArea.gallery.tsx";
 import { textFieldGallery } from "../components/text-field/TextField.gallery.tsx";
 import { timelineGallery } from "../components/timeline/Timeline.gallery.tsx";
 import { toastGallery } from "../components/toast/Toast.gallery.tsx";
+import { toolbarGallery } from "../components/toolbar/Toolbar.gallery.tsx";
 import type { GalleryEntry } from "./entry.ts";
 
 /** Every component's gallery entry, in the order the gallery shows them. Add new ones here. */
@@ -57,6 +59,8 @@ export const entries: GalleryEntry[] = [
   errorMessageGallery,
   menuGallery,
   tabsGallery,
+  stepperGallery,
+  toolbarGallery,
   dialogGallery,
   confirmationGallery,
   toastGallery,

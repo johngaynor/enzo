@@ -1,5 +1,6 @@
 import { type DailySnapshot, type DailySnapshotContent, type Day, freezesAt } from "@enzo/shared";
 import { act, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp, type StubRequest } from "../test/renderApp.tsx";
 
@@ -101,6 +102,21 @@ const nothingFinished = {
 };
 
 const titles = () => texts(document.querySelectorAll("h1"));
+
+const BEFORE = "Show the day before";
+const AFTER = "Show the day after";
+
+/** The day that stands between the two day buttons. */
+const steppedTo = () => document.querySelector('[data-slot="stepper"]')?.textContent;
+
+/** The labels of the tabs that are picked. */
+const pickedTabs = () => texts(document.querySelectorAll('[aria-pressed="true"]'));
+
+const kinds = [
+  { kind: "weekly", tab: "Weekly" },
+  { kind: "monthly", tab: "Monthly" },
+  { kind: "quarterly", tab: "Quarterly" },
+];
 
 afterEach(() => {
   vi.useRealTimers();
@@ -214,6 +230,8 @@ describe("the Snapshots screen", () => {
     "/snapshots?period=abc",
     "/snapshots?period=2027-02-30",
     "/snapshots?period=",
+    "/snapshots?kind=abc",
+    "/snapshots?kind=",
   ])("shows the current day so far at %s", async (path) => {
     const { server } = renderApp({
       path,
@@ -223,6 +241,7 @@ describe("the Snapshots screen", () => {
 
     const record = await readRecord();
     expect(titles()).toEqual(["Snapshots"]);
+    expect(pickedTabs()).toEqual(["Daily"]);
     expect(record.article.classList).toContain("bg-card");
     expect(record.article.classList).not.toContain("bg-surface-frozen");
     expect(record.headline).toEqual(["Daily snapshot · Wed 10 Mar", "1 of 2", "tasks done"]);
@@ -243,6 +262,115 @@ describe("the Snapshots screen", () => {
     expect(new Set(server.requests.map((request) => request.path))).toEqual(
       new Set([pathOf("2027-03-10")]),
     );
+  });
+
+  it("steps a day at a time, over a day with no snapshot, and keeps the day in the address", async () => {
+    const answers = {
+      [pathOf("2027-01-12")]: snapshot("2027-01-12", true, january),
+      [pathOf("2027-01-10")]: snapshot("2027-01-10", true),
+    };
+    const { router, unmount } = renderApp({ path: "/snapshots?period=2027-01-12", answers });
+    const expectDay = async (period: Day, name: string, sentence: string) => {
+      await screen.findByText(sentence);
+      expect(steppedTo()).toBe(name);
+      expect(router.state.location.search).toMatchObject({ period });
+    };
+    const step = async (label: string) =>
+      userEvent.click(await screen.findByRole("link", { name: label }));
+
+    await expectDay("2027-01-12", "Tue 12 Jan", "Daily snapshot · Tue 12 Jan");
+    await step(BEFORE);
+    await expectDay("2027-01-11", "Mon 11 Jan", "No snapshot of Mon 11 Jan.");
+    await step(BEFORE);
+    await expectDay("2027-01-10", "Sun 10 Jan", "Daily snapshot · Sun 10 Jan");
+    const { href } = router.state.location;
+    await step(AFTER);
+    await expectDay("2027-01-11", "Mon 11 Jan", "No snapshot of Mon 11 Jan.");
+    await step(AFTER);
+    await expectDay("2027-01-12", "Tue 12 Jan", "Daily snapshot · Tue 12 Jan");
+
+    unmount();
+    renderApp({ path: href, answers });
+    await screen.findByText("Daily snapshot · Sun 10 Jan");
+    expect(steppedTo()).toBe("Sun 10 Jan");
+  });
+
+  it("steps back from the current day when the address names no day", async () => {
+    const { router } = renderApp({ path: "/snapshots" });
+
+    await userEvent.click(await screen.findByRole("link", { name: BEFORE }));
+
+    await screen.findByText("No snapshot of Tue 9 Mar.");
+    expect(router.state.location.search).toMatchObject({ period: "2027-03-09" });
+  });
+
+  it.each([
+    { day: "the current day", path: "/snapshots", canStep: false },
+    { day: "the current day by name", path: "/snapshots?period=2027-03-10", canStep: false },
+    { day: "a later day", path: "/snapshots?period=2027-03-11", canStep: false },
+    { day: "the day before", path: "/snapshots?period=2027-03-09", canStep: true },
+  ])("lets John step to the day after from $day: $canStep", async ({ path, canStep }) => {
+    renderApp({ path });
+    await screen.findByText(/^No snapshot of/);
+
+    expect(screen.queryAllByRole("link", { name: AFTER })).toHaveLength(canStep ? 1 : 0);
+    const buttons = screen.queryAllByRole<HTMLButtonElement>("button", { name: AFTER });
+    expect(buttons.map((button) => button.disabled)).toEqual(canStep ? [] : [true]);
+  });
+
+  it("stops at the current day, and lets John step on within a minute of midnight", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let clock = new Date(2027, 2, 10, 23, 59);
+    renderApp({ path: "/snapshots?period=2027-03-09", now: () => clock });
+    await userEvent.click(await screen.findByRole("link", { name: AFTER }));
+    await screen.findByText("No snapshot of Wed 10 Mar.");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: AFTER }).disabled).toBe(true);
+
+    clock = new Date(2027, 2, 11, 0, 0);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+    await screen.findByRole("link", { name: AFTER });
+    expect(steppedTo()).toBe("Wed 10 Mar");
+  });
+
+  it.each(kinds)("keeps $kind in the address, and the day for the way back", async (row) => {
+    const { kind, tab } = row;
+    const answers = { [pathOf("2027-01-12")]: snapshot("2027-01-12", true, january) };
+    const first = renderApp({ path: "/snapshots?period=2027-01-12", answers });
+    await screen.findByRole("article");
+
+    await userEvent.click(screen.getByRole("button", { name: tab }));
+
+    await screen.findByText(`No ${kind} snapshots yet.`);
+    expect(pickedTabs()).toEqual([tab]);
+    expect(first.router.state.location.search).toEqual({ kind, period: "2027-01-12" });
+
+    first.unmount();
+    const { router } = renderApp({ path: first.router.state.location.href, answers });
+    await screen.findByText(`No ${kind} snapshots yet.`);
+    expect(pickedTabs()).toEqual([tab]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Daily" }));
+
+    await screen.findByText("Daily snapshot · Tue 12 Jan");
+    expect(pickedTabs()).toEqual(["Daily"]);
+    expect(router.state.location.search).toEqual({ kind: "daily", period: "2027-01-12" });
+  });
+
+  it.each(kinds)("shows one card for $kind, with no day to step from or ask for", async (row) => {
+    const { server } = renderApp({ path: `/snapshots?kind=${row.kind}&period=2027-01-12` });
+
+    await screen.findByText(`No ${row.kind} snapshots yet.`);
+    expect(titles()).toEqual(["Snapshots"]);
+    expect(texts(document.querySelectorAll('[data-slot="card"]'))).toEqual([
+      `No ${row.kind} snapshots yet.`,
+    ]);
+    expect(steppedTo()).toBeUndefined();
+    for (const name of [BEFORE, AFTER]) {
+      expect(screen.queryByRole("link", { name })).toBeNull();
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(server.requests).toEqual([]);
   });
 
   it("moves on to the new day within a minute of midnight", async () => {

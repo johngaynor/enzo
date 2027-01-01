@@ -32,6 +32,8 @@ export type ListRowProps = Omit<ComponentProps<"li">, "title" | "children"> & {
   before?: ReactNode;
   /** What stands after the title, such as a button. */
   after?: ReactNode;
+  /** A control before `after` that the phone drops, so it must be in the row's menu too. */
+  afterWide?: ReactNode;
   /** Mutes the title. */
   finished?: boolean;
 };
@@ -43,6 +45,7 @@ export function ListRow({
   detail,
   before,
   after,
+  afterWide,
   finished = false,
   ...props
 }: ListRowProps) {
@@ -70,8 +73,13 @@ export function ListRow({
           </div>
         ) : null}
       </div>
-      {after ? (
+      {after || afterWide ? (
         <div data-slot="list-row-after" className="flex shrink-0 items-center gap-2 md:gap-3">
+          {afterWide ? (
+            <div data-slot="list-row-after-wide" className="hidden items-center gap-3 md:flex">
+              {afterWide}
+            </div>
+          ) : null}
           {after}
         </div>
       ) : null}

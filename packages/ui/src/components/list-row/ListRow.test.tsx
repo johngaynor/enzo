@@ -35,6 +35,20 @@ describe("ListRow", () => {
     expect(html).not.toContain("list-row-after");
   });
 
+  it("drops what only a wide window shows on the phone, and puts it before the rest", () => {
+    const html = renderToStaticMarkup(
+      <ListRow title="Renew the passport" afterWide={<i>plan</i>} after={<i>menu</i>} />,
+    );
+    const classes = classOf(html, "list-row-after-wide")?.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["hidden", "md:flex"]));
+    expect(classes).not.toContain("flex");
+    expect(html.replace(/<[^>]*>/g, "|").match(/[^|]+/g)).toEqual([
+      "Renew the passport",
+      "plan",
+      "menu",
+    ]);
+  });
+
   it("wraps a long title and keeps the parts beside it whole", () => {
     const html = renderToStaticMarkup(
       <ListRow title="Renew the passport" before={<i>handle</i>} after={<i>menu</i>} />,
