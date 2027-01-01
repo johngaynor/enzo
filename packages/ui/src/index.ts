@@ -33,7 +33,12 @@ export {
   type DateChangeRowProps,
 } from "./components/date-change-row/DateChangeRow.tsx";
 export { DatePicker, type DatePickerProps } from "./components/date-picker/DatePicker.tsx";
-export { DayBars, type DayBarsDay, type DayBarsProps } from "./components/day-bars/DayBars.tsx";
+export {
+  DayBars,
+  type DayBarsAmount,
+  type DayBarsDay,
+  type DayBarsProps,
+} from "./components/day-bars/DayBars.tsx";
 export {
   type Detail,
   DetailList,
@@ -71,6 +76,7 @@ export {
   LabelledText,
   type LabelledTextProps,
 } from "./components/labelled-text/LabelledText.tsx";
+export { LevelMeter, type LevelMeterProps } from "./components/level-meter/LevelMeter.tsx";
 export {
   List,
   type ListProps,
@@ -87,6 +93,7 @@ export {
 } from "./components/page-layout/PageLayout.tsx";
 export { ProgressBar, type ProgressBarProps } from "./components/progress-bar/ProgressBar.tsx";
 export { QuickAdd, type QuickAddProps } from "./components/quick-add/QuickAdd.tsx";
+export { RatingRow, type RatingRowProps } from "./components/rating-row/RatingRow.tsx";
 export { Select, type SelectProps } from "./components/select/Select.tsx";
 export {
   SettingRow,
@@ -101,7 +108,12 @@ export {
 } from "./components/sortable-list/SortableList.tsx";
 export { StatusLabel, type StatusLabelProps } from "./components/status-label/StatusLabel.tsx";
 export { Stepper, type StepperProps, type StepperStep } from "./components/stepper/Stepper.tsx";
-export { Table, type TableProps } from "./components/table/Table.tsx";
+export {
+  Table,
+  type TableProps,
+  TextWithSlip,
+  type TextWithSlipProps,
+} from "./components/table/Table.tsx";
 export { Tabs, type TabsOption, type TabsProps } from "./components/tabs/Tabs.tsx";
 export { TextArea, type TextAreaProps } from "./components/text-area/TextArea.tsx";
 export { TextField, type TextFieldProps } from "./components/text-field/TextField.tsx";

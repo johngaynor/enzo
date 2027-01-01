@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DayBars, type DayBarsProps } from "./DayBars.tsx";
+import { DayBars, type DayBarsAmount, type DayBarsProps } from "./DayBars.tsx";
 
 const label = "Tasks done out of tasks planned";
 
@@ -142,6 +142,86 @@ describe("DayBars", () => {
     expect(html).toMatch(/^<div[^>]*role="img"/);
     expect(html).toContain(
       `aria-label="${label}: Thu 31 Dec 5 of 6, Fri 1 Jan 2 of 4 today, Sat 2 Jan 0 of 0"`,
+    );
+  });
+
+  const renderAmounts = (props: Omit<DayBarsProps, "label" | "days"> & { days: DayBarsAmount[] }) =>
+    renderToStaticMarkup(<DayBars label="Hours worked" {...props} />);
+
+  it.each([
+    { where: "against the largest", amounts: [10, 5, 0], bars: ["100%", "50%", undefined] },
+    { where: "not at all when all are 0", amounts: [0, 0], bars: [undefined, undefined] },
+  ])("draws one amount per day as one ink bar, $where", ({ amounts, bars }) => {
+    const html = renderAmounts({
+      days: amounts.map((amount, index) => ({
+        day: `2027-01-${11 + index}`,
+        amount,
+        text: `${amount}h 00`,
+      })),
+    });
+    const drawn = columnsOf(html).map((column) => part(column, "bar"));
+
+    expect(drawn.map((bar) => bar.height)).toEqual(bars);
+    expect(drawn.map((bar) => bar.there)).toEqual(bars.map((bar) => bar !== undefined));
+    for (const bar of drawn.filter(({ there }) => there)) {
+      expect(bar.classes).toEqual(
+        expect.arrayContaining(["bg-mark", "w-full", "max-w-10", "rounded-sm"]),
+      );
+    }
+    expect(html).not.toMatch(/day-bars-fill|mark-muted|NaN/);
+  });
+
+  const workedDays: DayBarsAmount[] = [
+    { day: "2027-01-11", amount: 485, text: "8h 05" },
+    { day: "2027-01-14", amount: 312, text: "5h 12" },
+    { day: "2027-01-15", amount: 0, text: "0h 00" },
+  ];
+
+  it.each([
+    {
+      size: "default",
+      gaps: ["gap-1.5", "md:gap-3"],
+      looks: [
+        "text-ui font-medium text-foreground",
+        "text-ui font-medium text-foreground",
+        "text-ui font-medium text-foreground",
+      ],
+    },
+    {
+      size: "small",
+      gaps: ["gap-1"],
+      looks: [
+        "whitespace-nowrap text-xs text-muted-foreground",
+        "whitespace-nowrap text-xs font-medium text-foreground",
+        "whitespace-nowrap text-xs text-muted-foreground",
+      ],
+    },
+  ] as const)("shows the text of each amount over its weekday, at size $size", (row) => {
+    const html = renderAmounts({ size: row.size, today: "2027-01-14", days: workedDays });
+    const columns = columnsOf(html);
+    const counts = columns.map((column) => part(column, "count"));
+
+    expect(counts.map(({ text }) => text)).toEqual(["8h 05", "5h 12", "–"]);
+    expect(counts.map(({ classes }) => classes.join(" "))).toEqual(row.looks);
+    for (const column of columns) {
+      expect(column).toMatch(/day-bars-track.*day-bars-count.*day-bars-name/);
+    }
+
+    const [, classes = ""] = html.match(/^<div[^>]*class="([^"]*)"/) ?? [];
+    expect(classes.split(" ").filter((name) => name.includes("gap-"))).toEqual(row.gaps);
+
+    expect(columns.map((column) => part(column, "today").there)).toEqual([false, true, false]);
+    expect(part(columns[1] ?? "", "today").classes).toContain("bg-needle");
+    expect(
+      columns.map((column) => part(column, "name").classes.includes("text-foreground")),
+    ).toEqual([false, true, false]);
+  });
+
+  it.each(["default", "small"] as const)("says every amount in one text, at size %s", (size) => {
+    const html = renderAmounts({ size, today: "2027-01-14", days: workedDays });
+    expect(html.match(/role="/g)).toHaveLength(1);
+    expect(html).toContain(
+      'aria-label="Hours worked: Mon 11 Jan 8h 05, Thu 14 Jan 5h 12 today, Fri 15 Jan none"',
     );
   });
 });

@@ -22,11 +22,10 @@ export const Route = createFileRoute("/snapshots")({
     const today = dayOf(now());
     if (kind === "daily") {
       await queryClient.query({ ...snapshotQueries.daily(period ?? today), staleTime: "static" });
-    } else if (kind === "weekly" || kind === "monthly") {
+    } else {
       const shown = periodShown(kind, period, today);
       await queryClient.query({ ...snapshotQueries.period(shown), staleTime: "static" });
     }
-    // A quarter has nothing to show yet.
   },
   component: SnapshotsScreen,
 });
