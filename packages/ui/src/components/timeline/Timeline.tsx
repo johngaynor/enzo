@@ -205,7 +205,7 @@ export function Timeline({ label, heading, from, to, today, rows }: TimelineProp
 
       <ul
         data-slot="timeline-legend"
-        className="flex flex-wrap gap-4 border-t px-3 py-3 text-xs text-muted-foreground md:px-4"
+        className="flex flex-wrap gap-4 border-t px-4 py-3 text-xs text-muted-foreground"
       >
         {Object.values(looks).map(({ word, look }) => (
           <li key={word} data-slot="timeline-legend-item" className="flex items-center gap-1.5">
