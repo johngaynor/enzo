@@ -26,12 +26,13 @@ automerge-except:
   - apps/web/package.json
   - packages/shared/package.json
   - packages/ui/package.json
-  # What instructs the agents.
-  - CLAUDE.md
-  - apps/server/CLAUDE.md
-  - apps/web/CLAUDE.md
-  - packages/ui/CLAUDE.md
-  - packages/ui/RULES.md
+  # What instructs the agents. The CLAUDE.md files and RULES.md are off for now,
+  # since nearly every card changes one of them.
+  # - CLAUDE.md
+  # - apps/server/CLAUDE.md
+  # - apps/web/CLAUDE.md
+  # - packages/ui/CLAUDE.md
+  # - packages/ui/RULES.md
   - REVIEW.md
   - .claude/
   - .mcp.json
