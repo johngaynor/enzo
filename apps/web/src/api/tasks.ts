@@ -1,6 +1,7 @@
 import {
   type Day,
   type EditTask,
+  type NewTask,
   type ReorderTasks,
   type TaskWithHistory,
   TaskWithHistorySchema,
@@ -17,6 +18,7 @@ import { z } from "zod";
 import { deliverableQueries } from "./deliverables.ts";
 import { goalQueries } from "./goals.ts";
 import { getJson, sendJson } from "./http.ts";
+import { refreshSnapshots } from "./snapshots.ts";
 
 export const taskQueries = {
   all: () => ["tasks"] as const,
@@ -35,6 +37,42 @@ export const taskQueries = {
         getJson("/api/tasks?unplanned=true", z.array(TaskWithHistorySchema), signal),
     }),
 };
+
+/**
+ * Reads again what a task write changes, at the end of the last write that
+ * waits. It gives back the read of the tasks, and that of everything.
+ */
+function readAfterLastWrite(queryClient: QueryClient) {
+  // A list read while another write waits would take that one off the screen. The last one reads it.
+  if (queryClient.isMutating({ mutationKey: taskQueries.all() }) > 1) {
+    return { tasks: undefined, everything: undefined };
+  }
+  const [tasks, ...others] = [taskQueries, deliverableQueries, goalQueries].map((queries) =>
+    queryClient.invalidateQueries({ queryKey: queries.all() }),
+  );
+  return { tasks, everything: Promise.all([tasks, ...others, refreshSnapshots(queryClient)]) };
+}
+
+/**
+ * Adds a task, last on its day. It takes its turn among the other task writes,
+ * and writes nothing to the cache.
+ */
+export function useCreateTask() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: taskQueries.all(),
+    scope: { id: "tasks" },
+    mutationFn: (input: NewTask & { day: Day }) =>
+      sendJson("/api/tasks", TaskWithHistorySchema, { method: "POST", body: input }),
+    onSettled: (_saved, _error, { day }) => {
+      // Once the day's list has the task, a row for the pending one would show it twice.
+      // So it waits for that read alone, which has just begun, and for no other list.
+      const { tasks } = readAfterLastWrite(queryClient);
+      const { queryKey } = taskQueries.day(day);
+      return tasks && queryClient.refetchQueries({ queryKey }, { cancelRefetch: false });
+    },
+  });
+}
 
 export type TaskWriteOptions<Input, Saved = TaskWithHistory> = {
   /**
@@ -130,15 +168,7 @@ function useTaskWrite<Input, Saved = TaskWithHistory>({
       if (write) {
         waiting.splice(waiting.indexOf(write), 1);
       }
-      // A list read while another write waits would take that one off the screen. The last one reads it.
-      if (queryClient.isMutating({ mutationKey: taskQueries.all() }) > 1) {
-        return;
-      }
-      await Promise.all(
-        [taskQueries, deliverableQueries, goalQueries].map((queries) =>
-          queryClient.invalidateQueries({ queryKey: queries.all() }),
-        ),
-      );
+      await readAfterLastWrite(queryClient).everything;
     },
   });
 }

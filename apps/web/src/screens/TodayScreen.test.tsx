@@ -1,8 +1,17 @@
-import type { ApiError, DeliverableWithState, EditTask, TaskWithHistory } from "@enzo/shared";
+import {
+  type ApiError,
+  type DailySnapshot,
+  type Day,
+  type DeliverableWithState,
+  type EditTask,
+  freezesAt,
+  type TaskWithHistory,
+} from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { goalQueries } from "../api/goals.ts";
+import { snapshotQueries } from "../api/snapshots.ts";
 import { taskQueries } from "../api/tasks.ts";
 import { type RenderAppOptions, renderApp, type StubRequest } from "../test/renderApp.tsx";
 
@@ -228,6 +237,304 @@ describe("the Today screen", () => {
     expect(yesterdayLink()).toBeNull();
   });
 });
+
+const ran = task({ id: 8, title: "Run 6 miles", doneOn: "2027-03-10" });
+const spanish = task({ id: 11, title: "Spanish lesson 14", position: 1 });
+const added = task({ id: 12, title: "Call the dentist", position: 2 });
+
+const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "New task for today" });
+const addButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Add task" });
+const errors = () => texts("field-error");
+
+/** Opens Today with these tasks. The answer to a new task waits for `answer`. */
+async function openToAdd(tasks: TaskWithHistory[]) {
+  const { server, router } = await openToday(tasks);
+  let answer: (response: Response | Error) => void = () => {};
+  server.answers["POST /api/tasks"] = () =>
+    new Promise((resolve) => {
+      answer = resolve;
+    });
+  return {
+    server,
+    router,
+    user: userEvent.setup(),
+    answer: (response: Response | Error) => answer(response),
+    posts: () => server.requests.filter(({ method }) => method === "POST"),
+  };
+}
+
+describe("adding a task for today", () => {
+  it.each([
+    { by: "Enter", to: "the list", tasks: [ran, spanish], before: "1 of 2 done", key: true },
+    { by: "the button", to: "an empty day", tasks: [], before: undefined, key: false },
+  ])("shows it last while it is saved, and after, by $by on $to", async (row) => {
+    const { server, user, answer, posts } = await openToAdd(row.tasks);
+    const titles = [...row.tasks.map(({ title }) => title), "Call the dentist"];
+    const caption = row.tasks.length > 0 ? "1 of 3 done" : "0 of 1 done";
+    expect(texts("card-caption")).toEqual(row.before ? [row.before] : []);
+
+    await user.type(field(), `  Call the dentist ${row.key ? "{Enter}" : ""}`);
+    if (!row.key) {
+      await user.click(addButton());
+    }
+
+    await waitFor(() => expect(texts("list-row-title")).toEqual(titles));
+    expect(posts().map(({ path, body }) => [path, body])).toEqual([
+      ["/api/tasks", { title: "Call the dentist", day: "2027-03-10" }],
+    ]);
+    expect(field().value).toBe("");
+    expect(texts("card-caption")).toEqual([caption]);
+    expect(screen.queryByText("No tasks planned for today.")).toBeNull();
+    const box = screen.getByRole("checkbox", { name: "Call the dentist" });
+    expect(box.getAttribute("aria-checked")).toBe("false");
+    expect(box.hasAttribute("data-disabled")).toBe(true);
+    expect(addButton().disabled).toBe(true);
+    // The pending row has no handle, and no other row can be moved while it shows.
+    const handles = () =>
+      screen
+        .queryAllByRole("button", { name: /^Move / })
+        .map((handle) => [handle.getAttribute("aria-label"), handle.hasAttribute("disabled")]);
+    expect(handles()).toEqual(row.tasks.map(({ title }) => [`Move ${title}`, true]));
+
+    await user.type(field(), "Order a desk lamp{Enter}");
+    expect(posts()).toHaveLength(1);
+    expect(errors()).toEqual([]);
+    expect(field().value).toBe("Order a desk lamp");
+
+    // The day's list is enough. What else is read again may take its time.
+    server.answers["/api/tasks"] = taskLists([...row.tasks, added], never);
+    server.answers["/api/deliverables"] = never;
+    answer(Response.json(added, { status: 201 }));
+    await waitFor(() => {
+      const boxes = screen.getAllByRole("checkbox", { name: "Call the dentist" });
+      expect(boxes.map((own) => own.hasAttribute("data-disabled"))).toEqual([false]);
+    });
+    expect(addButton().disabled).toBe(false);
+    expect(handles()).toEqual(titles.map((title) => [`Move ${title}`, false]));
+    expect(texts("list-row-title")).toEqual(titles);
+    expect(texts("card-caption")).toEqual([caption]);
+    expect(field().value).toBe("Order a desk lamp");
+  });
+
+  it.each([
+    { name: "nothing typed", typed: "" },
+    { name: "only spaces", typed: "   " },
+  ])("asks for a title and sends nothing, with $name", async ({ typed }) => {
+    const { user, posts } = await openToAdd([spanish]);
+    await user.click(field());
+    await user.keyboard(`${typed}{Enter}`);
+
+    expect(errors()).toEqual(["Enter a title."]);
+    expect(posts()).toEqual([]);
+    expect(texts("list-row-title")).toEqual(["Spanish lesson 14"]);
+
+    await user.type(field(), "Call");
+    expect(errors()).toEqual([]);
+  });
+
+  it.each([
+    { name: "gives the title back", since: "", left: "Call the dentist" },
+    { name: "keeps what was typed since", since: "Order a desk lamp", left: "Order a desk lamp" },
+  ])("says why the server refused, and $name", async ({ since, left }) => {
+    const { user, answer, posts } = await openToAdd([ran, spanish]);
+    await user.type(field(), "Call the dentist{Enter}");
+    await screen.findByRole("checkbox", { name: "Call the dentist" });
+    if (since) {
+      await user.type(field(), since);
+    }
+
+    const refusal: ApiError = { error: "That day is frozen.", code: "day_frozen" };
+    answer(Response.json(refusal, { status: 409 }));
+
+    await waitFor(() => expect(errors()).toEqual([refusal.error]));
+    expect(texts("list-row-title")).toEqual(["Run 6 miles", "Spanish lesson 14"]);
+    expect(texts("card-caption")).toEqual(["1 of 2 done"]);
+    expect(field().value).toBe(left);
+
+    // The refusal is about a title that is gone by then, so it doesn't come back.
+    await user.clear(field());
+    await user.keyboard("{Enter}");
+    expect(errors()).toEqual(["Enter a title."]);
+    await user.type(field(), "Call");
+    expect(errors()).toEqual([]);
+    expect(posts()).toHaveLength(1);
+  });
+
+  it.each([
+    { name: "goes there once it is saved", status: 201, body: added, to: "/goals", shown: [] },
+    {
+      name: "stays to show why it was refused",
+      status: 409,
+      body: { error: "That day is frozen.", code: "day_frozen" },
+      to: "/",
+      shown: ["That day is frozen."],
+    },
+  ])("holds a tap on Goals while a task is saved, and $name", async (row) => {
+    const { server, router, user, answer } = await openToAdd([spanish]);
+    server.answers["/api/goals"] = [];
+    await user.type(field(), "Call the dentist{Enter}");
+    await screen.findByRole("checkbox", { name: "Call the dentist" });
+
+    await user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(router.state.location.pathname).toBe("/");
+
+    answer(Response.json(row.body, { status: row.status }));
+    await waitFor(() => expect(errors()).toEqual(row.shown));
+    await waitFor(() => expect(router.state.location.pathname).toBe(row.to));
+    if (row.to === "/") {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(router.state.location.pathname).toBe("/");
+      expect(field().value).toBe("Call the dentist");
+    }
+  });
+
+  it("adds to the new day just after midnight, before the screen has looked at the clock", async () => {
+    let clock = at(23, 59);
+    const { server } = await openToday(
+      ({ search }: StubRequest) =>
+        search === "?day=2027-03-11" ? [{ ...spanish, day: "2027-03-11" }] : [ran],
+      () => clock,
+    );
+    server.answers["POST /api/tasks"] = () => new Promise(() => {});
+    clock = at(24, 0);
+
+    await userEvent.setup().type(field(), "Call the dentist{Enter}");
+
+    await waitFor(() =>
+      expect(texts("list-row-title")).toEqual(["Spanish lesson 14", "Call the dentist"]),
+    );
+    expect(screen.getByText("Thu 11 Mar")).toBeTruthy();
+    const posts = server.requests.filter(({ method }) => method === "POST");
+    expect(posts.map(({ body }) => body)).toEqual([
+      { title: "Call the dentist", day: "2027-03-11" },
+    ]);
+  });
+
+  it.each([
+    { name: "gives the title back", since: "", left: "Call the dentist" },
+    { name: "keeps what was typed since", since: "Order a desk lamp", left: "Order a desk lamp" },
+  ])("names the task that may be saved after no answer, and $name", async ({ since, left }) => {
+    const { user, answer } = await openToAdd([spanish]);
+    await user.type(field(), "Call the dentist{Enter}");
+    await screen.findByRole("checkbox", { name: "Call the dentist" });
+    if (since) {
+      await user.type(field(), since);
+    }
+    answer(new TypeError("Failed to fetch"));
+
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() => expect(field().value).toBe(left));
+    expect(errors()).toEqual([
+      `The server didn't answer, so "Call the dentist" may already be saved. Check the list before you add it again.`,
+    ]);
+  });
+
+  it.each([
+    { name: "nothing typed", typed: "" },
+    { name: "a next title typed", typed: "Order a desk lamp" },
+  ])("keeps the added task while a check-off waits, on Enter with $name", async ({ typed }) => {
+    const { server, user, answer, posts } = await openToAdd([spanish]);
+    const checkOff = held();
+    server.answers["POST /api/tasks/11/complete"] = checkOff.answer;
+    await user.type(field(), "Call the dentist{Enter}");
+    await screen.findByRole("checkbox", { name: "Call the dentist" });
+    await user.click(screen.getByRole("checkbox", { name: "Spanish lesson 14" }));
+
+    // The check-off takes its turn after the task is saved.
+    expect(posts()).toHaveLength(1);
+    answer(Response.json(added, { status: 201 }));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    // Saved, and not in the list that the screen has. Another add would take its row away.
+    await user.click(field());
+    await user.keyboard(`${typed}{Enter}`);
+    expect(texts("list-row-title")).toEqual(["Spanish lesson 14", "Call the dentist"]);
+    expect(texts("card-caption")).toEqual(["1 of 2 done"]);
+    expect(addButton().disabled).toBe(true);
+    expect(errors()).toEqual([]);
+    expect(field().value).toBe(typed);
+
+    const done = { ...spanish, doneOn: "2027-03-10" };
+    server.answers["/api/tasks"] = taskLists([done, added], []);
+    checkOff.release(done);
+    await waitFor(() => {
+      const box = screen.getByRole("checkbox", { name: "Call the dentist" });
+      expect(box.hasAttribute("data-disabled")).toBe(false);
+    });
+    expect(texts("list-row-title")).toEqual(["Spanish lesson 14", "Call the dentist"]);
+    expect(texts("card-caption")).toEqual(["1 of 2 done"]);
+    expect(addButton().disabled).toBe(false);
+    expect(posts()).toHaveLength(2);
+  });
+
+  it("keeps no row for an added task that is moved away at once", async () => {
+    const { server, user, answer } = await openToAdd([spanish]);
+    await user.type(field(), "Call the dentist{Enter}");
+    server.answers["/api/tasks"] = taskLists([spanish, added], []);
+    answer(Response.json(added, { status: 201 }));
+    await waitFor(() => expect(addButton().disabled).toBe(false));
+
+    // The move waits, and the day's list no longer has the task that was added.
+    server.answers["PATCH /api/tasks/12"] = never;
+    await user.click(screen.getByRole("button", { name: "Open the menu for Call the dentist" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to tomorrow" }));
+
+    await waitFor(() => expect(texts("list-row-title")).toEqual(["Spanish lesson 14"]));
+    expect(texts("card-caption")).toEqual(["0 of 1 done"]);
+    expect(addButton().disabled).toBe(false);
+    const handle = screen.getByRole("button", { name: "Move Spanish lesson 14" });
+    expect(handle.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("counts in the day's snapshot that was open just before, and leaves a frozen one", async () => {
+    const path = "/api/snapshots/daily/2027-03-10";
+    const { server, router, queryClient } = renderApp({
+      path: "/snapshots",
+      answers: {
+        "/api/tasks": taskLists([spanish], []),
+        "/api/deliverables": [],
+        "POST /api/tasks": Response.json(added, { status: 201 }),
+        [path]: dailySnapshot("2027-03-10", 1),
+      },
+    });
+    await screen.findByText("0 of 1");
+    const frozenDay = snapshotQueries.daily("2027-01-12").queryKey;
+    queryClient.setQueryData(frozenDay, { ...dailySnapshot("2027-01-12", 1), isFrozen: true });
+
+    await act(() => router.navigate({ to: "/" }));
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    server.answers["/api/tasks"] = taskLists([spanish, added], []);
+    server.answers[path] = dailySnapshot("2027-03-10", 2);
+    await userEvent.setup().type(field(), "Call the dentist{Enter}");
+    await waitFor(() => {
+      const box = screen.getByRole("checkbox", { name: "Call the dentist" });
+      expect(box.hasAttribute("data-disabled")).toBe(false);
+    });
+
+    await act(() => router.navigate({ to: "/snapshots" }));
+    await screen.findByText("0 of 2");
+    expect(queryClient.getQueryState(frozenDay)?.isInvalidated).toBe(false);
+  });
+});
+
+/** A made-up snapshot of a day so far, with this many tasks planned and none done. */
+function dailySnapshot(day: Day, planned: number): DailySnapshot {
+  return {
+    kind: "daily",
+    periodStart: day,
+    isFrozen: false,
+    freezesAt: freezesAt(day).toISOString(),
+    content: {
+      counts: { planned, done: 0, carriedOver: 0, movedByHand: 0, deliverablesFinished: 0 },
+      tasks: [],
+      deliverablesFinished: [],
+    },
+  };
+}
 
 const never = () => new Promise<never>(() => {});
 
