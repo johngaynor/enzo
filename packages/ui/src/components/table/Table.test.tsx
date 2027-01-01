@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Table, type TableProps } from "./Table.tsx";
+import { Table, type TableProps, TextWithSlip } from "./Table.tsx";
 
 const render = (props: Partial<TableProps> = {}) =>
   renderToStaticMarkup(
@@ -69,6 +69,16 @@ describe("Table", () => {
     for (const other of others) {
       expect(other).toContain("whitespace-nowrap");
     }
+  });
+
+  it("ends a cell's text with its slip in the normal text colour", () => {
+    const moved = <TextWithSlip key="pace" text="Target date 14 Mar to 28 Mar" slip="+14 days" />;
+    const html = render({ rows: [{ id: 5, cells: ["Run a half marathon", "1/5", moved] }] });
+    const [, slip = ""] =
+      html.match(
+        /<td [^>]*>Target date 14 Mar to 28 Mar <span class="([^"]*)">\+14 days<\/span><\/td>/,
+      ) ?? [];
+    expect(slip.split(" ").sort()).toEqual(["font-medium", "text-foreground", "whitespace-nowrap"]);
   });
 
   it("has a muted sentence in place of the region when there are no rows", () => {

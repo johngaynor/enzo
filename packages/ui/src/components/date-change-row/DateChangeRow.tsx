@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { cn } from "../../lib/cn.ts";
+import { Slip } from "../slip/Slip.tsx";
 
 export type DateChangeRowProps = Omit<ComponentProps<"li">, "children"> & {
   /** What moved, as a sentence, such as "Target date moved from 14 Mar to 28 Mar." */
@@ -22,7 +23,7 @@ export function DateChangeRow({ text, slip, time, className, ...props }: DateCha
       {...props}
     >
       <p className="text-ui wrap-anywhere">
-        {text} <span className="font-medium whitespace-nowrap text-foreground">{slip}</span>
+        {text} <Slip>{slip}</Slip>
       </p>
       <p className="font-mono text-xs text-muted-foreground">{time}</p>
     </li>
