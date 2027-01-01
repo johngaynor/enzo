@@ -1,8 +1,8 @@
 import { periodOf, type WorkSession } from "@enzo/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { workedInWeek } from "./workSessions.ts";
+import { workedInPeriod } from "./workSessions.ts";
 
-describe("workedInWeek", () => {
+describe("workedInPeriod", () => {
   beforeEach(() => {
     vi.stubEnv("TZ", "America/New_York");
   });
@@ -67,7 +67,7 @@ describe("workedInWeek", () => {
       0,
     ],
   ])("counts %s", (_what, session, now, monday, hours, total) => {
-    const worked = workedInWeek([session], periodOf("weekly", monday), new Date(now));
+    const worked = workedInPeriod([session], periodOf("weekly", monday), new Date(now));
     const firstDate = Number(monday.slice(-2));
 
     expect(worked).toEqual({

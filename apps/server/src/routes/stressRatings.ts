@@ -48,8 +48,8 @@ function ratingOrRefuse(db: Queryable, id: number): StressRating {
  * one day, newest first, edit the level or the note of one, and delete one. A
  * rating can be edited and deleted on a frozen day too. Every route that changes
  * one first catches up on what is due, outside its own transaction, so that a
- * change can't get into the snapshot of a week that is frozen, which holds the
- * levels and times of its ratings.
+ * change can't get into the snapshot of a week or a month that is frozen, which
+ * holds the levels and times of its ratings.
  *
  * GET /week/:day takes any day of a week, also one to come. It gives the week's
  * Monday and Sunday, how many ratings were made in it, and the lowest and the

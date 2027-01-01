@@ -18,7 +18,7 @@ startLook();
 
 const connection = createConnection();
 const queryClient = createQueryClient({ connection });
-const chat = createChat({ connection });
+const chat = createChat({ connection, queryClient });
 const router = createAppRouter({ queryClient, connection, chat, now: () => new Date() });
 
 createRoot(root).render(

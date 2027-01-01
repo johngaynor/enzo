@@ -4,6 +4,7 @@ import { asServerSentEvent, createEventStream } from "../test/eventStream.ts";
 import { stubServer } from "../test/renderApp.tsx";
 import { createChat, readEvents } from "./chat.ts";
 import { createConnection } from "./connection.ts";
+import { createQueryClient } from "./queryClient.ts";
 
 const text: ChatEvent = { type: "text", text: "Señor Gómez’s goal · 3 of 5 ✓" };
 const done: ChatEvent = { type: "done", message: { from: "enzo", text: "3 of 5" } };
@@ -37,16 +38,18 @@ describe("createChat", () => {
       const second = createEventStream();
       const streams = [first, second];
       stubServer({ "POST /api/chat": () => streams.shift()?.response });
-      const chat = createChat({ connection: createConnection() });
-      const last = () => chat.turns().at(-1);
+      const connection = createConnection();
+      const queryClient = createQueryClient({ connection, retries: 0 });
+      const chat = createChat({ connection, queryClient });
+      const last = () => chat.live().turns.at(-1);
 
-      chat.send("What is left?");
+      chat.send("What is left?", chat.live());
       await first.send({ type: "text", text: "Two" });
       await vi.waitFor(() => expect(last()?.answer).toBe("Two"));
 
       // The first stream fails only after this, when the second question is the last one.
       chat[giveUp]();
-      chat.send("And by when?");
+      chat.send("And by when?", chat.live());
       await second.send({ type: "text", text: "By 1 June" });
 
       await vi.waitFor(() => expect(last()?.answer).toBe("By 1 June"));

@@ -78,7 +78,9 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
       });
       reply.header("content-type", "text/event-stream");
       reply.header("cache-control", "no-cache");
-      const stream = Readable.from(asServerSentEvents(conversationId, events, log));
+      const stream = Readable.from(
+        asServerSentEvents({ type: "conversation", id: conversationId, turn }, events, log),
+      );
       stream.once("close", () => {
         // A client that left before the loop began: nothing in the loop has run.
         if (!hasAnswered) {
@@ -134,15 +136,15 @@ function saveQuestion(
 }
 
 /**
- * The conversation's id, then the answer. Fastify doesn't check a stream against
- * the response schema, so each event is checked here.
+ * Where the question was saved, then the answer. Fastify doesn't check a stream
+ * against the response schema, so each event is checked here.
  */
 async function* asServerSentEvents(
-  conversationId: number,
+  saved: Extract<ChatEvent, { type: "conversation" }>,
   events: AsyncIterable<ChatEvent>,
   log: ChatLog,
 ): AsyncGenerator<string> {
-  yield asServerSentEvent({ type: "conversation", id: conversationId });
+  yield asServerSentEvent(saved);
   for await (const event of events) {
     const checked = ChatEventSchema.safeParse(event);
     if (!checked.success) {

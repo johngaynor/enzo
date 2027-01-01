@@ -1,0 +1,46 @@
+import { IdSchema } from "@enzo/shared";
+import { createFileRoute, isNotFound, notFound } from "@tanstack/react-router";
+import { conversationQueries } from "../api/conversations.ts";
+import { orNotFound } from "../api/http.ts";
+import { ChatScreen } from "../screens/ChatScreen.tsx";
+
+export const Route = createFileRoute("/chat/{-$conversationId}")({
+  params: {
+    parse: ({ conversationId }) => {
+      if (conversationId === undefined) {
+        return { conversationId: undefined };
+      }
+      const id = IdSchema.safeParse(Number(conversationId));
+      if (!id.success) {
+        throw notFound();
+      }
+      return { conversationId: id.data };
+    },
+    stringify: ({ conversationId }) => ({
+      conversationId: conversationId === undefined ? undefined : String(conversationId),
+    }),
+  },
+  staticData: { navigationItem: "chat" },
+  // A link runs this too as the pointer comes over it, so it changes nothing that shows.
+  loader: async ({ context: { queryClient, chat }, params: { conversationId } }) => {
+    const list = queryClient.query({ ...conversationQueries.list(), staleTime: "static" });
+    // The live conversation has what its turns show, also while the server doesn't yet.
+    if (conversationId === undefined || chat.live().id === conversationId) {
+      await list;
+      return;
+    }
+    try {
+      await Promise.all([
+        list,
+        orNotFound(queryClient.query(conversationQueries.detail(conversationId))),
+      ]);
+    } catch (error) {
+      if (isNotFound(error)) {
+        // The navigation would lead here again.
+        chat.forget(conversationId);
+      }
+      throw error;
+    }
+  },
+  component: ChatScreen,
+});

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { DaySchema, IdSchema, MomentSchema } from "./api.ts";
 import { GoalProgressSchema, GoalStatusSchema, GoalWithStatusSchema } from "./goals.ts";
-import { StressRatingSchema, WorkWeekSchema } from "./work.ts";
+import { HoursTargetSchema, StressRatingSchema, WorkWeekSchema } from "./work.ts";
 
 /** A frozen day, week, month or quarter, with its own copy of all it shows of the plans. */
 export const SnapshotSchema = z.object({
@@ -236,6 +236,31 @@ export const MonthlySnapshotContentSchema = z.object({
 });
 export type MonthlySnapshotContent = z.infer<typeof MonthlySnapshotContentSchema>;
 
+/**
+ * The work part of a monthly snapshot: how long was worked, the targets that applied, and
+ * how stressful it was. It has no note, as that of a week has none.
+ */
+export const MonthlySnapshotWorkSchema = WeeklySnapshotWorkSchema.pick({
+  workedMs: true,
+  ratings: true,
+}).extend({
+  /** Each day of the month, also one with no work. */
+  days: z.array(WorkWeekSchema.shape.days.element),
+  /**
+   * The target of each week that has a day in the month, in order. The target is weekly, so
+   * the month has none of its own.
+   */
+  hoursTargets: z.array(
+    z.object({
+      /** The Monday of the week, which can be in the month before. */
+      firstDay: DaySchema,
+      /** The hours to work that applied to the week, or `null` for no target. */
+      hoursPerWeek: HoursTargetSchema.shape.hoursPerWeek,
+    }),
+  ),
+});
+export type MonthlySnapshotWork = z.infer<typeof MonthlySnapshotWorkSchema>;
+
 /** What GET /api/snapshots/monthly/:day answers. */
 export const MonthlySnapshotSchema = z.object({
   kind: z.literal("monthly"),
@@ -246,6 +271,8 @@ export const MonthlySnapshotSchema = z.object({
   /** Noon, local time, on the 1st of the next month. */
   freezesAt: MomentSchema,
   content: MonthlySnapshotContentSchema,
+  /** `null` for a frozen month whose snapshot was saved with no work part. */
+  work: MonthlySnapshotWorkSchema.nullable(),
 });
 export type MonthlySnapshot = z.infer<typeof MonthlySnapshotSchema>;
 

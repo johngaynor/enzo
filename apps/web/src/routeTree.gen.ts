@@ -10,12 +10,12 @@
 
 import { Route as rootRouteImport } from "./routes/__root.tsx";
 import { Route as IndexRouteImport } from "./routes/index.tsx";
-import { Route as ChatRouteImport } from "./routes/chat.tsx";
 import { Route as SettingsRouteImport } from "./routes/settings.tsx";
 import { Route as SnapshotsRouteImport } from "./routes/snapshots.tsx";
 import { Route as TimelineRouteImport } from "./routes/timeline.tsx";
 import { Route as WorkRouteImport } from "./routes/work.tsx";
 import { Route as YesterdayRouteImport } from "./routes/yesterday.tsx";
+import { Route as ChatChar123ConversationIdChar125RouteImport } from "./routes/chat.{-$conversationId}.tsx";
 import { Route as DeliverablesDeliverableIdRouteImport } from "./routes/deliverables.$deliverableId.tsx";
 import { Route as GoalsIndexRouteImport } from "./routes/goals/index.tsx";
 import { Route as GoalsGoalIdRouteImport } from "./routes/goals/$goalId.tsx";
@@ -23,11 +23,6 @@ import { Route as GoalsGoalIdRouteImport } from "./routes/goals/$goalId.tsx";
 const IndexRoute = IndexRouteImport.update({
   id: "/",
   path: "/",
-  getParentRoute: () => rootRouteImport,
-} as any);
-const ChatRoute = ChatRouteImport.update({
-  id: "/chat",
-  path: "/chat",
   getParentRoute: () => rootRouteImport,
 } as any);
 const SettingsRoute = SettingsRouteImport.update({
@@ -55,6 +50,12 @@ const YesterdayRoute = YesterdayRouteImport.update({
   path: "/yesterday",
   getParentRoute: () => rootRouteImport,
 } as any);
+const ChatChar123ConversationIdChar125Route =
+  ChatChar123ConversationIdChar125RouteImport.update({
+    id: "/chat/{-$conversationId}",
+    path: "/chat/{-$conversationId}",
+    getParentRoute: () => rootRouteImport,
+  } as any);
 const DeliverablesDeliverableIdRoute =
   DeliverablesDeliverableIdRouteImport.update({
     id: "/deliverables/$deliverableId",
@@ -74,24 +75,24 @@ const GoalsGoalIdRoute = GoalsGoalIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
-  "/chat": typeof ChatRoute;
   "/settings": typeof SettingsRoute;
   "/snapshots": typeof SnapshotsRoute;
   "/timeline": typeof TimelineRoute;
   "/work": typeof WorkRoute;
   "/yesterday": typeof YesterdayRoute;
+  "/chat/{-$conversationId}": typeof ChatChar123ConversationIdChar125Route;
   "/deliverables/$deliverableId": typeof DeliverablesDeliverableIdRoute;
   "/goals/$goalId": typeof GoalsGoalIdRoute;
   "/goals/": typeof GoalsIndexRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
-  "/chat": typeof ChatRoute;
   "/settings": typeof SettingsRoute;
   "/snapshots": typeof SnapshotsRoute;
   "/timeline": typeof TimelineRoute;
   "/work": typeof WorkRoute;
   "/yesterday": typeof YesterdayRoute;
+  "/chat/{-$conversationId}": typeof ChatChar123ConversationIdChar125Route;
   "/deliverables/$deliverableId": typeof DeliverablesDeliverableIdRoute;
   "/goals/$goalId": typeof GoalsGoalIdRoute;
   "/goals": typeof GoalsIndexRoute;
@@ -99,12 +100,12 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   "/": typeof IndexRoute;
-  "/chat": typeof ChatRoute;
   "/settings": typeof SettingsRoute;
   "/snapshots": typeof SnapshotsRoute;
   "/timeline": typeof TimelineRoute;
   "/work": typeof WorkRoute;
   "/yesterday": typeof YesterdayRoute;
+  "/chat/{-$conversationId}": typeof ChatChar123ConversationIdChar125Route;
   "/deliverables/$deliverableId": typeof DeliverablesDeliverableIdRoute;
   "/goals/$goalId": typeof GoalsGoalIdRoute;
   "/goals/": typeof GoalsIndexRoute;
@@ -113,36 +114,36 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
   fullPaths:
     | "/"
-    | "/chat"
     | "/settings"
     | "/snapshots"
     | "/timeline"
     | "/work"
     | "/yesterday"
+    | "/chat/{-$conversationId}"
     | "/deliverables/$deliverableId"
     | "/goals/$goalId"
     | "/goals/";
   fileRoutesByTo: FileRoutesByTo;
   to:
     | "/"
-    | "/chat"
     | "/settings"
     | "/snapshots"
     | "/timeline"
     | "/work"
     | "/yesterday"
+    | "/chat/{-$conversationId}"
     | "/deliverables/$deliverableId"
     | "/goals/$goalId"
     | "/goals";
   id:
     | "__root__"
     | "/"
-    | "/chat"
     | "/settings"
     | "/snapshots"
     | "/timeline"
     | "/work"
     | "/yesterday"
+    | "/chat/{-$conversationId}"
     | "/deliverables/$deliverableId"
     | "/goals/$goalId"
     | "/goals/";
@@ -150,12 +151,12 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
-  ChatRoute: typeof ChatRoute;
   SettingsRoute: typeof SettingsRoute;
   SnapshotsRoute: typeof SnapshotsRoute;
   TimelineRoute: typeof TimelineRoute;
   WorkRoute: typeof WorkRoute;
   YesterdayRoute: typeof YesterdayRoute;
+  ChatChar123ConversationIdChar125Route: typeof ChatChar123ConversationIdChar125Route;
   DeliverablesDeliverableIdRoute: typeof DeliverablesDeliverableIdRoute;
   GoalsGoalIdRoute: typeof GoalsGoalIdRoute;
   GoalsIndexRoute: typeof GoalsIndexRoute;
@@ -168,13 +169,6 @@ declare module "@tanstack/react-router" {
       path: "/";
       fullPath: "/";
       preLoaderRoute: typeof IndexRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/chat": {
-      id: "/chat";
-      path: "/chat";
-      fullPath: "/chat";
-      preLoaderRoute: typeof ChatRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/settings": {
@@ -212,6 +206,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof YesterdayRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/chat/{-$conversationId}": {
+      id: "/chat/{-$conversationId}";
+      path: "/chat/{-$conversationId}";
+      fullPath: "/chat/{-$conversationId}";
+      preLoaderRoute: typeof ChatChar123ConversationIdChar125RouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/deliverables/$deliverableId": {
       id: "/deliverables/$deliverableId";
       path: "/deliverables/$deliverableId";
@@ -238,12 +239,12 @@ declare module "@tanstack/react-router" {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  ChatRoute: ChatRoute,
   SettingsRoute: SettingsRoute,
   SnapshotsRoute: SnapshotsRoute,
   TimelineRoute: TimelineRoute,
   WorkRoute: WorkRoute,
   YesterdayRoute: YesterdayRoute,
+  ChatChar123ConversationIdChar125Route: ChatChar123ConversationIdChar125Route,
   DeliverablesDeliverableIdRoute: DeliverablesDeliverableIdRoute,
   GoalsGoalIdRoute: GoalsGoalIdRoute,
   GoalsIndexRoute: GoalsIndexRoute,

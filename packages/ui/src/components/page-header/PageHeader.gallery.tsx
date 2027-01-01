@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, History, Plus } from "lucide-react";
 import type { GalleryEntry } from "../../gallery/entry.ts";
 import { buttonVariants } from "../button/Button.tsx";
 import { PageHeader, PageHeaderButton } from "./PageHeader.tsx";
@@ -49,13 +49,21 @@ export const pageHeaderGallery: GalleryEntry = {
       ),
     },
     {
-      label: "With a button that is only its icon on the phone",
+      label: "With buttons that are only icons on the phone, the first hidden on a wide window",
       render: () => (
         <div className="w-full">
           <PageHeader
             title="Chat"
             actions={
-              <PageHeaderButton icon={<Plus />} label="New conversation" onClick={() => {}} />
+              <>
+                <PageHeaderButton
+                  icon={<History />}
+                  label="Past conversations"
+                  onClick={() => {}}
+                  narrowOnly
+                />
+                <PageHeaderButton icon={<Plus />} label="New conversation" onClick={() => {}} />
+              </>
             }
           />
         </div>

@@ -25,7 +25,12 @@ import {
   readQuarterlyContent,
   readWeeklyContent,
 } from "../db/snapshots.ts";
-import { findWeeklyWork, readWeeklyWork } from "../db/workSnapshots.ts";
+import {
+  findMonthlyWork,
+  findWeeklyWork,
+  readMonthlyWork,
+  readWeeklyWork,
+} from "../db/workSnapshots.ts";
 import {
   isPeriodFrozen,
   monthAsOf,
@@ -77,7 +82,8 @@ const DayParams = z.object({ day: DaySchema });
  * moved in it, and how each goal stands that hadn't ended before it, judged as its last
  * day ended. All are from live data, which leaves out a deleted one. From then on it gives
  * the month as it was saved, whatever was changed or deleted since. A month before the
- * first one saved has none.
+ * first one saved has none. Beside these plans it gives `work`, as a week does, but with
+ * the hours target of each week that has a day in the month.
  *
  * GET /quarterly lists the first day of each quarter that is frozen and has a snapshot,
  * newest first. A quarter that is open is left out even if it was saved, as a day is.
@@ -180,12 +186,16 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
       if (!content) {
         throw noSuchMonthlySnapshot();
       }
+      const work = isFrozen
+        ? (findMonthlyWork(db, month.firstDay) ?? null)
+        : readMonthlyWork(db, month, moment);
       return {
         kind: "monthly" as const,
         periodStart: month.firstDay,
         isFrozen,
         freezesAt: periodFreezesAt(month).toISOString(),
         content,
+        work,
       };
     },
   );

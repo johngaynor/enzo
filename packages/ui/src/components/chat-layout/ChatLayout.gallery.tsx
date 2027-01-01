@@ -3,10 +3,27 @@ import type { GalleryEntry } from "../../gallery/entry.ts";
 import { ChatAnswer } from "../chat-answer/ChatAnswer.tsx";
 import { ChatBox } from "../chat-box/ChatBox.tsx";
 import { ChatQuestion } from "../chat-question/ChatQuestion.tsx";
-import { ChatLayout } from "./ChatLayout.tsx";
+import { List, ListRow } from "../list-row/ListRow.tsx";
+import { ChatLayout, type ChatLayoutProps } from "./ChatLayout.tsx";
+
+const pastConversations = (
+  <List>
+    <ListRow
+      oneLine
+      current
+      title={
+        <a href="#marathon" aria-current="true">
+          How close am I to the half marathon?
+        </a>
+      }
+      detail="Today"
+    />
+    <ListRow oneLine title={<a href="#goals">What are my active goals?</a>} detail="Thu 31 Dec" />
+  </List>
+);
 
 /** Keeps what is typed, as a screen does. */
-function Example() {
+function Example({ side }: Pick<ChatLayoutProps, "side">) {
   const [value, setValue] = useState("");
   return (
     // The padding that the page layout has below a screen.
@@ -14,6 +31,7 @@ function Example() {
       <ChatLayout
         label="Conversation"
         turns={1}
+        side={side}
         box={
           <ChatBox
             label="Ask Enzo"
@@ -38,5 +56,11 @@ function Example() {
 export const chatLayoutGallery: GalleryEntry = {
   name: "ChatLayout",
   summary: "A conversation, with the box for the next question always in view below it.",
-  examples: [{ label: "With an answer", render: () => <Example /> }],
+  examples: [
+    { label: "With an answer", render: () => <Example /> },
+    {
+      label: "With past conversations beside it on a wide window",
+      render: () => <Example side={{ title: "Past conversations", children: pastConversations }} />,
+    },
+  ],
 };

@@ -1,7 +1,9 @@
 import { type ChatEvent, ChatEventSchema, type ChatQuestion } from "@enzo/shared";
+import type { QueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import type { Connection } from "./connection.ts";
+import { conversationQueries, savedConversation } from "./conversations.ts";
 import { HttpError, sendForStream, UnreachableError } from "./http.ts";
 
 const root = getRouteApi("__root__");
@@ -12,7 +14,12 @@ const CUT_OFF = "The answer was cut off.";
 
 /** One question, and what came of it. */
 export type ChatTurn = {
-  id: number;
+  id: string;
+  /**
+   * The numbers that the server gave its tries, each once it had saved the question. Asking again
+   * adds one, and keeps the earlier ones, since the server may still finish one of those.
+   */
+  numbers: readonly number[];
   /** As John typed it. */
   question: string;
   /** What was written so far. Empty until there is something to read. */
@@ -26,60 +33,156 @@ export type ChatTurn = {
   failure?: string;
 };
 
+/** A conversation as the screen shows it, whether it was just asked in or only saved. */
+export type ChatConversation = {
+  /** Stays the same when a new one gets its `id`. Every new one has the same. */
+  key: string;
+  /** The server's number for it. Unknown until the server answers the first question. */
+  id?: number;
+  /** Oldest first. */
+  turns: readonly ChatTurn[];
+  /** The number of its last turn on the server. A question asked again counts twice there. */
+  lastTurn: number;
+  /** Whether it was begun here and hasn't been open at its own address yet. */
+  isNew?: boolean;
+};
+
+/** What shows before anything is asked. */
+export const EMPTY: ChatConversation = { key: "new", turns: [], lastTurn: 0 };
+
 /**
- * The conversation on the Chat screen. It lives outside the screen, so that it
- * is still there, and an answer goes on, while John is somewhere else. It is
- * gone from the screen once the page is reloaded. The server keeps it, and has
- * its earlier turns, so a question is sent with only the conversation's id.
+ * The live conversation: the last one that John asked in since the page was
+ * loaded. It lives outside the screen, so that it is still there, and an answer
+ * goes on, while John is somewhere else. The server keeps every conversation, and
+ * has the earlier turns, so a question is sent with only the conversation's id.
  */
 export type Chat = {
-  /** Oldest first. A new array each time that anything changes. */
-  turns: () => readonly ChatTurn[];
+  /** The live conversation, or an empty one. A new object each time that anything changes. */
+  live: () => ChatConversation;
+  /** The id of the conversation that was open last, which the navigation leads to. */
+  lastOpen: () => number | undefined;
   subscribe: (listener: () => void) => () => void;
-  /** Asks a question. Does nothing while an answer is in progress. */
-  send: (question: string) => void;
+  /**
+   * Asks a question in the conversation that is on the screen, which makes it the live one.
+   * Does nothing while an answer is in progress there. One in progress elsewhere is ended.
+   */
+  send: (question: string, conversation: ChatConversation) => void;
   /** Ends the answer in progress and keeps what was written. */
   stop: () => void;
   /** Asks the last question again, in place of the try that failed. */
-  askAgain: () => void;
-  /** Forgets the conversation, and ends the answer in progress. */
+  askAgain: (conversation: ChatConversation) => void;
+  /** Starts afresh, and ends the answer in progress. */
   clear: () => void;
+  /** Notes which conversation is open. */
+  remember: (conversationId: number | undefined) => void;
+  /** Lets go of a conversation that is gone from the server. */
+  forget: (conversationId: number) => void;
 };
 
-export function createChat({ connection }: { connection: Connection }): Chat {
-  let turns: readonly ChatTurn[] = [];
+export type ChatOptions = { connection: Connection; queryClient: QueryClient };
+
+export function createChat({ connection, queryClient }: ChatOptions): Chat {
+  let live = EMPTY;
+  let lastOpen: number | undefined;
   /** The request of the answer in progress. What comes of any other is ignored. */
   let current: AbortController | undefined;
   let lastId = 0;
-  /** The server's number for this conversation. Unknown until it answers the first question. */
-  let conversationId: number | undefined;
   const listeners = new Set<() => void>();
 
-  const show = (next: readonly ChatTurn[]) => {
-    turns = next;
+  const tell = () => {
     for (const listener of listeners) {
       listener();
     }
   };
 
+  const show = (next: ChatConversation) => {
+    live = next;
+    tell();
+  };
+
+  const remember = (conversationId: number | undefined) => {
+    if (live.isNew && conversationId !== undefined && conversationId === live.id) {
+      show({ ...live, isNew: false });
+    }
+    if (conversationId !== lastOpen) {
+      lastOpen = conversationId;
+      tell();
+    }
+  };
+
   /** Changes the last turn, which is the only one that ever changes. */
   const change = (changes: Partial<ChatTurn>) => {
-    show(turns.map((turn, index) => (index === turns.length - 1 ? { ...turn, ...changes } : turn)));
+    const { turns } = live;
+    show({
+      ...live,
+      turns: turns.map((turn, index) =>
+        index === turns.length - 1 ? { ...turn, ...changes } : turn,
+      ),
+    });
+  };
+
+  /**
+   * Marks what was read of the conversations as out of date. Only the list is read again at
+   * once: the server may not have saved the end of an answer yet, and the live turns show it.
+   */
+  const refresh = () => {
+    void queryClient.invalidateQueries({
+      queryKey: conversationQueries.all(),
+      refetchType: "none",
+    });
+    void queryClient.invalidateQueries({ queryKey: conversationQueries.list().queryKey });
   };
 
   /** Ends the answer in progress, as the turn then shows it. */
   const end = (changes: Partial<ChatTurn> & Pick<ChatTurn, "state">) => {
     current = undefined;
     change({ status: undefined, ...changes });
+    refresh();
+  };
+
+  /** Ends the answer in progress, if there is one, and takes nothing more of it. */
+  const giveUp = () => {
+    if (current) {
+      current.abort();
+      end({ state: "stopped" });
+    }
+  };
+
+  const clear = () => {
+    giveUp();
+    show(EMPTY);
+  };
+
+  /** Puts the turns that were asked on the other device meanwhile before the one just asked. */
+  const catchUp = async (conversationId: number, turn: number) => {
+    const asked = live.turns.at(-1)?.id;
+    const detail = await queryClient
+      .query(conversationQueries.detail(conversationId))
+      .catch(() => undefined);
+    const last = live.turns.at(-1);
+    if (detail && last && last.id === asked) {
+      // The turn just asked stands for its earlier tries too.
+      const messages = detail.messages.filter(
+        (message) => message.turn < turn && !last.numbers.includes(message.turn),
+      );
+      show({ ...live, turns: [...savedConversation({ ...detail, messages }).turns, last] });
+    }
   };
 
   const take = (event: ChatEvent) => {
     switch (event.type) {
-      case "conversation":
-        conversationId = event.id;
+      case "conversation": {
+        const missedSome = event.turn > live.lastTurn + 1;
+        show({ ...live, id: event.id, lastTurn: event.turn });
+        change({ numbers: [...(live.turns.at(-1)?.numbers ?? []), event.turn] });
+        refresh();
+        if (missedSome) {
+          void catchUp(event.id, event.turn);
+        }
         break;
+      }
       case "text":
-        change({ answer: (turns.at(-1)?.answer ?? "") + event.text, status: undefined });
+        change({ answer: (live.turns.at(-1)?.answer ?? "") + event.text, status: undefined });
         break;
       case "status":
         change({ status: event.text });
@@ -93,14 +196,32 @@ export function createChat({ connection }: { connection: Connection }): Chat {
     }
   };
 
-  const ask = async (earlier: readonly ChatTurn[], question: string) => {
+  /** Asks a question. `numbers` are those of its earlier tries. */
+  const ask = async (
+    conversation: ChatConversation,
+    question: string,
+    numbers: readonly number[] = [],
+  ) => {
+    giveUp();
     const request = new AbortController();
     current = request;
     lastId += 1;
-    show([...earlier, { id: lastId, question, answer: "", status: WORKING, state: "answering" }]);
+    const turn: ChatTurn = {
+      id: `asked ${lastId}`,
+      numbers,
+      question,
+      answer: "",
+      status: WORKING,
+      state: "answering",
+    };
+    show({
+      ...conversation,
+      turns: [...conversation.turns, turn],
+      isNew: conversation.id === undefined,
+    });
 
     try {
-      const body: ChatQuestion = { conversationId, question };
+      const body: ChatQuestion = { conversationId: conversation.id, question };
       const stream = await sendForStream("/api/chat", { body, signal: request.signal });
       for await (const event of readEvents(stream)) {
         if (current !== request) {
@@ -123,42 +244,53 @@ export function createChat({ connection }: { connection: Connection }): Chat {
   };
 
   return {
-    turns: () => turns,
+    live: () => live,
+    lastOpen: () => lastOpen,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    send: (question) => {
-      if (!current) {
-        void ask(turns, question);
+    send: (question, conversation) => {
+      // Two new ones have the same key, and only one of them can be without an id.
+      if (!current || conversation.key !== live.key || conversation.id !== live.id) {
+        void ask(conversation, question);
       }
     },
-    stop: () => {
-      if (current) {
-        current.abort();
-        end({ state: "stopped" });
-      }
-    },
-    askAgain: () => {
-      const last = turns.at(-1);
+    stop: giveUp,
+    askAgain: (conversation) => {
+      const last = conversation.turns.at(-1);
       if (last?.state === "failed") {
-        void ask(turns.slice(0, -1), last.question);
+        const turns = conversation.turns.slice(0, -1);
+        void ask({ ...conversation, turns }, last.question, last.numbers);
       }
     },
     clear: () => {
-      current?.abort();
-      current = undefined;
-      conversationId = undefined;
-      show([]);
+      clear();
+      remember(undefined);
+    },
+    remember,
+    forget: (conversationId) => {
+      if (live.id === conversationId) {
+        clear();
+      }
+      if (lastOpen === conversationId) {
+        remember(undefined);
+      }
     },
   };
 }
 
-/** The conversation, kept up to date, and what can be done with it. */
+/** The live conversation, kept up to date, and what can be done with it. */
 export function useChat() {
   const chat = root.useRouteContext({ select: (context) => context.chat });
-  const turns = useSyncExternalStore(chat.subscribe, chat.turns);
-  return { chat, turns };
+  const live = useSyncExternalStore(chat.subscribe, chat.live);
+  return { chat, live };
+}
+
+/** The id of the conversation that was open last, kept up to date. */
+export function useLastOpenConversation(): number | undefined {
+  const chat = root.useRouteContext({ select: (context) => context.chat });
+  return useSyncExternalStore(chat.subscribe, chat.lastOpen);
 }
 
 function whyNoAnswer(error: unknown): string {

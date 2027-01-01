@@ -13,6 +13,7 @@ export {
   ChevronRight,
   Clock,
   Download,
+  History,
   ListChecks,
   MessageSquare,
   Pencil,

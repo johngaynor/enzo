@@ -1,8 +1,5 @@
-import type { ChatMessage, SavedMessage } from "@enzo/shared";
+import { type ChatMessage, MAX_TURNS, type SavedMessage } from "@enzo/shared";
 import { ConflictError } from "./errors.ts";
-
-/** How many questions one conversation holds, whatever became of their answers. */
-export const MAX_TURNS = 40;
 
 const UNFINISHED = "(This answer was not finished.)";
 

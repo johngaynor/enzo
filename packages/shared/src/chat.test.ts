@@ -94,7 +94,7 @@ describe("TokenUseSchema", () => {
 
 describe("ChatEventSchema", () => {
   it.each([
-    ["the conversation's id", { type: "conversation", id: 3 }],
+    ["the conversation's id and turn", { type: "conversation", id: 3, turn: 2 }],
     ["some text", { type: "text", text: "3 of 5" }],
     ["a status line", { type: "status", text: "Reading Run a half marathon" }],
     ["the finished answer", { type: "done", message: ANSWERED }],
@@ -105,6 +105,7 @@ describe("ChatEventSchema", () => {
 
   it.each([
     ["an error of an unknown kind", { type: "error", kind: "tired", message: "No." }, "kind"],
+    ["a conversation with no turn", { type: "conversation", id: 3 }, "turn"],
     ["an event of an unknown type", { type: "thought", text: "Hm." }, "type"],
     [
       "a finished answer from John",

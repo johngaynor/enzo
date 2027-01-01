@@ -1,6 +1,6 @@
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "../test/renderApp.tsx";
 
 const answers = {
@@ -39,6 +39,8 @@ const answers = {
   "/api/days/2027-03-09": { day: "2027-03-09", isOpen: true, tasks: [] },
   "/api/work-sessions": [],
   "/api/backups": { lastBackupAt: null },
+  "/api/conversations": [],
+  "/api/conversations/7": { id: 7, startedAt: "2027-03-10T08:00:00.000Z", messages: [] },
 };
 
 // Two navigations share the name "Main", and jsdom shows them both, since it
@@ -69,7 +71,7 @@ const marked = (name: Part) =>
 const titles = () => [...document.querySelectorAll("h1")].map((title) => title.textContent);
 
 describe("an address with nothing to show", () => {
-  it.each(["/goals/abc", "/deliverables/abc", "/nowhere"])(
+  it.each(["/goals/abc", "/deliverables/abc", "/chat/abc", "/chat/99", "/nowhere"])(
     "shows the not found screen inside the layout at %s",
     async (path) => {
       renderApp({ path, answers });
@@ -140,6 +142,11 @@ describe("the navigation", () => {
       expected: { rail: ["Chat"], tabBar: [], topBar: ["Chat"] },
     },
     {
+      path: "/chat/7",
+      title: "Chat",
+      expected: { rail: ["Chat"], tabBar: [], topBar: ["Chat"] },
+    },
+    {
       path: "/settings",
       title: "Settings",
       expected: { rail: ["Settings"], tabBar: [], topBar: ["Settings"] },
@@ -156,6 +163,33 @@ describe("the navigation", () => {
 
     expect({ rail: marked("rail"), tabBar: marked("tabBar"), topBar: marked("topBar") }).toEqual(
       expected,
+    );
+  });
+
+  it("leads to the conversation that was last open, until it is gone", async () => {
+    const { router, server, queryClient } = renderApp({
+      path: "/chat/7",
+      answers: { ...answers },
+    });
+    const open = async (item: string, title = item) => {
+      await userEvent.click(within(part("rail")).getByRole("link", { name: item }));
+      await screen.findByRole("heading", { level: 1, name: title });
+    };
+    await screen.findByRole("heading", { level: 1, name: "Chat" });
+    await open("Settings");
+    await open("Chat");
+    expect(router.state.location.pathname).toBe("/chat/7");
+
+    // As when it was deleted on the other device.
+    await open("Settings");
+    delete server.answers["/api/conversations/7"];
+    await act(() => queryClient.invalidateQueries());
+    await open("Chat", "Not found");
+    const link = within(part("rail")).getByRole("link", { name: "Chat" });
+    expect(link.getAttribute("href")).toBe("/chat");
+    await userEvent.click(link);
+    await vi.waitFor(() =>
+      expect([router.state.location.pathname, ...titles()]).toEqual(["/chat", "Chat"]),
     );
   });
 
