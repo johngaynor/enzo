@@ -444,7 +444,7 @@ describe("adding a goal", () => {
   });
 });
 
-type User =ReturnType<typeof userEvent.setup>;
+type User = ReturnType<typeof userEvent.setup>;
 
 const half = goal({ id: 5, title: "Run a half marathon" });
 const office = goal({
