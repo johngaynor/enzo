@@ -3,11 +3,15 @@ import {
   type DailySnapshot,
   type Day,
   type DeliverableWithState,
+  daysIn,
   type EditTask,
   freezesAt,
   type GoalWithStatus,
   type OnOff,
+  periodFreezesAt,
+  periodOf,
   type TaskWithHistory,
+  type WeeklySnapshot,
 } from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -59,14 +63,19 @@ const taskLists = (tasks: unknown, unplanned: unknown) => (request: StubRequest)
   return typeof list === "function" ? list(request) : list;
 };
 
+/** The address that the API gives the week of Wed 10 Mar at. */
+const weekPath = "/api/snapshots/weekly/2027-03-08";
+
 async function openToday(
   tasks: unknown,
   now?: RenderAppOptions["now"],
   unplanned: TaskWithHistory[] = [],
   deliverables = [longRun],
   showCount: OnOff = "on",
-  /** Left out, the goals can't be read, and Today has no side card. */
+  /** Left out, the goals can't be read, and Today has no Goals card. */
   goals?: Answer,
+  /** Left out, the week of 8 Mar has no snapshot, and Today has no This week card. */
+  thisWeek?: Answer,
 ) {
   const app = renderApp({
     path: "/",
@@ -76,6 +85,7 @@ async function openToday(
       "/api/deliverables": deliverables,
       "/api/settings": [{ name: "show-carry-over-count", value: showCount }],
       "/api/goals": goals,
+      [weekPath]: thisWeek,
     },
   });
   await screen.findByRole("heading", { level: 1, name: "Today" });
@@ -89,8 +99,14 @@ const openWithGoals = (
     tasks = [task({ id: 1, title: "Call the dentist" })],
     unplanned,
     now,
-  }: { tasks?: TaskWithHistory[]; unplanned?: TaskWithHistory[]; now?: () => Date } = {},
-) => openToday(tasks, now, unplanned, undefined, undefined, goals);
+    thisWeek,
+  }: {
+    tasks?: TaskWithHistory[];
+    unplanned?: TaskWithHistory[];
+    now?: () => Date;
+    thisWeek?: Answer;
+  } = {},
+) => openToday(tasks, now, unplanned, undefined, undefined, goals, thisWeek);
 
 /** The elements of this `data-slot`, in a part or on the whole page. */
 const all = (slot: string, part: ParentNode = document) => [
@@ -219,6 +235,7 @@ describe("the Today screen", () => {
       "/api/deliverables",
       "/api/goals",
       "/api/settings",
+      weekPath,
       "/api/tasks",
       "/api/tasks",
     ]);
@@ -330,9 +347,9 @@ const dropped: GoalWithStatus = {
   status: "dropped",
 };
 
-describe("the goals at the side of Today", () => {
-  const sideColumn = () => document.querySelector<HTMLElement>('[data-slot="columns"] > aside');
+const sideColumn = () => document.querySelector<HTMLElement>('[data-slot="columns"] > aside');
 
+describe("the goals at the side of Today", () => {
   /** The side column, once the goals are read. */
   async function findSide(): Promise<HTMLElement> {
     await screen.findByRole("heading", { level: 2, name: "Goals" });
@@ -442,6 +459,198 @@ describe("the goals at the side of Today", () => {
     await passMinute();
 
     await waitFor(() => expect(paces()).toEqual(["Off pace"]));
+  });
+});
+
+/**
+ * What the API gives for the open week that starts on this Monday. `counts` has how
+ * many tasks were done and planned on each day, from Monday on.
+ */
+function week(monday: Day, counts: [done: number, planned: number][]): WeeklySnapshot {
+  const period = periodOf("weekly", monday);
+  const days = daysIn(period).map((day, index) => {
+    const [done, planned] = counts[index] ?? [0, 0];
+    return { day, done, planned };
+  });
+  const sum = (key: "done" | "planned") => days.reduce((total, day) => total + day[key], 0);
+  return {
+    kind: "weekly",
+    periodStart: monday,
+    isFrozen: false,
+    freezesAt: periodFreezesAt(period).toISOString(),
+    content: {
+      counts: { planned: sum("planned"), done: sum("done"), deliverablesFinished: 0 },
+      days,
+      deliverablesFinished: [],
+      deliverablesMovedForward: [],
+      deliverablesSlipped: [],
+    },
+  };
+}
+
+/** The week of Wed 10 Mar, with this many of its 24 tasks done on that day. */
+const marchWeek = (doneToday: number) =>
+  week("2027-03-08", [
+    [5, 6],
+    [4, 6],
+    [doneToday, 6],
+    [0, 3],
+    [0, 1],
+    [0, 1],
+    [0, 1],
+  ]);
+
+describe("this week at the side of Today", () => {
+  const findWeek = async () => {
+    await screen.findByRole("heading", { level: 2, name: "This week" });
+    return cardCalled("This week");
+  };
+  /** The title of each card in the side column, first to last. */
+  const sideTitles = () =>
+    all("card", sideColumn() ?? document.createElement("aside")).map(
+      (card) => card.querySelector("h2")?.textContent,
+    );
+  /** The sentence under the bars, or nothing when there is no card. */
+  const sentence = () => texts("card-note", sideColumn() ?? undefined)[0];
+
+  it("shows a bar for each day and the count above the goals, and opens the week", async () => {
+    const { router } = await openWithGoals([marathon], { thisWeek: marchWeek(5) });
+
+    const card = await findWeek();
+    await waitFor(() => expect(sideTitles()).toEqual(["This week", "Goals"]));
+    expect([...(sideColumn()?.classList ?? [])]).toEqual(
+      expect.arrayContaining(["hidden", "md:flex"]),
+    );
+    expect(within(card).getByRole("img").getAttribute("aria-label")).toBe(
+      "Tasks done out of tasks planned: Mon 8 Mar 5 of 6, Tue 9 Mar 4 of 6, " +
+        "Wed 10 Mar 5 of 6 today, Thu 11 Mar 0 of 3, Fri 12 Mar 0 of 1, " +
+        "Sat 13 Mar 0 of 1, Sun 14 Mar 0 of 1",
+    );
+    // The small size, which has no count under a bar.
+    expect(all("day-bars-bar", card)).toHaveLength(7);
+    expect(all("day-bars-count", card)).toEqual([]);
+    expect(texts("card-note", card)).toEqual(["14 of 24 tasks done so far. Not yet frozen."]);
+
+    await userEvent.setup().click(within(card).getByRole("link", { name: "8 to 14 Mar" }));
+    await screen.findByText("Weekly snapshot · 8 to 14 Mar");
+    expect(router.state.location.pathname).toBe("/snapshots");
+    expect(router.state.location.search).toEqual({ kind: "weekly" });
+    const tab = screen.getByRole("button", { name: "Weekly" });
+    expect(tab.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("says so when nothing is planned, and stands alone when the goals can't be read", async () => {
+    await openWithGoals(500, { thisWeek: week("2027-03-08", []) });
+
+    await findWeek();
+    expect(sentence()).toBe("No tasks planned this week. Not yet frozen.");
+    expect(sideTitles()).toEqual(["This week"]);
+  });
+
+  it("counts a task that is checked off once the server has saved it", async () => {
+    const { server } = await openWithGoals([marathon], { thisWeek: marchWeek(5) });
+    await findWeek();
+    const saved = held();
+    server.answers["POST /api/tasks/1/complete"] = saved.answer;
+    server.answers[weekPath] = marchWeek(6);
+
+    await userEvent.setup().click(screen.getByRole("checkbox", { name: "Call the dentist" }));
+    await waitFor(() => expect(rows().map(({ checked }) => checked)).toEqual(["true"]));
+    expect(sentence()).toBe("14 of 24 tasks done so far. Not yet frozen.");
+
+    saved.release(task({ id: 1, title: "Call the dentist", doneOn: "2027-03-10" }));
+    await waitFor(() => expect(sentence()).toBe("15 of 24 tasks done so far. Not yet frozen."));
+  });
+
+  const wednesday = {
+    lastDay: "2027-03-10",
+    path: weekPath,
+    // The open tasks of the day before are carried over, and count on the new one too.
+    answer: week("2027-03-08", [
+      [0, 0],
+      [0, 0],
+      [1, 2],
+      [0, 1],
+    ]),
+    behind: "1 of 2 tasks done so far. Not yet frozen.",
+    shown: { sentence: "1 of 3 tasks done so far. Not yet frozen.", today: "Thu" },
+    dates: "8 to 14 Mar",
+  };
+
+  it.each([
+    { ...wednesday, name: "Thursday, when the server moves on with it", minutesBehind: 0 },
+    { ...wednesday, name: "Thursday, when the server is a moment behind", minutesBehind: 1 },
+    {
+      name: "a new week, when the server is a moment behind",
+      minutesBehind: 1,
+      lastDay: "2027-03-14",
+      path: "/api/snapshots/weekly/2027-03-15",
+      answer: week("2027-03-15", [[0, 4]]),
+      // The server has no snapshot yet of a week that hasn't come.
+      behind: undefined,
+      shown: { sentence: "0 of 4 tasks done so far. Not yet frozen.", today: "Mon" },
+      dates: "15 to 21 Mar",
+    },
+  ])("is right within two minutes of midnight for $name", async (row) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let clock = new Date(`${row.lastDay}T23:59`);
+    const { server } = await openWithGoals([marathon], {
+      now: () => clock,
+      thisWeek: week("2027-03-08", [
+        [0, 0],
+        [0, 0],
+        [1, 2],
+      ]),
+    });
+    await findWeek();
+    const passMinute = async () => {
+      clock = new Date(clock.getTime() + 60_000);
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+    };
+
+    for (let minute = 0; minute < row.minutesBehind; minute++) {
+      await passMinute();
+      expect(sentence()).toBe(row.behind);
+    }
+    server.answers[row.path] = row.answer;
+    await passMinute();
+
+    await waitFor(() => expect(sentence()).toBe(row.shown.sentence));
+    const card = cardCalled("This week");
+    const marked = all("day-bars-today", card)[0]?.closest<HTMLElement>(
+      '[data-slot="day-bars-day"]',
+    );
+    expect(texts("day-bars-name", marked ?? undefined)).toEqual([row.shown.today]);
+    expect(within(card).getByRole("link").textContent).toBe(row.dates);
+  });
+
+  it.each([
+    { name: "loads", answer: () => never(), status: "pending", fetch: "fetching" },
+    { name: "can't be read", answer: 500, status: "error", fetch: "idle" },
+    { name: "has no snapshot", answer: undefined, status: "success", fetch: "idle" },
+  ])("shows the tasks and the goals without the card while the week $name", async (row) => {
+    const { queryClient } = await openWithGoals([marathon], { thisWeek: row.answer });
+    const { queryKey } = snapshotQueries.period(periodOf("weekly", "2027-03-10"));
+    await waitFor(() =>
+      expect(queryClient.getQueryState(queryKey)).toMatchObject({
+        status: row.status,
+        fetchStatus: row.fetch,
+      }),
+    );
+
+    await waitFor(() => expect(sideTitles()).toEqual(["Goals"]));
+    expect(rows().map(({ title }) => title)).toEqual(["Call the dentist"]);
+  });
+
+  it("drops the card when the week can't be read again, and keeps the rest", async () => {
+    const { server, queryClient } = await openWithGoals([marathon], { thisWeek: marchWeek(5) });
+    await waitFor(() => expect(sideTitles()).toEqual(["This week", "Goals"]));
+
+    server.answers[weekPath] = 500;
+    await act(() => queryClient.invalidateQueries());
+
+    await waitFor(() => expect(sideTitles()).toEqual(["Goals"]));
+    expect(rows().map(({ title }) => title)).toEqual(["Call the dentist"]);
   });
 });
 
