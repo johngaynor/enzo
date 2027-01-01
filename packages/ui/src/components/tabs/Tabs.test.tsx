@@ -67,7 +67,8 @@ describe("Tabs", () => {
 
   it("shows the focus ring, fits a finger and fills a phone's width in equal parts", () => {
     const { row, choices } = render();
-    expect(classesOf(row)).toEqual(expect.arrayContaining(["w-full", "md:w-auto"]));
+    // Not `md:w-auto`, which a card or a screen would stretch to its full width.
+    expect(classesOf(row)).toEqual(expect.arrayContaining(["w-full", "md:w-fit"]));
     expect(choices).toHaveLength(4);
     for (const { classes } of choices) {
       expect(classes).toEqual(

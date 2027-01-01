@@ -68,7 +68,7 @@ export function Tabs<Value extends string>({
         }
       }}
       className={cn(
-        "flex min-h-(--control-h) w-full max-w-full gap-0.5 rounded-lg bg-muted p-0.5 md:inline-flex md:w-auto",
+        "flex min-h-(--control-h) w-full max-w-full gap-0.5 rounded-lg bg-muted p-0.5 md:inline-flex md:w-fit",
         className,
       )}
     >
