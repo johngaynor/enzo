@@ -28,7 +28,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 
 - **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot.
 - **Text has two levels:** `foreground` for names, values and headings, and `muted-foreground` for labels, dates, context and finished work. Nothing lighter.
-- **`primary` is ink, not the accent.** It fills the one primary button on a screen, a checked box and the picked day in a date picker.
+- **`primary` is ink, not the accent.** It fills the one primary button on a screen, a checked box, the picked day in a date picker and the pressed rating in a rating row.
 - **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status.
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
@@ -397,6 +397,17 @@ Asks for one day, such as the target date of a goal. It shows the day, and opens
 - A pick takes effect at once and closes the month.
 - **`error`** works as it does on a text field: "Pick a target date."
 - It fills the width of what it sits in. A `className` goes around the label, field and error together.
+
+### Rating row
+
+Asks for a rating from 1 to 5, such as stress at clock-out. Five buttons, with at most one pressed.
+
+- **`label`** always shows. It says what is rated and which end is which: "Stress right now, from 1 (lowest) to 5 (highest)".
+- **`name`** is what is rated, in a word, such as "Stress". A screen reader hears it in each button: "Stress 4 of 5".
+- **`value`** is `null` until a number is pressed. A rating can be changed, but not cleared.
+- **The pressed button is `primary`,** whichever number it is. No rating is good or bad.
+- **A press saves nothing.** It gives `onValueChange` the number, and the screen saves it with a button of its own.
+- Below 768px the five share the full width.
 
 ### Error message
 
