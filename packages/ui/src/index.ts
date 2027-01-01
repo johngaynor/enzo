@@ -16,4 +16,5 @@ export {
 } from "./components/page-layout/PageLayout.tsx";
 export { ProgressBar, type ProgressBarProps } from "./components/progress-bar/ProgressBar.tsx";
 export { StatusLabel, type StatusLabelProps } from "./components/status-label/StatusLabel.tsx";
+export { Camera, ChartNoAxesGantt, ListChecks, Settings2, Target } from "./icons.ts";
 export { cn } from "./lib/cn.ts";
