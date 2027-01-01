@@ -94,7 +94,10 @@ export function moveByCarryOver(
   return { fromDay: day, toDay: dayAfter(day), reason: "carry_over", movedAt };
 }
 
-/** Refuses to put a task on a day that is frozen at `now`. Unplanned, which is `null`, never is. */
+/**
+ * Refuses a day that is frozen at `now`, for a write that puts a task on it, takes
+ * one off it or reorders it. Unplanned, which is `null`, is never frozen.
+ */
 export function refuseFrozenDay(day: Day | null, now: Date): void {
   if (day !== null && !isDayOpen(day, now)) {
     throw new ConflictError("That day is frozen.", "day_frozen");
