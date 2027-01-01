@@ -5,6 +5,7 @@ import {
   type DeliverableWithState,
   type EditTask,
   freezesAt,
+  type GoalWithStatus,
   type OnOff,
   type TaskWithHistory,
 } from "@enzo/shared";
@@ -14,7 +15,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { goalQueries } from "../api/goals.ts";
 import { snapshotQueries } from "../api/snapshots.ts";
 import { taskQueries } from "../api/tasks.ts";
-import { type RenderAppOptions, renderApp, type StubRequest } from "../test/renderApp.tsx";
+import {
+  type Answer,
+  type RenderAppOptions,
+  renderApp,
+  type StubRequest,
+} from "../test/renderApp.tsx";
 
 type Own = Partial<TaskWithHistory> & Pick<TaskWithHistory, "id" | "title">;
 
@@ -59,6 +65,8 @@ async function openToday(
   unplanned: TaskWithHistory[] = [],
   deliverables = [longRun],
   showCount: OnOff = "on",
+  /** Left out, the goals can't be read, and Today has no side card. */
+  goals?: Answer,
 ) {
   const app = renderApp({
     path: "/",
@@ -67,11 +75,22 @@ async function openToday(
       "/api/tasks": taskLists(tasks, unplanned),
       "/api/deliverables": deliverables,
       "/api/settings": [{ name: "show-carry-over-count", value: showCount }],
+      "/api/goals": goals,
     },
   });
   await screen.findByRole("heading", { level: 1, name: "Today" });
   return app;
 }
+
+/** Opens Today with this answer for the goals, one task for today unless told otherwise, and these unplanned ones. */
+const openWithGoals = (
+  goals: Answer,
+  {
+    tasks = [task({ id: 1, title: "Call the dentist" })],
+    unplanned,
+    now,
+  }: { tasks?: TaskWithHistory[]; unplanned?: TaskWithHistory[]; now?: () => Date } = {},
+) => openToday(tasks, now, unplanned, undefined, undefined, goals);
 
 /** The elements of this `data-slot`, in a part or on the whole page. */
 const all = (slot: string, part: ParentNode = document) => [
@@ -182,7 +201,7 @@ describe("the Today screen", () => {
   });
 
   it("says so when there are no tasks, with a link to the goals", async () => {
-    const { server } = await openToday([]);
+    const { server } = await openWithGoals(never, { tasks: [] });
 
     const cards = all("card");
     expect(cards).toHaveLength(1);
@@ -198,6 +217,7 @@ describe("the Today screen", () => {
     expect(screen.getAllByRole("main")).toHaveLength(1);
     expect(server.requests.map((request) => request.path).sort()).toEqual([
       "/api/deliverables",
+      "/api/goals",
       "/api/settings",
       "/api/tasks",
       "/api/tasks",
@@ -262,6 +282,166 @@ describe("the Today screen", () => {
     });
 
     expect(yesterdayLink()).toBeNull();
+  });
+});
+
+const marathon: GoalWithStatus = {
+  id: 5,
+  title: "Run a half marathon",
+  why: null,
+  targetDate: "2027-03-28",
+  droppedAt: null,
+  achievedOn: null,
+  status: "active",
+  progress: { finished: 2, total: 5 },
+  pace: "on_pace",
+};
+const exam: GoalWithStatus = {
+  ...marathon,
+  id: 6,
+  title: "Pass the Spanish B1 exam",
+  targetDate: "2027-06-12",
+  progress: { finished: 1, total: 5 },
+  pace: "off_pace",
+};
+const office: GoalWithStatus = {
+  ...marathon,
+  id: 7,
+  title: "Set up the home office",
+  targetDate: "2027-06-30",
+  progress: { finished: 0, total: 0 },
+  pace: null,
+};
+const achieved: GoalWithStatus = {
+  ...marathon,
+  id: 8,
+  title: "Read 12 books",
+  targetDate: "2027-02-28",
+  achievedOn: "2027-02-20",
+  status: "achieved",
+  progress: { finished: 3, total: 3 },
+};
+const dropped: GoalWithStatus = {
+  ...marathon,
+  id: 9,
+  title: "Learn the piano",
+  targetDate: "2027-05-01",
+  droppedAt: "2027-02-01T09:00:00.000Z",
+  status: "dropped",
+};
+
+describe("the goals at the side of Today", () => {
+  const sideColumn = () => document.querySelector<HTMLElement>('[data-slot="columns"] > aside');
+
+  /** The side column, once the goals are read. */
+  async function findSide(): Promise<HTMLElement> {
+    await screen.findByRole("heading", { level: 2, name: "Goals" });
+    const side = sideColumn();
+    if (!side) {
+      throw new Error("no side column on the page");
+    }
+    return side;
+  }
+
+  /** Each goal's pace in the side column. */
+  const paces = () => texts("status-label", sideColumn() ?? undefined);
+
+  it("lists each active goal with its progress and pace, and opens it or all of them", async () => {
+    const { router } = await openWithGoals([achieved, marathon, dropped, exam, office], {
+      unplanned: [task({ id: 2, title: "Renew the passport", day: null })],
+    });
+
+    const side = await findSide();
+    expect(all("card", side)).toHaveLength(1);
+    expect(
+      all("list-row", side).map((row) => [
+        ...within(row)
+          .getAllByRole("link")
+          .map((link) => [link.textContent, link.getAttribute("href")]),
+        within(row)
+          .getByRole("progressbar", { name: "Deliverables finished" })
+          .getAttribute("aria-valuetext"),
+        texts("progress-bar-count", row),
+        texts("status-label", row),
+      ]),
+    ).toEqual([
+      [["Run a half marathon", "/goals/5"], "2 of 5", ["2 of 5"], ["On pace"]],
+      [["Pass the Spanish B1 exam", "/goals/6"], "1 of 5", ["1 of 5"], ["Off pace"]],
+      [["Set up the home office", "/goals/7"], "0 of 0", ["0 of 0"], []],
+    ]);
+
+    // The phone drops the side column. What Today is for stays in the main one, in its order.
+    expect([...side.classList]).toEqual(expect.arrayContaining(["hidden", "md:flex"]));
+    const main = side.previousElementSibling;
+    const parts = [field().closest("form"), cardCalled("Tasks"), cardCalled("Unplanned")];
+    expect([...(main?.children ?? [])]).toEqual(parts);
+
+    await userEvent.setup().click(within(side).getByRole("link", { name: "3 active" }));
+    await screen.findByRole("heading", { level: 1, name: "Goals" });
+    expect(router.state.location.pathname).toBe("/goals");
+  });
+
+  it("says so when no goal is active", async () => {
+    await openWithGoals([achieved]);
+
+    const side = await findSide();
+    expect(texts("empty-state", side)).toEqual(["No active goals."]);
+    expect(within(side).getByRole("link").textContent).toBe("0 active");
+    expect(within(side).getByRole("link").getAttribute("href")).toBe("/goals");
+  });
+
+  const goalsKey = goalQueries.list().queryKey;
+
+  it.each([
+    { name: "load", answer: () => never(), status: "pending", fetch: "fetching" },
+    { name: "can't be read", answer: 500, status: "error", fetch: "idle" },
+  ])("shows the tasks with no side card while the goals $name", async (row) => {
+    const { queryClient } = await openWithGoals(row.answer);
+    await waitFor(() =>
+      expect(queryClient.getQueryState(goalsKey)).toMatchObject({
+        status: row.status,
+        fetchStatus: row.fetch,
+      }),
+    );
+    await act(async () => {});
+
+    expect(texts("list-row-title")).toEqual(["Call the dentist"]);
+    expect(sideColumn()).toBeNull();
+  });
+
+  it("drops the card when the goals can't be read again, and keeps the tasks", async () => {
+    const { server, queryClient } = await openWithGoals([marathon]);
+    await findSide();
+
+    server.answers["/api/goals"] = 500;
+    await act(() => queryClient.invalidateQueries());
+
+    await waitFor(() => expect(sideColumn()).toBeNull());
+    expect(texts("list-row-title")).toEqual(["Call the dentist"]);
+  });
+
+  it.each([
+    { server: "moves on with it", minutesBehind: 0 },
+    { server: "is a moment behind", minutesBehind: 1 },
+  ])("shows a goal that goes off pace at midnight when the server $server", async (row) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let clock = at(23, 59);
+    const { server } = await openWithGoals([marathon], { now: () => clock });
+    await findSide();
+    expect(paces()).toEqual(["On pace"]);
+    const passMinute = async () => {
+      clock = new Date(clock.getTime() + 60_000);
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+    };
+
+    for (let minute = 0; minute < row.minutesBehind; minute++) {
+      await passMinute();
+      expect(paces()).toEqual(["On pace"]);
+    }
+    server.answers["/api/goals"] = [{ ...marathon, pace: "off_pace" }];
+    await passMinute();
+
+    await waitFor(() => expect(paces()).toEqual(["Off pace"]));
   });
 });
 
@@ -588,8 +768,8 @@ const dentist = task({ id: 1, title: "Call the dentist" });
 const lamp = task({ id: 9, title: "Order a desk lamp" });
 
 /** Opens Today with one task done and two open. */
-async function openThree() {
-  const app = await openToday([run, dentist, lamp]);
+async function openThree(goals?: Answer) {
+  const app = await openWithGoals(goals, { tasks: [run, dentist, lamp] });
   const user = userEvent.setup();
   return {
     ...app,
@@ -612,8 +792,7 @@ function expectDone(...done: string[]) {
 
 describe("checking a task off on Today", () => {
   it("shows each press before the server answers, and sends them in order", async () => {
-    const { server, queryClient, press, posts } = await openThree();
-    queryClient.setQueryData(goalQueries.list().queryKey, []);
+    const { server, press, posts } = await openThree([marathon]);
     const complete = held();
     const reopen = held();
     server.answers["POST /api/tasks/1/complete"] = complete.answer;
@@ -633,12 +812,12 @@ describe("checking a task off on Today", () => {
     expect(posts()[1]).toEqual({ ...sent, path: "/api/tasks/1/reopen" });
     expectDone("Run 6 miles");
     // Each read of the tasks asks for today's and for the unplanned ones.
-    expect([reads("/api/tasks"), reads("/api/deliverables")]).toEqual([2, 1]);
+    const allReads = () => ["/api/tasks", "/api/deliverables", "/api/goals"].map(reads);
+    expect(allReads()).toEqual([2, 1, 1]);
 
     reopen.release(dentist);
-    await waitFor(() => expect([reads("/api/tasks"), reads("/api/deliverables")]).toEqual([4, 2]));
+    await waitFor(() => expect(allReads()).toEqual([4, 2, 2]));
     expectDone("Run 6 miles");
-    expect(queryClient.getQueryState(goalQueries.list().queryKey)?.isInvalidated).toBe(true);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -1057,8 +1236,9 @@ async function openMoves(
   tasks: TaskWithHistory[],
   unplanned: TaskWithHistory[] = [],
   deliverables = [longRun],
+  goals?: Answer,
 ) {
-  const app = await openToday(tasks, undefined, unplanned, deliverables);
+  const app = await openToday(tasks, undefined, unplanned, deliverables, undefined, goals);
   const { answers, requests } = app.server;
   const user = userEvent.setup();
   let saved = [...tasks, ...unplanned];
@@ -1631,9 +1811,9 @@ const todaySoFar: DailySnapshot = {
   },
 };
 
-/** Opens Today with two tasks in each card, to delete one of them. */
+/** Opens Today with two tasks in each card, to delete one of them, and a goal at the side. */
 async function openToDelete() {
-  const app = await openMoves([dentist, lesson], [passport, partner]);
+  const app = await openMoves([dentist, lesson], [passport, partner], undefined, [marathon]);
   return {
     ...app,
     /** Picks "Delete task" on a row, and gives the confirmation that it opens. */
@@ -1685,14 +1865,15 @@ describe("deleting a task from Today", () => {
     const { deleted, left, lists } = row;
     const { server, queryClient, user, askToDelete, closed, writes, settled } =
       await openToDelete();
-    queryClient.setQueryData(goalQueries.list().queryKey, []);
     // Another screen has read today's snapshot so far.
     const snapshotKey = snapshotQueries.daily("2027-03-10").queryKey;
     queryClient.setQueryData(snapshotKey, todaySoFar);
     const answer = held();
     server.answers[`DELETE /api/tasks/${deleted.id}`] = answer.answer;
-    const deliverableReads = () =>
-      server.requests.filter(({ path }) => path === "/api/deliverables").length;
+    const reads = () =>
+      ["/api/deliverables", "/api/goals"].map(
+        (read) => server.requests.filter(({ path }) => path === read).length,
+      );
 
     await askToDelete(deleted.title);
     await user.click(button("Delete task"));
@@ -1703,14 +1884,13 @@ describe("deleting a task from Today", () => {
       ]),
     );
     expect(shown()).toEqual(before);
-    expect(deliverableReads()).toBe(1);
+    expect(reads()).toEqual([1, 1]);
 
     server.answers["/api/tasks"] = lists;
     answer.release(204);
     await waitFor(() => expect(shown()).toEqual(left));
     await settled();
-    expect(deliverableReads()).toBe(2);
-    expect(queryClient.getQueryState(goalQueries.list().queryKey)?.isInvalidated).toBe(true);
+    expect(reads()).toEqual([2, 2]);
     expect(queryClient.getQueryState(snapshotKey)?.isInvalidated).toBe(true);
     expect(writes()).toHaveLength(1);
     expect(alerts()).toEqual([]);

@@ -10,5 +10,11 @@ export const linkTarget = [
   "pointer-coarse:[&_a]:inline-flex pointer-coarse:[&_a]:min-h-11 pointer-coarse:[&_a]:items-center",
 ].join(" ");
 
+/**
+ * How a link in a value of a `DetailList` or the caption of a `Card` looks. It is always
+ * underlined, since the text in its place is otherwise plain. These go on the element around it.
+ */
+export const valueLink = `${linkTarget} [&_a]:underline [&_a]:decoration-input [&_a]:underline-offset-3`;
+
 /** How a link in the title of a `Card` or a `ListRow` looks. These go on the title. */
 export const titleLink = `${linkTarget} [&_a]:underline-offset-3 [&_a]:hover:underline`;

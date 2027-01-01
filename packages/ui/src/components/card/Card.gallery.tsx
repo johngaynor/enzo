@@ -77,6 +77,27 @@ export const cardGallery: GalleryEntry = {
       ),
     },
     {
+      label: "A caption that is a link",
+      render: () => (
+        <div className="w-full max-w-80">
+          <Card title="Goals" caption={<a href="#goals">2 active</a>}>
+            <List>
+              <ListRow
+                title={<a href="#half-marathon">Run a half marathon</a>}
+                detail={<ProgressBar done={2} total={5} label="Deliverables finished" />}
+                after={<StatusLabel status="on-pace" />}
+              />
+              <ListRow
+                title={<a href="#spanish">Pass the Spanish B1 exam</a>}
+                detail={<ProgressBar done={1} total={5} label="Deliverables finished" />}
+                after={<StatusLabel status="off-pace" />}
+              />
+            </List>
+          </Card>
+        </div>
+      ),
+    },
+    {
       label: "A list, with a footer for the button that adds to it",
       render: () => (
         <div className="w-full">

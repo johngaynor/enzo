@@ -34,7 +34,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
 - **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
 - **Data is ink.** One series is `mark` on `mark-muted`. `baseline-band` is your own usual range, `tick` draws scales, and `needle` is the one position mark on a chart. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
-- **`border` is a decorative hairline.** `input` is the edge of a control, and the underline of a link in a detail list.
+- **`border` is a decorative hairline.** `input` is the edge of a control, and the underline of a link in a detail list or a card's caption.
 
 ## Type
 
@@ -48,7 +48,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs, menus, toasts, notes, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow or a detail list, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-lg` for buttons, inputs, menus, toasts, notes, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow, a detail list or a card's caption, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
 - `rounded-md` is for a choice inside Tabs or a select's list, and an item in a menu. `shadow-ring` is the thin edge of the picked one in Tabs.
 - Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`, and a lifted row has `shadow-raised`.
 
@@ -94,7 +94,7 @@ Groups a screen's content under a heading.
 
 - **`title`** is a short name in sentence case, such as "Tasks". Leave it out only when the page title already names the content.
 - **A `title` that is a link** is a plain link element with no class. The card gives it an underline on hover and the focus ring.
-- **`caption`** is a count, a date or a `FrozenMark`, such as "2 of 6 done". It is never an action.
+- **`caption`** is a count, a date or a `FrozenMark`, such as "2 of 6 done". It may be a link to the screen that it sums up, such as "4 active" to Goals: a plain link element with no class, which the card gives the focus ring and an underline that always shows. It is never a button.
 - **`status`** is a `StatusLabel`, which stands after the caption, or two of them, such as a goal's status and its pace. Leave it out when the thing has no status.
 - **`actions`** is a `Menu` for the thing that the card shows, such as a goal. It keeps the top right corner at every width, and the title, caption and status wrap beside it.
 - **Text and other loose content go in a `CardBody`,** which has the card's padding.

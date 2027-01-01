@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { titleLink } from "../../lib/titleLink.ts";
+import { linkTarget, titleLink } from "../../lib/titleLink.ts";
 import { Card, CardBody, CardGrid, CardNote, CardStack, CardSubheading } from "./Card.tsx";
 
 describe("Card", () => {
@@ -99,6 +99,24 @@ describe("Card", () => {
     const title = html.match(/<h2 class="([^"]*)"/)?.[1] ?? "";
     expect(title.replaceAll("&amp;", "&").split(" ")).toEqual(
       expect.arrayContaining(titleLink.split(" ")),
+    );
+  });
+
+  it("underlines a link in its caption at all times, with the focus ring and touch height of every link", () => {
+    const html = renderToStaticMarkup(
+      <Card title="Goals" caption={<a href="#goals">4 active</a>} />,
+    );
+    const caption = html.match(
+      /data-slot="card-caption" class="([^"]*)"><a href="#goals">4 active<\/a>/,
+    )?.[1];
+    expect(caption?.replaceAll("&amp;", "&").split(" ")).toEqual(
+      expect.arrayContaining([
+        ...linkTarget.split(" "),
+        "[&_a]:underline",
+        "[&_a]:decoration-input",
+        "[&_a]:underline-offset-3",
+        "text-muted-foreground",
+      ]),
     );
   });
 

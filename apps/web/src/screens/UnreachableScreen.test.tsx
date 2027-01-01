@@ -23,6 +23,7 @@ const on = {
   "/api/tasks": [task],
   "/api/deliverables": [],
   "/api/settings": [],
+  "/api/goals": [],
 };
 /** The same, while it isn't. */
 const off = {
@@ -30,6 +31,7 @@ const off = {
   "/api/tasks": noAnswer,
   "/api/deliverables": noAnswer,
   "/api/settings": noAnswer,
+  "/api/goals": noAnswer,
 };
 const anything = { parse: (data: unknown) => data };
 const unreachable = "Can't reach the Mac Studio";
@@ -88,14 +90,14 @@ describe("when the server can't be reached", () => {
     const { queryClient } = renderApp({
       path: "/",
       now: () => clock,
-      answers: { ...on, "/api/goals": noAnswer },
+      answers: { ...on, "/api/backups": noAnswer },
     });
     await waitFor(() => expect(showing("0 of 1 done")).toBe(true));
-    const goals = new QueryObserver(queryClient, {
-      queryKey: ["goals"],
-      queryFn: () => getJson("/api/goals", anything),
+    const backups = new QueryObserver(queryClient, {
+      queryKey: ["backups"],
+      queryFn: () => getJson("/api/backups", anything),
     });
-    const stopWatching = goals.subscribe(() => {});
+    const stopWatching = backups.subscribe(() => {});
     await screen.findByText("Last tried 09:41");
 
     clock = at(14, 5);
@@ -157,26 +159,26 @@ describe("when the server can't be reached", () => {
   it("stays up while something on the screen still gets no answer", async () => {
     const { server, queryClient, connection } = renderApp({
       path: "/",
-      answers: { ...on, "/api/goals": noAnswer },
+      answers: { ...on, "/api/backups": noAnswer },
     });
     await waitFor(() => expect(showing("0 of 1 done")).toBe(true));
     // Something a screen is watching, as a hook would.
-    const goals = new QueryObserver(queryClient, {
-      queryKey: ["goals"],
-      queryFn: () => getJson("/api/goals", anything),
+    const backups = new QueryObserver(queryClient, {
+      queryKey: ["backups"],
+      queryFn: () => getJson("/api/backups", anything),
     });
-    const stopWatching = goals.subscribe(() => {});
+    const stopWatching = backups.subscribe(() => {});
     await screen.findByText(unreachable);
 
-    // Health answers, but goals still doesn't.
+    // Health answers, but the backups still don't.
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() =>
-      expect(server.requests.filter((r) => r.path === "/api/goals")).toHaveLength(2),
+      expect(server.requests.filter((r) => r.path === "/api/backups")).toHaveLength(2),
     );
     await act(async () => {});
     expect(connection.isReachable()).toBe(false);
 
-    server.answers["/api/goals"] = [];
+    server.answers["/api/backups"] = { lastBackupAt: null };
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(showing("0 of 1 done")).toBe(true));
 
