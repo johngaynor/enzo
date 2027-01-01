@@ -7,6 +7,7 @@ export {
   type ConfirmationProps,
 } from "./components/confirmation/Confirmation.tsx";
 export { DatePicker, type DatePickerProps } from "./components/date-picker/DatePicker.tsx";
+export { DayBars, type DayBarsDay, type DayBarsProps } from "./components/day-bars/DayBars.tsx";
 export { Dialog, type DialogProps } from "./components/dialog/Dialog.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
 export { Figure, type FigureProps } from "./components/figure/Figure.tsx";
@@ -34,6 +35,7 @@ export { StatusLabel, type StatusLabelProps } from "./components/status-label/St
 export { Tabs, type TabsOption, type TabsProps } from "./components/tabs/Tabs.tsx";
 export { TextArea, type TextAreaProps } from "./components/text-area/TextArea.tsx";
 export { TextField, type TextFieldProps } from "./components/text-field/TextField.tsx";
+export { Timeline, type TimelineProps } from "./components/timeline/Timeline.tsx";
 export {
   type ToastOptions,
   ToastProvider,

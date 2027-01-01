@@ -4,6 +4,7 @@ import { checkboxGallery } from "../components/checkbox/Checkbox.gallery.tsx";
 import { columnsGallery } from "../components/columns/Columns.gallery.tsx";
 import { confirmationGallery } from "../components/confirmation/Confirmation.gallery.tsx";
 import { datePickerGallery } from "../components/date-picker/DatePicker.gallery.tsx";
+import { dayBarsGallery } from "../components/day-bars/DayBars.gallery.tsx";
 import { dialogGallery } from "../components/dialog/Dialog.gallery.tsx";
 import { emptyStateGallery } from "../components/empty-state/EmptyState.gallery.tsx";
 import { figureGallery } from "../components/figure/Figure.gallery.tsx";
@@ -19,6 +20,7 @@ import { statusLabelGallery } from "../components/status-label/StatusLabel.galle
 import { tabsGallery } from "../components/tabs/Tabs.gallery.tsx";
 import { textAreaGallery } from "../components/text-area/TextArea.gallery.tsx";
 import { textFieldGallery } from "../components/text-field/TextField.gallery.tsx";
+import { timelineGallery } from "../components/timeline/Timeline.gallery.tsx";
 import { toastGallery } from "../components/toast/Toast.gallery.tsx";
 import type { GalleryEntry } from "./entry.ts";
 
@@ -36,6 +38,8 @@ export const entries: GalleryEntry[] = [
   listRowGallery,
   settingRowGallery,
   progressBarGallery,
+  timelineGallery,
+  dayBarsGallery,
   figureGallery,
   textFieldGallery,
   textAreaGallery,
