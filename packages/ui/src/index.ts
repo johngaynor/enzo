@@ -101,6 +101,7 @@ export {
   ChartNoAxesGantt,
   ChevronLeft,
   ChevronRight,
+  Download,
   ListChecks,
   Pencil,
   Plus,
