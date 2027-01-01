@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EditTaskSchema, NewTaskSchema, ReorderTasksSchema } from "./tasks.ts";
+import { CheckOffTaskSchema, EditTaskSchema, NewTaskSchema, ReorderTasksSchema } from "./tasks.ts";
 
 const TASK = { title: "Run 5 km", day: "2027-03-10", deliverableId: 1 };
 
@@ -40,6 +40,25 @@ describe("EditTaskSchema", () => {
   ])("refuses %s", (_what, input, field) => {
     const result = EditTaskSchema.safeParse(input);
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([[field]]);
+  });
+});
+
+describe("CheckOffTaskSchema", () => {
+  it.each([
+    ["a day", { day: "2027-03-10" }],
+    ["no day", {}],
+    ["an empty body, as Fastify gives it", null],
+    ["nothing at all", undefined],
+  ])("accepts %s", (_what, input) => {
+    expect(CheckOffTaskSchema.parse(input)).toStrictEqual(input);
+  });
+
+  it.each([
+    ["a day that isn't real", { day: "2027-02-31" }],
+    ["null for the day", { day: null }],
+  ])("refuses %s", (_what, input) => {
+    const result = CheckOffTaskSchema.safeParse(input);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([["day"]]);
   });
 });
 

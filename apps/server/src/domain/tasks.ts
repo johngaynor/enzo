@@ -11,9 +11,13 @@ import {
 } from "@enzo/shared";
 import { ConflictError } from "./errors.ts";
 
-/** The day to record when a task is completed at `now`. One done already keeps its first. */
-export function dayCompleted(task: Pick<Task, "doneOn">, now: Date): Day {
-  return task.doneOn ?? dayOf(now);
+/**
+ * The day that a task completed at `now` counts for: the day whose list it was
+ * checked off on when that day is over, and today for a later one or for `null`.
+ */
+export function dayCompleted(listDay: Day | null, now: Date): Day {
+  const today = dayOf(now);
+  return listDay !== null && listDay < today ? listDay : today;
 }
 
 /** Whether `move` was made after `other`. Of two at the same moment, the one with the higher id was. */
@@ -94,9 +98,42 @@ export function moveByCarryOver(
   return { fromDay: day, toDay: dayAfter(day), reason: "carry_over", movedAt };
 }
 
+/** Whether a task move is the one that a carry-over made from a day. */
+function isCarriedFrom(move: TaskMove, day: Day): boolean {
+  return move.reason === "carry_over" && move.fromDay === day;
+}
+
+/**
+ * A task's first carry-over from a day and each of its moves made after it, or
+ * none when it was never carried over from that day. The moves are the task's
+ * own, in any order.
+ */
+export function movesSinceCarriedOver(moves: TaskMove[], day: Day): TaskMove[] {
+  const [first] = moves
+    .filter((move) => isCarriedFrom(move, day))
+    .sort((a, b) => (isNewer(a, b) ? 1 : -1));
+  return first ? moves.filter((move) => !isNewer(first, move)) : [];
+}
+
+/**
+ * Refuses a task that isn't on a day's list. The list has the day's own tasks
+ * and those carried over from it. No day sent, which is `null`, is never refused.
+ */
+export function refuseTaskNotOnDay(
+  task: Pick<Task, "day">,
+  moves: TaskMove[],
+  day: Day | null,
+): void {
+  if (day === null || task.day === day || moves.some((move) => isCarriedFrom(move, day))) {
+    return;
+  }
+  throw new ConflictError("That task isn't on that day's list.", "task_not_on_day");
+}
+
 /**
  * Refuses a day that is frozen at `now`, for a write that puts a task on it, takes
- * one off it or reorders it. Unplanned, which is `null`, is never frozen.
+ * one off it, reorders it, or completes or reopens a task on its list. No day,
+ * which is `null`, is never frozen.
  */
 export function refuseFrozenDay(day: Day | null, now: Date): void {
   if (day !== null && !isDayOpen(day, now)) {

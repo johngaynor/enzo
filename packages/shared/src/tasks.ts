@@ -73,6 +73,15 @@ export const EditTaskSchema = NewTaskSchema.partial();
 export type EditTask = z.infer<typeof EditTaskSchema>;
 
 /**
+ * What is sent to complete or reopen a task: the day whose list it was done on.
+ * The day can be left out, and so can the whole body, which Fastify checks as
+ * `null`. The server answers 409 with the code `day_frozen` if that day is
+ * frozen, and with `task_not_on_day` if its list doesn't have the task.
+ */
+export const CheckOffTaskSchema = z.object({ day: DaySchema.optional() }).nullish();
+export type CheckOffTask = z.infer<typeof CheckOffTaskSchema>;
+
+/**
  * What is sent to put a day's tasks in order: the ids of all of them, done ones
  * too, first to last. The server checks them against the saved ones, and answers
  * 409 with the code `day_tasks_changed` if they aren't the same tasks. A frozen
