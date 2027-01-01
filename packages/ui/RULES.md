@@ -129,6 +129,7 @@ Says that a card or a screen has nothing to show.
 - It goes straight into a `Card`, not in a `CardBody`, since it has padding of its own.
 - **A card whose content can't be shown any more uses it too,** such as for a day that is frozen: "Yesterday is frozen. Nothing here can be changed." Its action is a link to where the content is now, such as "Open daily snapshot".
 - **A screen that is loading or has failed uses it too.** Loading has the 24px `Loader` as its `mark`, says "Loading…" and has no `PageHeader`. A failed screen says the error's own message, with "Try again" as its action.
+- **In a `ChatLayout` with nothing asked yet,** it stands with no card. It may then add a sentence with a few example questions in quotation marks, as plain text and never as buttons.
 - **`mark`** is a `Loader` above the sentence, only while the content is loading. Leave it out otherwise.
 
 ### Loader
@@ -172,6 +173,7 @@ The top of every screen.
 - **`eyebrow`** is the small line above the title: a date, a period or the way back, such as "Thu 14 Jan". Leave it out when there is nothing to say.
 - **The way back in an `eyebrow`** is a plain link element with no class, then a `ChevronRight`, then where John is now: "Today", the icon and "Wed 13 Jan". Where the way back has two steps, as from a deliverable to its goal and to Goals, each is a link with the icon after it. The header gives the link the focus ring and the `foreground` colour on hover, with no underline, and the icon its size.
 - **`actions`** are buttons, or links where they go somewhere, with at most one `primary`. They wrap below the title when they don't fit beside it.
+- **A `PageHeaderButton`** is a `secondary` button that is only its icon on the phone, below 768px, with the look of a `ghost` one. Use it where the icon says enough there, such as a plus for "New conversation". A screen reader still hears its `label`. It is the last thing in the header, with no `caption` after it, since its icon lines up with the right edge of the content there.
 - **`caption`** is a few small, muted words after the actions that say something about them, such as "Open until 12:00". It is never an action.
 
 ### Columns
@@ -450,6 +452,7 @@ Says why the server refused something, beside what John was doing, such as a sav
 - **For a change in a row that was taken back,** it goes in that list's card, in a `CardBody` between the heading and the list. It first names what failed, and then gives the server's sentence: "Call the dentist couldn't be checked off. That day is frozen." It stays until the next write, with one for each that failed. When that card is gone, since its list is empty, it goes in the card of the `EmptyState` that took its place, above it, or under the `PageHeader` where there is none.
 - **For a change to a row that was made in a dialog,** it names what failed in the same way, and shows in the dialog alone.
 - **For something asked for in a card of settings,** such as an export, it goes in that card, in a `CardBody` between the heading and the rows. It names what failed, and then gives the server's sentence. It stays until the next press.
+- **For a question in a chat that got no finished answer,** it goes under what was written of the answer, and stays there. After the last question, a `secondary` button "Ask again" stands below it.
 - **What is wrong with one field** is that field's `error` instead.
 - **It looks like a field's error,** words with an icon in `destructive`, and a screen reader announces it when it shows.
 - It is never a toast, since a toast goes by itself.
@@ -565,3 +568,13 @@ Asks for a question in a chat. It is a text area with one button, which sends th
 - **`busy`** is for while an answer is in progress. The next question can be typed already, but Return does nothing, and only the button calls `onStop`.
 - **`note`** is one or two small, plain sentences under the box on what John should know before he asks, such as "Enzo can read your data and can't change it." Leave it out when there is nothing to say.
 - **It starts at one line,** grows with the text to six, and then scrolls. For a few sentences in a form, use a text area.
+
+### Chat layout
+
+Puts a conversation over the chat box, which stays in view at the bottom of the window.
+
+- **It goes straight under the `PageHeader`,** as the last thing on the screen, since the box reaches into the page layout's padding below it. It is 720px wide at most.
+- **`children`** are the chat questions and answers, oldest first, each with its chat status or error message. With nothing asked yet it is an `EmptyState`.
+- **`box`** is the `ChatBox`, and nothing else.
+- **`label`** names the whole part, such as "Conversation". Only a screen reader hears it.
+- **`turns`** is how many questions were asked. A new one scrolls the page to its end. After that the page follows the answer as it grows, unless John has scrolled up to read.

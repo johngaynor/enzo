@@ -82,14 +82,14 @@ describe("an address with nothing to show", () => {
 });
 
 describe("the navigation", () => {
-  it("has every main item and Settings in the rail, and splits them on the phone", async () => {
+  it("has every item in the rail, and splits the main and the foot ones on the phone", async () => {
     renderApp({ path: "/yesterday", answers });
     await screen.findByRole("heading", { level: 1 });
 
     const names = (name: Part) => links(name).map((link) => link.textContent);
-    expect(names("rail")).toEqual(["Today", "Goals", "Timeline", "Snapshots", "Settings"]);
+    expect(names("rail")).toEqual(["Today", "Goals", "Timeline", "Snapshots", "Chat", "Settings"]);
     expect(names("tabBar")).toEqual(["Today", "Goals", "Timeline", "Snapshots"]);
-    expect(names("topBar")).toEqual(["Settings"]);
+    expect(names("topBar")).toEqual(["Chat", "Settings"]);
   });
 
   it.each<{ from: Part; item: string; path: string }>([
@@ -97,11 +97,13 @@ describe("the navigation", () => {
     { from: "rail", item: "Goals", path: "/goals" },
     { from: "rail", item: "Timeline", path: "/timeline" },
     { from: "rail", item: "Snapshots", path: "/snapshots" },
+    { from: "rail", item: "Chat", path: "/chat" },
     { from: "rail", item: "Settings", path: "/settings" },
     { from: "tabBar", item: "Today", path: "/" },
     { from: "tabBar", item: "Goals", path: "/goals" },
     { from: "tabBar", item: "Timeline", path: "/timeline" },
     { from: "tabBar", item: "Snapshots", path: "/snapshots" },
+    { from: "topBar", item: "Chat", path: "/chat" },
     { from: "topBar", item: "Settings", path: "/settings" },
   ])("opens $path from $item in the $from", async ({ from, item, path }) => {
     // No item goes to Yesterday, so every click is a move.
@@ -127,6 +129,11 @@ describe("the navigation", () => {
     { path: "/deliverables/abc", title: "Not found", expected: mainItem("Goals") },
     { path: "/timeline", title: "Timeline", expected: mainItem("Timeline") },
     { path: "/snapshots", title: "Snapshots", expected: mainItem("Snapshots") },
+    {
+      path: "/chat",
+      title: "Chat",
+      expected: { rail: ["Chat"], tabBar: [], topBar: ["Chat"] },
+    },
     {
       path: "/settings",
       title: "Settings",
