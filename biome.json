@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!apps/server/src/db/migrations"]
+    "includes": ["**", "!**/routeTree.gen.ts", "!apps/server/src/db/migrations"]
   },
   "vcs": {
     "enabled": true,

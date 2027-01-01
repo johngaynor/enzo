@@ -1,14 +1,21 @@
+import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App.tsx";
+import { createConnection } from "./api/connection.ts";
+import { createQueryClient } from "./api/queryClient.ts";
+import { createAppRouter } from "./router.tsx";
 
 const root = document.getElementById("root");
 if (!root) {
   throw new Error("index.html has no #root element");
 }
 
+const connection = createConnection();
+const queryClient = createQueryClient({ connection });
+const router = createAppRouter({ queryClient, connection, now: () => new Date() });
+
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <RouterProvider router={router} />
   </StrictMode>,
 );

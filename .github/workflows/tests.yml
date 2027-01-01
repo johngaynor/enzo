@@ -17,3 +17,6 @@ jobs:
           cache: npm
       - uses: extractions/setup-just@v4
       - run: just test
+      # The generated route tree is committed. Fail if the build would change it.
+      - run: npm run build --workspace @enzo/web
+      - run: git diff --exit-code apps/web/src/routeTree.gen.ts
