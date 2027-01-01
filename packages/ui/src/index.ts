@@ -97,7 +97,12 @@ export {
 } from "./components/sortable-list/SortableList.tsx";
 export { StatusLabel, type StatusLabelProps } from "./components/status-label/StatusLabel.tsx";
 export { Stepper, type StepperProps, type StepperStep } from "./components/stepper/Stepper.tsx";
-export { Table, type TableProps } from "./components/table/Table.tsx";
+export {
+  Table,
+  type TableProps,
+  TextWithSlip,
+  type TextWithSlipProps,
+} from "./components/table/Table.tsx";
 export { Tabs, type TabsOption, type TabsProps } from "./components/tabs/Tabs.tsx";
 export { TextArea, type TextAreaProps } from "./components/text-area/TextArea.tsx";
 export { TextField, type TextFieldProps } from "./components/text-field/TextField.tsx";
