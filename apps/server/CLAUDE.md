@@ -119,9 +119,16 @@ These are common Fastify advice that doesn't fit Enzo. Don't add them without Jo
 | Response caching, compression, Redis                         | Nothing is slow enough to need them.                                                                    |
 | API versions in the path                                     | The web app and the server are released together.                                                       |
 
-## Not settled yet
+## Serving the web app
 
-How the web app is built and served is being decided with the web app's own rules. Until it is, keep the code that serves it in one place in `app.ts`, and don't build on it.
+The web app is a plain Vite build with TanStack Router, and Fastify is the only server. It serves the built files, so there is one address to open.
+
+- **`buildApp` takes the folder of built files as `webRoot`** and serves it with `@fastify/static`. Tests and development leave it out, and the server is then the API alone.
+- **Keep all of it in one place in `app.ts`,** registered after the API routes.
+- **The web app routes in the browser.** A `GET` for any path outside `/api` that isn't a file gets `index.html`. A path under `/api` never does: it gets the 404 in the error shape.
+- **Send `index.html` with `Cache-Control: no-cache`,** so a new build shows up on the next load. Vite's files under `assets/` have a hash in their names and can be cached for a year.
+- **In development the Vite server serves the web app and passes `/api` on to Fastify.** The browser still sees one address, so the host check holds and CORS stays off.
+- **The server renders no pages** and knows nothing about the web app's routes.
 
 ## Sources
 
