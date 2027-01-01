@@ -4,7 +4,17 @@ import { join } from "node:path";
 import { dayAfter, daysIn, freezesAt, periodFreezesAt, periodOf } from "@enzo/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDatabase, type Db, openDatabase } from "../db/open.ts";
-import { deliverables, goals, snapshots, taskMoves, tasks } from "../db/schema.ts";
+import {
+  deliverables,
+  goals,
+  hoursTargets,
+  snapshots,
+  stressRatings,
+  taskMoves,
+  tasks,
+  workSessions,
+  workSnapshots,
+} from "../db/schema.ts";
 import { openTestDatabase } from "../testApp.ts";
 import { runCatchUp } from "./catchUp.ts";
 import { createJobs } from "./index.ts";
@@ -22,12 +32,13 @@ afterEach(() => {
   closeDatabase(db);
 });
 
-/** Every task, task move and snapshot, by id. */
+/** Every task, task move, snapshot and work part of a snapshot, by id. */
 function rows() {
   return {
     tasks: db.select().from(tasks).all(),
     moves: db.select().from(taskMoves).all(),
     snapshots: db.select().from(snapshots).all(),
+    workSnapshots: db.select().from(workSnapshots).all(),
   };
 }
 
@@ -197,14 +208,63 @@ describe("runCatchUp", () => {
     ["later the same day", new Date(2027, 2, 29, 23, 59)],
     ["after the clock went back", new Date(2027, 2, 16, 9, 0)],
   ])(
-    "saves each missed week once its Sunday is saved, and nothing on a second run %s",
+    "saves each missed week once its Sunday is saved, with its work, and nothing on a second run %s",
     (_what, secondRun) => {
+      const at = (date: number, hour: number) => new Date(2027, 2, date, hour, 0).toISOString();
       db.insert(tasks).values({ title, day: "2027-03-10", position: 0 }).run();
+      db.insert(workSessions)
+        .values([
+          { startedAt: at(10, 9), endedAt: at(10, 12) },
+          { startedAt: at(16, 9), endedAt: at(16, 11) },
+          { startedAt: at(22, 9), endedAt: at(22, 10) },
+        ])
+        .run();
+      db.insert(hoursTargets)
+        .values([
+          { hoursPerWeek: 40, appliesFrom: "2027-03-08" },
+          { hoursPerWeek: 32, appliesFrom: "2027-03-15" },
+          { hoursPerWeek: null, appliesFrom: "2027-03-22" },
+        ])
+        .run();
+      db.insert(stressRatings)
+        .values([
+          { level: 4, ratedAt: at(10, 12), note: "Two deadlines" },
+          { level: 2, ratedAt: at(22, 10), note: null },
+        ])
+        .run();
 
       runCatchUp(db, new Date(2027, 2, 29, 12, 0));
 
       const after = rows();
       expect(after.snapshots).toEqual(THREE_WEEKS);
+      /** The work row of a week with work on one day only. */
+      const workRow = (
+        id: number,
+        workedOn: string,
+        hours: number,
+        hoursTarget: number | null,
+        ratings: object[],
+      ) => {
+        const week = periodOf("weekly", workedOn);
+        const workedMs = hours * 3_600_000;
+        return {
+          id,
+          kind: "weekly",
+          periodStart: week.firstDay,
+          frozenAt: periodFreezesAt(week).toISOString(),
+          content: {
+            days: daysIn(week).map((day) => ({ day, workedMs: day === workedOn ? workedMs : 0 })),
+            workedMs,
+            hoursTarget,
+            ratings,
+          },
+        };
+      };
+      expect(after.workSnapshots).toEqual([
+        workRow(1, "2027-03-10", 3, 40, [{ level: 4, ratedAt: at(10, 12) }]),
+        workRow(2, "2027-03-16", 2, 32, []),
+        workRow(3, "2027-03-22", 1, null, [{ level: 2, ratedAt: at(22, 10) }]),
+      ]);
 
       runCatchUp(db, secondRun);
       expect(rows()).toEqual(after);
@@ -370,6 +430,17 @@ describe("runCatchUp", () => {
   it.each([
     {
       kind: "weekly",
+      table: "snapshots",
+      from: "2027-03-10",
+      now: new Date(2027, 2, 29, 12, 0),
+      all: THREE_WEEKS,
+      savedBefore: 5,
+      nextDay: "2027-03-15",
+    },
+    {
+      // The plans part is undone with the work part that fails.
+      kind: "weekly",
+      table: "work_snapshots",
       from: "2027-03-10",
       now: new Date(2027, 2, 29, 12, 0),
       all: THREE_WEEKS,
@@ -378,6 +449,7 @@ describe("runCatchUp", () => {
     },
     {
       kind: "monthly",
+      table: "snapshots",
       from: "2027-02-26",
       now: new Date(2027, 2, 3, 12, 0),
       all: END_OF_FEBRUARY,
@@ -386,6 +458,7 @@ describe("runCatchUp", () => {
     },
     {
       kind: "quarterly",
+      table: "snapshots",
       from: "2028-12-30",
       now: new Date(2029, 0, 3, 12, 0),
       all: END_OF_2028,
@@ -393,17 +466,26 @@ describe("runCatchUp", () => {
       nextDay: "2029-01-01",
     },
   ])(
-    "saves a $kind snapshot before it carries over or saves the next day",
-    ({ kind, from, now, all, savedBefore, nextDay }) => {
+    "saves a $kind snapshot, all of it or none, before it carries over or saves the next day: $table fails",
+    ({ kind, table, from, now, all, savedBefore, nextDay }) => {
+      /** The Monday of each week that is saved, by its plans and by its work. */
+      const savedWeeks = () => {
+        const { snapshots: plans, workSnapshots: work } = rows();
+        return {
+          plans: plans.filter((row) => row.kind === "weekly").map((row) => row.periodStart),
+          work: work.map((row) => row.periodStart),
+        };
+      };
       db.insert(tasks).values({ title, day: from, position: 0 }).run();
       db.$client.exec(`
-        create trigger made_up_failure before insert on snapshots
+        create trigger made_up_failure before insert on ${table}
         when new.kind = '${kind}'
         begin select raise(abort, 'made-up failure'); end
       `);
 
       expect(() => runCatchUp(db, now)).toThrow();
       expect(rows().snapshots).toEqual(all.slice(0, savedBefore));
+      expect(savedWeeks().work).toEqual(savedWeeks().plans);
       expect(rows().tasks).toEqual([expect.objectContaining({ day: nextDay })]);
 
       db.$client.exec("drop trigger made_up_failure");
@@ -411,6 +493,7 @@ describe("runCatchUp", () => {
       expect(rows().snapshots.map(({ id: _id, ...row }) => row)).toEqual(
         all.map(({ id: _id, ...row }) => row),
       );
+      expect(savedWeeks().work).toEqual(savedWeeks().plans);
     },
   );
 

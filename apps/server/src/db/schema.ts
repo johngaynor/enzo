@@ -187,7 +187,8 @@ export const stressRatings = sqliteTable(
 
 /**
  * A frozen day, week, month or quarter. It keeps its own copy of all it shows:
- * no row points at it, and it points at none.
+ * no row points at it, and it points at none. It holds the plans only. The hours
+ * and the stress ratings go in `work_snapshots`.
  */
 export const snapshots = sqliteTable(
   "snapshots",
@@ -202,6 +203,27 @@ export const snapshots = sqliteTable(
   (table) => [
     uniqueIndex("snapshots_kind_period").on(table.kind, table.periodStart),
     check("snapshots_kind", sql`${table.kind} in ('daily', 'weekly', 'monthly', 'quarterly')`),
+  ],
+);
+
+/**
+ * The work part of a frozen week or month: its hours, its target and its stress
+ * ratings. It has a table of its own, so that no query of `snapshots` can give it.
+ */
+export const workSnapshots = sqliteTable(
+  "work_snapshots",
+  {
+    id: id(),
+    // WorkSnapshotSchema in @enzo/shared lists these too.
+    kind: text("kind", { enum: ["weekly", "monthly"] }).notNull(),
+    /** The first day of its period. */
+    periodStart: day("period_start").notNull(),
+    frozenAt: moment("frozen_at").notNull(),
+    content: text("content", { mode: "json" }).$type<unknown>().notNull(),
+  },
+  (table) => [
+    uniqueIndex("work_snapshots_kind_period").on(table.kind, table.periodStart),
+    check("work_snapshots_kind", sql`${table.kind} in ('weekly', 'monthly')`),
   ],
 );
 

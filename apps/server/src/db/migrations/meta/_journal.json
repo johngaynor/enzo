@@ -29,6 +29,13 @@
       "when": 1798838359426,
       "tag": "0003_wild_cloak",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798842467245,
+      "tag": "0004_good_puma",
+      "breakpoints": true
     }
   ]
 }

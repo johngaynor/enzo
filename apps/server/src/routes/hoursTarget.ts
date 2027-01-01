@@ -12,8 +12,10 @@ export type HoursTargetRouteOptions = {
 /**
  * /api/hours-target: set how many hours to work each week, or clear it with
  * `null`. It applies from the Monday of the current week on. A second change in
- * a week replaces the first, and earlier weeks keep the target they had. No
- * snapshot holds the target, so nothing catches up first.
+ * a week replaces the first, and earlier weeks keep the target they had. The
+ * snapshot of a week holds its target, and still nothing catches up first, since
+ * a change never applies to a week before the current one, and only those are
+ * frozen.
  *
  * GET /api/work-sessions/week/:day gives the target that applied to a week.
  */

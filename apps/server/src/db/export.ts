@@ -17,6 +17,7 @@ import {
   tasks,
   tokenUses,
   workSessions,
+  workSnapshots,
 } from "./schema.ts";
 
 /**
@@ -35,6 +36,7 @@ export function readEveryTable(db: Queryable): Omit<Export, "exportedAt"> {
     hoursTargets: db.select().from(hoursTargets).all(),
     stressRatings: db.select().from(stressRatings).all(),
     snapshots: db.select().from(snapshots).all(),
+    workSnapshots: db.select().from(workSnapshots).all(),
     conversations: db.select().from(conversations).all(),
     conversationMessages: db.select().from(conversationMessages).all(),
     tokenUses: db.select().from(tokenUses).all(),
@@ -62,6 +64,7 @@ export function clearEveryTable(db: Queryable): void {
     hoursTargets,
     stressRatings,
     snapshots,
+    workSnapshots,
     conversationMessages,
     conversations,
     tokenUses,
