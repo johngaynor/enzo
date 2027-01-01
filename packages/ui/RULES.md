@@ -41,6 +41,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - One family, Inter. `font-mono` is for timestamps and identifiers only.
 - Numbers are tabular everywhere, which the base styles set.
 - `text-ui` is the working size: 13px in compact and 14px in comfortable. `text-xs` (12px) is the floor.
+- `text-display` (56px) is the one headline figure of a record, and `text-display-sm` (44px) is the same below 768px. `text-figure` (26px) is one of several figures. All three are semibold, and only `Figure` uses them.
 - One page title per screen (`text-2xl font-semibold`), with card headings at `text-lg font-semibold`. The one exception is the `h1` of a `FullPageMessage`, which is `text-lg font-semibold` too.
 - Weights are 400, 500 and 600 only.
 
@@ -175,6 +176,16 @@ Shows how many of a set are finished, such as the deliverables of a goal.
 - **`label`** says what is counted, such as "Deliverables finished". Only a screen reader hears it.
 - **It is data, so it is ink,** and takes no state colour. A status beside it says whether the goal is on pace.
 - Over the total the bar stays full, and the count still gives the real numbers: "7 of 5".
+
+### Figure
+
+Shows a count large over its label, such as "14 of 24" over "Tasks done".
+
+- **`size="large"`** is for the one headline of a record, such as a snapshot. The default is for one of several side by side.
+- **`value`** is written by the caller, as "14 of 24" or a number. Pass "–" when it is empty.
+- **`label`** says what is counted, in sentence case, such as "Tasks done".
+- **`eyebrow`** is the small line above the value. It names the record and its period, such as "Weekly snapshot · 4 to 10 Jan". Leave it out when there is nothing to say.
+- **It is data, so it is ink,** and takes no state colour.
 
 ### Text field
 

@@ -12,11 +12,17 @@ describe("cn", () => {
     ["shadow-overlay", "shadow-none"],
     ["shadow-ring", "shadow-none"],
     ["text-lg", "text-ui"],
+    ["text-lg", "text-display"],
+    ["text-lg", "text-display-sm"],
+    ["text-lg", "text-figure"],
   ])("lets the later of two conflicting classes win: %s, then %s", (earlier, later) => {
     expect(cn(earlier, later)).toBe(later);
   });
 
-  it("keeps Enzo's text size beside a text colour", () => {
-    expect(cn("text-muted-foreground", "text-ui")).toBe("text-muted-foreground text-ui");
-  });
+  it.each(["text-ui", "text-display", "text-display-sm", "text-figure"])(
+    "keeps Enzo's text size beside a text colour: %s",
+    (size) => {
+      expect(cn("text-muted-foreground", size)).toBe(`text-muted-foreground ${size}`);
+    },
+  );
 });
