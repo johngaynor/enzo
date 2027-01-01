@@ -89,6 +89,11 @@ export function monthRange(start: Day, end: Day): string {
   return `${months[monthIndex(start)]} to ${months[monthIndex(end)]} ${yearOf(end)}`;
 }
 
+/** The same months as `monthRange`, in full, such as "April to June 2027". */
+export function fullMonthRange(start: Day, end: Day): string {
+  return `${monthNames[monthIndex(start)]} to ${monthAndYear(end)}`;
+}
+
 /** The calendar month that a day is in, such as "January 2027". */
 export function monthAndYear(day: Day): string {
   return `${monthNames[monthIndex(day)]} ${yearOf(day)}`;
