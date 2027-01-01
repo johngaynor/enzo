@@ -45,6 +45,8 @@ export type Config = {
   port: number;
   /** The database file. It lives in the data folder, outside the repo. */
   databasePath: string;
+  /** The folder for the nightly copies of the database, beside it in the data folder. */
+  backupDir: string;
   /** The host names a request may be addressed to. */
   allowedHosts: string[];
   logLevel: string;
@@ -72,11 +74,13 @@ export function readConfig(env: Record<string, string | undefined>, home: string
   const named = [settings.ENZO_HOST, ...settings.ENZO_ALLOWED_HOSTS].map(
     (name) => normalizeHostName(name) as string,
   );
+  const dataDir = settings.ENZO_DATA_DIR ?? join(home, ".enzo");
 
   return {
     host: settings.ENZO_HOST,
     port: settings.ENZO_PORT,
-    databasePath: join(settings.ENZO_DATA_DIR ?? join(home, ".enzo"), "enzo.db"),
+    databasePath: join(dataDir, "enzo.db"),
+    backupDir: join(dataDir, "backups"),
     allowedHosts: [...new Set([...LOCAL_HOSTS, ...named])],
     logLevel: settings.ENZO_LOG_LEVEL,
   };

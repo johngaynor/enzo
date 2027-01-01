@@ -33,7 +33,19 @@ export {
   type NewGoal,
   NewGoalSchema,
 } from "./goals.ts";
-export { type SetSetting, SetSettingSchema, type Setting, SettingSchema } from "./settings.ts";
+export {
+  type OnOff,
+  OnOffSchema,
+  SETTING_DEFAULTS,
+  type SetOnOffSetting,
+  SetOnOffSettingSchema,
+  type SetSetting,
+  SetSettingSchema,
+  type Setting,
+  type SettingName,
+  SettingNameSchema,
+  SettingSchema,
+} from "./settings.ts";
 export { type Snapshot, SnapshotSchema } from "./snapshots.ts";
 export {
   type EditTask,
