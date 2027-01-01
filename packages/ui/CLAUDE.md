@@ -20,6 +20,7 @@ packages/ui/
         Button.tsx
         Button.test.tsx
         Button.gallery.tsx
+      field/             the label, hint and error that controls share; not exported
     gallery/             the page that shows every token and component
   index.html             the gallery's page
   vite.config.ts         only the gallery uses it
@@ -44,6 +45,7 @@ packages/ui/
 
 - **Start from shadcn's Base UI version of the component,** not the Radix one. Copy its source, then make it fit the rules here. Don't run `shadcn add` into this package: it writes one flat file per component and its own tokens.
 - **One folder per component,** named in lower case, holding `Name.tsx`, `Name.test.tsx` and `Name.gallery.tsx`. Export the component and its props type from `src/index.ts`.
+- **A part that several controls share,** such as `field/`, has a folder too, but is not exported and has no gallery entry. The controls that use it test and show it.
 - **Style with Tailwind utilities made from tokens:** `bg-card`, `text-muted-foreground`, `rounded-lg`, `h-(--control-h)`, `text-ui`. Never a hex, an `oklch()` or a pixel size typed into a component. Tailwind's spacing scale (`gap-2`, `p-4`) is fine, since it is the 4px grid.
 - **Variants use `cva`,** and the class names go through `cn` so that a `className` from the caller wins.
 - **Controls take their height from `--control-h` and rows from `--row-h`,** so that they follow the density without a size prop.

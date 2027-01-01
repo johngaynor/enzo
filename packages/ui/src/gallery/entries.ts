@@ -1,5 +1,6 @@
 import { buttonGallery } from "../components/button/Button.gallery.tsx";
 import { cardGallery } from "../components/card/Card.gallery.tsx";
+import { checkboxGallery } from "../components/checkbox/Checkbox.gallery.tsx";
 import { columnsGallery } from "../components/columns/Columns.gallery.tsx";
 import { emptyStateGallery } from "../components/empty-state/EmptyState.gallery.tsx";
 import { listRowGallery } from "../components/list-row/ListRow.gallery.tsx";
@@ -8,11 +9,13 @@ import { pageLayoutGallery } from "../components/page-layout/PageLayout.gallery.
 import { progressBarGallery } from "../components/progress-bar/ProgressBar.gallery.tsx";
 import { statusLabelGallery } from "../components/status-label/StatusLabel.gallery.tsx";
 import { tabsGallery } from "../components/tabs/Tabs.gallery.tsx";
+import { textFieldGallery } from "../components/text-field/TextField.gallery.tsx";
 import type { GalleryEntry } from "./entry.ts";
 
 /** Every component's gallery entry, in the order the gallery shows them. Add new ones here. */
 export const entries: GalleryEntry[] = [
   buttonGallery,
+  checkboxGallery,
   pageLayoutGallery,
   cardGallery,
   emptyStateGallery,
@@ -21,5 +24,6 @@ export const entries: GalleryEntry[] = [
   statusLabelGallery,
   listRowGallery,
   progressBarGallery,
+  textFieldGallery,
   tabsGallery,
 ];
