@@ -185,6 +185,62 @@ describe("Timeline", () => {
     expect(drawn?.classes.filter((name) => /^(bg|border)/.test(name))).toEqual(look);
   });
 
+  it("draws a bar with no state as a thin line", () => {
+    const [drawn] = partsOf(render({ rows: [rowOf(bar({ state: undefined }))] }), "timeline-bar");
+    expect(drawn?.classes.filter((name) => /^(h-|bg-|border|rounded)/.test(name))).toEqual([
+      "h-0.5",
+      "bg-tick",
+    ]);
+  });
+
+  it.each([
+    { target: "2027-01-01", at: 1.11, heard: "Target date, Fri 1 Jan" },
+    { target: "2027-03-28", at: 96.67, heard: "Target date, Sun 28 Mar" },
+    { target: "2027-03-31", at: 100, heard: "Target date, Wed 31 Mar" },
+  ])("marks the target $target at the end of its day", ({ target, at, heard }) => {
+    const [drawn] = partsOf(render({ rows: [{ ...rowOf(), target }] }), "timeline-target");
+    expect(drawn?.tag).toContain('role="img"');
+    expect(drawn?.tag).toContain(`aria-label="${heard}"`);
+    // 9px, turned, with its middle on the place.
+    expect(drawn?.classes).toEqual(
+      expect.arrayContaining([
+        "size-2.25",
+        "rotate-45",
+        "-translate-x-1/2",
+        "-translate-y-1/2",
+        "bg-foreground",
+      ]),
+    );
+    // It keeps half its width from the edge, where it would be cut and add scroll.
+    const [, place, most] = drawn?.tag.match(/style="left:min\(([\d.]+)%, ([^"]*)\)"/) ?? [];
+    expect(Number(Number(place).toFixed(2))).toBe(at);
+    expect(most).toBe("100% - var(--spacing) * 1.6");
+  });
+
+  it.each(["2026-12-31", "2027-04-01"])(
+    "doesn't mark the target %s, which is outside the range, and keeps its row",
+    (target) => {
+      const html = render({ rows: [{ ...rowOf(), target }] });
+      expect(partsOf(html, "timeline-target")).toEqual([]);
+      expect(partsOf(html, "timeline-name").map(({ text }) => text)).toEqual([
+        "Complete a 10-mile run",
+      ]);
+    },
+  );
+
+  it.each([
+    { level: "group", above: ["mt-2"], weight: ["font-semibold"], indent: ["pl-3", "md:pl-4"] },
+    { level: "item", above: [], weight: [], indent: ["pl-5", "md:pl-7"] },
+    { level: undefined, above: [], weight: [], indent: ["pl-3", "md:pl-4"] },
+  ] as const)("sets out a row whose level is $level", ({ level, above, weight, indent }) => {
+    const html = render({ rows: [{ ...rowOf(), level }] });
+    const classesOf = (slot: string, pattern: RegExp) =>
+      partsOf(html, slot)[0]?.classes.filter((name) => pattern.test(name));
+    expect(classesOf("timeline-row", /^m[ty]?-/)).toEqual(above);
+    expect(classesOf("timeline-name", /^font-/)).toEqual(weight);
+    expect(classesOf("timeline-name-column", /^(md:)?pl-/)).toEqual(indent);
+  });
+
   it.each([
     { today: "2027-01-14", at: 15, day: "Thu 14 Jan", side: "left" },
     { today: "2027-01-01", at: 0.56, day: "Fri 1 Jan", side: "left" },
@@ -223,8 +279,30 @@ describe("Timeline", () => {
     ]);
   });
 
+  it("names the target date in its legend when a row has one", () => {
+    const html = render({ rows: [{ ...rowOf(), target: "2027-03-28" }] });
+    const legend = partsOf(html, "timeline-legend-item");
+    expect(legend.map(({ text }) => text)).toEqual([
+      "Finished",
+      "In progress",
+      "Overdue",
+      "Upcoming",
+      "Target date",
+      "Today",
+    ]);
+  });
+
   it.each([
     { more: {}, heard: "Complete a 10-mile run, in progress, Mon 4 Jan to Sun 14 Feb" },
+    {
+      more: {
+        label: "Run a half marathon",
+        state: undefined,
+        start: "2027-01-01",
+        end: "2027-03-28",
+      },
+      heard: "Run a half marathon, Fri 1 Jan to Sun 28 Mar",
+    },
     {
       more: { label: "Finish lessons 1 to 20", state: "overdue", end: "2027-01-10" },
       heard: "Finish lessons 1 to 20, overdue, Mon 4 Jan to Sun 10 Jan",
