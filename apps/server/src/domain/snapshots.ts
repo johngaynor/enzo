@@ -1,7 +1,11 @@
 import {
   type DailySnapshotContent,
   type Day,
+  type Deliverable,
+  type DeliverableDateChange,
+  dayAfter,
   dayOf,
+  type MonthlySnapshotContent,
   type Period,
   periodFreezesAt,
   periodOf,
@@ -9,6 +13,7 @@ import {
   type TaskMove,
   type WeeklySnapshotContent,
 } from "@enzo/shared";
+import { dueDateAtStartOf } from "./deliverables.ts";
 import { NotFoundError } from "./errors.ts";
 import { isNewer } from "./tasks.ts";
 
@@ -41,12 +46,30 @@ export function weekAsOf(day: Day, now: Date): { week: Period; isFrozen: boolean
     throw noSuchWeeklySnapshot();
   }
   const week = periodOf("weekly", day);
-  return { week, isFrozen: isWeekFrozen(week, now) };
+  return { week, isFrozen: isPeriodFrozen(week, now) };
 }
 
-/** Whether a week can't change any more at `now`. One that hasn't come yet isn't frozen. */
-export function isWeekFrozen(week: Period, now: Date): boolean {
-  return now.getTime() >= periodFreezesAt(week).getTime();
+export function noSuchMonthlySnapshot(): NotFoundError {
+  return new NotFoundError("There is no snapshot of that month.");
+}
+
+/**
+ * The month that a day is in, and whether it is frozen at `now`. Refuses a day of a
+ * month that hasn't come yet.
+ */
+export function monthAsOf(day: Day, now: Date): { month: Period; isFrozen: boolean } {
+  // Days written as YYYY-MM-DD sort as text. The month of a day that is refused isn't
+  // worked out, since the last one there is ends at a day that has none after it.
+  if (day > periodOf("monthly", dayOf(now)).lastDay) {
+    throw noSuchMonthlySnapshot();
+  }
+  const month = periodOf("monthly", day);
+  return { month, isFrozen: isPeriodFrozen(month, now) };
+}
+
+/** Whether a period can't change any more at `now`. One that hasn't come yet isn't frozen. */
+export function isPeriodFrozen(period: Period, now: Date): boolean {
+  return now.getTime() >= periodFreezesAt(period).getTime();
 }
 
 /**
@@ -190,5 +213,40 @@ export function weeklyContent(
     deliverablesFinished,
     deliverablesMovedForward: [...movedForward.values()],
     deliverablesSlipped,
+  };
+}
+
+/**
+ * What the monthly snapshot of a month shows, from every deliverable with all of its
+ * due date changes, oldest first. Each is judged as the month's last day ended, so that
+ * finishing it or changing its due date later leaves the month as it was.
+ */
+export function monthlyContent(
+  found: {
+    deliverable: Pick<Deliverable, "id" | "title" | "dueDate" | "finishedOn">;
+    dateChanges: DeliverableDateChange[];
+  }[],
+  month: Period,
+): MonthlySnapshotContent {
+  const nextMonth = dayAfter(month.lastDay);
+  // Days written as YYYY-MM-DD sort as text.
+  const deliverablesDue = found
+    .map(({ deliverable, dateChanges }) => {
+      const { id, title, finishedOn } = deliverable;
+      return {
+        id,
+        title,
+        dueDate: dueDateAtStartOf(deliverable, dateChanges, nextMonth),
+        finishedOn: finishedOn !== null && finishedOn < nextMonth ? finishedOn : null,
+      };
+    })
+    .filter(({ dueDate }) => dueDate >= month.firstDay && dueDate <= month.lastDay)
+    .sort((a, b) => (a.dueDate === b.dueDate ? a.id - b.id : a.dueDate < b.dueDate ? -1 : 1));
+  return {
+    counts: {
+      due: deliverablesDue.length,
+      delivered: deliverablesDue.filter(({ finishedOn }) => finishedOn !== null).length,
+    },
+    deliverablesDue,
   };
 }

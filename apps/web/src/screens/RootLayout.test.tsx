@@ -10,6 +10,7 @@ const answers = {
   "/api/tasks": [],
   "/api/deliverables": [],
   "/api/days/2027-03-09": { day: "2027-03-09", isOpen: true, tasks: [] },
+  "/api/backups": { lastBackupAt: null },
 };
 const nothingYet = "Nothing to show here yet.";
 

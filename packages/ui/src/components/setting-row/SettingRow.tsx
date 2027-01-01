@@ -47,3 +47,16 @@ export function SettingRow({ name, caption, children, className, ...props }: Set
     </div>
   );
 }
+
+export type SettingTimeProps = ComponentProps<"span">;
+
+/** A moment that a `SettingRow` states as its value, small and muted. */
+export function SettingTime({ className, ...props }: SettingTimeProps) {
+  return (
+    <span
+      data-slot="setting-time"
+      className={cn("font-mono text-xs font-normal text-muted-foreground", className)}
+      {...props}
+    />
+  );
+}
