@@ -98,7 +98,7 @@ export function dueDateMovedIn(
 }
 
 /**
- * How a deliverable slipped in a week,up to `today`, or undefined when it didn't.
+ * How a deliverable slipped in a week, up to `today`, or undefined when it didn't.
  * `dateChanges` has every change of its due date, oldest first, also those made
  * after the week, so that what is changed later leaves the week as it was.
  */
