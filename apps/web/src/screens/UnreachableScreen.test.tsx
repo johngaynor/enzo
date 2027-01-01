@@ -6,8 +6,29 @@ import { getJson, sendJson } from "../api/http.ts";
 import { renderApp } from "../test/renderApp.tsx";
 import { LOOK_AGAIN_MS } from "./UnreachableScreen.tsx";
 
-const health = { ok: true, today: "2027-03-10", todayIsOpen: true };
 const noAnswer = new TypeError("Failed to fetch");
+const task = {
+  id: 1,
+  title: "Run 6 miles",
+  day: "2027-03-10",
+  deliverableId: null,
+  doneOn: null,
+  position: 0,
+  carryOverCount: 0,
+  movedFrom: null,
+};
+/** What the Today screen and a look for the server ask for, while the server is there. */
+const on = {
+  "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+  "/api/tasks": [task],
+  "/api/deliverables": [],
+};
+/** The same, while it isn't. */
+const off = {
+  "/api/health": noAnswer,
+  "/api/tasks": noAnswer,
+  "/api/deliverables": noAnswer,
+};
 const anything = { parse: (data: unknown) => data };
 const unreachable = "Can't reach the Mac Studio";
 
@@ -22,7 +43,7 @@ const at = (hours: number, minutes: number) => new Date(2027, 2, 10, hours, minu
 
 describe("when the server can't be reached", () => {
   it("shows the brand, the message, a way to try again and the time, and nothing else", async () => {
-    renderApp({ path: "/", now: at(9, 41), answers: { "/api/health": noAnswer } });
+    renderApp({ path: "/", now: at(9, 41), answers: { ...off } });
 
     await screen.findByRole("heading", { level: 1, name: unreachable });
     const main = screen.getByRole("main");
@@ -43,7 +64,7 @@ describe("when the server can't be reached", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       let clock = at(9, 41);
-      renderApp({ path: "/", now: () => clock, answers: { "/api/health": noAnswer } });
+      renderApp({ path: "/", now: () => clock, answers: { ...off } });
       await screen.findByText("Last tried 09:41");
 
       clock = at(14, 5);
@@ -65,9 +86,9 @@ describe("when the server can't be reached", () => {
     const { queryClient } = renderApp({
       path: "/",
       now: () => clock,
-      answers: { "/api/health": health, "/api/goals": noAnswer },
+      answers: { ...on, "/api/goals": noAnswer },
     });
-    await waitFor(() => expect(showing("Today is 2027-03-10.")).toBe(true));
+    await waitFor(() => expect(showing("0 of 1 done")).toBe(true));
     const goals = new QueryObserver(queryClient, {
       queryKey: ["goals"],
       queryFn: () => getJson("/api/goals", anything),
@@ -83,59 +104,60 @@ describe("when the server can't be reached", () => {
   });
 
   it("says so on the first load, and opens the screen once the server is back", async () => {
-    const { server } = renderApp({ path: "/", answers: { "/api/health": noAnswer } });
+    const { server } = renderApp({ path: "/", answers: { ...off } });
 
     expect(await screen.findByText(unreachable)).toBeTruthy();
 
-    server.answers["/api/health"] = health;
+    Object.assign(server.answers, on);
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-    await waitFor(() => expect(showing("Today is 2027-03-10.")).toBe(true));
+    await waitFor(() => expect(showing("0 of 1 done")).toBe(true));
     expect(screen.queryByText(unreachable)).toBeNull();
   });
 
   it("stays up when trying again still gets no answer", async () => {
-    const { server, connection } = renderApp({ path: "/", answers: { "/api/health": noAnswer } });
+    const { server, connection } = renderApp({ path: "/", answers: { ...off } });
 
     await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
 
-    await waitFor(() => expect(server.requests.length).toBeGreaterThanOrEqual(2));
+    // Only trying again asks for this. The screen itself doesn't.
+    await waitFor(() => expect(server.requests.map((r) => r.path)).toContain("/api/health"));
     await act(async () => {});
     expect(connection.isReachable()).toBe(false);
     expect(screen.getByText(unreachable)).toBeTruthy();
   });
 
   it("hides old data when the server goes away", async () => {
-    const { server, queryClient } = renderApp({ path: "/", answers: { "/api/health": health } });
-    await waitFor(() => expect(showing("Today is 2027-03-10.")).toBe(true));
+    const { server, queryClient } = renderApp({ path: "/", answers: { ...on } });
+    await waitFor(() => expect(showing("0 of 1 done")).toBe(true));
 
-    server.answers["/api/health"] = noAnswer;
+    Object.assign(server.answers, off);
     await act(() => queryClient.invalidateQueries());
 
     expect(await screen.findByText(unreachable)).toBeTruthy();
-    expect(showing("Today is 2027-03-10.")).toBe(false);
+    expect(showing("0 of 1 done")).toBe(false);
   });
 
   it("shows fresh data after the server comes back, not what it held before", async () => {
-    const { server, queryClient } = renderApp({ path: "/", answers: { "/api/health": health } });
-    await waitFor(() => expect(showing("Today is 2027-03-10.")).toBe(true));
-    server.answers["/api/health"] = noAnswer;
+    const { server, queryClient } = renderApp({ path: "/", answers: { ...on } });
+    await waitFor(() => expect(showing("0 of 1 done")).toBe(true));
+    Object.assign(server.answers, off);
     await act(() => queryClient.invalidateQueries());
     await screen.findByText(unreachable);
 
-    server.answers["/api/health"] = { ...health, today: "2027-03-11" };
+    Object.assign(server.answers, on, { "/api/tasks": [{ ...task, doneOn: "2027-03-10" }] });
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-    await waitFor(() => expect(showing("Today is 2027-03-11.")).toBe(true));
-    expect(screen.queryByText("Today is 2027-03-10.")).toBeNull();
+    await waitFor(() => expect(showing("1 of 1 done")).toBe(true));
+    expect(screen.queryByText("0 of 1 done")).toBeNull();
   });
 
   it("stays up while something on the screen still gets no answer", async () => {
     const { server, queryClient, connection } = renderApp({
       path: "/",
-      answers: { "/api/health": health, "/api/goals": noAnswer },
+      answers: { ...on, "/api/goals": noAnswer },
     });
-    await waitFor(() => expect(showing("Today is 2027-03-10.")).toBe(true));
+    await waitFor(() => expect(showing("0 of 1 done")).toBe(true));
     // Something a screen is watching, as a hook would.
     const goals = new QueryObserver(queryClient, {
       queryKey: ["goals"],
@@ -154,7 +176,7 @@ describe("when the server can't be reached", () => {
 
     server.answers["/api/goals"] = [];
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(showing("Today is 2027-03-10.")).toBe(true));
+    await waitFor(() => expect(showing("0 of 1 done")).toBe(true));
 
     stopWatching();
   });
@@ -162,9 +184,9 @@ describe("when the server can't be reached", () => {
   it("treats a failed write the same way", async () => {
     const { queryClient, connection } = renderApp({
       path: "/",
-      answers: { "/api/health": health, "POST /api/goals": noAnswer },
+      answers: { ...on, "POST /api/goals": noAnswer },
     });
-    await waitFor(() => expect(showing("Today is 2027-03-10.")).toBe(true));
+    await waitFor(() => expect(showing("0 of 1 done")).toBe(true));
 
     const write = new MutationObserver(queryClient, {
       mutationFn: () => sendJson("/api/goals", anything, { method: "POST", body: {} }),
@@ -174,14 +196,15 @@ describe("when the server can't be reached", () => {
     expect(connection.isReachable()).toBe(false);
     expect(await screen.findByText(unreachable)).toBeTruthy();
     // The screen is hidden, not thrown away, so what it held is still there.
-    expect(screen.queryByText("Today is 2027-03-10.")).not.toBeNull();
+    expect(screen.queryByText("0 of 1 done")).not.toBeNull();
   });
 
   it("opens the screen when the server answers with an error, since that is an answer", async () => {
-    const { server } = renderApp({ path: "/", answers: { "/api/health": noAnswer } });
+    const { server } = renderApp({ path: "/", answers: { ...off } });
     await screen.findByText(unreachable);
 
-    server.answers["/api/health"] = new Response(null, { status: 500 });
+    const broken = new Response(null, { status: 500 });
+    Object.assign(server.answers, on, { "/api/health": broken, "/api/tasks": broken });
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
 
     await waitFor(() => expect(showing("Something went wrong")).toBe(true));
@@ -191,13 +214,13 @@ describe("when the server can't be reached", () => {
   it("looks for the server by itself", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const { server } = renderApp({ path: "/", answers: { "/api/health": noAnswer } });
+      const { server } = renderApp({ path: "/", answers: { ...off } });
       await screen.findByText(unreachable);
 
-      server.answers["/api/health"] = health;
+      Object.assign(server.answers, on);
       await act(() => vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS));
 
-      await waitFor(() => expect(showing("Today is 2027-03-10.")).toBe(true));
+      await waitFor(() => expect(showing("0 of 1 done")).toBe(true));
     } finally {
       vi.useRealTimers();
     }

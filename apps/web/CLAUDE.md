@@ -2,7 +2,7 @@
 
 Rules for building `apps/web`. They add to the root `CLAUDE.md` and to `packages/ui/RULES.md`. The research behind them, with sources, is in [`docs/tanstack-research.md`](docs/tanstack-research.md).
 
-The web app uses TanStack Router and TanStack Query in the existing Vite app, without TanStack Start. John chose this on January 1, 2027. The foundation is in place: the router, the query cache, the fetch helper and the test helper. `routes/index.tsx`, `api/health.ts` and `screens/TodayScreen.test.tsx` show the pattern to copy. Every address has its route and its screen already. Each screen is a placeholder, built from `@enzo/ui`, until its own card fills it.
+The web app uses TanStack Router and TanStack Query in the existing Vite app, without TanStack Start. John chose this on January 1, 2027. The foundation is in place: the router, the query cache, the fetch helper and the test helper. `routes/index.tsx`, `api/tasks.ts` and `screens/TodayScreen.test.tsx` show the pattern to copy. Every address has its route and its screen already. Each screen is a placeholder, built from `@enzo/ui`, until its own card fills it.
 
 ## The shape of the app
 
@@ -19,6 +19,7 @@ The web app is a client-only single-page app. Fastify is Enzo's only server. The
 apps/web/src/
   main.tsx           starts the look, makes the QueryClient and the router, then renders
   look.ts            this device's mode and density: reads, applies and saves them
+  useNow.ts          the time, for a screen that changes with it while it is open
   router.tsx         createAppRouter(context, history?), which tests call too
   routeTree.gen.ts   generated. Commit it, never edit it
   routes/            one file per URL, kept thin
@@ -117,7 +118,7 @@ export const Route = createFileRoute("/goals/$goalId")({
 - **Data a screen can show without is started and not awaited:** `void queryClient.query(options).catch(noop)`, then read with `useQuery`.
 - **Pass `signal` to `fetch`,** so a cancelled navigation cancels the request.
 - **The `QueryClient` reaches routes through router context,** never a module import. `main.tsx` creates one, and each test creates its own.
-- **The clock is in router context too,** as `now: () => Date`. A loader reads `context.now()`. A screen reads `getRouteApi("/goals/$goalId").useRouteContext({ select: (c) => c.now })`. Never call `new Date()` for the current time, so that tests can pass their own.
+- **The clock is in router context too,** as `now: () => Date`. A loader reads `context.now()`. A screen reads `getRouteApi("/goals/$goalId").useRouteContext({ select: (c) => c.now })`. One that must change with the time while it is open, such as at noon, uses `useNow()` instead. Never call `new Date()` for the current time, so that tests can pass their own.
 - **An answer counts as fresh for 10 seconds,** the default in `api/queryClient.ts`. It stops a screen asking twice for the same thing, and writes still refresh what they change.
 - **A frozen snapshot never changes, so its queries use `staleTime: Infinity`.** A period in progress uses the default.
 - **`networkMode` is `"always"`.** Enzo talks to a machine on the home network, and the browser's "online" signal says nothing about whether that machine is reachable.

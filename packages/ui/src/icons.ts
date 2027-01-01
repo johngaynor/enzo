@@ -4,6 +4,7 @@ export {
   Ban,
   Camera,
   ChartNoAxesGantt,
+  ChevronLeft,
   ListChecks,
   Pencil,
   Plus,

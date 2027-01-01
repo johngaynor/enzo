@@ -20,6 +20,7 @@ export const pageHeaderGallery: GalleryEntry = {
                 Open yesterday
               </a>
             }
+            caption="Open until 12:00"
           />
         </div>
       ),

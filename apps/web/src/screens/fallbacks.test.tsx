@@ -3,8 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { renderApp } from "../test/renderApp.tsx";
 
-const health = { ok: true, today: "2027-03-10", todayIsOpen: true };
-
 describe("the screens that stand in for another", () => {
   it.each([
     {
@@ -24,12 +22,15 @@ describe("the screens that stand in for another", () => {
     {
       name: "not found",
       path: "/nowhere",
-      answer: health,
+      answer: [],
       titles: ["Not found"],
       text: "Nothing lives at this address.",
     },
   ])("shows the $name screen in Enzo's look, inside the navigation", async (row) => {
-    renderApp({ path: row.path, answers: { "/api/health": row.answer } });
+    renderApp({
+      path: row.path,
+      answers: { "/api/tasks": row.answer, "/api/deliverables": [] },
+    });
 
     const text = await screen.findByText(row.text);
     expect([...document.querySelectorAll("h1")].map((title) => title.textContent)).toEqual(
@@ -46,19 +47,22 @@ describe("the screens that stand in for another", () => {
 describe("the error screen", () => {
   it("shows when the server answers with an error, and loads again on request", async () => {
     const failure = Response.json({ error: "Broken", code: "internal" }, { status: 500 });
-    const { server } = renderApp({ path: "/", answers: { "/api/health": failure } });
+    const { server } = renderApp({
+      path: "/",
+      answers: { "/api/tasks": failure, "/api/deliverables": [] },
+    });
 
     expect(await screen.findByText("Something went wrong")).toBeTruthy();
     expect(screen.getByText("Broken")).toBeTruthy();
 
-    server.answers["/api/health"] = health;
+    server.answers["/api/tasks"] = [];
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-    expect(await screen.findByText("Today is 2027-03-10.")).toBeTruthy();
+    expect(await screen.findByText("No tasks planned for today.")).toBeTruthy();
   });
 
   it("shows when an answer has the wrong shape, without blaming the connection", async () => {
-    renderApp({ path: "/", answers: { "/api/health": { ok: true } } });
+    renderApp({ path: "/", answers: { "/api/tasks": [{ id: 1 }], "/api/deliverables": [] } });
 
     expect(await screen.findByText("Something went wrong")).toBeTruthy();
     expect(screen.queryByText("Can't reach the Mac Studio")).toBeNull();
