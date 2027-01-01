@@ -57,7 +57,8 @@ export function MoveTaskDialog({
   };
 
   const submit = () => {
-    if (!saving) {
+    // The button stays while the dialog fades out, when a press must not send anything.
+    if (open && !saving) {
       setSaving(true);
       setError(undefined);
       onSend();

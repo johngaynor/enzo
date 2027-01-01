@@ -14,6 +14,7 @@ import {
   type Period,
   type WeeklySnapshotContent,
 } from "@enzo/shared";
+import { dateAtStartOf } from "./dateChanges.ts";
 import { ConflictError } from "./errors.ts";
 
 type Slip = WeeklySnapshotContent["deliverablesSlipped"][number];
@@ -77,9 +78,7 @@ export function dueDateAtStartOf(
   dateChanges: DeliverableDateChange[],
   day: Day,
 ): Day {
-  // Days written as YYYY-MM-DD sort as text.
-  const last = dateChanges.findLast((change) => dayChanged(change) < day);
-  return last?.newDate ?? dateChanges[0]?.oldDate ?? deliverable.dueDate;
+  return dateAtStartOf(day, dateChanges, deliverable.dueDate);
 }
 
 /**

@@ -4,17 +4,23 @@ import {
   type Deliverable,
   type DeliverableDateChange,
   dayAfter,
+  dayBefore,
   dayOf,
+  type Goal,
+  type GoalDateChange,
+  type GoalStatus,
   type MonthlySnapshotContent,
   type Period,
   periodFreezesAt,
   periodOf,
+  type QuarterlySnapshotContent,
   type Task,
   type TaskMove,
   type WeeklySnapshotContent,
 } from "@enzo/shared";
 import { dueDateAtStartOf } from "./deliverables.ts";
 import { NotFoundError } from "./errors.ts";
+import { goalAtEndOf } from "./goals.ts";
 import { isNewer } from "./tasks.ts";
 
 type DailyTask = DailySnapshotContent["tasks"][number];
@@ -47,6 +53,24 @@ export function weekAsOf(day: Day, now: Date): { week: Period; isFrozen: boolean
   }
   const week = periodOf("weekly", day);
   return { week, isFrozen: isPeriodFrozen(week, now) };
+}
+
+export function noSuchQuarterlySnapshot(): NotFoundError {
+  return new NotFoundError("There is no snapshot of that quarter.");
+}
+
+/**
+ * The quarter that a day is in, and whether it is frozen at `now`. Refuses a day of a
+ * quarter that hasn't come yet.
+ */
+export function quarterAsOf(day: Day, now: Date): { quarter: Period; isFrozen: boolean } {
+  // Days written as YYYY-MM-DD sort as text. As in `weekAsOf`, the quarter of a day that
+  // is refused isn't worked out, since the last one there is freezes in the year 10000.
+  if (day > periodOf("quarterly", dayOf(now)).lastDay) {
+    throw noSuchQuarterlySnapshot();
+  }
+  const quarter = periodOf("quarterly", day);
+  return { quarter, isFrozen: isPeriodFrozen(quarter, now) };
 }
 
 export function noSuchMonthlySnapshot(): NotFoundError {
@@ -213,6 +237,43 @@ export function weeklyContent(
     deliverablesFinished,
     deliverablesMovedForward: [...movedForward.values()],
     deliverablesSlipped,
+  };
+}
+
+/**
+ * What the quarterly snapshot of a quarter shows: how each goal stood as it ended, or
+ * stands at `now` in the quarter in progress. A goal that had ended before the quarter
+ * began is left out, unless its status or its target date has changed since. Each is
+ * given with every change of its target date, oldest first.
+ */
+export function quarterlyContent(
+  quarter: Period,
+  found: { goal: Goal; dateChanges: GoalDateChange[] }[],
+  now: Date,
+): QuarterlySnapshotContent {
+  const goals: QuarterlySnapshotContent["goals"] = [];
+  for (const { goal, dateChanges } of found) {
+    const before = goalAtEndOf(goal, dateChanges, dayBefore(quarter.firstDay), now);
+    const after = goalAtEndOf(goal, dateChanges, quarter.lastDay, now);
+    const [from, to] = [before.targetDate, after.targetDate];
+    if (before.status === "active" || before.status !== after.status || from !== to) {
+      const targetDateChanged = from === to ? null : { from, to };
+      goals.push({ id: goal.id, title: goal.title, ...after, targetDateChanged });
+    }
+  }
+  // By the target dates shown, which may not be those that the goals have now.
+  goals.sort((a, b) => a.targetDate.localeCompare(b.targetDate) || a.id - b.id);
+
+  const count = (status: GoalStatus) => goals.filter((goal) => goal.status === status).length;
+  return {
+    counts: {
+      achieved: count("achieved"),
+      missed: count("missed"),
+      dropped: count("dropped"),
+      active: count("active"),
+      changed: goals.filter(({ targetDateChanged }) => targetDateChanged !== null).length,
+    },
+    goals,
   };
 }
 

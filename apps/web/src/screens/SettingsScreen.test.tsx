@@ -1,9 +1,9 @@
-import type { Export } from "@enzo/shared";
+import type { ApiError, Export, OnOff, Setting, TaskWithHistory } from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Density, type Mode, saveDensity, saveMode, startLook } from "../look.ts";
-import { type Answers, renderApp } from "../test/renderApp.tsx";
+import { type Answers, renderApp, type StubRequest } from "../test/renderApp.tsx";
 
 const html = document.documentElement;
 
@@ -27,6 +27,13 @@ function stubDevice(dark: boolean) {
   }));
 }
 
+const SETTINGS = "/api/settings";
+const PUT_COUNT = "PUT /api/settings/show-carry-over-count";
+
+/** What the server answers about the carry-over count: the setting alone, and every setting. */
+const count = (value: OnOff): Setting => ({ name: "show-carry-over-count", value });
+const settings = (value: OnOff) => [count(value)];
+
 /** When a backup was made at 02:00 on a day, in local time as the screen shows it. */
 const madeAt = (year: number, month: number, day: number) =>
   new Date(year, month, day, 2, 0).toISOString();
@@ -34,17 +41,19 @@ const madeAt = (year: number, month: number, day: number) =>
 async function openSettings({
   lastBackupAt = madeAt(2027, 2, 10),
   now,
+  value = "on",
   answers = {},
 }: {
   lastBackupAt?: string | null;
   now?: Date;
-  /** What the server answers besides the last backup. */
+  value?: OnOff;
+  /** What the server answers besides the last backup and the setting, or in place of them. */
   answers?: Answers;
 } = {}) {
   const app = renderApp({
     path: "/settings",
     now,
-    answers: { "/api/backups": { lastBackupAt }, ...answers },
+    answers: { "/api/backups": { lastBackupAt }, [SETTINGS]: settings(value), ...answers },
   });
   await screen.findByRole("heading", { level: 1, name: "Settings" });
   return app;
@@ -194,9 +203,10 @@ describe("the look", () => {
         page,
       );
       expect(values.get(key)).toBe(value);
-      // The screen reads the last backup as it opens. The look isn't sent.
-      expect(server.requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      // The screen reads the settings and the last backup as it opens. The look isn't sent.
+      expect(server.requests.map(({ method, path }) => `${method} ${path}`).sort()).toEqual([
         "GET /api/backups",
+        "GET /api/settings",
       ]);
     },
   );
@@ -210,6 +220,224 @@ describe("the look", () => {
 
     expect(picked("Mode")).toEqual(["Light"]);
     expect(picked("Density")).toEqual(["Comfortable"]);
+  });
+});
+
+const COUNT = "Show how many times a task has carried over";
+
+const box = () => screen.getByRole("checkbox", { name: COUNT });
+const isChecked = () => box().getAttribute("aria-checked") === "true";
+
+function daysCard(): HTMLElement {
+  const card = screen.getByRole("heading", { level: 2, name: "Days and weeks" }).closest("section");
+  if (!card) {
+    throw new Error("no Days and weeks card on the page");
+  }
+  return card;
+}
+
+const alerts = () => within(daysCard()).queryAllByRole("alert");
+
+/** An answer that the server holds back until the test releases it. */
+function held() {
+  let release: (answer: unknown) => void = () => {};
+  const promise = new Promise<unknown>((resolve) => {
+    release = resolve;
+  });
+  return { answer: () => promise, release };
+}
+
+const never = () => new Promise<never>(() => {});
+
+const refusal = (error: string) =>
+  Response.json({ error, code: "internal" } satisfies ApiError, { status: 500 });
+
+/** Opens Settings with the count on, and tells what was asked of the server about it. */
+async function openCount(answers?: Answers) {
+  const app = await openSettings({ answers });
+  const asked = (method: string) =>
+    app.server.requests.filter((request) => request.method === method);
+  return {
+    ...app,
+    user: userEvent.setup(),
+    reads: () => asked("GET").filter(({ path }) => path === SETTINGS).length,
+    writes: () => asked("PUT").map(({ path, body }) => ({ path, body })),
+  };
+}
+
+describe("days and weeks", () => {
+  it.each<{ value: OnOff; checked: boolean }>([
+    { value: "on", checked: true },
+    { value: "off", checked: false },
+  ])("shows the count as $value, as the server has it, over two facts", async (row) => {
+    await openSettings({ value: row.value });
+
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(["Look", "Days and weeks", "Data"]);
+    const card = daysCard();
+    expect(card.closest('[data-slot="card-stack"]')).not.toBeNull();
+    const rows = [...card.querySelectorAll('[data-slot="setting-row"]')];
+    expect(
+      rows.map((each) =>
+        ["name", "caption"].map(
+          (part) => each.querySelector(`[data-slot="setting-row-${part}"]`)?.textContent,
+        ),
+      ),
+    ).toEqual([
+      [COUNT, "A small plain number beside the task."],
+      ["Week starts on", "Weekly snapshots run from this day."],
+      ["A day stays open until", "After this time the day before is frozen."],
+    ]);
+    const controls = rows.map((each) => each.querySelector('[data-slot="setting-row-control"]'));
+    expect(controls[0]?.contains(box())).toBe(true);
+    expect(isChecked()).toBe(row.checked);
+    expect(controls.slice(1).map((control) => control?.innerHTML)).toEqual([
+      "Monday",
+      "12:00 the next day",
+    ]);
+    expect(within(card).getAllByRole("checkbox")).toHaveLength(1);
+    for (const role of ["button", "combobox", "textbox"]) {
+      expect(within(card).queryAllByRole(role)).toEqual([]);
+    }
+    expect(alerts()).toEqual([]);
+  });
+
+  it("shows each press before the server answers, and saves them in order", async () => {
+    const { server, user, reads, writes } = await openCount();
+    const first = held();
+    const second = held();
+    const answers = [first, second];
+    let asked = 0;
+    server.answers[PUT_COUNT] = () => answers[asked++]?.answer();
+    const path = "/api/settings/show-carry-over-count";
+
+    await user.click(box());
+    await waitFor(() => expect(isChecked()).toBe(false));
+    await user.click(box());
+    await waitFor(() => expect(isChecked()).toBe(true));
+    expect(writes()).toEqual([{ path, body: { value: "off" } }]);
+
+    server.answers[SETTINGS] = settings("off");
+    first.release(count("off"));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes()[1]).toEqual({ path, body: { value: "on" } });
+    expect(isChecked()).toBe(true);
+    expect(reads()).toBe(1);
+
+    server.answers[SETTINGS] = settings("on");
+    second.release(count("on"));
+    await waitFor(() => expect(reads()).toBe(2));
+    expect(isChecked()).toBe(true);
+    expect(alerts()).toEqual([]);
+  });
+
+  it("goes back and says why when the server refuses, until the next press", async () => {
+    const { server, user } = await openCount();
+    const refused = held();
+    server.answers[PUT_COUNT] = refused.answer;
+
+    await user.click(box());
+    await waitFor(() => expect(isChecked()).toBe(false));
+    // With no new answer about the settings, only the screen itself can put it back.
+    server.answers[SETTINGS] = never;
+    refused.release(refusal("The disk is full."));
+
+    const alert = await within(daysCard()).findByRole("alert");
+    expect(alert.textContent).toBe("The setting couldn't be saved. The disk is full.");
+    await waitFor(() => expect(isChecked()).toBe(true));
+    const heading = within(daysCard()).getByRole("heading");
+    const row = daysCard().querySelector('[data-slot="setting-row"]');
+    expect(heading.compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(row && alert.compareDocumentPosition(row)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    server.answers[PUT_COUNT] = never;
+    await user.click(box());
+    await waitFor(() => expect(alerts()).toEqual([]));
+    await waitFor(() => expect(isChecked()).toBe(false));
+  });
+
+  it.each([
+    { presses: ["refused", "refused"], whileWaiting: true, atTheEnd: true },
+    { presses: ["refused", "refused", "refused"], whileWaiting: false, atTheEnd: true },
+    { presses: ["saved", "refused"], whileWaiting: true, atTheEnd: false },
+  ])("ends on what is saved after presses that are $presses", async (row) => {
+    const { server, user, reads, writes } = await openCount();
+    const answers = row.presses.map(held);
+    let asked = 0;
+    server.answers[PUT_COUNT] = () => answers[asked++]?.answer();
+    for (const index of answers.keys()) {
+      await user.click(box());
+      await waitFor(() => expect(isChecked()).toBe(index % 2 === 1));
+    }
+    // With no new answer about the settings, only the screen itself can put it back.
+    server.answers[SETTINGS] = never;
+
+    const lines: string[] = [];
+    for (const [index, answer] of answers.entries()) {
+      if (row.presses[index] === "saved") {
+        answer.release(count(index % 2 === 1 ? "on" : "off"));
+      } else {
+        answer.release(refusal(`Refusal ${index + 1}.`));
+        lines.push(`The setting couldn't be saved. Refusal ${index + 1}.`);
+      }
+      await waitFor(() => expect(alerts().map((alert) => alert.textContent)).toEqual(lines));
+      if (index < answers.length - 1) {
+        await waitFor(() => expect(writes()).toHaveLength(index + 2));
+        expect(isChecked()).toBe(row.whileWaiting);
+        expect(reads()).toBe(1);
+      }
+    }
+    await waitFor(() => expect(reads()).toBe(2));
+    await waitFor(() => expect(isChecked()).toBe(row.atTheEnd));
+  });
+
+  it.each<{ what: string; saved: OnOff; checked: boolean }>([
+    { what: "was saved", saved: "off", checked: false },
+    { what: "wasn't saved", saved: "on", checked: true },
+  ])("shows what the server has after a press with no answer that $what", async (row) => {
+    const noAnswer = new TypeError("Failed to fetch");
+    const { server, user } = await openCount({
+      "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+      [PUT_COUNT]: noAnswer,
+    });
+    server.answers[SETTINGS] = noAnswer;
+
+    await user.click(box());
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    server.answers[SETTINGS] = settings(row.saved);
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    expect(isChecked()).toBe(row.checked);
+    expect(alerts().map((alert) => alert.textContent)).toEqual([
+      "The server didn't answer when you changed the setting. The box shows whether it was saved.",
+    ]);
+  });
+
+  it("leaves the count out of Today before the server has answered", async () => {
+    const dentist: TaskWithHistory = {
+      id: 1,
+      title: "Call the dentist",
+      day: "2027-03-10",
+      deliverableId: null,
+      doneOn: null,
+      position: 0,
+      carryOverCount: 1,
+      movedFrom: null,
+    };
+    const { user } = await openCount({
+      "/api/tasks": ({ search }: StubRequest) => (search === "?unplanned=true" ? [] : [dentist]),
+      "/api/deliverables": [],
+      [PUT_COUNT]: never,
+    });
+
+    await user.click(box());
+    await user.click(screen.getAllByRole("link", { name: "Today" })[0] as HTMLElement);
+
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    expect(screen.getByRole("checkbox", { name: dentist.title })).toBeDefined();
+    expect(screen.queryByText(/Carried over/)).toBeNull();
   });
 });
 
@@ -335,10 +563,11 @@ describe("the export", () => {
     giveAnswer(answer);
     await waitFor(() => expect(exportButton().disabled).toBe(false));
 
-    // The screen reads the last backup as it opens.
-    expect(server.requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
+    // The screen reads the settings and the last backup as it opens.
+    expect(server.requests.map(({ method, path }) => `${method} ${path}`).sort()).toEqual([
       "GET /api/backups",
       "GET /api/export",
+      "GET /api/settings",
     ]);
     expect(saved).toEqual([{ name: "enzo-export-2027-03-12.json", url: SAVED_URL }]);
     expect(createObjectURL).toHaveBeenCalledTimes(1);
@@ -477,7 +706,7 @@ describe("the data", () => {
     screen.queryAllByText("Connected").filter((word) => !word.closest("[hidden]"));
 
   it("shows the unreachable screen when it opens and gets no answer", async () => {
-    renderApp({ path: "/goals/12", answers: { "/api/backups": noAnswer } });
+    renderApp({ path: "/goals/12", answers: { "/api/backups": noAnswer, [SETTINGS]: [] } });
     await screen.findByRole("heading", { level: 1, name: "Goal" });
 
     const rail = document.querySelector<HTMLElement>('[data-slot="page-layout-rail"]');
