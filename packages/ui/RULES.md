@@ -100,6 +100,7 @@ Groups a screen's content under a heading.
 - **Text and other loose content go in a `CardBody`,** which has the card's padding.
 - **A `CardNote`** is a muted paragraph in a `CardBody`, for the thing's context in John's own words, such as a goal's why.
 - **Several cards of one kind go in a `CardGrid`,** such as the active goals. It sets them side by side where each has at least 480px, and in one column otherwise. Cards of different kinds go one under the other, without it.
+- **The cards of a screen of settings go in a `CardStack`.** It sets them one under the other, 720px wide at most, and as wide as the screen on a phone.
 - **A list goes straight into the card,** so that its lines run the full width.
 - **`footer`** is one `ghost` button under a hairline, for adding to what the card holds, such as "Add deliverable". Leave it out when there is nothing to add.
 - Never put a card in a card.
