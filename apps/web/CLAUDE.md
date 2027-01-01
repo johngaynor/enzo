@@ -2,7 +2,7 @@
 
 Rules for building `apps/web`. They add to the root `CLAUDE.md` and to `packages/ui/RULES.md`. The research behind them, with sources, is in [`docs/tanstack-research.md`](docs/tanstack-research.md).
 
-The web app uses TanStack Router and TanStack Query in the existing Vite app, without TanStack Start. John chose this on January 1, 2027. The foundation is in place: the router, the query cache, the fetch helper and the test helper. `routes/index.tsx`, `api/health.ts` and `screens/TodayScreen.test.tsx` show the pattern to copy.
+The web app uses TanStack Router and TanStack Query in the existing Vite app, without TanStack Start. John chose this on January 1, 2027. The foundation is in place: the router, the query cache, the fetch helper and the test helper. `routes/index.tsx`, `api/health.ts` and `screens/TodayScreen.test.tsx` show the pattern to copy. The screens there are placeholders in plain HTML, from before the design system had components. Don't copy that part.
 
 ## The shape of the app
 
@@ -21,7 +21,7 @@ apps/web/src/
   router.tsx         createAppRouter(context, history?), which tests call too
   routeTree.gen.ts   generated. Commit it, never edit it
   routes/            one file per URL, kept thin
-    __root.tsx       the page layout and navigation
+    __root.tsx       renders screens/RootLayout.tsx, which wraps every screen
   screens/           what each route renders, built from @enzo/ui
   api/               the fetch helper, the query client, and one file per resource
   test/              renderApp and stubServer, for tests
@@ -29,7 +29,8 @@ apps/web/src/
 
 - **A route file exports only `Route`.** Anything else exported from it lands in the main bundle and breaks code splitting. The screen component lives in `screens/`.
 - **Files that sit in `routes/` but aren't routes start with `-`,** such as `-helpers.ts`. The router skips them.
-- **`routeTree.gen.ts` is committed,** because `just test` checks types before anything runs Vite. Exclude it from Biome. When routes change, run the dev server or a build to regenerate it, and commit the result.
+- **`routeTree.gen.ts` is committed,** because `just test` checks types before anything runs Vite. Exclude it from Biome. When you add, rename or remove a route file, run `npm run build --workspace @enzo/web` to regenerate it, and commit the result. Until you do, tests show the not found screen for the new address and the type check rejects its path. The pull request check fails if the committed file is out of date.
+- **A test may sit beside a route file.** The router skips any file with `.test.` in its name.
 - **Name route files flat with dots for one-off nesting** (`goals.$goalId.tsx`) and use a folder once a section has several routes. Dynamic parts use `$name`.
 
 ## Routes
@@ -40,7 +41,7 @@ apps/web/src/
 - **The router is registered once,** in `router.tsx`, with `declare module "@tanstack/react-router"`.
 - **Router settings:** `defaultPreload: "intent"`, `defaultPreloadStaleTime: 0` (so Query decides what is fresh), and `scrollRestoration: true`.
 - **Set `defaultPendingComponent`, `defaultErrorComponent` and `defaultNotFoundComponent` on the router,** each built from `@enzo/ui`. A route overrides one only when it needs something different.
-- **A missing goal, deliverable or task is a `throw notFound()` in the loader,** not a branch in the component.
+- **A missing goal, deliverable or task shows the not found screen.** Wrap the loader's query in `orNotFound(...)` from `api/http.ts`, which turns the server's 404 into `notFound()`. Don't branch on it in the component.
 - **An error screen's retry calls `router.invalidate()`,** and resets Query's error boundary. The `reset()` prop alone doesn't run the loader again.
 - **Guard unsaved edits with `useBlocker`.**
 
@@ -85,10 +86,12 @@ export const goalQueries = {
 // routes/goals.$goalId.tsx
 export const Route = createFileRoute("/goals/$goalId")({
   loader: async ({ context, params }) => {
-    await context.queryClient.query({
-      ...goalQueries.detail(params.goalId),
-      staleTime: "static",
-    });
+    await orNotFound(
+      context.queryClient.query({
+        ...goalQueries.detail(params.goalId),
+        staleTime: "static",
+      }),
+    );
   },
   component: GoalScreen,
 });
@@ -100,15 +103,36 @@ export const Route = createFileRoute("/goals/$goalId")({
 - **Data a screen can show without is started and not awaited:** `void queryClient.query(options).catch(noop)`, then read with `useQuery`.
 - **Pass `signal` to `fetch`,** so a cancelled navigation cancels the request.
 - **The `QueryClient` reaches routes through router context,** never a module import. `main.tsx` creates one, and each test creates its own.
-- **The clock is in router context too,** as `now: () => Date`. Loaders and screens read it from there, and tests pass their own.
+- **The clock is in router context too,** as `now: () => Date`. A loader reads `context.now()`. A screen reads `getRouteApi("/goals/$goalId").useRouteContext({ select: (c) => c.now })`. Never call `new Date()` for the current time, so that tests can pass their own.
+- **An answer counts as fresh for 10 seconds,** the default in `api/queryClient.ts`. It stops a screen asking twice for the same thing, and writes still refresh what they change.
 - **A frozen snapshot never changes, so its queries use `staleTime: Infinity`.** A period in progress uses the default.
-- **Set `networkMode: "always"` as the default.** Enzo talks to a machine on the home network, and the browser's "online" signal says nothing about whether that machine is reachable.
-- **Nothing from `/api` is stored on the phone:** no persisted query cache, and no service worker caching of `/api`. When the server can't be reached, the screen says so.
+- **`networkMode` is `"always"`.** Enzo talks to a machine on the home network, and the browser's "online" signal says nothing about whether that machine is reachable.
+- **Nothing from `/api` is stored on the phone:** no persisted query cache, and no service worker caching of `/api`.
+- **An endpoint that answers with no body, such as a 204, is parsed with `z.void()`.**
+
+## When something fails
+
+The fetch helper throws one of two errors, and the foundation already handles both. A screen doesn't catch either.
+
+- **`UnreachableError`: no answer came,** or none within 8 seconds. The query client retries once, then `RootLayout` replaces every screen with the unreachable screen, so nothing stale stays visible. It looks for the server every 5 seconds, and reloads the screen with fresh data when it's back.
+- **`HttpError`: the server answered with an error.** It carries `status` and `body`, which is the error shape in `@enzo/shared`. A loader's failure shows the error screen. A mutation's failure is the screen's to show, beside what the user was doing.
+- **A wrong shape or a bug in a screen shows the error screen** and is never retried.
 
 ## Changing data
 
-- **Every write is a `useMutation`** defined beside its resource in `api/`.
-- **After a write, invalidate by key prefix and return the promise,** `onSettled: () => queryClient.invalidateQueries({ queryKey: goalQueries.all() })`. The mutation then stays pending until the screen is right.
+```ts
+// api/goals.ts
+export function useCreateGoal() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NewGoal) => sendJson("/api/goals", Goal, { method: "POST", body: input }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: goalQueries.all() }),
+  });
+}
+```
+
+- **Every write is a hook named `use<Verb><Thing>`,** defined beside its resource in `api/`, that wraps `useMutation`. It gets the query client from `useQueryClient()`.
+- **After a write, invalidate by key prefix and return the promise,** as above. The mutation then stays pending until the screen is right.
 - **A write also invalidates what it changes elsewhere.** Checking off a task changes its deliverable, its goal's progress and the current snapshots.
 - **Checking off, reordering and moving a task update the cache first,** in `onMutate`: cancel the queries, keep the old value, set the new one, and put the old one back in `onError`.
 - **Adding something shows the pending item from the mutation's `variables`,** with no cache writes.
@@ -122,7 +146,9 @@ export const Route = createFileRoute("/goals/$goalId")({
 ## Tests
 
 - **Test a screen with `renderApp({ path, answers, now })` from `src/test/renderApp.tsx`.** It renders the real router at an address, with its own cache, a fixed clock and a stubbed server.
-- **`answers` maps an `/api` path to made-up data** that matches the shared schemas. A path that isn't listed answers 404. Don't mock route files or Query.
+- **`answers` maps a request to made-up data** that matches the shared schemas. A key is a path, which answers a GET, or a method and a path such as `"POST /api/goals"`. Anything that isn't listed answers 404. Don't mock route files or Query.
+- **An answer can also be** a number for a status with no body (`204`), a `Response` for an error with a body, an `Error` for no answer at all, or a function of the request.
+- **`renderApp` returns `server`.** Change `server.answers` partway through a test, such as after a POST, and assert on what was sent with `server.requests`.
 - **Wait for loaders with `findBy...`,** and assert navigation on `router.state.location`.
 - **Test query options and mutations as plain functions** where there's logic worth testing.
 

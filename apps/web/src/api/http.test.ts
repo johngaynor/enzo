@@ -1,6 +1,7 @@
+import { isNotFound } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 import { stubServer } from "../test/renderApp.tsx";
-import { getJson, HttpError, sendJson } from "./http.ts";
+import { getJson, HttpError, orNotFound, sendJson, UnreachableError } from "./http.ts";
 
 const anything = { parse: (data: unknown) => data };
 const title = {
@@ -26,30 +27,77 @@ describe("getJson", () => {
   });
 
   it("fails with the status and the server's error when the answer isn't a success", async () => {
-    stubServer({});
+    stubServer();
 
     const error = await getJson("/api/goals/missing", anything).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(HttpError);
     expect(error).toMatchObject({ status: 404, body: { error: "Not found", code: "not_found" } });
   });
+
+  it("fails as unreachable when no answer comes", async () => {
+    stubServer({ "/api/goals": new TypeError("Failed to fetch") });
+
+    await expect(getJson("/api/goals", anything)).rejects.toBeInstanceOf(UnreachableError);
+  });
+
+  it("fails as unreachable when the answer takes too long", async () => {
+    stubServer({ "/api/goals": new DOMException("Too slow", "TimeoutError") });
+
+    await expect(getJson("/api/goals", anything)).rejects.toBeInstanceOf(UnreachableError);
+  });
+
+  it("passes a cancelled request on as it is", async () => {
+    stubServer({ "/api/goals": new DOMException("Cancelled", "AbortError") });
+
+    await expect(getJson("/api/goals", anything)).rejects.toMatchObject({ name: "AbortError" });
+  });
 });
 
 describe("sendJson", () => {
   it("sends the body as JSON", async () => {
-    const fetchStub = stubServer({ "/api/goals": { title: "Read more" } });
+    const server = stubServer({ "POST /api/goals": { title: "Read more" } });
 
     await sendJson("/api/goals", title, { method: "POST", body: { title: "Read more" } });
 
-    expect(fetchStub).toHaveBeenCalledWith(
+    expect(server.requests).toEqual([
+      { method: "POST", path: "/api/goals", search: "", body: { title: "Read more" } },
+    ]);
+    expect(server.fetchStub).toHaveBeenCalledWith(
       "/api/goals",
-      expect.objectContaining({ method: "POST", body: '{"title":"Read more"}' }),
+      expect.objectContaining({
+        headers: expect.objectContaining({ "Content-Type": "application/json" }),
+      }),
     );
   });
 
-  it("accepts an answer with no body", async () => {
-    stubServer({ "/api/goals/g1": new Response(null, { status: 204 }) });
+  it("gives undefined for an answer with no body", async () => {
+    stubServer({ "DELETE /api/goals/g1": 204 });
 
     expect(await sendJson("/api/goals/g1", anything, { method: "DELETE" })).toBeUndefined();
+  });
+});
+
+describe("orNotFound", () => {
+  it("turns the server's 404 into the router's not found", async () => {
+    stubServer();
+
+    const error = await orNotFound(getJson("/api/goals/missing", anything)).catch(
+      (e: unknown) => e,
+    );
+
+    expect(isNotFound(error)).toBe(true);
+  });
+
+  it("leaves other failures as they are", async () => {
+    stubServer({ "/api/goals/g1": new Response(null, { status: 500 }) });
+
+    await expect(orNotFound(getJson("/api/goals/g1", anything))).rejects.toBeInstanceOf(HttpError);
+  });
+
+  it("passes a success through", async () => {
+    stubServer({ "/api/goals/g1": { title: "Read more" } });
+
+    expect(await orNotFound(getJson("/api/goals/g1", title))).toBe("Read more");
   });
 });

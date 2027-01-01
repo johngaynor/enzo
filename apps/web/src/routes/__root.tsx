@@ -1,7 +1,7 @@
-import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
+import { createRootRouteWithContext } from "@tanstack/react-router";
 import type { RouterContext } from "../router.tsx";
+import { RootLayout } from "../screens/RootLayout.tsx";
 
-// The page layout and navigation go here once the design system has them.
 export const Route = createRootRouteWithContext<RouterContext>()({
-  component: Outlet,
+  component: RootLayout,
 });

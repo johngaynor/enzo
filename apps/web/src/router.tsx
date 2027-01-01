@@ -1,14 +1,22 @@
-import type { QueryClient } from "@tanstack/react-query";
-import { createRouter, type RouterHistory } from "@tanstack/react-router";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createRouter, type RouterHistory, useRouter } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import type { Connection } from "./api/connection.ts";
 import { routeTree } from "./routeTree.gen.ts";
 import { ErrorScreen, NotFoundScreen, PendingScreen } from "./screens/fallbacks.tsx";
 
 /** What every loader and screen can reach without importing it. */
 export type RouterContext = {
   queryClient: QueryClient;
+  connection: Connection;
   /** The clock. Tests pass their own. */
   now: () => Date;
 };
+
+function Providers({ children }: { children: ReactNode }) {
+  const { queryClient } = useRouter().options.context;
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+}
 
 /** Builds the router. `main.tsx` calls it once, and each test calls it with its own context and history. */
 export function createAppRouter(context: RouterContext, history?: RouterHistory) {
@@ -20,9 +28,13 @@ export function createAppRouter(context: RouterContext, history?: RouterHistory)
     // Query decides what is fresh, so the router keeps no preload cache of its own.
     defaultPreloadStaleTime: 0,
     scrollRestoration: true,
+    // Show "Loading…" sooner than the default second, so a slow start isn't a blank page.
+    defaultPendingMs: 300,
     defaultPendingComponent: PendingScreen,
     defaultErrorComponent: ErrorScreen,
     defaultNotFoundComponent: NotFoundScreen,
+    // The one place the query client is provided, so hooks and loaders share it.
+    InnerWrap: Providers,
   });
 }
 

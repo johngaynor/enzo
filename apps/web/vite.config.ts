@@ -9,6 +9,8 @@ export default defineConfig({
       target: "react",
       autoCodeSplitting: true,
       addExtensions: true,
+      // A test may sit beside its route file without becoming a route.
+      routeFileIgnorePattern: "\\.test\\.",
       quoteStyle: "double",
       semicolons: true,
     }),

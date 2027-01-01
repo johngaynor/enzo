@@ -2,7 +2,6 @@ import { Button } from "@enzo/ui";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { HttpError } from "../api/http.ts";
 
 // The router shows these when a route has none of its own. They are
 // placeholders with no look yet, like the rest of the screens.
@@ -16,7 +15,7 @@ export function PendingScreen() {
   );
 }
 
-/** Shown when a loader or a screen fails. */
+/** Shown when a loader or a screen fails. No answer at all is the root layout's to show, not this. */
 export function ErrorScreen({ error }: ErrorComponentProps) {
   const router = useRouter();
   const queryErrors = useQueryErrorResetBoundary();
@@ -26,13 +25,10 @@ export function ErrorScreen({ error }: ErrorComponentProps) {
     queryErrors.reset();
   }, [queryErrors]);
 
-  // No status means the request never got an answer.
-  const unreachable = !(error instanceof HttpError);
-
   return (
     <main>
-      <h1>{unreachable ? "Can't reach Enzo's server" : "Something went wrong"}</h1>
-      <p>{unreachable ? "Check that the Mac Studio is on and connected." : error.message}</p>
+      <h1>Something went wrong</h1>
+      <p>{error instanceof Error ? error.message : String(error)}</p>
       <Button onClick={() => router.invalidate()}>Try again</Button>
     </main>
   );

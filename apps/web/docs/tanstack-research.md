@@ -126,12 +126,13 @@ Most of `CLAUDE.md` stands. These change:
 
 - **`screens/` and `api/` as folder names.** The docs don't prescribe a layout beyond `routes/`. Feature folders would work as well.
 - **`networkMode: "always"`.** The docs describe the modes but not a home-network server. The default pauses requests when the browser thinks it's offline, which can be wrong when the Mac Studio is reachable.
+- **Replacing every screen when the server can't be reached.** By default Query keeps the last good data on screen when a refetch fails. The PRD wants the app to say it can't reach the Mac Studio and show nothing stale, so the root layout swaps the screens out. This is Enzo's own design, not a TanStack pattern.
+- **A 10 second default `staleTime`.** With the library's default of 0, a query that a loader starts and a screen then reads is fetched twice.
 - **The clock in router context.** It follows the root rule that tests pass their own clock, using the router's documented way to inject dependencies.
 - **Committing `routeTree.gen.ts`.** The plugin's guide says to. The reason given in `CLAUDE.md`, that types are checked before Vite runs, is specific to Enzo's `just test`.
 
 ## 5. Still open
 
-- **Showing nothing stale.** By default Query keeps the last good data on screen when a refetch fails. The PRD wants the app to say it can't reach the Mac Studio instead. That needs a small design: most likely one connection check at the root that replaces the screen.
 - **Installing to the home screen.** A web manifest and icons are enough for the phone to install the app. A service worker is optional, and if one is added it must never cache `/api`. Not researched in depth here: service workers need HTTPS, so a plain `http://` address over the private network may not register one.
 - **Forms.** Not researched. TanStack Form and React Hook Form both work with shadcn. Worth deciding with the design system.
 - **Serving the built app.** Fastify needs a fallback to `index.html` for unknown paths outside `/api`. That rule belongs in `apps/server`.

@@ -1,53 +1,98 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
 import { vi } from "vitest";
+import { createConnection } from "../api/connection.ts";
+import { createQueryClient } from "../api/queryClient.ts";
 import { createAppRouter } from "../router.tsx";
 
-/** What the stubbed server answers, by path. A number alone is a status with no body. */
-export type Answers = Record<string, unknown>;
+/** What a test can see of a request. */
+export type StubRequest = { method: string; path: string; search: string; body: unknown };
+
+/**
+ * One made-up answer from the server:
+ * - data, sent as JSON with status 200
+ * - a number alone, which is a status with no body, such as 204
+ * - a `Response`, for an error status with a body
+ * - an `Error`, which means no answer at all, as when the server is off
+ * - a function of the request that returns any of these
+ */
+export type Answer = unknown | ((request: StubRequest) => unknown);
+
+/**
+ * The server's answers. A key is a path, which answers a GET, or a method and
+ * a path such as "POST /api/goals". The query string isn't part of the key.
+ * Anything that isn't listed answers 404.
+ */
+export type Answers = Record<string, Answer>;
 
 export type RenderAppOptions = {
   /** The address to open. */
   path?: string;
   /** The clock. */
   now?: Date;
-  /** The server's answers. A path that isn't listed gets a 404. */
+  /** The server's answers. Change them later with the returned `server.answers`. */
   answers?: Answers;
 };
 
-/** Replaces `fetch` with a server that gives made-up answers. Returns the stub, to assert on calls. */
-export function stubServer(answers: Answers) {
-  const stub = vi.fn(async (input: RequestInfo | URL) => {
-    const path = new URL(String(input), "http://enzo.test").pathname;
-    if (!(path in answers)) {
+function toResponse(answer: unknown): Response {
+  if (answer instanceof Error || answer instanceof DOMException) {
+    throw answer;
+  }
+  if (answer instanceof Response) {
+    return answer.clone();
+  }
+  if (typeof answer === "number") {
+    return new Response(null, { status: answer });
+  }
+  return Response.json(answer);
+}
+
+/**
+ * Replaces `fetch` with a server that gives made-up answers. Returns the
+ * answers, which a test may change as it goes, and every request made.
+ */
+export function stubServer(answers: Answers = {}) {
+  const requests: StubRequest[] = [];
+
+  const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const from = input instanceof Request ? input : undefined;
+    const url = new URL(from ? from.url : String(input), "http://enzo.test");
+    const method = (init?.method ?? from?.method ?? "GET").toUpperCase();
+    const rawBody = typeof init?.body === "string" ? init.body : undefined;
+    const request: StubRequest = {
+      method,
+      path: url.pathname,
+      search: url.search,
+      body: rawBody === undefined ? undefined : JSON.parse(rawBody),
+    };
+    requests.push(request);
+
+    const key = `${method} ${url.pathname}`;
+    const answer =
+      key in answers ? answers[key] : method === "GET" ? answers[url.pathname] : undefined;
+    if (answer === undefined) {
       return Response.json({ error: "Not found", code: "not_found" }, { status: 404 });
     }
-    const answer = answers[path];
-    if (answer instanceof Response) {
-      return answer.clone();
-    }
-    return Response.json(answer);
+    return toResponse(typeof answer === "function" ? answer(request) : answer);
   });
-  vi.stubGlobal("fetch", stub);
-  return stub;
+
+  vi.stubGlobal("fetch", fetchStub);
+  return { answers, requests, fetchStub };
 }
 
 /** Renders the whole app at an address, with its own cache, clock and server. */
 export function renderApp(options: RenderAppOptions = {}) {
   const { path = "/", now = new Date(2027, 2, 10, 9, 0), answers = {} } = options;
-  const fetchStub = stubServer(answers);
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const server = stubServer(answers);
+  const connection = createConnection();
+  // The app's own query client, but a failure shows at once rather than after a retry.
+  const queryClient = createQueryClient({ connection, retries: 0 });
   const router = createAppRouter(
-    { queryClient, now: () => now },
+    { queryClient, connection, now: () => now },
     createMemoryHistory({ initialEntries: [path] }),
   );
 
-  const view = render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  const view = render(<RouterProvider router={router} />);
 
-  return { ...view, router, queryClient, fetchStub };
+  return { ...view, router, queryClient, connection, server };
 }
