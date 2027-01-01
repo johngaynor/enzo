@@ -41,3 +41,15 @@ automerge-except:
 # in `Phone`, such as `#artboard-TodayPhone`.
 design:
   prototypes: https://claude.ai/artifact/A54n4ZgPuWWzqgScwpnwdN
+
+# Commands that the agents of every card may run, beside the ones hive allows
+# by itself. Each entry is one exact command, with no other arguments.
+commands:
+  # Writes the next migration from `apps/server/src/db/schema.ts`. It opens no
+  # database.
+  - npm run db:generate --workspace @enzo/server
+
+# The apt packages that a rented machine installs before it runs the tests.
+# `npm ci` compiles `better-sqlite3` there, which needs `make`, a C++ compiler
+# and Python.
+test-packages: [build-essential, python3]
