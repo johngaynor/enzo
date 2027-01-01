@@ -47,8 +47,8 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs and navigation items, `rounded-sm` for checkboxes, badges and chart bars, and `rounded-xl` for cards and dialogs. `rounded-full` is for state dots and rings only.
-- `rounded-md` is for a choice inside Tabs, and `shadow-ring` is the thin edge of the picked one.
+- `rounded-lg` for buttons, inputs, menus and navigation items, `rounded-sm` for checkboxes, badges and chart bars, and `rounded-xl` for cards and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-md` is for a choice inside Tabs or a select's list. `shadow-ring` is the thin edge of the picked one in Tabs.
 - Cards have a `border` hairline. Only menus, dialogs and sheets take `shadow-overlay`.
 
 ## Components
@@ -179,7 +179,7 @@ Picks one from a short list, such as the goal that a deliverable belongs to.
 
 - **Use it** for a list that can grow, has long labels or is seldom changed, such as a deliverable's goal or the day the week starts on.
 - **Use a row of tabs instead** for two to four short choices that John switches between often, such as daily, weekly, monthly or quarterly.
-- **`label`** is a short noun in sentence case, such as "Goal", and is always given. **`hideLabel`** keeps it for a screen reader only. Use it only where the name shows beside the select, as in a row of settings.
+- **`label`** is a short noun in sentence case, such as "Goal", and is always given. **`hideLabel`** keeps it for a screen reader only. Use it only where the name shows beside the select, as in a setting row.
 - **`placeholder`** says what to pick while nothing is picked, such as "Pick a goal". It never stands in for the label.
 - **A choice that may stay empty** has an option that says so, such as "None", since a pick can't be cleared.
 - It fills a form, and at the end of a row it is as wide as its content, so it needs no `className` for either. A `className` goes around the label and the control together.
