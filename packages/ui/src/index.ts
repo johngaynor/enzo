@@ -67,6 +67,7 @@ export {
   LabelledText,
   type LabelledTextProps,
 } from "./components/labelled-text/LabelledText.tsx";
+export { LevelMeter, type LevelMeterProps } from "./components/level-meter/LevelMeter.tsx";
 export {
   List,
   type ListProps,
@@ -83,6 +84,7 @@ export {
 } from "./components/page-layout/PageLayout.tsx";
 export { ProgressBar, type ProgressBarProps } from "./components/progress-bar/ProgressBar.tsx";
 export { QuickAdd, type QuickAddProps } from "./components/quick-add/QuickAdd.tsx";
+export { RatingRow, type RatingRowProps } from "./components/rating-row/RatingRow.tsx";
 export { Select, type SelectProps } from "./components/select/Select.tsx";
 export {
   SettingRow,
