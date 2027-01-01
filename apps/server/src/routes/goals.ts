@@ -55,19 +55,20 @@ function withStatus(
 
 /** One goal as every route that answers with a single goal gives it. */
 function goalDetail(db: Queryable, goal: Goal, now: Date): GoalDetail {
-  const deliverables = listDeliverables(db, goal.id).map(({ deliverable, goalTargetDate }) =>
-    withState(deliverable, goalTargetDate, now),
+  const deliverables = listDeliverables(db, goal.id).map(
+    ({ deliverable, goalTargetDate, dateChanges }) =>
+      withState(deliverable, goalTargetDate, dateChanges, now),
   );
   const dateChanges = listGoalDateChanges(db, goal.id);
   return { ...withStatus(goal, deliverables, now), deliverables, dateChanges };
 }
 
-/** Every goal, from one query for the goals and one for all of their deliverables. */
+/** Every goal, from one query for the goals and one list of all of their deliverables. */
 function allGoals(db: Db, now: Date): GoalWithStatus[] {
   const byGoal = new Map<number, DeliverableWithState[]>();
-  for (const { deliverable, goalTargetDate } of listDeliverables(db)) {
+  for (const { deliverable, goalTargetDate, dateChanges } of listDeliverables(db)) {
     const own = byGoal.get(deliverable.goalId) ?? [];
-    own.push(withState(deliverable, goalTargetDate, now));
+    own.push(withState(deliverable, goalTargetDate, dateChanges, now));
     byGoal.set(deliverable.goalId, own);
   }
   return listGoals(db).map((goal) => withStatus(goal, byGoal.get(goal.id) ?? [], now));

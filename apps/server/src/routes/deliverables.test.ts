@@ -38,6 +38,7 @@ describe("POST /api/deliverables, then GET /api/deliverables/:id", () => {
       notes,
       state: "in_progress",
       dueAfterGoalTarget: false,
+      movedFrom: null,
       dateChanges: [],
       tasks: [],
     });
@@ -74,12 +75,12 @@ describe("PATCH /api/deliverables/:id", () => {
     ["notes", { notes: "The one in the park" }, {}],
     ["null, which empties the notes", { notes: null }, {}],
     ["a start date", { startDate: "2027-03-05" }, {}],
-    ["a due date", { dueDate: "2027-05-07" }, { dateChanges: [CHANGE] }],
+    ["a due date", { dueDate: "2027-05-07" }, { movedFrom: "2027-04-30", dateChanges: [CHANGE] }],
     ["the due date it already has", { dueDate: "2027-04-30" }, {}],
     [
       "both dates, past the old due date",
       { startDate: "2027-05-01", dueDate: "2027-05-07" },
-      { state: "upcoming", dateChanges: [CHANGE] },
+      { state: "upcoming", movedFrom: "2027-04-30", dateChanges: [CHANGE] },
     ],
     ["a goal", { goalId: 2 }, {}],
     ["nothing", {}, {}],
@@ -99,6 +100,7 @@ describe("PATCH /api/deliverables/:id", () => {
       ...payload,
       state: "in_progress",
       dueAfterGoalTarget: false,
+      movedFrom: null,
       dateChanges: [],
       tasks: [],
       ...workedOut,
@@ -198,22 +200,49 @@ describe("PATCH /api/deliverables/:id", () => {
 });
 
 describe("a deliverable's date changes", () => {
-  it("are given oldest first with the deliverable read alone, and not in a list", async () => {
+  it("are given oldest first with the deliverable read alone, and in a list only as the day it last moved from", async () => {
     const { app, db } = await buildTestApp();
     db.insert(goals).values(GOAL).run();
-    db.insert(deliverables).values([RACE, RACE]).run();
-    const dates = { oldDate: "2027-04-23", newDate: "2027-04-30" };
-    const later = { ...dates, id: 1, deliverableId: 1, changedAt: "2027-03-05T09:00:00.000Z" };
-    const earlier = { ...dates, id: 2, deliverableId: 1, changedAt: "2027-03-01T09:00:00.000Z" };
-    const another = { ...dates, id: 3, deliverableId: 2, changedAt: "2027-03-03T09:00:00.000Z" };
+    db.insert(deliverables).values([RACE, RACE, RACE]).run();
+    const later = {
+      id: 1,
+      deliverableId: 1,
+      oldDate: "2027-04-23",
+      newDate: "2027-04-30",
+      changedAt: "2027-03-05T09:00:00.000Z",
+    };
+    const earlier = {
+      id: 2,
+      deliverableId: 1,
+      oldDate: "2027-04-16",
+      newDate: "2027-04-23",
+      changedAt: "2027-03-01T09:00:00.000Z",
+    };
+    const another = {
+      id: 3,
+      deliverableId: 2,
+      oldDate: "2027-05-07",
+      newDate: "2027-04-30",
+      changedAt: "2027-03-03T09:00:00.000Z",
+    };
     db.insert(deliverableDateChanges).values([later, earlier, another]).run();
     const read = await app.inject({ method: "GET", url: "/api/deliverables/1" });
+    const neverMoved = await app.inject({ method: "GET", url: "/api/deliverables/3" });
     const list = await app.inject({ method: "GET", url: "/api/deliverables" });
     const goal = await app.inject({ method: "GET", url: "/api/goals/1" });
 
-    expect(read.json().dateChanges).toEqual([earlier, later]);
+    expect(read.json()).toEqual(
+      expect.objectContaining({ dateChanges: [earlier, later], movedFrom: "2027-04-23" }),
+    );
+    expect(neverMoved.json()).toEqual(
+      expect.objectContaining({ dateChanges: [], movedFrom: null }),
+    );
     for (const listed of [list.json(), goal.json().deliverables]) {
-      expect(listed).toHaveLength(2);
+      expect(listed).toEqual([
+        expect.objectContaining({ id: 1, movedFrom: "2027-04-23" }),
+        expect.objectContaining({ id: 2, movedFrom: "2027-05-07" }),
+        expect.objectContaining({ id: 3, movedFrom: null }),
+      ]);
       for (const deliverable of listed) {
         expect(deliverable).not.toHaveProperty("dateChanges");
       }
