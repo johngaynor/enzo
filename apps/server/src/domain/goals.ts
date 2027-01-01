@@ -14,3 +14,8 @@ export function goalStatus(
   // Days written as YYYY-MM-DD sort as text.
   return dayOf(now) > goal.targetDate ? "missed" : "active";
 }
+
+/** The moment to record when a goal is dropped at `now`. One dropped already keeps its first. */
+export function momentDropped(goal: Pick<Goal, "droppedAt">, now: Date): string {
+  return goal.droppedAt ?? now.toISOString();
+}
