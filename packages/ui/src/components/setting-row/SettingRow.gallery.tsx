@@ -29,7 +29,11 @@ export const settingRowGallery: GalleryEntry = {
             >
               12:00 the next day
             </SettingRow>
-            <SettingRow name="Last backup">Thu 14 Jan, 02:00</SettingRow>
+            <SettingRow name="Last backup">
+              <span className="font-mono text-xs font-normal text-muted-foreground">
+                Thu 14 Jan, 02:00
+              </span>
+            </SettingRow>
             <SettingRow
               name="Show how many times a task has carried over from one day to the next, beside its name on the Today screen"
               caption="A small plain number beside the task."
