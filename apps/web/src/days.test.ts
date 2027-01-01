@@ -49,11 +49,11 @@ describe("dayAndTime", () => {
 
 describe("quarterOf", () => {
   it.each([
-    { now: new Date(2027, 0, 1, 0, 0), quarter: "Quarter 1, 2027" },
-    { now: new Date(2027, 2, 31, 23, 59), quarter: "Quarter 1, 2027" },
-    { now: new Date(2027, 3, 1, 0, 0), quarter: "Quarter 2, 2027" },
-    { now: new Date(2027, 11, 31, 23, 59), quarter: "Quarter 4, 2027" },
-  ])("is $quarter at $now", ({ now, quarter }) => {
-    expect(quarterOf(now)).toBe(quarter);
+    { day: "2027-01-01", quarter: "Quarter 1, 2027" },
+    { day: "2027-03-31", quarter: "Quarter 1, 2027" },
+    { day: "2027-04-01", quarter: "Quarter 2, 2027" },
+    { day: "2027-12-31", quarter: "Quarter 4, 2027" },
+  ])("is $quarter on $day", ({ day, quarter }) => {
+    expect(quarterOf(day)).toBe(quarter);
   });
 });

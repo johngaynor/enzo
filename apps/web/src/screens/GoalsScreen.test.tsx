@@ -44,7 +44,14 @@ type OwnDeliverable = Partial<DeliverableWithState> &
 
 /** A made-up deliverable, in progress unless the test says otherwise. */
 function deliverable(own: OwnDeliverable): DeliverableWithState {
-  return { finishedOn: null, notes: null, state: "in_progress", dueAfterGoalTarget: false, ...own };
+  return {
+    finishedOn: null,
+    notes: null,
+    state: "in_progress",
+    dueAfterGoalTarget: false,
+    movedFrom: null,
+    ...own,
+  };
 }
 
 async function openGoals(goals: GoalWithStatus[], deliverables: DeliverableWithState[] = []) {

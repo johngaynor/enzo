@@ -24,6 +24,8 @@ export const DeliverableWithStateSchema = DeliverableSchema.extend({
   state: DeliverableStateSchema,
   /** Whether it is due later than its goal's target date, which is allowed. */
   dueAfterGoalTarget: z.boolean(),
+  /** The day it was due before its due date last changed, or `null` if it never did. */
+  movedFrom: DaySchema.nullable(),
 });
 export type DeliverableWithState = z.infer<typeof DeliverableWithStateSchema>;
 

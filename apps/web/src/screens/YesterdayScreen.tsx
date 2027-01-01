@@ -1,13 +1,120 @@
-import { Card, EmptyState, PageHeader } from "@enzo/ui";
+import { type Day, type DayTask, dayBefore, dayOf, isDayOpen } from "@enzo/shared";
+import {
+  buttonVariants,
+  Card,
+  Checkbox,
+  ChevronRight,
+  EmptyState,
+  List,
+  ListRow,
+  PageHeader,
+} from "@enzo/ui";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { deliverableQueries } from "../api/deliverables.ts";
+import { taskQueries } from "../api/tasks.ts";
+import { weekdayDay } from "../days.ts";
+import { useNow } from "../useNow.ts";
 
-/** A placeholder, until the card for this screen fills it. */
+/** Where a task on yesterday's list is now, or nothing when it is on no other. */
+function whereNow({ state, day }: DayTask, yesterday: Day, today: Day): string | undefined {
+  if (state === "moved") {
+    return `Moved to ${day === null ? "unplanned" : weekdayDay(day, today)}`;
+  }
+  if (state === "done" || day === yesterday) {
+    return undefined;
+  }
+  if (day === null) {
+    return "Also in Unplanned";
+  }
+  return day === today ? "Also on today's list" : `Also on the list for ${weekdayDay(day, today)}`;
+}
+
+/** Yesterday's tasks as that day sees them, to read, until the server says that the day is frozen. */
 export function YesterdayScreen() {
+  const { now } = useNow();
+  const today = dayOf(now);
+  const yesterday = dayBefore(today);
+  const { data: list, refetch } = useSuspenseQuery(taskQueries.seenOn(yesterday));
+  const { data: deliverables } = useSuspenseQuery(deliverableQueries.list());
+  const deliverableTitles = new Map(deliverables.map(({ id, title }) => [id, title]));
+  const { isOpen, tasks } = list;
+  const done = tasks.filter(({ state }) => state === "done").length;
+
+  // While the screen is open, the day can freeze. Ask again each minute from
+  // noon until the answer says so.
+  useEffect(() => {
+    if (isOpen && !isDayOpen(yesterday, now)) {
+      void refetch();
+    }
+  }, [isOpen, yesterday, now, refetch]);
+
+  let content = (
+    <Card title="Tasks" caption={`${done} of ${tasks.length} done`}>
+      <List>
+        {tasks.map((task) => (
+          <ListRow
+            key={task.id}
+            title={task.title}
+            detail={[
+              task.deliverableId !== null && deliverableTitles.get(task.deliverableId),
+              whereNow(task, yesterday, today),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            finished={task.state === "done"}
+            before={<Checkbox label={task.title} checked={task.state === "done"} disabled />}
+          />
+        ))}
+      </List>
+    </Card>
+  );
+  if (!isOpen) {
+    content = (
+      <Card>
+        <EmptyState
+          action={
+            <Link
+              to="/snapshots"
+              search={{ kind: "daily", period: yesterday }}
+              className={buttonVariants()}
+            >
+              Open daily snapshot
+            </Link>
+          }
+        >
+          Yesterday is frozen. Nothing here can be changed.
+        </EmptyState>
+      </Card>
+    );
+  } else if (tasks.length === 0) {
+    content = (
+      <Card>
+        <EmptyState>No tasks planned for yesterday.</EmptyState>
+      </Card>
+    );
+  }
+
   return (
     <>
-      <PageHeader title="Yesterday" />
-      <Card>
-        <EmptyState>Nothing to show here yet.</EmptyState>
-      </Card>
+      <PageHeader
+        title="Yesterday"
+        eyebrow={
+          <>
+            <Link to="/">Today</Link>
+            <ChevronRight />
+            {weekdayDay(yesterday, today)}
+          </>
+        }
+        actions={
+          <Link to="/" className={buttonVariants()}>
+            Go to today
+            <ChevronRight />
+          </Link>
+        }
+      />
+      {content}
     </>
   );
 }

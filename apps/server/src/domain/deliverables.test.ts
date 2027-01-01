@@ -256,10 +256,29 @@ describe("withState", () => {
     ["on", "2027-04-30", false],
     ["the day after", "2027-04-29", true],
   ])("adds the state, and whether it is due after the target: due %s", (_what, target, after) => {
-    expect(withState(RACE, target, new Date(2027, 2, 10, 9, 0))).toStrictEqual({
+    expect(withState(RACE, target, [], new Date(2027, 2, 10, 9, 0))).toStrictEqual({
       ...RACE,
       state: "in_progress",
       dueAfterGoalTarget: after,
+      movedFrom: null,
     });
+  });
+
+  const change = { deliverableId: 1, changedAt: "2027-03-09T09:00:00.000Z" };
+
+  it.each([
+    ["null when it never changed", [], null],
+    [
+      "the old day of the last change",
+      [
+        { ...change, id: 1, oldDate: "2027-04-16", newDate: "2027-04-23" },
+        { ...change, id: 2, oldDate: "2027-04-23", newDate: "2027-04-30" },
+      ],
+      "2027-04-23",
+    ],
+  ])("adds the day it was due before its due date last changed: %s", (_what, changes, day) => {
+    const given = withState(RACE, "2027-04-30", changes, new Date(2027, 2, 10, 9, 0));
+
+    expect(given.movedFrom).toBe(day);
   });
 });

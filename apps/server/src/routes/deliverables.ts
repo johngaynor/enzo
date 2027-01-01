@@ -68,7 +68,7 @@ function readDeliverable(db: Queryable, id: number, now: Date): DeliverableDetai
   const { deliverable, goalTargetDate } = deliverableOrRefuse(db, id);
   const dateChanges = listDeliverableDateChanges(db, id);
   const tasks = listDeliverableTasks(db, id).map(({ task, moves }) => withHistory(task, moves));
-  return { ...withState(deliverable, goalTargetDate, now), dateChanges, tasks };
+  return { ...withState(deliverable, goalTargetDate, dateChanges, now), dateChanges, tasks };
 }
 
 /** Brings a goal's achieved day in line with its deliverables, after a change to them. */
@@ -80,8 +80,9 @@ function updateGoalAchieved(tx: Queryable, goalId: number, now: Date): void {
 
 /**
  * /api/deliverables: create a deliverable, list them, read one, edit it, finish
- * it, reopen it and delete it. A deliverable is always given with its state, and
- * one that is answered alone also has its due date changes and its tasks.
+ * it, reopen it and delete it. A deliverable is always given with its state and
+ * with `movedFrom`, the day it was due before its due date last changed, and one
+ * that is answered alone also has all of its due date changes and its tasks.
  * Creating, finishing, reopening and deleting one also save whether its goal is
  * achieved, and moving one does so for both goals. Every route but the list first
  * catches up on what is due, outside its own transaction, so that a change can't
@@ -119,8 +120,9 @@ export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> =
     },
     async (request) => {
       const moment = now();
-      return listDeliverables(db, request.query.goalId).map(({ deliverable, goalTargetDate }) =>
-        withState(deliverable, goalTargetDate, moment),
+      return listDeliverables(db, request.query.goalId).map(
+        ({ deliverable, goalTargetDate, dateChanges }) =>
+          withState(deliverable, goalTargetDate, dateChanges, moment),
       );
     },
   );
