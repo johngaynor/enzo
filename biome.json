@@ -37,6 +37,10 @@
                 },
                 "patterns": [
                   {
+                    "group": ["**/browser/**"],
+                    "message": "browser/ holds tests of the whole app. Nothing imports it."
+                  },
+                  {
                     "group": ["@anthropic-ai/sdk/**"],
                     "message": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
                   }
@@ -60,6 +64,10 @@
                   "@anthropic-ai/sdk": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
                 },
                 "patterns": [
+                  {
+                    "group": ["**/browser/**"],
+                    "message": "browser/ holds tests of the whole app. Nothing imports it."
+                  },
                   {
                     "group": ["@anthropic-ai/sdk/**"],
                     "message": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
@@ -85,6 +93,10 @@
                   "@anthropic-ai/sdk": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
                 },
                 "patterns": [
+                  {
+                    "group": ["**/browser/**"],
+                    "message": "browser/ holds tests of the whole app. Nothing imports it."
+                  },
                   {
                     "group": ["@anthropic-ai/sdk/**"],
                     "message": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
@@ -112,6 +124,10 @@
                   "@anthropic-ai/sdk": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
                 },
                 "patterns": [
+                  {
+                    "group": ["**/browser/**"],
+                    "message": "browser/ holds tests of the whole app. Nothing imports it."
+                  },
                   {
                     "group": ["drizzle-orm/**"],
                     "message": "Only files in apps/server/src/db import Drizzle or the SQLite driver. Call a query function from db/ instead."
@@ -143,6 +159,10 @@
                   "@anthropic-ai/sdk": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
                 },
                 "patterns": [
+                  {
+                    "group": ["**/browser/**"],
+                    "message": "browser/ holds tests of the whole app. Nothing imports it."
+                  },
                   {
                     "group": ["drizzle-orm/**"],
                     "message": "Only files in apps/server/src/db import Drizzle or the SQLite driver. Call a query function from db/ instead."
@@ -184,6 +204,10 @@
                 },
                 "patterns": [
                   {
+                    "group": ["**/browser/**"],
+                    "message": "browser/ holds tests of the whole app. Nothing imports it."
+                  },
+                  {
                     "group": ["**/routes/**"],
                     "message": "db never imports from routes."
                   },
@@ -214,6 +238,10 @@
                 },
                 "patterns": [
                   {
+                    "group": ["**/browser/**"],
+                    "message": "browser/ holds tests of the whole app. Nothing imports it."
+                  },
+                  {
                     "group": ["drizzle-orm/**"],
                     "message": "Only files in apps/server/src/db import Drizzle or the SQLite driver. Call a query function from db/ instead."
                   }
@@ -239,6 +267,10 @@
                   "@anthropic-ai/sdk": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
                 },
                 "patterns": [
+                  {
+                    "group": ["**/browser/**"],
+                    "message": "browser/ holds tests of the whole app. Nothing imports it."
+                  },
                   {
                     "group": ["@anthropic-ai/sdk/**"],
                     "message": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
@@ -266,6 +298,44 @@
                   "@anthropic-ai/sdk": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
                 },
                 "patterns": [
+                  {
+                    "group": ["**/browser/**"],
+                    "message": "browser/ holds tests of the whole app. Nothing imports it."
+                  },
+                  {
+                    "group": ["@anthropic-ai/sdk/**"],
+                    "message": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["browser/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@enzo/web": "The browser tests use the web app as John does, through the page.",
+                  "@enzo/server": "From the apps, the browser tests import only apps/server/src/testApp.ts.",
+                  "@enzo/ui": "The browser tests use the components as John does, through the page.",
+                  "@anthropic-ai/sdk": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
+                },
+                "patterns": [
+                  {
+                    "group": ["**/apps/**", "!**/apps/server/src/testApp.ts"],
+                    "message": "From the apps, the browser tests import only apps/server/src/testApp.ts. They use the rest as John does, through the page."
+                  },
+                  {
+                    "group": ["**/packages/**"],
+                    "message": "From the packages, the browser tests import only @enzo/shared, by that name."
+                  },
                   {
                     "group": ["@anthropic-ai/sdk/**"],
                     "message": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."

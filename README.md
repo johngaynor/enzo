@@ -8,8 +8,9 @@ Enzo needs Node 22 or later and [`just`](https://github.com/casey/just).
 
 | Command              | What it does                                                                                                               |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `just test`          | Installs the packages, checks formatting, lint rules, the import rules between packages and the types, and runs every test |
-| `just test server`   | The same, but runs only the tests of one or more areas: `web`, `server`, `ui`, `shared`                                    |
+| `just test`          | Installs the packages, checks formatting, lint rules, the import rules and the types, and runs all but the `browser` tests |
+| `just test server`   | The same, but runs only the tests of one or more areas: `web`, `server`, `ui`, `shared`, `browser`                         |
+| `just browser`       | Runs the browser tests alone, in headless Chromium, which it downloads the first time                                      |
 | `just lint`          | Checks formatting, lint rules and the import rules between packages                                                        |
 | `just format`        | Fixes what the linter can fix by itself                                                                                    |
 | `just dev`           | Runs the server and the web app for development                                                                            |
