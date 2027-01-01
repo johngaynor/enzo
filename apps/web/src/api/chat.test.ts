@@ -1,7 +1,9 @@
 import type { ChatEvent } from "@enzo/shared";
-import { describe, expect, it } from "vitest";
-import { asServerSentEvent } from "../test/eventStream.ts";
-import { readEvents } from "./chat.ts";
+import { describe, expect, it, vi } from "vitest";
+import { asServerSentEvent, createEventStream } from "../test/eventStream.ts";
+import { stubServer } from "../test/renderApp.tsx";
+import { createChat, readEvents } from "./chat.ts";
+import { createConnection } from "./connection.ts";
 
 const text: ChatEvent = { type: "text", text: "Señor Gómez’s goal · 3 of 5 ✓" };
 const done: ChatEvent = { type: "done", message: { from: "enzo", text: "3 of 5" } };
@@ -26,6 +28,32 @@ async function read(chunks: Uint8Array[]): Promise<ChatEvent[]> {
   }
   return events;
 }
+
+describe("createChat", () => {
+  it.each(["stop", "clear"] as const)(
+    "keeps a question asked right after %s apart from the answer that was given up",
+    async (giveUp) => {
+      const first = createEventStream();
+      const second = createEventStream();
+      const streams = [first, second];
+      stubServer({ "POST /api/chat": () => streams.shift()?.response });
+      const chat = createChat({ connection: createConnection() });
+      const last = () => chat.turns().at(-1);
+
+      chat.send("What is left?");
+      await first.send({ type: "text", text: "Two" });
+      await vi.waitFor(() => expect(last()?.answer).toBe("Two"));
+
+      // The first stream fails only after this, when the second question is the last one.
+      chat[giveUp]();
+      chat.send("And by when?");
+      await second.send({ type: "text", text: "By 1 June" });
+
+      await vi.waitFor(() => expect(last()?.answer).toBe("By 1 June"));
+      expect(last()).toMatchObject({ question: "And by when?", state: "answering" });
+    },
+  );
+});
 
 describe("readEvents", () => {
   const both = encode(asServerSentEvent(text) + asServerSentEvent(done));

@@ -200,9 +200,6 @@ describe("the conversation", () => {
 
     await ask("hello");
     expect(sent().at(-1)).toEqual({ conversation: [], question: "hello" });
-    // What was given up says nothing about the new question.
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe("Working on an answer");
   });
 
   it("is kept while John is on another screen, and goes on, until the page is reloaded", async () => {
