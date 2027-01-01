@@ -115,7 +115,20 @@ Says that a card or a screen has nothing to show.
 - **At most one `action`,** the next useful step. When it goes somewhere, such as "Open goals", it is a link styled with `buttonVariants()`.
 - It goes straight into a `Card`, not in a `CardBody`, since it has padding of its own.
 - **A card whose content can't be shown any more uses it too,** such as for a day that is frozen: "Yesterday is frozen. Nothing here can be changed." Its action is a link to where the content is now, such as "Open daily snapshot".
-- **A screen that is loading or has failed uses it too.** Loading says "Loading…" and has no `PageHeader`. A failed screen says the error's own message, with "Try again" as its action.
+- **A screen that is loading or has failed uses it too.** Loading has the 24px `Loader` as its `mark`, says "Loading…" and has no `PageHeader`. A failed screen says the error's own message, with "Try again" as its action.
+- **`mark`** is a `Loader` above the sentence, only while the content is loading. Leave it out otherwise.
+
+### Loader
+
+Shows that content is on its way, as a run of lit ticks that travels round the dial.
+
+- **It goes in place, where the content is loading,** never in the navigation. It never stands in for the logo.
+- **Travelling ticks mean a wait of unknown length.** They never fill, so they say nothing of how far along it is.
+- **The Loader is for a wait, and a `ProgressBar` is for data,** such as how many deliverables are finished.
+- **For a wait under about 300ms nothing shows.** The router's `defaultPendingMs` already does this for a screen.
+- **`size`** is `small` (16px) beside a line of text, the default (24px) in a card, and `large` (48px) on an empty screen.
+- **`label`** says what is loading, such as "Loading today". Only a screen reader hears it.
+- **Its loop lasts 1.6s,** the one motion longer than `--duration-slow`. Under reduced motion it stands still.
 
 ### Note
 

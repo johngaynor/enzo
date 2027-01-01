@@ -10,6 +10,12 @@ describe("EmptyState", () => {
     expect(html).toContain("text-center");
   });
 
+  it("shows the mark above the sentence when one is given", () => {
+    const html = renderToStaticMarkup(<EmptyState mark={<svg />}>Loading…</EmptyState>);
+    expect(html).toContain("flex-col");
+    expect(html).toMatch(/^<div[^>]*><svg><\/svg><p>Loading…<\/p><\/div>$/);
+  });
+
   it("shows the action below the sentence when one is given", () => {
     const html = renderToStaticMarkup(
       <EmptyState action={<a href="#goals">Open goals</a>}>No tasks planned for today.</EmptyState>,

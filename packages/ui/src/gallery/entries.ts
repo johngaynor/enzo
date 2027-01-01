@@ -17,6 +17,7 @@ import { frozenRecordGallery } from "../components/frozen-record/FrozenRecord.ga
 import { fullPageMessageGallery } from "../components/full-page-message/FullPageMessage.gallery.tsx";
 import { labelledTextGallery } from "../components/labelled-text/LabelledText.gallery.tsx";
 import { listRowGallery } from "../components/list-row/ListRow.gallery.tsx";
+import { loaderGallery } from "../components/loader/Loader.gallery.tsx";
 import { menuGallery } from "../components/menu/Menu.gallery.tsx";
 import { noteGallery } from "../components/note/Note.gallery.tsx";
 import { pageHeaderGallery } from "../components/page-header/PageHeader.gallery.tsx";
@@ -44,6 +45,7 @@ export const entries: GalleryEntry[] = [
   pageLayoutGallery,
   cardGallery,
   emptyStateGallery,
+  loaderGallery,
   noteGallery,
   fullPageMessageGallery,
   pageHeaderGallery,

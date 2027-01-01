@@ -1,4 +1,4 @@
-import { Button, Card, EmptyState, PageHeader } from "@enzo/ui";
+import { Button, Card, EmptyState, Loader, PageHeader } from "@enzo/ui";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -10,7 +10,7 @@ import { useEffect } from "react";
 export function PendingScreen() {
   return (
     <Card>
-      <EmptyState>Loading…</EmptyState>
+      <EmptyState mark={<Loader label="Loading" />}>Loading…</EmptyState>
     </Card>
   );
 }
