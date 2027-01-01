@@ -65,6 +65,7 @@ export {
   type SortableListProps,
 } from "./components/sortable-list/SortableList.tsx";
 export { StatusLabel, type StatusLabelProps } from "./components/status-label/StatusLabel.tsx";
+export { Stepper, type StepperProps, type StepperStep } from "./components/stepper/Stepper.tsx";
 export { Tabs, type TabsOption, type TabsProps } from "./components/tabs/Tabs.tsx";
 export { TextArea, type TextAreaProps } from "./components/text-area/TextArea.tsx";
 export { TextField, type TextFieldProps } from "./components/text-field/TextField.tsx";
@@ -75,6 +76,7 @@ export {
   type ToastProviderProps,
   useToast,
 } from "./components/toast/Toast.tsx";
+export { Toolbar, type ToolbarProps } from "./components/toolbar/Toolbar.tsx";
 export {
   Ban,
   Camera,

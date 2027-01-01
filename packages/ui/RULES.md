@@ -338,6 +338,24 @@ Switches between two to four views or looks that all show at once, such as Dark 
 - It shows no panel of its own. The screen shows what the picked choice stands for.
 - To start an action, use a button. To go to another screen, use the navigation.
 
+### Stepper
+
+Shows one thing out of a row of them, such as a day, between a step back and a step forward. Below 768px it fills the width, with the steps at its edges.
+
+- **`value`** is what shows now, such as "Tue 12 Jan".
+- **`before` and `after`** each have a `label` and a `link`. The label says what shows next, such as "Show the day before". Only a screen reader hears it.
+- **`link` is a link element with an address** and no content or class of its own, as in the page layout.
+- **A step that can't be taken has no `link`.** It stays in its place, disabled.
+- To pick from a few choices that all show at once, use tabs. To jump to any day in a form, use a date picker.
+
+### Toolbar
+
+The line that picks what a screen shows. It sits below the page header.
+
+- **Tabs go first,** at the left, and a stepper last, at the right. They wrap where both don't fit, and below 768px each fills the width.
+- With only one part, that part stands at the left.
+- Actions such as "Add goal" go in the page header, not here.
+
 ### Dialog
 
 Asks for what a screen needs to add or edit something, without leaving the page. Below 768px it is a sheet along the bottom edge, and from there a centred box.
