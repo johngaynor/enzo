@@ -26,7 +26,7 @@ The server listens on `127.0.0.1:4317`. Set `ENZO_HOST` and `ENZO_PORT` to chang
 
 `just dev` runs its server on `127.0.0.1:4318`, whatever `ENZO_HOST` and `ENZO_PORT` are, so it can run beside the real one. Open the address that Vite prints, which passes `/api` to that server.
 
-Enzo's data is one file, `~/.enzo/enzo.db`. Set `ENZO_DATA_DIR` to keep it somewhere else. `just dev` always uses `~/.enzo-dev`, whatever `ENZO_DATA_DIR` is, so development never touches real data. `just seed` fills that database with made-up goals, deliverables and tasks, and replaces everything that is in it. All the settings are listed in [`apps/server/CLAUDE.md`](apps/server/CLAUDE.md).
+Enzo's data is one file, `~/.enzo/enzo.db`. Set `ENZO_DATA_DIR` to keep it somewhere else. `just dev` always uses `~/.enzo-dev`, whatever `ENZO_DATA_DIR` is, so development never touches real data. `just seed` fills that database with made-up goals, deliverables and tasks and 120 days of history with their snapshots, and replaces everything that is in it. All the settings are listed in [`apps/server/CLAUDE.md`](apps/server/CLAUDE.md).
 
 ## Running Enzo for real
 
@@ -45,7 +45,7 @@ The last one waits until Enzo answers, and prints its address and where its log 
 - **Remove it:** run `just agent-remove`. Your data stays in `~/.enzo`.
 - **Data:** `~/.enzo/enzo.db`, with the nightly copies in `~/.enzo/backups` unless `ENZO_BACKUP_DIR` names another folder.
 - **Log:** `~/.enzo/enzo.log`.
-- **Settings:** `just agent-install` takes `ENZO_HOST`, `ENZO_PORT`, `ENZO_ALLOWED_HOSTS`, `ENZO_BACKUP_DIR` and `ENZO_LOG_LEVEL` from the shell and saves them for the Enzo that macOS runs. The next install keeps the ones you don't set again. One that you set to empty, as in `ENZO_HOST= just agent-install`, goes back to its default. `ENZO_DATA_DIR` is ignored here: the data is always in `~/.enzo`. `just agent-remove` deletes the saved settings too.
+- **Settings:** `just agent-install` takes `ENZO_HOST`, `ENZO_PORT`, `ENZO_ALLOWED_HOSTS`, `ENZO_BACKUP_DIR`, `ENZO_LOG_LEVEL`, `ENZO_ANTHROPIC_KEY_FILE` and `ENZO_ANTHROPIC_MODEL` from the shell and saves them for the Enzo that macOS runs. The next install keeps the ones you don't set again. One that you set to empty, as in `ENZO_HOST= just agent-install`, goes back to its default. `ENZO_DATA_DIR` is ignored here: the data is always in `~/.enzo`. `just agent-remove` deletes the saved settings too.
 
 ### On your phone
 
@@ -65,6 +65,19 @@ To open Enzo like an app, open that address in Safari on an iPhone, and choose S
 After you log in to the Mac it can take a moment until Enzo answers. It can't start before the private address is up, and macOS tries again about every 10 seconds.
 
 **Never open the port to the internet,** such as by forwarding it on your router. Enzo has no sign-in, so anyone who reaches it can read and change everything.
+
+### Answers from Claude
+
+Without a key, the chat plays a scripted answer and nothing leaves the Mac. With one from [Anthropic](https://platform.claude.com), Claude answers, and your questions and what Enzo reads to answer them go to Anthropic.
+
+1. With a text editor, make the file `~/.enzo/anthropic-key`. Put the key in it and nothing else, such as `sk-ant-made-up-key`.
+2. Run `chmod 600 ~/.enzo/anthropic-key`, so that only you can read it.
+3. Run `just agent-install`, which restarts Enzo. It reads the key only when it starts.
+4. Open `/api/chat/status` at the address that it prints, such as <http://127.0.0.1:4317/api/chat/status>. It names Claude, and says `"sendsDataOut":true`.
+
+If it still names the stand-in, look in the log: it says so when the key file can't be used. To go back to the scripted answer, delete the file and run `just agent-install` again.
+
+`ENZO_ANTHROPIC_KEY_FILE` names another file, as a full path, and `ENZO_ANTHROPIC_MODEL` another of Anthropic's models. Name only one that supports low effort, which Enzo always asks for. With any other, every question ends in "Something went wrong on the server." `just dev` looks for a key only in `~/.enzo-dev/anthropic-key`, so development never uses the real one.
 
 ## More
 

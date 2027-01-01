@@ -15,11 +15,20 @@ describe("readConfig", () => {
     expect(config.databasePath).toBe(join(home, ".enzo", "enzo.db"));
     expect(config.backupDir).toBe(join(home, ".enzo", "backups"));
     expect(config.allowedHosts).toEqual(["localhost", "127.0.0.1", "[::1]"]);
+    expect(config.anthropicKeyFile).toBe(join(home, ".enzo", "anthropic-key"));
+    expect(config.anthropicModel).toBe("claude-sonnet-5-6");
   });
 
   it("treats an empty setting as not set", () => {
     const config = readConfig(
-      { ENZO_HOST: "", ENZO_PORT: " ", ENZO_DATA_DIR: "", ENZO_BACKUP_DIR: "" },
+      {
+        ENZO_HOST: "",
+        ENZO_PORT: " ",
+        ENZO_DATA_DIR: "",
+        ENZO_BACKUP_DIR: "",
+        ENZO_ANTHROPIC_KEY_FILE: "",
+        ENZO_ANTHROPIC_MODEL: "",
+      },
       home,
     );
 
@@ -27,6 +36,27 @@ describe("readConfig", () => {
     expect(config.port).toBe(4317);
     expect(config.databasePath).toBe(join(home, ".enzo", "enzo.db"));
     expect(config.backupDir).toBe(join(home, ".enzo", "backups"));
+    expect(config.anthropicKeyFile).toBe(join(home, ".enzo", "anthropic-key"));
+    expect(config.anthropicModel).toBe("claude-sonnet-5-6");
+  });
+
+  it("takes the model's name and the key file that are set, or looks in the data folder", () => {
+    const keyFile = join("/", "made-up", "keys", "anthropic");
+    const dataDir = join("/", "made-up", "data");
+    const config = readConfig(
+      {
+        ENZO_DATA_DIR: dataDir,
+        ENZO_ANTHROPIC_KEY_FILE: keyFile,
+        ENZO_ANTHROPIC_MODEL: "made-up-model",
+      },
+      home,
+    );
+
+    expect(config.anthropicKeyFile).toBe(keyFile);
+    expect(config.anthropicModel).toBe("made-up-model");
+    expect(readConfig({ ENZO_DATA_DIR: dataDir }, home).anthropicKeyFile).toBe(
+      join(dataDir, "anthropic-key"),
+    );
   });
 
   it("keeps the backups in the folder that is named, wherever the data folder is", () => {
@@ -49,7 +79,7 @@ describe("readConfig", () => {
       readFileSync(new URL("../package.json", import.meta.url), "utf8"),
     ) as { scripts: { dev: string } };
     // Runs the real script, with a `tsx` that only prints the settings it was given.
-    const fakeTsx = `tsx() { printf '%s\\n' "$ENZO_DATA_DIR" "$ENZO_BACKUP_DIR" "$ENZO_HOST" "$ENZO_PORT"; }`;
+    const fakeTsx = `tsx() { printf '%s\\n' "$ENZO_DATA_DIR" "$ENZO_BACKUP_DIR" "$ENZO_HOST" "$ENZO_PORT" "$ENZO_ANTHROPIC_KEY_FILE"; }`;
     const printed = execFileSync("/bin/sh", ["-c", `${fakeTsx}\n${scripts.dev}`], {
       encoding: "utf8",
       env: {
@@ -58,13 +88,19 @@ describe("readConfig", () => {
         ENZO_BACKUP_DIR: join("/", "made-up", "other-drive", "copies"),
         ENZO_HOST: "100.64.0.7",
         ENZO_PORT: "8080",
+        ENZO_ANTHROPIC_KEY_FILE: join("/", "made-up", "real-key"),
       },
     });
-    const [ENZO_DATA_DIR, ENZO_BACKUP_DIR, ENZO_HOST, ENZO_PORT] = printed.split("\n");
-    const config = readConfig({ ENZO_DATA_DIR, ENZO_BACKUP_DIR, ENZO_HOST, ENZO_PORT }, home);
+    const [ENZO_DATA_DIR, ENZO_BACKUP_DIR, ENZO_HOST, ENZO_PORT, ENZO_ANTHROPIC_KEY_FILE] =
+      printed.split("\n");
+    const config = readConfig(
+      { ENZO_DATA_DIR, ENZO_BACKUP_DIR, ENZO_HOST, ENZO_PORT, ENZO_ANTHROPIC_KEY_FILE },
+      home,
+    );
 
     expect(config.databasePath).toBe(join(home, ".enzo-dev", "enzo.db"));
     expect(config.backupDir).toBe(join(home, ".enzo-dev", "backups"));
+    expect(config.anthropicKeyFile).toBe(join(home, ".enzo-dev", "anthropic-key"));
     expect(config.host).toBe("127.0.0.1");
     expect(config.port).toBe(4318);
 
@@ -124,6 +160,7 @@ describe("readConfig", () => {
       ["ENZO_DATA_DIR", "~/.enzo"],
       ["ENZO_BACKUP_DIR", "backups"],
       ["ENZO_BACKUP_DIR", "~/backups"],
+      ["ENZO_ANTHROPIC_KEY_FILE", "~/anthropic-key"],
       ["ENZO_ALLOWED_HOSTS", "studio:4317"],
       ["ENZO_ALLOWED_HOSTS", "http://studio.example"],
       ["ENZO_HOST", "studio.example:4317"],
