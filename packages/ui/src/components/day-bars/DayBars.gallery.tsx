@@ -1,11 +1,17 @@
 import type { GalleryEntry } from "../../gallery/entry.ts";
-import { DayBars, type DayBarsDay, type DayBarsProps } from "./DayBars.tsx";
+import { DayBars, type DayBarsAmount, type DayBarsDay, type DayBarsProps } from "./DayBars.tsx";
 
-const example = (label: string, props: Omit<DayBarsProps, "label">) => ({
-  label,
+const example = (
+  name: string,
+  {
+    label = "Tasks done out of tasks planned",
+    ...props
+  }: Partial<DayBarsProps> & Pick<DayBarsProps, "days">,
+) => ({
+  label: name,
   render: () => (
     <div className="w-full">
-      <DayBars label="Tasks done out of tasks planned" {...props} />
+      <DayBars label={label} {...props} />
     </div>
   ),
 });
@@ -40,13 +46,28 @@ const unevenWeek: DayBarsDay[] = [
   { day: "2027-01-24", done: 0, planned: 0 },
 ];
 
+const workedWeek: DayBarsAmount[] = [
+  { day: "2027-01-11", amount: 485, text: "8h 05" },
+  { day: "2027-01-12", amount: 460, text: "7h 40" },
+  { day: "2027-01-13", amount: 518, text: "8h 38" },
+  { day: "2027-01-14", amount: 312, text: "5h 12" },
+  { day: "2027-01-15", amount: 0, text: "0h 00" },
+  { day: "2027-01-16", amount: 0, text: "0h 00" },
+  { day: "2027-01-17", amount: 0, text: "0h 00" },
+];
+
+const worked = { label: "Hours worked", days: workedWeek, today: "2027-01-14" };
+
 export const dayBarsGallery: GalleryEntry = {
   name: "DayBars",
-  summary: "How much was done out of what was planned, as one bar per day.",
+  summary:
+    "The days of a week compared, each by what was done out of what was planned, or by one amount.",
   examples: [
     example("A finished week", { days: finishedWeek }),
     example("Today marked", { days: thisWeek, today: "2027-01-14" }),
     example("Small", { days: thisWeek, today: "2027-01-14", size: "small" }),
     example("An empty day and an overfull one", { days: unevenWeek, today: "2027-01-24" }),
+    example("One series", worked),
+    example("One series, small", { ...worked, size: "small" }),
   ],
 };
