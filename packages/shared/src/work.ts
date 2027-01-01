@@ -3,18 +3,25 @@ import { DaySchema, IdSchema, MomentSchema } from "./api.ts";
 import { type Day, dayOf, localDate, parts } from "./days.ts";
 import { type Period, periodOf } from "./periods.ts";
 
-function isEndOnOrAfterStart(session: { startedAt: string; endedAt: string | null }): boolean {
+/** With no end yet, or with only one of the two times, there is nothing to compare. */
+export function isEndOnOrAfterStart(session: {
+  startedAt?: string | undefined;
+  endedAt?: string | null | undefined;
+}): boolean {
   const { startedAt, endedAt } = session;
+  if (startedAt === undefined || endedAt === undefined || endedAt === null) {
+    return true;
+  }
   // Not compared as text: moments may differ in how many decimals they have.
   // A moment that isn't one has an issue of its own, and compares as false.
-  return endedAt === null || !(Date.parse(endedAt) < Date.parse(startedAt));
+  return !(Date.parse(endedAt) < Date.parse(startedAt));
 }
 
+/** What a person is told when the two times don't fit. */
+export const SESSION_END_BEFORE_START = "A session can't end before it starts";
+
 // Each schema gets an object of its own, since Zod empties the message of the one it is given.
-const endBeforeStartIssue = () => ({
-  path: ["endedAt"],
-  message: "A session can't end before it starts",
-});
+const endBeforeStartIssue = () => ({ path: ["endedAt"], message: SESSION_END_BEFORE_START });
 
 /** A stretch of work, as times only. `endedAt` is `null` while the session runs. */
 export const WorkSessionSchema = z
@@ -34,6 +41,18 @@ export const NewWorkSessionSchema = z
   .object({ startedAt: MomentInputSchema, endedAt: MomentInputSchema })
   .refine(isEndOnOrAfterStart, endBeforeStartIssue());
 export type NewWorkSession = z.infer<typeof NewWorkSessionSchema>;
+
+/**
+ * What is sent to edit a session. A time that is left out stays as it is, and
+ * neither can be `null`, so a finished session can't be set running again. An edit
+ * of only one time can't be checked against the other here. The server checks it
+ * against the saved one, and answers 409 with the code `end_before_start` if the
+ * two don't fit.
+ */
+export const EditWorkSessionSchema = z
+  .object({ startedAt: MomentInputSchema.optional(), endedAt: MomentInputSchema.optional() })
+  .refine(isEndOnOrAfterStart, endBeforeStartIssue());
+export type EditWorkSession = z.infer<typeof EditWorkSessionSchema>;
 
 /** The hours to work each week from a day on, or `null` for no target from that day on. */
 export const HoursTargetSchema = z.object({

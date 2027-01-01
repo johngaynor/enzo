@@ -270,6 +270,154 @@ describe("POST /api/work-sessions", () => {
   });
 });
 
+describe("PATCH /api/work-sessions/:id", () => {
+  const NOW = new Date(2027, 2, 12, 9, 0);
+  type Row = { id: number; startedAt: string; endedAt: string | null };
+  type Edit = { startedAt?: string | null; endedAt?: string | null };
+
+  // Each case edits session 2.
+  const BEFORE = { id: 1, startedAt: at(10, 7), endedAt: at(10, 8) };
+  const EDITED = { id: 2, startedAt: at(10, 9), endedAt: at(10, 12) };
+  const AFTER = { id: 3, startedAt: at(10, 13), endedAt: at(10, 17) };
+  const ALL = [BEFORE, EDITED, AFTER];
+  const TODAY = { id: 2, startedAt: at(12, 7), endedAt: at(12, 8) };
+  const RUNNING = { id: 2, startedAt: at(12, 8), endedAt: null };
+  const OTHER_RUNNING = { id: 3, startedAt: at(12, 8, 30), endedAt: null };
+
+  it.each<[string, Row[], Edit, Edit?]>([
+    ["an earlier start", ALL, { startedAt: at(10, 8, 30) }],
+    ["an earlier end", ALL, { endedAt: at(10, 11) }],
+    ["both times", ALL, { startedAt: at(10, 10), endedAt: at(10, 12, 30) }],
+    [
+      "a start with no milliseconds",
+      ALL,
+      { startedAt: at(10, 8, 30).replace(".000Z", "Z") },
+      { startedAt: at(10, 8, 30) },
+    ],
+    ["a start when the one before ends", ALL, { startedAt: at(10, 8) }],
+    ["an end when the next one starts", ALL, { endedAt: at(10, 13) }],
+    ["an end that leaves no length", ALL, { endedAt: at(10, 9) }],
+    ["an end of now", [TODAY], { endedAt: at(12, 9) }],
+    ["nothing", ALL, {}],
+    [
+      "nothing, for one that overlaps another and ends later than now",
+      [
+        { id: 1, startedAt: at(12, 7), endedAt: at(12, 9) },
+        { id: 2, startedAt: at(12, 8), endedAt: at(12, 10) },
+      ],
+      {},
+    ],
+    [
+      "a start, for one that ends later than now",
+      [{ id: 2, startedAt: at(12, 8), endedAt: at(12, 10) }],
+      { startedAt: at(12, 7) },
+    ],
+    ["a start, for the running one", [BEFORE, RUNNING], { startedAt: at(12, 7) }],
+    ["an end, for the running one", [BEFORE, RUNNING], { endedAt: at(12, 8, 30) }],
+    [
+      "both times, for the running one",
+      [BEFORE, RUNNING],
+      { startedAt: at(12, 7), endedAt: at(12, 8, 30) },
+    ],
+  ])("changes only what is sent: %s", async (_what, saved, sent, change = sent) => {
+    const { app, db } = await buildTestApp({ now: () => NOW });
+    db.insert(workSessions).values(saved).run();
+    const response = await app.inject({
+      method: "PATCH",
+      url: "/api/work-sessions/2",
+      payload: sent,
+    });
+    const expected = saved.map((row) => (row.id === 2 ? { ...row, ...change } : row));
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(expected.find((row) => row.id === 2));
+    expect(db.select().from(workSessions).all()).toEqual(expected);
+    await app.close();
+  });
+
+  it("edits a session on a day that is frozen, and leaves its snapshot as it is", async () => {
+    const { app, db } = await buildTestApp({ now: () => NOW });
+    const day = "2027-03-10";
+    db.insert(tasks).values({ title: "Water the plants", day, position: 0, doneOn: day }).run();
+    db.insert(workSessions).values(EDITED).run();
+    runCatchUp(db, NOW);
+    const before = db.select().from(snapshots).all();
+    const response = await app.inject({
+      method: "PATCH",
+      url: "/api/work-sessions/2",
+      payload: { endedAt: at(10, 11) },
+    });
+    const edited = { ...EDITED, endedAt: at(10, 11) };
+
+    expect(before.map(({ kind, periodStart }) => [kind, periodStart])).toEqual([["daily", day]]);
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(edited);
+    expect(db.select().from(workSessions).all()).toEqual([edited]);
+    expect(db.select().from(snapshots).all()).toEqual(before);
+    await app.close();
+  });
+
+  const NOT_FOUND = [404, "not_found", "There is no work session with that number."] as const;
+  const INVALID = [400, "invalid_input", "Some of what was sent isn't valid."] as const;
+  const END_FIRST = [409, "end_before_start", "A session can't end before it starts"] as const;
+  const IN_FUTURE = [409, "session_in_future", "A session can't be in the future."] as const;
+  const OVERLAP = [409, "session_overlap", "This session overlaps another one."] as const;
+  const JUST_LATER = new Date(NOW.getTime() + 1).toISOString();
+
+  it.each<[string, Row[], Edit, readonly [number, string, string]]>([
+    ["an id that doesn't exist", [BEFORE, AFTER], { endedAt: at(10, 12) }, NOT_FOUND],
+    ["an end of null for a finished session", ALL, { endedAt: null }, INVALID],
+    ["an end of null for the running one", [RUNNING], { endedAt: null }, INVALID],
+    ["a start of null", ALL, { startedAt: null }, INVALID],
+    ["both times in the wrong order", ALL, { startedAt: at(10, 11), endedAt: at(10, 10) }, INVALID],
+    ["only an end, before the start", [EDITED], { endedAt: at(10, 8) }, END_FIRST],
+    ["only a start, after the end", [EDITED], { startedAt: at(10, 13) }, END_FIRST],
+    ["an end before the running one's start", [RUNNING], { endedAt: at(12, 7) }, END_FIRST],
+    ["a start after the end and later than now", [TODAY], { startedAt: at(12, 10) }, END_FIRST],
+    [
+      "an end before the start, when another is around both",
+      [{ id: 1, startedAt: at(10, 7), endedAt: at(10, 11) }, EDITED],
+      { endedAt: at(10, 8) },
+      END_FIRST,
+    ],
+    ["an end just later than now", [TODAY], { endedAt: JUST_LATER }, IN_FUTURE],
+    ["a start later than now for the running one", [RUNNING], { startedAt: at(12, 10) }, IN_FUTURE],
+    [
+      "an end later than now that overlaps another too",
+      [TODAY, OTHER_RUNNING],
+      { endedAt: at(12, 10) },
+      IN_FUTURE,
+    ],
+    ["a start inside the one before", ALL, { startedAt: at(10, 7, 30) }, OVERLAP],
+    ["an end inside the next one", ALL, { endedAt: at(10, 14) }, OVERLAP],
+    [
+      "an end after the running one's start",
+      [TODAY, OTHER_RUNNING],
+      { endedAt: at(12, 8, 45) },
+      OVERLAP,
+    ],
+    [
+      "a start of the running one before a finished one",
+      [BEFORE, RUNNING],
+      { startedAt: at(10, 6) },
+      OVERLAP,
+    ],
+  ])("refuses %s, and changes nothing", async (_what, saved, sent, [status, code, error]) => {
+    const { app, db } = await buildTestApp({ now: () => NOW });
+    db.insert(workSessions).values(saved).run();
+    const response = await app.inject({
+      method: "PATCH",
+      url: "/api/work-sessions/2",
+      payload: sent,
+    });
+
+    expect(response.statusCode).toBe(status);
+    expect(ApiErrorSchema.parse(response.json())).toEqual(expect.objectContaining({ code, error }));
+    expect(db.select().from(workSessions).all()).toEqual(saved);
+    await app.close();
+  });
+});
+
 describe("DELETE /api/work-sessions/:id", () => {
   it("deletes only that session, also on a day that is frozen", async () => {
     // March 10 froze at noon on March 11.
