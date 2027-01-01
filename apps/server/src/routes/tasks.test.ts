@@ -157,6 +157,77 @@ describe("GET /api/tasks", () => {
   });
 });
 
+describe("POST /api/tasks/:id/complete and /api/tasks/:id/reopen", () => {
+  it.each([
+    ["the day before", "2027-03-09"],
+    ["the day itself", DAY],
+    ["the day after", OTHER_DAY],
+    ["no day", null],
+  ])("completes and reopens a task planned for %s", async (_what, day) => {
+    let now = new Date(2027, 2, 10, 23, 59, 59);
+    const { app, db } = await buildTestApp({ now: () => now });
+    const title = "Run 5 km";
+    db.insert(tasks)
+      .values([
+        { title, day, position: 3 },
+        { title, day, position: 3, doneOn: "2027-03-08" },
+      ])
+      .run();
+    const movedAt = "2027-03-08T09:00:00.000Z";
+    const move = { taskId: 1, toDay: "2027-03-08", movedAt };
+    db.insert(taskMoves)
+      .values([
+        { ...move, fromDay: "2027-03-07", reason: "carry_over" },
+        { ...move, fromDay: "2027-03-06", reason: "by_hand" },
+      ])
+      .run();
+    const [task, other] = db.select().from(tasks).all();
+    const moves = db.select().from(taskMoves).all();
+
+    async function expectDoneOn(action: "complete" | "reopen", doneOn: string | null) {
+      const response = await app.inject({ method: "POST", url: `/api/tasks/1/${action}` });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({
+        ...task,
+        doneOn,
+        carryOverCount: 1,
+        movedFrom: "2027-03-06",
+      });
+      expect(db.select().from(tasks).all()).toEqual([{ ...task, doneOn }, other]);
+      expect(db.select().from(taskMoves).all()).toEqual(moves);
+    }
+
+    await expectDoneOn("complete", "2027-03-10");
+    now = new Date(2027, 2, 11, 9, 0);
+    await expectDoneOn("complete", "2027-03-10");
+    await expectDoneOn("reopen", null);
+    await expectDoneOn("reopen", null);
+    await app.close();
+  });
+});
+
+describe("a missing row", () => {
+  it.each([
+    ["one to complete", "complete"],
+    ["one to reopen", "reopen"],
+  ])("is answered with 404: %s", async (_what, action) => {
+    const { app, db } = await buildTestApp();
+    db.insert(tasks)
+      .values({ title: "Run 5 km", day: DAY, position: 0, doneOn: "2027-03-09" })
+      .run();
+    const before = db.select().from(tasks).all();
+    const response = await app.inject({ method: "POST", url: `/api/tasks/2/${action}` });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({
+      error: "There is no task with that number.",
+      code: "not_found",
+    });
+    expect(db.select().from(tasks).all()).toEqual(before);
+    await app.close();
+  });
+});
+
 describe("bad input", () => {
   const title = "Run 5 km";
 
@@ -173,6 +244,14 @@ describe("bad input", () => {
     ["a list with unplanned set to false", "GET", "?unplanned=false", undefined],
     ["a list with unplanned left empty", "GET", "?unplanned=", undefined],
     ["a day's list with unplanned set to false", "GET", `?day=${DAY}&unplanned=false`, undefined],
+    ["completing id 0", "POST", "/0/complete", undefined],
+    ["completing a negative id", "POST", "/-1/complete", undefined],
+    ["completing an id that isn't whole", "POST", "/1.5/complete", undefined],
+    ["completing an id that isn't a number", "POST", "/seven/complete", undefined],
+    ["reopening id 0", "POST", "/0/reopen", undefined],
+    ["reopening a negative id", "POST", "/-1/reopen", undefined],
+    ["reopening an id that isn't whole", "POST", "/1.5/reopen", undefined],
+    ["reopening an id that isn't a number", "POST", "/seven/reopen", undefined],
   ] as const)("is refused with 400: %s", async (_what, method, rest, payload) => {
     const { app, db } = await buildTestApp();
     addRace(db);

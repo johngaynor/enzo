@@ -23,6 +23,11 @@ export function addTask(db: Queryable, task: NewTask): Task {
   return db.insert(tasks).values({ title, day, deliverableId, position }).returning().get();
 }
 
+/** Saves the day a task counts as done for, or `null` for one that isn't done. */
+export function saveTaskDoneOn(db: Queryable, id: number, doneOn: Day | null): void {
+  db.update(tasks).set({ doneOn }).where(eq(tasks.id, id)).run();
+}
+
 /** The tasks that fit a condition on `tasks`, by position and then id. */
 function selectWithMoves(db: Queryable, condition: SQL): TaskAndMoves[] {
   const found: TaskAndMoves[] = db
