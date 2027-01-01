@@ -116,7 +116,11 @@ export {
   type SortableListItem,
   type SortableListProps,
 } from "./components/sortable-list/SortableList.tsx";
-export { StatusLabel, type StatusLabelProps } from "./components/status-label/StatusLabel.tsx";
+export {
+  RunningMark,
+  StatusLabel,
+  type StatusLabelProps,
+} from "./components/status-label/StatusLabel.tsx";
 export { Stepper, type StepperProps, type StepperStep } from "./components/stepper/Stepper.tsx";
 export {
   Table,

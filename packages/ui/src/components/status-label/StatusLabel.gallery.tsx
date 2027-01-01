@@ -1,5 +1,5 @@
 import type { GalleryEntry } from "../../gallery/entry.ts";
-import { StatusLabel } from "./StatusLabel.tsx";
+import { RunningMark, StatusLabel } from "./StatusLabel.tsx";
 
 export const statusLabelGallery: GalleryEntry = {
   name: "StatusLabel",
@@ -46,6 +46,10 @@ export const statusLabelGallery: GalleryEntry = {
     {
       label: "With a detail",
       render: () => <StatusLabel status="finished" detail="2 Jan" />,
+    },
+    {
+      label: "The ring alone",
+      render: () => <RunningMark />,
     },
   ],
 };

@@ -42,6 +42,7 @@ import { CardFailures, useCardFailures } from "./cardFailures.tsx";
 import { paces } from "./statuses.ts";
 import { useAddTask } from "./useAddTask.ts";
 import { useTaskMenu } from "./useTaskMenu.tsx";
+import { WorkClock } from "./WorkClock.tsx";
 import { failureLine, writeFailed } from "./writeFailed.ts";
 
 /** What a task belongs to and how it got to its day, or nothing when there is none of it to say. */
@@ -132,9 +133,9 @@ function GoalsCard({ goals }: { goals: GoalWithStatus[] }) {
 }
 
 /**
- * Today's tasks in John's order, to add to, check off, reorder, edit or move, then
- * the ones with no day, to plan, and until noon the way to yesterday's. This week
- * so far and the active goals stand at the side.
+ * The work clock, then today's tasks in John's order, to add to, check off, reorder,
+ * edit or move, then the ones with no day, to plan, and until noon the way to
+ * yesterday's. This week so far and the active goals stand at the side.
  */
 export function TodayScreen() {
   const { now, look } = useNow();
@@ -253,6 +254,7 @@ export function TodayScreen() {
           )
         }
       >
+        <WorkClock />
         <QuickAdd
           label="New task for today"
           placeholder="Add a task for today"

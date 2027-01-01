@@ -4,7 +4,7 @@ import { Button } from "../button/Button.tsx";
 import { List, ListRow } from "../list-row/ListRow.tsx";
 import { Menu } from "../menu/Menu.tsx";
 import { ProgressBar } from "../progress-bar/ProgressBar.tsx";
-import { StatusLabel } from "../status-label/StatusLabel.tsx";
+import { RunningMark, StatusLabel } from "../status-label/StatusLabel.tsx";
 import { Card, CardBody, CardGrid, CardNote, CardStack, CardSubheading } from "./Card.tsx";
 
 /** The menu of a goal's card. Its items do nothing here. */
@@ -60,6 +60,22 @@ export const cardGallery: GalleryEntry = {
             <CardBody>
               <p>Chapter 3 draft moved from 12 Jan to 19 Jan.</p>
             </CardBody>
+          </Card>
+        </div>
+      ),
+    },
+    {
+      label: "One row and no heading",
+      render: () => (
+        <div className="w-full">
+          <Card aria-label="Work clock">
+            <List>
+              <ListRow
+                title={<a href="#work">Clocked in since 13:05</a>}
+                detail="1h 37m this session · 5h 12m today"
+                before={<RunningMark />}
+              />
+            </List>
           </Card>
         </div>
       ),

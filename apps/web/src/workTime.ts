@@ -54,3 +54,46 @@ export function touchesToday(
 export function lengthText(minutes: number): string {
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
 }
+
+export const sessionCount = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
+
+/** What the work clock says, as plain text. */
+export type ClockReading = {
+  /** When the running session began, such as "since 13:05", or `null` while none runs. */
+  since: string | null;
+  /** The whole line, such as "Clocked in since 13:05" or "Clocked out at 17:50". */
+  status: string;
+  /** The time on the clock, such as "1h 37m", or `null` with no session today. */
+  value: string | null;
+  /** What the value is, such as "this session · 5h 12m today". */
+  label: string;
+};
+
+/** What the clock says of today's sessions, of which one with no end is running. */
+export function readClock(sessions: WorkSession[], now: Date): ClockReading {
+  const workedToday = lengthText(
+    sessions.reduce((sum, session) => sum + minutesToday(session, now), 0),
+  );
+  const running = sessions.find(({ endedAt }) => endedAt === null);
+
+  if (running) {
+    const start = new Date(running.startedAt);
+    const since = `since ${startText(start, dayOf(now))}`;
+    return {
+      since,
+      status: `Clocked in ${since}`,
+      value: lengthText(minutesBetween(start, now)),
+      label: `this session · ${workedToday} today`,
+    };
+  }
+  if (sessions.length === 0) {
+    return { since: null, status: "Not clocked in", value: null, label: "no sessions today" };
+  }
+  const ends = sessions.map(({ endedAt }) => (endedAt === null ? 0 : Date.parse(endedAt)));
+  return {
+    since: null,
+    status: `Clocked out at ${timeOf(new Date(Math.max(...ends)))}`,
+    value: workedToday,
+    label: `worked today, in ${sessionCount(sessions.length)}`,
+  };
+}
