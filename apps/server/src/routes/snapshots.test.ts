@@ -711,6 +711,21 @@ describe("GET /api/snapshots/quarterly/:day", () => {
         },
       ])
       .run();
+    const dates = { startDate: "2026-12-01", dueDate: "2027-05-20" };
+    db.insert(deliverables)
+      .values([
+        { goalId: 5, title: "Read two books", ...dates, finishedOn: "2026-12-31" },
+        { goalId: 4, title: "Buy a stone", ...dates, finishedOn: "2027-02-10" },
+        { goalId: 5, title: "Read five books", ...dates, finishedOn: "2027-02-10" },
+        { goalId: 5, title: "Read the rest", ...dates },
+      ])
+      .run();
+    const added = await app.inject({
+      method: "POST",
+      url: "/api/deliverables",
+      payload: { goalId: 6, title: "Learn the chords", startDate: TODAY, dueDate: "2027-05-20" },
+    });
+    expect(added.statusCode).toBe(201);
     const dropped = await app.inject({ method: "POST", url: "/api/goals/2/drop" });
     expect(dropped.statusCode).toBe(200);
     const moved = await app.inject({
@@ -730,6 +745,8 @@ describe("GET /api/snapshots/quarterly/:day", () => {
           status: "missed",
           endedOn: "2027-03-05",
           targetDateChanged: null,
+          progressAtStart: { finished: 0, total: 0 },
+          progressAtEnd: { finished: 0, total: 0 },
         },
         {
           id: 4,
@@ -738,6 +755,8 @@ describe("GET /api/snapshots/quarterly/:day", () => {
           status: "achieved",
           endedOn: "2027-02-10",
           targetDateChanged: null,
+          progressAtStart: { finished: 0, total: 1 },
+          progressAtEnd: { finished: 1, total: 1 },
         },
         {
           id: 2,
@@ -746,6 +765,8 @@ describe("GET /api/snapshots/quarterly/:day", () => {
           status: "dropped",
           endedOn: TODAY,
           targetDateChanged: null,
+          progressAtStart: { finished: 0, total: 0 },
+          progressAtEnd: { finished: 0, total: 0 },
         },
         {
           id: 5,
@@ -754,6 +775,8 @@ describe("GET /api/snapshots/quarterly/:day", () => {
           status: "active",
           endedOn: null,
           targetDateChanged: null,
+          progressAtStart: { finished: 1, total: 3 },
+          progressAtEnd: { finished: 2, total: 3 },
         },
         {
           id: 6,
@@ -762,6 +785,8 @@ describe("GET /api/snapshots/quarterly/:day", () => {
           status: "active",
           endedOn: null,
           targetDateChanged: { from: "2027-04-15", to: "2027-07-15" },
+          progressAtStart: { finished: 0, total: 1 },
+          progressAtEnd: { finished: 0, total: 1 },
         },
         {
           id: 1,
@@ -770,9 +795,39 @@ describe("GET /api/snapshots/quarterly/:day", () => {
           status: "active",
           endedOn: null,
           targetDateChanged: { from: "2027-09-01", to: "2027-10-01" },
+          progressAtStart: { finished: 0, total: 0 },
+          progressAtEnd: { finished: 0, total: 0 },
         },
       ],
     });
+    await app.close();
+  });
+
+  it("counts a deliverable finished on the first day of this quarter in this one and not in the last", async () => {
+    const { app, db } = await buildTestApp({ now: () => LAST_MINUTE });
+    db.insert(goals).values({ id: 1, title: "Run a marathon", targetDate: "2027-09-01" }).run();
+    const run = { goalId: 1, title, startDate: "2027-03-01", dueDate: "2027-05-20" };
+    db.insert(deliverables)
+      .values([
+        { id: 1, ...run },
+        { id: 2, ...run },
+      ])
+      .run();
+    const finished = await app.inject({ method: "POST", url: "/api/deliverables/1/finish" });
+    expect(finished.statusCode).toBe(200);
+
+    expect((await readQuarterly(app, LAST_DAY)).content.goals).toEqual([
+      expect.objectContaining({
+        progressAtStart: { finished: 0, total: 2 },
+        progressAtEnd: { finished: 0, total: 2 },
+      }),
+    ]);
+    expect((await readQuarterly(app, "2027-04-01")).content.goals).toEqual([
+      expect.objectContaining({
+        progressAtStart: { finished: 0, total: 2 },
+        progressAtEnd: { finished: 1, total: 2 },
+      }),
+    ]);
     await app.close();
   });
 
@@ -813,6 +868,8 @@ describe("GET /api/snapshots/quarterly/:day", () => {
             status: "missed",
             endedOn: LAST_DAY,
             targetDateChanged: null,
+            progressAtStart: { finished: 0, total: 1 },
+            progressAtEnd: { finished: 0, total: 1 },
           },
           {
             id: 2,
@@ -821,6 +878,8 @@ describe("GET /api/snapshots/quarterly/:day", () => {
             status: "active",
             endedOn: null,
             targetDateChanged: null,
+            progressAtStart: { finished: 0, total: 0 },
+            progressAtEnd: { finished: 0, total: 0 },
           },
           {
             id: 3,
@@ -829,6 +888,8 @@ describe("GET /api/snapshots/quarterly/:day", () => {
             status: "active",
             endedOn: null,
             targetDateChanged: { from: "2027-05-01", to: "2027-07-01" },
+            progressAtStart: { finished: 0, total: 0 },
+            progressAtEnd: { finished: 0, total: 0 },
           },
         ],
       };

@@ -2,6 +2,7 @@ import {
   type DailySnapshotContent,
   DailySnapshotContentSchema,
   type Day,
+  type Deliverable,
   dayOf,
   daysIn,
   isDayOpen,
@@ -140,14 +141,24 @@ export function readWeeklyContent(db: Queryable, week: Period, now: Date): Weekl
 
 /**
  * What the quarterly snapshot of a quarter shows at `now`, worked out from the goals as
- * they are now and the changes of their target dates.
+ * they are now, the changes of their target dates and the deliverables they have now.
  */
 export function readQuarterlyContent(
   db: Queryable,
   quarter: Period,
   now: Date,
 ): QuarterlySnapshotContent {
-  return quarterlyContent(quarter, listGoalsWithDateChanges(db), now);
+  const byGoal = new Map<number, Deliverable[]>();
+  for (const { deliverable } of listDeliverables(db)) {
+    const own = byGoal.get(deliverable.goalId) ?? [];
+    own.push(deliverable);
+    byGoal.set(deliverable.goalId, own);
+  }
+  const found = listGoalsWithDateChanges(db).map((each) => ({
+    ...each,
+    deliverables: byGoal.get(each.goal.id) ?? [],
+  }));
+  return quarterlyContent(quarter, found, now);
 }
 
 /**
