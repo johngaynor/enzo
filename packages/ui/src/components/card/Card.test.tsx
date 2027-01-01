@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Card, CardBody } from "./Card.tsx";
+import { titleLink } from "../../lib/titleLink.ts";
+import { Card, CardBody, CardGrid, CardNote } from "./Card.tsx";
 
 describe("Card", () => {
   it("shows its title as a heading, then its caption, over its content", () => {
@@ -47,6 +48,33 @@ describe("Card", () => {
     expect(html).toMatch(/^<section[^>]*><p>Write 800 words of chapter 3<\/p><\/section>$/);
     expect(html).not.toMatch(/[" ](md:)?p[xytblr]?-\d/);
   });
+
+  it("shows its status after the caption, and together they stay on the right", () => {
+    const html = renderToStaticMarkup(
+      <Card title="Run a half marathon" caption="by 28 Mar" status={<i>On pace</i>} />,
+    );
+    const group = html.match(/<\/h2><div class="([^"]*)"><div[^>]*>by 28 Mar<\/div><i>On pace/);
+    expect(group?.[1]?.split(" ")).toEqual(expect.arrayContaining(["flex", "flex-wrap"]));
+  });
+
+  it("has a heading row for a status alone", () => {
+    const html = renderToStaticMarkup(<Card status={<i>On pace</i>} />);
+    expect(html).toContain("card-header");
+    expect(html).toContain("<i>On pace</i>");
+  });
+
+  it("breaks a word in its title that is wider than the card", () => {
+    const html = renderToStaticMarkup(<Card title="Read example.com/a-long-list-of-books" />);
+    expect(html.match(/<h2 class="([^"]*)"/)?.[1]?.split(" ")).toContain("wrap-anywhere");
+  });
+
+  it("gives a link in its title the title link's look", () => {
+    const html = renderToStaticMarkup(<Card title={<a href="#goal">Run a half marathon</a>} />);
+    const title = html.match(/<h2 class="([^"]*)"/)?.[1] ?? "";
+    expect(title.replaceAll("&amp;", "&").split(" ")).toEqual(
+      expect.arrayContaining(titleLink.split(" ")),
+    );
+  });
 });
 
 describe("CardBody", () => {
@@ -57,5 +85,20 @@ describe("CardBody", () => {
     }
     // React escapes the & of the class name.
     expect(html).toContain("[[data-slot=card-header]+&amp;]:pt-0");
+  });
+});
+
+describe("CardNote", () => {
+  it("is a muted paragraph", () => {
+    expect(renderToStaticMarkup(<CardNote>A whole draft first.</CardNote>)).toMatch(
+      /^<p[^>]* class="[^"]*text-muted-foreground[^"]*">A whole draft first\.<\/p>$/,
+    );
+  });
+});
+
+describe("CardGrid", () => {
+  it("has columns of at least 480px, or one as wide as there is room for", () => {
+    const html = renderToStaticMarkup(<CardGrid>goals</CardGrid>);
+    expect(html).toContain("grid-cols-[repeat(auto-fit,minmax(min(--spacing(120),100%),1fr))]");
   });
 });
