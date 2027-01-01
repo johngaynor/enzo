@@ -78,7 +78,11 @@ export {
 } from "./components/toast/Toast.tsx";
 export { Toolbar, type ToolbarProps } from "./components/toolbar/Toolbar.tsx";
 export {
+  ArrowRight,
   Ban,
+  Calendar,
+  CalendarCheck,
+  CalendarOff,
   Camera,
   ChartNoAxesGantt,
   ChevronLeft,

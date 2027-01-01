@@ -422,6 +422,7 @@ describe("putting today's tasks in order", () => {
       expect(controls).toEqual([
         handle(title ?? ""),
         within(row).getByRole("checkbox", { name: title ?? "" }),
+        within(row).getByRole("button", { name: `Open the menu for ${title}` }),
       ]);
     }
 
@@ -703,5 +704,252 @@ describe("the unplanned tasks on Today", () => {
         { title: "Renew the passport", checked: "false", muted: false },
       ]),
     );
+  });
+});
+
+const lesson = task({ id: 11, title: "Spanish lesson 14" });
+
+const button = (name: string) => screen.getByRole("button", { name });
+/** By its name, since a toast has the role of a dialog too. */
+const moveDialog = () => screen.queryByRole("dialog", { name: "Move task" });
+const toasts = () => all("toast").map((toast) => toast.querySelector("p")?.textContent);
+/** The titles in the first or second card. Unlike a role, a slot is found behind an open dialog too. */
+const titlesIn = (card: number) => texts("list-row-title", all("card")[card]);
+
+/** Opens Today with a server that saves each move and puts the task last, as the real one does. */
+async function openMoves(tasks: TaskWithHistory[], unplanned: TaskWithHistory[] = []) {
+  const app = await openToday(tasks, undefined, unplanned);
+  const { answers, requests } = app.server;
+  const user = userEvent.setup();
+  let saved = [...tasks, ...unplanned];
+  answers["/api/tasks"] = ({ search }: StubRequest) =>
+    saved.filter(({ day }) => search === (day === null ? "?unplanned=true" : `?day=${day}`));
+  const saveMove = (moving: TaskWithHistory, day: string | null) => {
+    const moved = { ...moving, day };
+    saved = [...saved.filter(({ id }) => id !== moving.id), moved];
+    return moved;
+  };
+  for (const each of saved) {
+    answers[`PATCH /api/tasks/${each.id}`] = ({ body }: StubRequest) =>
+      saveMove(each, (body as { day: string | null }).day);
+  }
+  const pick = async (title: string, item: string) => {
+    await user.click(button(`Open the menu for ${title}`));
+    await user.click(await screen.findByRole("menuitem", { name: item }));
+  };
+  return {
+    ...app,
+    user,
+    saveMove,
+    pick,
+    /** Opens the dialog for a task, and picks this day of March 2027 in it. */
+    pickDay: async (title: string, day: string) => {
+      await pick(title, "Move to another day");
+      const dialog = await screen.findByRole("dialog", { name: "Move task" });
+      await user.click(button("Day, Thu 11 Mar"));
+      await user.click(await screen.findByRole("button", { name: day }));
+      await screen.findByRole("button", { name: `Day, ${day}` });
+      return dialog;
+    },
+    moves: () => requests.filter(({ method }) => method === "PATCH").map(({ body }) => body),
+    settled: () => waitFor(() => expect(app.queryClient.isMutating()).toBe(0)),
+  };
+}
+
+describe("moving a task from Today", () => {
+  it.each([
+    {
+      from: "Tasks",
+      title: "Call the dentist",
+      items: ["Move to tomorrow", "Move to another day", "Move to unplanned"],
+    },
+    {
+      from: "Tasks, for a done one",
+      title: "Run 6 miles",
+      items: ["Move to tomorrow", "Move to another day", "Move to unplanned"],
+    },
+    {
+      from: "Unplanned",
+      title: "Renew the passport",
+      items: ["Plan for today", "Move to tomorrow", "Move to another day"],
+    },
+  ])("has a menu in each row of $from", async ({ title, items }) => {
+    const { user } = await openMoves([run, dentist], [passport]);
+    // The phone drops this part, since its menu has the same.
+    expect(texts("list-row-after-wide")).toEqual(["Plan for today"]);
+
+    await user.click(button(`Open the menu for ${title}`));
+
+    const shown = await screen.findAllByRole("menuitem");
+    expect(shown.map((item) => item.textContent)).toEqual(items);
+  });
+
+  it.each([
+    {
+      item: "Move to tomorrow",
+      from: "Tasks",
+      moving: lesson,
+      sent: "2027-03-11",
+      says: "Spanish lesson 14 moved to Thu 11 Mar.",
+    },
+    {
+      item: "Move to unplanned",
+      from: "Tasks",
+      moving: lesson,
+      sent: null,
+      says: "Spanish lesson 14 moved to unplanned.",
+    },
+    {
+      item: "Move to tomorrow",
+      from: "Unplanned",
+      moving: { ...lesson, day: null },
+      sent: "2027-03-11",
+      says: "Spanish lesson 14 moved to Thu 11 Mar.",
+    },
+  ])("says where a task went, and undoes it: $item from $from", async (row) => {
+    const { from, moving, sent, says } = row;
+    const isPlanned = moving.day !== null;
+    const { user, pick, moves, settled } = await openMoves(
+      isPlanned ? [moving, dentist] : [dentist],
+      isPlanned ? [passport] : [moving, passport],
+    );
+    const other = isPlanned ? "Call the dentist" : "Renew the passport";
+
+    await pick(moving.title, row.item);
+
+    await waitFor(() => expect(toasts()).toEqual([says]));
+    expect(titles(cardCalled(from))).toEqual([other]);
+    await settled();
+
+    await user.click(button("Undo move"));
+    await waitFor(() => expect(titles(cardCalled(from))).toEqual([other, moving.title]));
+    await settled();
+    expect(titles(cardCalled(from))).toEqual([other, moving.title]);
+    expect(moves()).toEqual([{ day: sent }, { day: moving.day }]);
+    expect(toasts()).toEqual([]);
+    expect(alerts()).toEqual([]);
+  });
+
+  it("moves one to the day picked in the dialog, which closes once that is saved", async () => {
+    const { server, user, saveMove, pickDay, moves } = await openMoves([dentist, lesson]);
+    const moved = held();
+    server.answers["PATCH /api/tasks/11"] = moved.answer;
+
+    const dialog = await pickDay("Spanish lesson 14", "Fri 12 Mar");
+    expect(texts("field-label", dialog)).toEqual(["Day"]);
+    expect(texts("dialog-actions", dialog)).toEqual(["CancelMove task"]);
+    await user.click(button("Move task"));
+
+    await waitFor(() => expect(titlesIn(0)).toEqual(["Call the dentist"]));
+    expect(moves()).toEqual([{ day: "2027-03-12" }]);
+    for (const name of ["Day, Fri 12 Mar", "Cancel", "Move task"]) {
+      expect(button(name)).toHaveProperty("disabled", true);
+    }
+    await user.keyboard("{Escape}");
+    expect(moveDialog()).not.toBeNull();
+    expect(toasts()).toEqual([]);
+
+    // It doesn't wait for the lists, which are read again after the answer.
+    server.answers["/api/tasks"] = never;
+    moved.release(saveMove(lesson, "2027-03-12"));
+    await waitFor(() => expect(moveDialog()).toBeNull());
+    await waitFor(() => expect(toasts()).toEqual(["Spanish lesson 14 moved to Fri 12 Mar."]));
+    expect(titlesIn(0)).toEqual(["Call the dentist"]);
+  });
+
+  it("puts a task back and says why in the dialog alone when that day is refused", async () => {
+    const { server, user, pickDay } = await openMoves([dentist, lesson]);
+    const refused = held();
+    server.answers["PATCH /api/tasks/1"] = refused.answer;
+
+    const dialog = await pickDay("Call the dentist", "Mon 1 Mar");
+    await user.click(button("Move task"));
+    await waitFor(() => expect(titlesIn(0)).toEqual(["Spanish lesson 14"]));
+    // With no new list from the server, only the screen itself can put it back.
+    server.answers["/api/tasks"] = never;
+    refused.release(frozen());
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toBe("Call the dentist couldn't be moved. That day is frozen.");
+    expect(all("dialog-body", dialog)[0]?.lastElementChild).toBe(alert);
+    expect(all("error-message")).toEqual([alert]);
+    expect(titlesIn(0)).toEqual(["Call the dentist", "Spanish lesson 14"]);
+    expect(button("Move task")).toHaveProperty("disabled", false);
+    expect(toasts()).toEqual([]);
+  });
+
+  it("puts a task back and says why in its card after a refused move from the menu", async () => {
+    const { server, pick } = await openMoves([dentist, lesson]);
+    const refused = held();
+    server.answers["PATCH /api/tasks/1"] = refused.answer;
+
+    await pick("Call the dentist", "Move to tomorrow");
+    await waitFor(() => expect(titlesIn(0)).toEqual(["Spanish lesson 14"]));
+    server.answers["/api/tasks"] = never;
+    refused.release(frozen());
+
+    const alert = await within(tasksCard()).findByRole("alert");
+    expect(alert.textContent).toBe("Call the dentist couldn't be moved. That day is frozen.");
+    const [list] = all("list", tasksCard());
+    expect(list && alert.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(titlesIn(0)).toEqual(["Call the dentist", "Spanish lesson 14"]);
+    expect(all("error-message")).toHaveLength(1);
+    expect(toasts()).toEqual([]);
+  });
+
+  it.each([
+    { name: "planned for today from the menu", moving: passport, sent: "2027-03-10" },
+    { name: "left on today", moving: dentist, picked: "Wed 10 Mar", sent: "2027-03-10" },
+    {
+      name: "moved to yesterday and carried back by the server",
+      moving: dentist,
+      picked: "Tue 9 Mar",
+      sent: "2027-03-09",
+    },
+  ])("shows no toast for a task $name", async ({ moving, picked, sent }) => {
+    const { server, user, saveMove, pick, pickDay, moves, settled } = await openMoves(
+      [lesson, dentist],
+      [passport],
+    );
+    server.answers[`PATCH /api/tasks/${moving.id}`] = () => saveMove(moving, "2027-03-10");
+
+    if (picked) {
+      await pickDay(moving.title, picked);
+      await user.click(button("Move task"));
+      await waitFor(() => expect(moveDialog()).toBeNull());
+    } else {
+      await pick(moving.title, "Plan for today");
+    }
+
+    await waitFor(() => expect(moves()).toEqual([{ day: sent }]));
+    await settled();
+    expect(titles(tasksCard())).toContain(moving.title);
+    expect(toasts()).toEqual([]);
+  });
+
+  it.each([
+    { place: "the Tasks card", tasks: [lesson, dentist], leaves: false, shown: true },
+    { place: "the empty state's card", tasks: [lesson], leaves: false, shown: true },
+    { place: "no place once John is on Goals", tasks: [lesson], leaves: true, shown: false },
+  ])("says why an undo was refused in $place", async ({ tasks, leaves, shown }) => {
+    const { server, router, user, pick, moves, settled } = await openMoves(tasks);
+    await pick("Spanish lesson 14", "Move to tomorrow");
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+    await settled();
+    server.answers["PATCH /api/tasks/11"] = frozen();
+    server.answers["/api/goals"] = [];
+    if (leaves) {
+      await act(() => router.navigate({ to: "/goals" }));
+      await screen.findByRole("heading", { level: 1, name: "Goals" });
+    }
+
+    await user.click(button("Undo move"));
+    await waitFor(() => expect(moves()).toHaveLength(2));
+    await settled();
+
+    const says = "Spanish lesson 14 couldn't be moved. That day is frozen.";
+    expect(texts("error-message")).toEqual(shown ? [says] : []);
+    expect(texts("error-message", all("card")[0])).toEqual(shown ? [says] : []);
+    expect(toasts()).toEqual([]);
   });
 });

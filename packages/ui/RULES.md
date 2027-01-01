@@ -162,6 +162,7 @@ Shows one task, deliverable or goal in a list. A `ListRow` always sits inside a 
 - **`title`** is the thing's name, as text or a link. A long one wraps. A link is a plain link element with no class, and the row gives it an underline on hover and the focus ring.
 - **`detail`** is one line of context, such as "Carried over 1 time", or a `ProgressBar`.
 - **`before`** is for a checkbox. **`after`** is for a button or a status. The caller brings these controls, and each works by keyboard and is named after its row: "Open the menu for Run 6 miles".
+- **`afterWide`** is for a button before those in `after`, such as "Plan for today". The phone drops it, below 768px, so what it does must also be in the row's menu.
 - **A drag handle** comes from a `SortableList`, never from the caller.
 - **`finished`** mutes the title. It is never the only sign, so the row's box is checked too, or its status says so.
 
@@ -312,7 +313,8 @@ Says why the server refused something, beside what John was doing, such as a sav
 - **`children`** is the server's own sentence, as it came. When no answer came, it is the screen's own, and says what may have happened.
 - **It is the last thing in the body of a dialog,** under the fields. It goes when John saves again.
 - **Where no dialog is open any more,** as after a refused drop, it goes under the `PageHeader`, above the content. It stays until the next write.
-- **For a change in a row that was taken back,** it goes in that list's card, in a `CardBody` between the heading and the list. It first names what failed, and then gives the server's sentence: "Call the dentist couldn't be checked off. That day is frozen." It stays until the next write, with one for each that failed. When that card is gone, since its list is empty, it goes under the `PageHeader`.
+- **For a change in a row that was taken back,** it goes in that list's card, in a `CardBody` between the heading and the list. It first names what failed, and then gives the server's sentence: "Call the dentist couldn't be checked off. That day is frozen." It stays until the next write, with one for each that failed. When that card is gone, since its list is empty, it goes in the card of the `EmptyState` that took its place, above it, or under the `PageHeader` where there is none.
+- **For a change to a row that was made in a dialog,** it names what failed in the same way, and shows in the dialog alone.
 - **What is wrong with one field** is that field's `error` instead.
 - **It looks like a field's error,** words with an icon in `destructive`, and a screen reader announces it when it shows.
 - It is never a toast, since a toast goes by itself.
