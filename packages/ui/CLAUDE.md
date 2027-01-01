@@ -10,6 +10,7 @@ The look is Warm Graphite with a racing red accent, which John chose on December
 packages/ui/
   src/
     index.ts             everything an app may import
+    icons.ts             the Lucide icons that an app uses
     styles.css           the one stylesheet an app imports
     tokens/
       theme.css          every colour, size, radius, shadow and motion value

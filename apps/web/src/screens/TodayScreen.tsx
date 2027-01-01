@@ -1,4 +1,4 @@
-import { Button } from "@enzo/ui";
+import { Card, EmptyState, PageHeader } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { healthQueries } from "../api/health.ts";
 
@@ -7,10 +7,11 @@ export function TodayScreen() {
   const { data: health } = useSuspenseQuery(healthQueries.status());
 
   return (
-    <main>
-      <h1>Enzo</h1>
-      <p>Today is {health.today}.</p>
-      <Button>Add task</Button>
-    </main>
+    <>
+      <PageHeader title="Today" eyebrow={`Today is ${health.today}.`} />
+      <Card>
+        <EmptyState>Nothing to show here yet.</EmptyState>
+      </Card>
+    </>
   );
 }
