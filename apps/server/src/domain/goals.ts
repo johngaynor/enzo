@@ -1,4 +1,6 @@
 import {
+  type Day,
+  type Deliverable,
   type DeliverableWithState,
   dayOf,
   type Goal,
@@ -38,6 +40,24 @@ export function goalPace(
     return null;
   }
   return deliverables.some(({ state }) => state === "overdue") ? "off_pace" : "on_pace";
+}
+
+/**
+ * The achieved day that a goal should have at `now`, given all of its
+ * deliverables. It is achieved while it has at least one and all of them are
+ * finished, and keeps its first day for as long as that stays true. Save this
+ * after every change to which deliverables a goal has, or to whether one is
+ * finished. A dropped goal follows the same rule.
+ */
+export function dayAchieved(
+  goal: Pick<Goal, "achievedOn">,
+  deliverables: readonly Pick<Deliverable, "finishedOn">[],
+  now: Date,
+): Day | null {
+  if (deliverables.length === 0 || deliverables.some(({ finishedOn }) => finishedOn === null)) {
+    return null;
+  }
+  return goal.achievedOn ?? dayOf(now);
 }
 
 /** The moment to record when a goal is dropped at `now`. One dropped already keeps its first. */

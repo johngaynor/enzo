@@ -1,6 +1,6 @@
 import type { DeliverableState, GoalPace, GoalProgress } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
-import { goalPace, goalProgress, goalStatus, momentDropped } from "./goals.ts";
+import { dayAchieved, goalPace, goalProgress, goalStatus, momentDropped } from "./goals.ts";
 
 const GOAL = { targetDate: "2027-10-17", droppedAt: null, achievedOn: null };
 const DROPPED_AT = "2027-05-01T09:00:00.000Z";
@@ -70,6 +70,20 @@ describe("goalProgress and goalPace", () => {
     const deliverables = states.map((state) => ({ state }));
     expect(goalProgress(deliverables)).toStrictEqual(progress);
     expect(goalPace(deliverables)).toBe(pace);
+  });
+});
+
+describe("dayAchieved", () => {
+  it.each([
+    ["empty with no deliverables", null, [], null],
+    ["emptied with no deliverables left", "2027-04-30", [], null],
+    ["empty while one is unfinished", null, ["2027-04-30", null], null],
+    ["emptied once one is unfinished", "2027-04-30", ["2027-04-30", null], null],
+    ["today once all are finished", null, ["2027-04-30", "2027-12-01"], "2027-12-01"],
+    ["the first day while all stay finished", "2027-04-30", ["2027-04-30"], "2027-04-30"],
+  ])("is %s", (_what, achievedOn, finishedDays, day) => {
+    const deliverables = finishedDays.map((finishedOn) => ({ finishedOn }));
+    expect(dayAchieved({ achievedOn }, deliverables, LONG_AFTER)).toBe(day);
   });
 });
 
