@@ -2,6 +2,7 @@ import { buttonGallery } from "../components/button/Button.gallery.tsx";
 import { cardGallery } from "../components/card/Card.gallery.tsx";
 import { checkboxGallery } from "../components/checkbox/Checkbox.gallery.tsx";
 import { columnsGallery } from "../components/columns/Columns.gallery.tsx";
+import { confirmationGallery } from "../components/confirmation/Confirmation.gallery.tsx";
 import { datePickerGallery } from "../components/date-picker/DatePicker.gallery.tsx";
 import { dialogGallery } from "../components/dialog/Dialog.gallery.tsx";
 import { emptyStateGallery } from "../components/empty-state/EmptyState.gallery.tsx";
@@ -41,5 +42,6 @@ export const entries: GalleryEntry[] = [
   menuGallery,
   tabsGallery,
   dialogGallery,
+  confirmationGallery,
   toastGallery,
 ];

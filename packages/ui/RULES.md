@@ -57,10 +57,10 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 
 Starts an action.
 
-- **One `primary` per screen,** for the thing the screen is for, such as "Add task". A screen may have none. An open dialog has one of its own.
+- **One `primary` per screen,** for the thing the screen is for, such as "Add task". A screen may have none. An open dialog has one of its own, and so has a confirmation that isn't a delete.
 - **`secondary` is the default,** for every other action.
-- **`outline`** sits beside a `secondary` button when the two need telling apart. **`ghost`** is for quiet actions inside a row or a toolbar, and for "Cancel".
-- **`destructive`** is for deleting. It shows its label in the `destructive` colour and has no fill. It opens a confirmation and never deletes at once.
+- **`outline`** sits beside a `secondary` button when the two need telling apart. It is also a confirmation's other way out, such as "Drop goal". **`ghost`** is for quiet actions inside a row or a toolbar, and for "Cancel".
+- **`destructive`** is for deleting. It shows its label in the `destructive` colour and has no fill. On a screen it opens a confirmation and never deletes at once. The one inside the confirmation is the one that does delete.
 - **`size="icon"`** is a square button holding one icon, and needs an `aria-label`.
 - The label is a verb with its object. A button never holds a value, a date or a count.
 - To go somewhere, use a link. A button does something.
@@ -248,6 +248,19 @@ Asks for what a screen needs to add or edit something, without leaving the page.
 - **The screen closes it:** when `onOpenChange` gives `false`, on "Cancel", and after a submit that worked. A submit that fails leaves it open, with the `error` on its field.
 - **A press outside doesn't close it,** so that typed text isn't lost. Escape does.
 - **The body is one column** of fields. It scrolls when it is taller than the window, and the title and actions stay in view.
+
+### Confirmation
+
+Asks before something that is hard to take back, and says what goes with it. It looks like a dialog, and is a sheet below 768px too.
+
+- **Every delete goes through one.** Use it also for another big step, such as dropping a goal. To ask for a value, use a dialog.
+- **`title`** is the question, such as "Delete this goal?".
+- **`children`** name the thing, and say what goes with it and what stays: "Complete a 10-mile run will be deleted. Its 7 tasks stay as standalone tasks." It is plain text, or `<p>`s with no class. Each paragraph after the first is muted, and is for a side note such as "To keep the goal in the records, drop it instead."
+- **`confirmLabel`** is a verb with its object, and repeats the title's verb: "Delete goal". The button brings its own bin icon.
+- **`destructive={false}`** is for what isn't a delete. The button is then `primary`, with no bin.
+- **`alternative`** is one other way out at most, such as "Drop goal" beside "Delete goal". It acts at once and closes the confirmation.
+- **Only the confirming button calls `onConfirm`.** "Cancel" has the focus when it opens, so that Enter alone deletes nothing. Escape closes it, and a press outside does nothing.
+- **It closes at once,** through `onOpenChange`, and has no busy state. When the delete then fails, the screen says so.
 
 ### Toast
 
