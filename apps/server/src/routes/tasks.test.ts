@@ -409,6 +409,102 @@ describe("putting a task on yesterday", () => {
   );
 });
 
+describe("a done task of yesterday", () => {
+  const BEFORE_NOON = new Date(2027, 2, 11, 11, 59);
+  const AFTER_NOON = new Date(2027, 2, 11, 12, 1);
+  const SAVED = [
+    { id: 1, title: "Run 5 km", day: DAY, position: 0, doneOn: DAY, deliverableId: 1 },
+    { id: 2, title: "Stretch", day: DAY, position: 1, doneOn: DAY },
+  ];
+  const MOVE = {
+    taskId: 2,
+    fromDay: "2027-03-05",
+    toDay: DAY,
+    reason: "by_hand",
+    movedAt: "2027-03-09T09:00:00.000Z",
+  } as const;
+
+  it.each([
+    ["moving it to today", "PATCH", "/1", { day: OTHER_DAY }],
+    ["making it unplanned", "PATCH", "/1", { day: null }],
+    ["reordering its day", "POST", "/reorder", { day: DAY, taskIds: [2, 1] }],
+    ["reordering its day with other tasks", "POST", "/reorder", { day: DAY, taskIds: [] }],
+  ] as const)("stays in place after noon: %s", async (_what, method, rest, payload) => {
+    const { app, db } = await buildTestApp({ now: () => AFTER_NOON });
+    addRace(db);
+    db.insert(tasks).values(SAVED).run();
+    db.insert(taskMoves).values(MOVE).run();
+    const tasksBefore = db.select().from(tasks).all();
+    const movesBefore = db.select().from(taskMoves).all();
+    const response = await app.inject({ method, url: `/api/tasks${rest}`, payload });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ error: "That day is frozen.", code: "day_frozen" });
+    expect(db.select().from(tasks).all()).toEqual(tasksBefore);
+    expect(db.select().from(taskMoves).all()).toEqual(movesBefore);
+    await app.close();
+  });
+
+  it.each([
+    ["today", OTHER_DAY],
+    ["unplanned", null],
+  ])("can be moved before noon: to %s", async (_what, day) => {
+    const { app, db } = await buildTestApp({ now: () => BEFORE_NOON });
+    addRace(db);
+    db.insert(tasks).values(SAVED).run();
+    const response = await app.inject({ method: "PATCH", url: "/api/tasks/1", payload: { day } });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(
+      expect.objectContaining({ id: 1, day, doneOn: DAY, movedFrom: DAY }),
+    );
+    await app.close();
+  });
+
+  it("can be reordered before noon, without the tasks carried over", async () => {
+    const { app, db } = await buildTestApp({ now: () => BEFORE_NOON });
+    addRace(db);
+    db.insert(tasks)
+      .values([...SAVED, { id: 3, title: "Buy shoes", day: DAY, position: 2 }])
+      .run();
+    const list = () => app.inject({ method: "GET", url: `/api/tasks?day=${DAY}` });
+    const reorder = (taskIds: number[]) =>
+      app.inject({ method: "POST", url: "/api/tasks/reorder", payload: { day: DAY, taskIds } });
+    const idsOf = (response: { json: () => { id: number }[] }) =>
+      response.json().map(({ id }) => id);
+
+    expect(idsOf(await list())).toEqual([1, 2]);
+    const withCarried = await reorder([3, 2, 1]);
+    expect(withCarried.statusCode).toBe(409);
+    expect(withCarried.json().code).toBe("day_tasks_changed");
+    const reordered = await reorder([2, 1]);
+    expect(reordered.statusCode).toBe(200);
+    expect(idsOf(reordered)).toEqual([2, 1]);
+    expect((await list()).json()).toEqual(reordered.json());
+    await app.close();
+  });
+
+  it.each([
+    ["another title", "PATCH", { title: "Run 6 km" }, 200],
+    ["another deliverable", "PATCH", { deliverableId: 2 }, 200],
+    ["the day it has already", "PATCH", { day: DAY }, 200],
+    ["a delete", "DELETE", undefined, 204],
+  ] as const)("still takes a correction after noon: %s", async (_what, method, payload, status) => {
+    const { app, db } = await buildTestApp({ now: () => AFTER_NOON });
+    addRace(db);
+    addRace(db);
+    db.insert(tasks).values(SAVED).run();
+    const [task, ...others] = db.select().from(tasks).all();
+    const response = await app.inject({ method, url: "/api/tasks/1", payload });
+    const left = method === "DELETE" ? [] : [{ ...task, ...payload }];
+
+    expect(response.statusCode).toBe(status);
+    expect(db.select().from(tasks).all()).toEqual([...left, ...others]);
+    expect(db.select().from(taskMoves).all()).toEqual([]);
+    await app.close();
+  });
+});
+
 describe("a missing row", () => {
   it.each([
     ["one to complete", "complete"],
