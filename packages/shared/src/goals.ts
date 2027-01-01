@@ -1,0 +1,38 @@
+import { z } from "zod";
+import { DaySchema, IdSchema, MomentSchema, TitleInputSchema } from "./api.ts";
+
+/**
+ * A goal. Whether it is active, achieved, missed or dropped is worked out from
+ * its days and never stored.
+ */
+export const GoalSchema = z.object({
+  id: IdSchema,
+  title: z.string(),
+  why: z.string().nullable(),
+  targetDate: DaySchema,
+  droppedAt: MomentSchema.nullable(),
+  achievedOn: DaySchema.nullable(),
+});
+export type Goal = z.infer<typeof GoalSchema>;
+
+/** One time that a goal's target date was changed. */
+export const GoalDateChangeSchema = z.object({
+  id: IdSchema,
+  goalId: IdSchema,
+  oldDate: DaySchema,
+  newDate: DaySchema,
+  changedAt: MomentSchema,
+});
+export type GoalDateChange = z.infer<typeof GoalDateChangeSchema>;
+
+/** What is sent to create a goal. */
+export const NewGoalSchema = z.object({
+  title: TitleInputSchema,
+  why: z.string().nullable().optional(),
+  targetDate: DaySchema,
+});
+export type NewGoal = z.infer<typeof NewGoalSchema>;
+
+/** What is sent to edit a goal. A field that is left out stays as it is, and `null` empties one. */
+export const EditGoalSchema = NewGoalSchema.partial();
+export type EditGoal = z.infer<typeof EditGoalSchema>;
