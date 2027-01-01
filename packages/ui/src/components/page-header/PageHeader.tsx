@@ -22,6 +22,8 @@ export function PageHeaderButton({ icon, label, onClick }: PageHeaderButtonProps
         "max-md:[&_svg:not([class*='size-'])]:size-5",
         // It is taller than the title there, and stands centred on it without moving it.
         "max-md:-my-1.5",
+        // Its icon, and not its empty ground, ends where the content below it does.
+        "max-md:-mr-3",
       )}
     >
       {icon}

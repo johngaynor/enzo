@@ -24,6 +24,10 @@ describe("PageHeaderButton", () => {
     );
     expect(html).toContain('<span class="max-md:sr-only">New conversation</span>');
   });
+
+  it("lines its icon up with the content's edge on the phone, not its empty ground", () => {
+    expect(button).toContain("max-md:-mr-3");
+  });
 });
 
 describe("PageHeader", () => {
