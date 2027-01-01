@@ -1,5 +1,5 @@
 import { ArrowUp, Square } from "lucide-react";
-import type { KeyboardEvent, MouseEvent } from "react";
+import { type KeyboardEvent, type MouseEvent, useRef } from "react";
 import { cn } from "../../lib/cn.ts";
 import { Button } from "../button/Button.tsx";
 import { ignoreHeldEnter } from "../date-picker/Month.tsx";
@@ -51,14 +51,20 @@ export function ChatBox({
     }
   };
 
-  // The second click of a double one would land on what the first turned the button into.
+  // Whether the button was Stop when the press on it began. The answer can end before the press
+  // does, and what was a press on Stop must not send what is typed.
+  const pressedWhileBusy = useRef<boolean>(undefined);
+
   const onClick = (event: MouseEvent) => {
-    if (event.detail > 1) {
+    const changed = pressedWhileBusy.current !== undefined && pressedWhileBusy.current !== busy;
+    pressedWhileBusy.current = undefined;
+    // The second click of a double one would land on what the first turned the button into.
+    if (changed || event.detail > 1) {
       return;
     }
     if (busy) {
       onStop();
-    } else {
+    } else if (canSend) {
       onSend(value);
     }
   };
@@ -98,9 +104,20 @@ export function ChatBox({
             size="icon"
             aria-label={busy ? "Stop the answer" : "Send question"}
             disabled={!busy && !canSend}
+            // Stop turns into a disabled Send while it has the focus, which would be lost.
+            focusableWhenDisabled
+            className="data-disabled:pointer-events-none data-disabled:opacity-50"
             onClick={onClick}
-            // A held Enter would press Stop right after Send.
-            onKeyDown={ignoreHeldEnter}
+            onPointerDown={() => {
+              pressedWhileBusy.current = busy;
+            }}
+            onKeyDown={(event) => {
+              // A held Enter would press Stop right after Send.
+              ignoreHeldEnter(event);
+              if (event.key === "Enter" || event.key === " ") {
+                pressedWhileBusy.current = busy;
+              }
+            }}
           >
             {busy ? <Square aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
           </Button>

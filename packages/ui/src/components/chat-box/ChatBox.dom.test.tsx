@@ -64,7 +64,9 @@ describe("ChatBox, used", () => {
     await user.type(box(), "{Enter}");
     expect(onSend).not.toHaveBeenCalled();
     expect(box().value).toBe(start);
-    expect(button().disabled).toBe(true);
+    expect(button().getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button());
+    expect(onSend).not.toHaveBeenCalled();
   });
 
   it("adds a line by Shift and Return", async () => {
@@ -109,5 +111,43 @@ describe("ChatBox, used", () => {
     expect(onSend).not.toHaveBeenCalled();
     expect(box().value).toBe("And by when?");
     expect(button().getAttribute("aria-label")).toBe("Send question");
+  });
+
+  it.each([
+    { by: "the pointer", press: () => fireEvent.pointerDown(button()) },
+    { by: "Space", press: () => fireEvent.keyDown(button(), { key: " " }) },
+  ])("doesn't send when the answer ends during a press on Stop by $by", ({ press }) => {
+    const onSend = vi.fn();
+    const shown = (busy: boolean) => (
+      <ChatBox
+        label="Ask Enzo"
+        value="And by wh"
+        onValueChange={() => {}}
+        onSend={onSend}
+        onStop={() => {}}
+        busy={busy}
+      />
+    );
+    const { rerender } = render(shown(true));
+    press();
+    rerender(shown(false));
+    fireEvent.click(button());
+    expect(onSend).not.toHaveBeenCalled();
+
+    // The next press is one on Send.
+    press();
+    fireEvent.click(button());
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the focus on the button when Stop leaves nothing to send", async () => {
+    const { onSend, user } = open({ busy: true });
+    await user.click(button());
+    expect(document.activeElement).toBe(button());
+    // A browser takes the focus off a button with this attribute.
+    expect(button().hasAttribute("disabled")).toBe(false);
+    expect(button().getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button());
+    expect(onSend).not.toHaveBeenCalled();
   });
 });
