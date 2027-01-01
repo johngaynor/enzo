@@ -1,5 +1,6 @@
 export { Button, type ButtonProps, buttonVariants } from "./components/button/Button.tsx";
 export { Card, CardBody, type CardBodyProps, type CardProps } from "./components/card/Card.tsx";
+export { Checkbox, type CheckboxProps } from "./components/checkbox/Checkbox.tsx";
 export { Columns, type ColumnsProps } from "./components/columns/Columns.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
 export {
