@@ -44,3 +44,19 @@ export function Figure({
     </div>
   );
 }
+
+export type FigureRowProps = ComponentProps<"div">;
+
+/** Sets figures side by side, each at least 132px wide, and wraps those that don't fit. */
+export function FigureRow({ className, ...props }: FigureRowProps) {
+  return (
+    <div
+      data-slot="figure-row"
+      className={cn(
+        "grid grid-cols-[repeat(auto-fit,minmax(min(--spacing(33),100%),1fr))] gap-4",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
