@@ -6,7 +6,6 @@ import {
   CardBody,
   CardGrid,
   CardNote,
-  Confirmation,
   EmptyState,
   ErrorMessage,
   List,
@@ -21,22 +20,15 @@ import {
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { useReachable } from "../api/connection.ts";
 import { deliverableQueries } from "../api/deliverables.ts";
-import {
-  goalQueries,
-  useCreateGoal,
-  useDeleteGoal,
-  useDropGoal,
-  useEditGoal,
-} from "../api/goals.ts";
+import { goalQueries, useCreateGoal } from "../api/goals.ts";
 import { quarterOf, shortDay } from "../days.ts";
 import { DeliverableRow } from "./DeliverableRow.tsx";
-import { fieldsToSend } from "./fieldsToSend.ts";
 import type { FormProps } from "./formProps.ts";
 import { GoalDialog } from "./GoalDialog.tsx";
 import { paces } from "./statuses.ts";
 import { useDeliverableActions } from "./useDeliverableActions.tsx";
+import { useGoalActions } from "./useGoalActions.tsx";
 import { useWriteFailures } from "./useWriteFailures.ts";
 import { whyFailed } from "./writeFailed.ts";
 
@@ -76,16 +68,6 @@ function GoalMenu({ goal, onEdit, onDrop, onDelete }: GoalMenuProps) {
       ]}
     />
   );
-}
-
-/** What a delete of this goal takes with it, and what stays. */
-function whatGoes({ title, progress: { total } }: GoalWithStatus): string {
-  if (total === 0) {
-    return `${title} will be deleted.`;
-  }
-  return total === 1
-    ? `${title} and its 1 deliverable will be deleted. Its tasks stay as standalone tasks.`
-    : `${title} and its ${total} deliverables will be deleted. Their tasks stay as standalone tasks.`;
 }
 
 type ActiveGoalProps = GoalMenuProps &
@@ -171,41 +153,6 @@ function AddGoal({ open, today, onSend, onClose }: FormProps) {
   );
 }
 
-/** The dialog that edits a goal, filled in with how it is. It stays open until the server has saved it. */
-function EditGoal({ goal, open, today, onSend, onClose }: FormProps & { goal: GoalWithStatus }) {
-  const edit = useEditGoal();
-  return (
-    <GoalDialog
-      open={open}
-      title="Edit goal"
-      submitLabel="Save goal"
-      start={goal}
-      today={today}
-      pending={edit.isPending}
-      error={
-        edit.error
-          ? whyFailed(
-              edit.error,
-              "The server didn't answer, so this change may already be saved. You can save it again.",
-            )
-          : undefined
-      }
-      onSave={(form) => {
-        onSend();
-        const saved = { ...goal, why: goal.why || null };
-        edit.mutate(
-          { id: goal.id, ...fieldsToSend(form, saved, edit.variables) },
-          { onSuccess: onClose },
-        );
-      }}
-      onClose={onClose}
-    />
-  );
-}
-
-/** A dialog about one goal. The goal is kept as it was picked, since its card may go meanwhile. */
-type Picked = { goal?: GoalWithStatus; open: boolean };
-
 /** Every goal: the active ones as cards, then the ones that are over, in a card for each status. */
 export function GoalsScreen() {
   const { data: goals } = useSuspenseQuery(goalQueries.list());
@@ -215,12 +162,6 @@ export function GoalsScreen() {
   const active = goals.filter((goal) => goal.status === "active");
   // `opening` counts the times the dialog was opened, so that each starts empty.
   const [adding, setAdding] = useState({ open: false, opening: 0 });
-  const [editing, setEditing] = useState<Picked & { opening: number }>({ open: false, opening: 0 });
-  const [dropping, setDropping] = useState<Picked>({ open: false });
-  const [deleting, setDeleting] = useState<Picked>({ open: false });
-  const reachable = useReachable();
-  const drop = useDropGoal();
-  const remove = useDeleteGoal();
   const { failures, clearFailures, showFailure } = useWriteFailures();
   const { addTo, boxOf, menuOf, dialogs } = useDeliverableActions({
     today,
@@ -229,20 +170,21 @@ export function GoalsScreen() {
     showFailure,
   });
 
-  const dropGoal = (goal: GoalWithStatus) =>
-    showFailure(
-      drop.mutateAsync(goal.id),
-      "The server didn't answer, so the goal may already be dropped. Check the list before you drop it again.",
-    );
-
-  const deleteGoal = (goal: GoalWithStatus) =>
-    showFailure(
-      remove.mutateAsync(goal.id),
-      "The server didn't answer, so the goal may already be deleted. Check the list before you delete it again.",
-    );
-
-  const editGoal = (goal: GoalWithStatus) =>
-    setEditing(({ opening }) => ({ goal, open: true, opening: opening + 1 }));
+  const {
+    edit,
+    askToDrop,
+    askToDelete,
+    dialogs: goalDialogs,
+  } = useGoalActions({
+    today,
+    unanswered: {
+      drop: "The server didn't answer, so the goal may already be dropped. Check the list before you drop it again.",
+      delete:
+        "The server didn't answer, so the goal may already be deleted. Check the list before you delete it again.",
+    },
+    clearFailures,
+    showFailure,
+  });
 
   return (
     <>
@@ -270,48 +212,7 @@ export function GoalsScreen() {
         today={today}
       />
       {dialogs}
-      {editing.goal ? (
-        <EditGoal
-          key={`edit ${editing.opening}`}
-          goal={editing.goal}
-          open={editing.open}
-          onSend={clearFailures}
-          onClose={() => setEditing((now) => ({ ...now, open: false }))}
-          today={today}
-        />
-      ) : null}
-      {dropping.goal ? (
-        <Confirmation
-          // It shows over the whole page, so it makes way for the unreachable screen.
-          open={dropping.open && reachable}
-          onOpenChange={(open) => setDropping((now) => ({ ...now, open }))}
-          title="Drop this goal?"
-          confirmLabel="Drop goal"
-          destructive={false}
-          onConfirm={() => dropping.goal && dropGoal(dropping.goal)}
-        >
-          {`${dropping.goal.title} leaves the active list and stays in the records as dropped.`}
-        </Confirmation>
-      ) : null}
-      {deleting.goal ? (
-        <Confirmation
-          open={deleting.open && reachable}
-          onOpenChange={(open) => setDeleting((now) => ({ ...now, open }))}
-          title="Delete this goal?"
-          confirmLabel="Delete goal"
-          onConfirm={() => deleting.goal && deleteGoal(deleting.goal)}
-          alternative={
-            deleting.goal.status === "active"
-              ? { label: "Drop goal", onSelect: () => deleting.goal && dropGoal(deleting.goal) }
-              : undefined
-          }
-        >
-          <p>{whatGoes(deleting.goal)}</p>
-          {deleting.goal.status === "active" ? (
-            <p>To keep the goal in the records, drop it instead.</p>
-          ) : null}
-        </Confirmation>
-      ) : null}
+      {goalDialogs}
       {active.length > 0 ? (
         <CardGrid>
           {active.map((goal) => (
@@ -323,9 +224,9 @@ export function GoalsScreen() {
               boxOf={boxOf}
               menuOf={menuOf}
               onAddDeliverable={() => addTo(goal.id)}
-              onEdit={() => editGoal(goal)}
-              onDrop={() => setDropping({ goal, open: true })}
-              onDelete={() => setDeleting({ goal, open: true })}
+              onEdit={() => edit(goal)}
+              onDrop={() => askToDrop(goal)}
+              onDelete={() => askToDelete(goal)}
             />
           ))}
         </CardGrid>
@@ -349,8 +250,8 @@ export function GoalsScreen() {
                       <StatusLabel status={status} />
                       <GoalMenu
                         goal={goal}
-                        onEdit={() => editGoal(goal)}
-                        onDelete={() => setDeleting({ goal, open: true })}
+                        onEdit={() => edit(goal)}
+                        onDelete={() => askToDelete(goal)}
                       />
                     </>
                   }
