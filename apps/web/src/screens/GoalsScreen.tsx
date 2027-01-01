@@ -13,6 +13,7 @@ import {
   CardBody,
   CardGrid,
   CardNote,
+  Checkbox,
   Confirmation,
   EmptyState,
   ErrorMessage,
@@ -24,6 +25,7 @@ import {
   Plus,
   ProgressBar,
   StatusLabel,
+  useToast,
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
@@ -33,7 +35,10 @@ import {
   deliverableQueries,
   useCreateDeliverable,
   useDeleteDeliverable,
+  useDeliverablesBeingWritten,
   useEditDeliverable,
+  useFinishDeliverable,
+  useReopenDeliverable,
 } from "../api/deliverables.ts";
 import {
   goalQueries,
@@ -79,15 +84,35 @@ function GoalLink({ goal }: { goal: GoalWithStatus }) {
 type DeliverableRowProps = {
   deliverable: DeliverableWithState;
   today: Day;
+  /** Whether it is being finished or reopened now. */
+  busy: boolean;
+  /** Called with whether John wants it finished. */
+  onFinishedChange: (finished: boolean) => void;
   onEdit: () => void;
   onDelete: () => void;
 };
 
-function DeliverableRow({ deliverable, today, onEdit, onDelete }: DeliverableRowProps) {
+function DeliverableRow({
+  deliverable,
+  today,
+  busy,
+  onFinishedChange,
+  onEdit,
+  onDelete,
+}: DeliverableRowProps) {
   const { id, title, startDate, dueDate, finishedOn, state, dueAfterGoalTarget } = deliverable;
   const dates = dayRange(startDate, dueDate, today);
   return (
     <ListRow
+      before={
+        // It shows what the server last said, so it changes only once the lists are read again.
+        <Checkbox
+          label={title}
+          checked={state === "finished"}
+          disabled={busy}
+          onCheckedChange={onFinishedChange}
+        />
+      }
       title={
         <Link to="/deliverables/$deliverableId" params={{ deliverableId: id }}>
           {title}
@@ -149,6 +174,9 @@ type ActiveGoalProps = GoalMenuProps & {
   /** The goal's own, in the order the API gives. */
   deliverables: DeliverableWithState[];
   today: Day;
+  /** Whether this deliverable is being finished or reopened now. */
+  isBusy: (deliverable: DeliverableWithState) => boolean;
+  onFinishedChange: (deliverable: DeliverableWithState, finished: boolean) => void;
   onAddDeliverable: () => void;
   onEditDeliverable: (deliverable: DeliverableWithState) => void;
   onDeleteDeliverable: (deliverable: DeliverableWithState) => void;
@@ -157,6 +185,8 @@ type ActiveGoalProps = GoalMenuProps & {
 function ActiveGoal({
   deliverables,
   today,
+  isBusy,
+  onFinishedChange,
   onAddDeliverable,
   onEditDeliverable,
   onDeleteDeliverable,
@@ -192,6 +222,8 @@ function ActiveGoal({
               key={deliverable.id}
               deliverable={deliverable}
               today={today}
+              busy={isBusy(deliverable)}
+              onFinishedChange={(finished) => onFinishedChange(deliverable, finished)}
               onEdit={() => onEditDeliverable(deliverable)}
               onDelete={() => onDeleteDeliverable(deliverable)}
             />
@@ -406,7 +438,11 @@ export function GoalsScreen() {
   const drop = useDropGoal();
   const remove = useDeleteGoal();
   const removeDeliverable = useDeleteDeliverable();
-  // Why each drop or delete since the last write failed. Several can wait, and each may
+  const finish = useFinishDeliverable();
+  const reopen = useReopenDeliverable();
+  const beingWritten = useDeliverablesBeingWritten();
+  const showToast = useToast();
+  // Why each drop, delete, finish or reopen since the last write failed. Several can wait, and each may
   // be refused. They aren't read from the mutation, which knows only its last write.
   const [failures, setFailures] = useState<string[]>([]);
   const clearFailures = () => setFailures([]);
@@ -436,6 +472,24 @@ export function GoalsScreen() {
     showFailure(
       removeDeliverable.mutateAsync(deliverable.id),
       "The server didn't answer, so the deliverable may already be deleted. Check the list before you delete it again.",
+    );
+
+  const reopenDeliverable = (deliverable: DeliverableWithState) =>
+    showFailure(
+      reopen.mutateAsync(deliverable.id),
+      "The server didn't answer, so the deliverable may already be reopened. Check the list before you reopen it again.",
+    );
+
+  const finishDeliverable = (deliverable: DeliverableWithState) =>
+    showFailure(
+      finish.mutateAsync(deliverable.id).then(() =>
+        // Its goal may be achieved now, which takes the box to untick off the screen.
+        showToast({
+          text: `${deliverable.title} finished.`,
+          action: { label: "Reopen deliverable", onSelect: () => reopenDeliverable(deliverable) },
+        }),
+      ),
+      "The server didn't answer, so the deliverable may already be finished. Check the list before you finish it again.",
     );
 
   const editGoal = (goal: GoalWithStatus) =>
@@ -551,6 +605,10 @@ export function GoalsScreen() {
               goal={goal}
               deliverables={deliverables.filter(({ goalId }) => goalId === goal.id)}
               today={today}
+              isBusy={({ id }) => beingWritten.includes(id)}
+              onFinishedChange={(deliverable, finished) =>
+                (finished ? finishDeliverable : reopenDeliverable)(deliverable)
+              }
               onAddDeliverable={() =>
                 setAddingTo(({ opening }) => ({
                   open: true,
