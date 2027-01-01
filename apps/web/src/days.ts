@@ -5,7 +5,21 @@ export const firstTimelineDay: Day = "0001-01-01";
 export const lastTimelineDay: Day = "9999-12-31";
 
 // Not `Intl`, which writes "Sept" in some browsers. The date picker writes "Sep".
-const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthNames = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const months = monthNames.map((name) => name.slice(0, 3));
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** A day as Enzo writes it, "28 Mar", with the year only when it isn't today's. */
@@ -51,8 +65,13 @@ export function quarterOf(day: Day): string {
 
 /** The months from one day to another in the same year, such as "Apr to Jun 2027". */
 export function monthRange(start: Day, end: Day): string {
-  return `${monthOf(start)} to ${monthOf(end)} ${yearOf(end)}`;
+  return `${months[monthIndex(start)]} to ${months[monthIndex(end)]} ${yearOf(end)}`;
+}
+
+/** The calendar month that a day is in, such as "January 2027". */
+export function monthAndYear(day: Day): string {
+  return `${monthNames[monthIndex(day)]} ${yearOf(day)}`;
 }
 
 const yearOf = (day: Day) => Number(day.slice(0, 4));
-const monthOf = (day: Day) => months[Number(day.slice(5, 7)) - 1];
+const monthIndex = (day: Day) => Number(day.slice(5, 7)) - 1;
