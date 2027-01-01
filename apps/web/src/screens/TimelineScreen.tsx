@@ -28,7 +28,7 @@ import { goalQueries } from "../api/goals.ts";
 import { firstTimelineDay, lastTimelineDay, monthAndYear, monthRange, quarterOf } from "../days.ts";
 import { useNewDay } from "../useNewDay.ts";
 import { useNow } from "../useNow.ts";
-import { paces, states } from "./statuses.ts";
+import { states, statusOf } from "./statuses.ts";
 
 const route = getRouteApi("/timeline");
 
@@ -40,11 +40,6 @@ const scales: TabsOption<Scale>[] = [
 ];
 
 type Row = TimelineProps["rows"][number];
-
-/** The status to show for a goal: its pace while it is active, and how it ended after that. */
-function statusOf({ status, pace }: GoalWithStatus) {
-  return status === "active" ? pace && paces[pace] : status;
-}
 
 /** The row that heads a goal's deliverables, with a line from the first day shown to its target date. */
 function goalRow(goal: GoalWithStatus, firstDay: Day): Row {
