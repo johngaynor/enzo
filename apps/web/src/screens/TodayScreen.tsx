@@ -11,8 +11,8 @@ import {
   QuickAdd,
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { Link, useBlocker } from "@tanstack/react-router";
+import { useRef, useState } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { UnreachableError } from "../api/http.ts";
 import { taskQueries, useCreateTask } from "../api/tasks.ts";
@@ -42,7 +42,7 @@ function addingFailed(error: Error): string {
 
 /** Today's tasks in John's order, a field to add one, and until noon the way to yesterday's. */
 export function TodayScreen() {
-  const now = useNow();
+  const { now, look } = useNow();
   const today = dayOf(now);
   const yesterdayIsOpen = isDayOpen(dayBefore(today), now);
   const { data: tasks } = useSuspenseQuery(taskQueries.day(today));
@@ -57,6 +57,11 @@ export function TodayScreen() {
   const adding = create.isPending && create.variables.day === today ? create.variables : undefined;
   const total = tasks.length + (adding ? 1 : 0);
 
+  // Leaving waits for the answer, and is called off when the save failed. The
+  // title and why it wasn't added would otherwise be gone with the screen.
+  const failed = useRef(Promise.resolve(false));
+  useBlocker({ shouldBlockFn: () => failed.current, disabled: !create.isPending });
+
   const add = () => {
     const title = draft.trim();
     setSubmittedBlank(!title);
@@ -66,10 +71,16 @@ export function TodayScreen() {
       return;
     }
     setDraft("");
-    create.mutate(
-      { title, day: today },
+    const saved = create.mutateAsync(
+      // Just after midnight the screen may still show the day before, and the
+      // server would count a task added there as carried over.
+      { title, day: dayOf(look()) },
       // The title comes back, unless something new was typed meanwhile.
       { onError: () => setDraft((since) => (since.trim() ? since : title)) },
+    );
+    failed.current = saved.then(
+      () => false,
+      () => true,
     );
   };
 

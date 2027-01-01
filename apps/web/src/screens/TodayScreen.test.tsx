@@ -212,7 +212,7 @@ const errors = () => texts("field-error");
 
 /** Opens Today with these tasks. The answer to a new task waits for `answer`. */
 async function openToAdd(tasks: TaskWithHistory[]) {
-  const { server } = await openToday(tasks);
+  const { server, router } = await openToday(tasks);
   let answer: (response: Response) => void = () => {};
   server.answers["POST /api/tasks"] = () =>
     new Promise((resolve) => {
@@ -220,6 +220,7 @@ async function openToAdd(tasks: TaskWithHistory[]) {
     });
   return {
     server,
+    router,
     user: userEvent.setup(),
     answer: (response: Response) => answer(response),
     posts: () => server.requests.filter(({ method }) => method === "POST"),
@@ -308,6 +309,57 @@ describe("adding a task for today", () => {
     await user.type(field(), "Call");
     expect(errors()).toEqual([]);
     expect(posts()).toHaveLength(1);
+  });
+
+  it.each([
+    { name: "goes there once it is saved", status: 201, body: dentist, to: "/goals", shown: [] },
+    {
+      name: "stays to show why it was refused",
+      status: 409,
+      body: { error: "That day is frozen.", code: "day_frozen" },
+      to: "/",
+      shown: ["That day is frozen."],
+    },
+  ])("holds a tap on Goals while a task is saved, and $name", async (row) => {
+    const { server, router, user, answer } = await openToAdd([lesson]);
+    server.answers["/api/goals"] = [];
+    await user.type(field(), "Call the dentist{Enter}");
+    await screen.findByRole("checkbox", { name: "Call the dentist" });
+
+    await user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(router.state.location.pathname).toBe("/");
+
+    answer(Response.json(row.body, { status: row.status }));
+    await waitFor(() => expect(errors()).toEqual(row.shown));
+    await waitFor(() => expect(router.state.location.pathname).toBe(row.to));
+    if (row.to === "/") {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(router.state.location.pathname).toBe("/");
+      expect(field().value).toBe("Call the dentist");
+    }
+  });
+
+  it("adds to the new day just after midnight, before the screen has looked at the clock", async () => {
+    let clock = at(23, 59);
+    const { server } = await openToday(
+      ({ search }: StubRequest) =>
+        search === "?day=2027-03-11" ? [{ ...lesson, day: "2027-03-11" }] : [ran],
+      () => clock,
+    );
+    server.answers["POST /api/tasks"] = () => new Promise(() => {});
+    clock = at(24, 0);
+
+    await userEvent.setup().type(field(), "Call the dentist{Enter}");
+
+    await waitFor(() =>
+      expect(texts("list-row-title")).toEqual(["Spanish lesson 14", "Call the dentist"]),
+    );
+    expect(screen.getByText("Thu 11 Mar")).toBeTruthy();
+    const posts = server.requests.filter(({ method }) => method === "POST");
+    expect(posts.map(({ body }) => body)).toEqual([
+      { title: "Call the dentist", day: "2027-03-11" },
+    ]);
   });
 
   it("gives the title back after no answer, and says that it may be saved", async () => {
