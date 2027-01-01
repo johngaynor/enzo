@@ -75,7 +75,7 @@ Without a key, the chat plays a scripted answer and nothing leaves the Mac. With
 
 If it still names the stand-in, look in the log: it says so when the key file can't be used. To go back to the scripted answer, delete the file and run `just agent-install` again.
 
-`ENZO_ANTHROPIC_KEY_FILE` names another file, as a full path, and `ENZO_ANTHROPIC_MODEL` another of Anthropic's models. `just dev` looks for a key only in `~/.enzo-dev/anthropic-key`, so development never uses the real one.
+`ENZO_ANTHROPIC_KEY_FILE` names another file, as a full path, and `ENZO_ANTHROPIC_MODEL` another of Anthropic's models. Name only one that supports low effort, which Enzo always asks for. With any other, every question ends in "Something went wrong on the server." `just dev` looks for a key only in `~/.enzo-dev/anthropic-key`, so development never uses the real one.
 
 ## More
 
