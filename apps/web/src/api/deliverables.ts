@@ -1,6 +1,7 @@
 import {
   DeliverableDetailSchema,
   DeliverableWithStateSchema,
+  type EditDeliverable,
   type NewDeliverable,
 } from "@enzo/shared";
 import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -37,6 +38,28 @@ export function useCreateDeliverable() {
   return useMutation({
     mutationFn: (input: NewDeliverable) =>
       sendJson("/api/deliverables", DeliverableDetailSchema, { method: "POST", body: input }),
+    onSettled: () => refreshGoalsAndDeliverables(queryClient),
+  });
+}
+
+/** Changes the fields of a deliverable that it is given. It stays pending until what the screen shows is up to date. */
+export function useEditDeliverable() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...fields }: EditDeliverable & { id: number }) =>
+      sendJson(`/api/deliverables/${id}`, DeliverableDetailSchema, {
+        method: "PATCH",
+        body: fields,
+      }),
+    onSettled: () => refreshGoalsAndDeliverables(queryClient),
+  });
+}
+
+/** Deletes the deliverable with this id, and leaves its tasks with none. It stays pending until what the screen shows is up to date. */
+export function useDeleteDeliverable() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => sendJson(`/api/deliverables/${id}`, z.void(), { method: "DELETE" }),
     onSettled: () => refreshGoalsAndDeliverables(queryClient),
   });
 }
