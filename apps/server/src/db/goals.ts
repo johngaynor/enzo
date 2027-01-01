@@ -1,4 +1,4 @@
-import type { EditGoal, Goal, GoalDateChange, NewGoal } from "@enzo/shared";
+import type { Day, EditGoal, Goal, GoalDateChange, NewGoal } from "@enzo/shared";
 import { asc, eq } from "drizzle-orm";
 import type { Queryable } from "./open.ts";
 import { goalDateChanges, goals } from "./schema.ts";
@@ -52,6 +52,11 @@ export function listGoalDateChanges(db: Queryable, goalId: number): GoalDateChan
 /** Saves the moment a goal was dropped, or `null` for a goal that isn't. */
 export function saveGoalDroppedAt(db: Queryable, id: number, droppedAt: string | null): void {
   db.update(goals).set({ droppedAt }).where(eq(goals.id, id)).run();
+}
+
+/** Saves the day a goal was achieved, or `null` for a goal that isn't. */
+export function saveGoalAchievedOn(db: Queryable, id: number, achievedOn: Day | null): void {
+  db.update(goals).set({ achievedOn }).where(eq(goals.id, id)).run();
 }
 
 /**

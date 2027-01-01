@@ -141,6 +141,73 @@ describe("what is worked out about a deliverable", () => {
   });
 });
 
+describe("finishing, reopening and adding, and what they do to the goal", () => {
+  const GOALS = [
+    ["an active goal", GOAL, "active", "achieved"],
+    ["a missed goal", { ...GOAL, targetDate: "2027-03-09" }, "missed", "achieved"],
+    ["a dropped goal", DROPPED_GOAL, "dropped", "dropped"],
+  ] as const;
+
+  it.each(GOALS)("finishes and reopens the deliverables of %s", async (_what, goal, open, done) => {
+    let now = new Date(2027, 2, 10, 9, 0);
+    const { app, db } = await buildTestApp({ now: () => now });
+    db.insert(goals).values([goal, GOAL]).run();
+    db.insert(deliverables)
+      .values([RACE, RACE, { ...RACE, goalId: 2 }])
+      .run();
+    async function read(url: string) {
+      return (await app.inject({ method: "GET", url })).json();
+    }
+    async function change(rest: string) {
+      const response = await app.inject({ method: "POST", url: `/api/deliverables/${rest}` });
+      expect(response.statusCode).toBe(200);
+      return { answer: response.json(), goal: await read("/api/goals/1") };
+    }
+    const first = await read("/api/deliverables/1");
+    const second = await read("/api/deliverables/2");
+    const otherGoal = await read("/api/goals/2");
+
+    const one = await change("1/finish");
+    expect(one.answer).toEqual({ ...first, finishedOn: "2027-03-10", state: "finished" });
+    expect(one.goal).toEqual(expect.objectContaining({ achievedOn: null, status: open }));
+
+    now = new Date(2027, 2, 11, 9, 0);
+    const both = await change("2/finish");
+    expect(both.answer).toEqual({ ...second, finishedOn: "2027-03-11", state: "finished" });
+    expect(both.goal).toEqual(expect.objectContaining({ achievedOn: "2027-03-11", status: done }));
+
+    now = new Date(2027, 2, 12, 9, 0);
+    expect(await change("2/finish")).toEqual(both);
+
+    now = new Date(2027, 2, 13, 9, 0);
+    const reopened = await change("1/reopen");
+    expect(reopened.answer).toEqual(first);
+    expect(reopened.goal).toEqual(expect.objectContaining({ achievedOn: null, status: open }));
+
+    now = new Date(2027, 2, 14, 9, 0);
+    expect(await change("1/reopen")).toEqual(reopened);
+    expect(await read("/api/goals/2")).toEqual(otherGoal);
+    await app.close();
+  });
+
+  it.each(GOALS)("empties the achieved day when adding to %s", async (_what, goal, open, done) => {
+    const { app, db } = await buildTestApp();
+    db.insert(goals).values(goal).run();
+    db.insert(deliverables).values(RACE).run();
+    await app.inject({ method: "POST", url: "/api/deliverables/1/finish" });
+    const before = await app.inject({ method: "GET", url: "/api/goals/1" });
+    const added = await app.inject({ method: "POST", url: "/api/deliverables", payload: RACE });
+    const after = await app.inject({ method: "GET", url: "/api/goals/1" });
+
+    expect(before.json()).toEqual(
+      expect.objectContaining({ achievedOn: "2027-03-10", status: done }),
+    );
+    expect(added.statusCode).toBe(201);
+    expect(after.json()).toEqual(expect.objectContaining({ achievedOn: null, status: open }));
+    await app.close();
+  });
+});
+
 describe("bad input", () => {
   it.each([
     ["a due date before the start date", "POST", "", { ...RACE, dueDate: "2027-02-28" }],
@@ -152,6 +219,14 @@ describe("bad input", () => {
     ["a negative id", "GET", "/-1", undefined],
     ["an id that isn't whole", "GET", "/1.5", undefined],
     ["an id that isn't a number", "GET", "/seven", undefined],
+    ["finishing id 0", "POST", "/0/finish", undefined],
+    ["finishing a negative id", "POST", "/-1/finish", undefined],
+    ["finishing an id that isn't whole", "POST", "/1.5/finish", undefined],
+    ["finishing an id that isn't a number", "POST", "/seven/finish", undefined],
+    ["reopening id 0", "POST", "/0/reopen", undefined],
+    ["reopening a negative id", "POST", "/-1/reopen", undefined],
+    ["reopening an id that isn't whole", "POST", "/1.5/reopen", undefined],
+    ["reopening an id that isn't a number", "POST", "/seven/reopen", undefined],
     ["the list of goal 0", "GET", "?goalId=0", undefined],
     ["the list of a negative goal id", "GET", "?goalId=-1", undefined],
     ["the list of a goal id that isn't whole", "GET", "?goalId=1.5", undefined],
@@ -170,6 +245,8 @@ describe("bad input", () => {
 describe("a missing row", () => {
   it.each([
     ["a deliverable", "GET", "/1", undefined, "There is no deliverable with that number."],
+    ["one to finish", "POST", "/1/finish", undefined, "There is no deliverable with that number."],
+    ["one to reopen", "POST", "/1/reopen", undefined, "There is no deliverable with that number."],
     ["the goal of a new one", "POST", "", RACE, "There is no goal with that number."],
   ] as const)("is answered with 404: %s", async (_what, method, rest, payload, error) => {
     const { app, db } = await buildTestApp();
