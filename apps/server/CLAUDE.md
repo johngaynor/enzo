@@ -6,12 +6,45 @@ These are the rules for `apps/server`. They add to the root `CLAUDE.md` and don'
 
 | Part             | Package                                               | Notes                                                                                                                                                                                                                                                                |
 | ---------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| HTTP             | `fastify` 5                                           | Already installed.                                                                                                                                                                                                                                                   |
+| HTTP             | `fastify` 5                                           | The server itself.                                                                                                                                                                                                                                                   |
 | Input and output | `zod` 4 with `@fastify/type-provider-zod` 1           | The provider is the Fastify team's own package, and the one Fastify's docs name. It needs Zod 4.2 or later. Don't use the older `fastify-type-provider-zod`, which it was forked from. npm installs `@fastify/swagger` beside it as a peer. Leave that unregistered. |
 | Database         | `better-sqlite3` with `drizzle-orm` and `drizzle-kit` | Use the stable Drizzle line. See "Database" for why not `node:sqlite` yet.                                                                                                                                                                                           |
 | Shutdown         | `close-with-grace`                                    | Only in `index.ts`.                                                                                                                                                                                                                                                  |
 
-Add each package in the card that first needs it, pinned to an exact version like the rest of the repo. Before adding any other package, check that Fastify or Node doesn't already do the job.
+All of these are installed. New packages are pinned to an exact version like the rest of the repo. Before adding one, check that Fastify or Node doesn't already do the job.
+
+## What is already here
+
+The foundation is built and tested. Use it, and copy its patterns.
+
+| File                    | What it gives                                                                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app.ts`            | `buildApp`, with the compilers, the error handler, the host check and the web app already set. Add each new route file to its list. |
+| `src/errorHandler.ts`   | The one error handler and the 404 for `/api`.                                                                                       |
+| `src/domain/errors.ts`  | `AppError`, `NotFoundError` and `ConflictError`. Throw these, or add a class beside them.                                           |
+| `src/hostCheck.ts`      | The `Host` and `Origin` check.                                                                                                      |
+| `src/config.ts`         | `readConfig`, the one check of the settings below.                                                                                  |
+| `src/db/open.ts`        | `openDatabase`, `closeDatabase` and the `Db` type.                                                                                  |
+| `src/db/schema.ts`      | The Drizzle schema. After changing it, run `npm run db:generate --workspace @enzo/server` and commit the new migration.             |
+| `src/db/meta.ts`        | `getMeta` and `setMeta` on the `app_meta` table, where a job records how far it has got.                                            |
+| `src/jobs/index.ts`     | The list of jobs, empty for now. Add each new job to it.                                                                            |
+| `src/jobs/scheduler.ts` | `runJobs` and `startScheduler`.                                                                                                     |
+| `src/routes/health.ts`  | The smallest real route. Copy its shape for a new route file.                                                                       |
+| `src/testApp.ts`        | `buildTestApp` and `openTestDatabase`, for tests.                                                                                   |
+
+The error shape, its codes and the health shape are in `packages/shared/src/api.ts`.
+
+## Settings
+
+`index.ts` reads these once. Every one has a default.
+
+| Setting              | Default     | What it sets                                                                                               |
+| -------------------- | ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `ENZO_HOST`          | `127.0.0.1` | The address to listen on.                                                                                  |
+| `ENZO_PORT`          | `4317`      | The port.                                                                                                  |
+| `ENZO_DATA_DIR`      | `~/.enzo`   | The folder that holds `enzo.db`. `npm run dev` uses `~/.enzo-dev`, so development never touches real data. |
+| `ENZO_ALLOWED_HOSTS` | none        | More host names the server answers to, with commas between, such as the Mac Studio's private network name. |
+| `ENZO_LOG_LEVEL`     | `info`      | How much the server logs.                                                                                  |
 
 ## Folders
 
@@ -97,7 +130,7 @@ Enzo has no accounts, so the network is its lock. A web page open in the same br
 
 ## Tests
 
-- **Build a new app for each test file with a throwaway database:** `openDatabase(":memory:")`, then the real migrations. Never a mock of the database. A test that must reopen the file uses a temporary folder.
+- **Build a new app for each test with `buildTestApp()`,** which opens a throwaway database in memory and applies the real migrations. Never a mock of the database. A test that must reopen the file uses a temporary folder.
 - **Test routes through `app.inject`,** and check the status and the JSON. Close the app at the end.
 - **Test `domain` and `jobs` by calling the functions,** with no server at all. Most rules should be covered there, and route tests then check the wiring: a good request, a bad input, a missing row.
 - **Pass `now` as a value.** Test midnight, noon, and a server that was off for several days.
