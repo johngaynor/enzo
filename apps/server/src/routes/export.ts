@@ -2,7 +2,7 @@ import { dayOf, ExportSchema } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { readEveryTable } from "../db/export.ts";
 import type { Db } from "../db/open.ts";
-import { runCarryOver } from "../jobs/carryOver.ts";
+import { runCatchUp } from "../jobs/catchUp.ts";
 
 export type ExportRouteOptions = {
   db: Db;
@@ -15,7 +15,7 @@ export const exportRoutes: FastifyPluginAsyncZod<ExportRouteOptions> = async (ap
 
   app.get("/", { schema: { response: { 200: ExportSchema } } }, async (_request, reply) => {
     const moment = now();
-    runCarryOver(db, moment);
+    runCatchUp(db, moment);
     const rows = readEveryTable(db);
     reply.header("content-disposition", `attachment; filename="enzo-export-${dayOf(moment)}.json"`);
     return { exportedAt: moment.toISOString(), ...rows };

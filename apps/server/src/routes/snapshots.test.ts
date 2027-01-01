@@ -1,7 +1,7 @@
 import { ApiErrorSchema } from "@enzo/shared";
 import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
-import { deliverables, goals, taskMoves, tasks } from "../db/schema.ts";
+import { deliverables, goals, snapshots, taskMoves, tasks } from "../db/schema.ts";
 import { buildTestApp } from "../testApp.ts";
 
 const YESTERDAY = "2027-03-10";
@@ -176,6 +176,136 @@ describe("GET /api/snapshots/daily/:day", () => {
 
     expect(response.statusCode).toBe(400);
     expect(ApiErrorSchema.parse(response.json()).code).toBe("invalid_input");
+    await app.close();
+  });
+});
+
+describe("a frozen day", () => {
+  const LAST_MINUTE = new Date(2027, 2, 11, 11, 59);
+
+  /** The app with a clock that can be set, and work done and left unfinished yesterday. */
+  async function appWithYesterday() {
+    let moment = LAST_MINUTE;
+    const { app, db } = await buildTestApp({ now: () => moment });
+    db.insert(goals)
+      .values([
+        { id: 1, title: "Run a marathon", targetDate: "2027-09-01" },
+        { id: 2, title: "Speak Spanish", targetDate: "2027-12-01" },
+      ])
+      .run();
+    const dates = { startDate: "2027-03-08", dueDate: "2027-03-20" };
+    db.insert(deliverables)
+      .values([
+        { id: 1, goalId: 1, title: "A 10 km run", ...dates, finishedOn: YESTERDAY },
+        { id: 2, goalId: 1, title: "A half marathon", ...dates },
+      ])
+      .run();
+    db.insert(tasks)
+      .values([
+        { id: 1, title, day: YESTERDAY, position: 0, doneOn: YESTERDAY, deliverableId: 1 },
+        { id: 2, title: "Stretch", day: YESTERDAY, position: 1 },
+        { id: 3, title: "Learn ten words", day: TODAY, position: 0, doneOn: TODAY },
+      ])
+      .run();
+    const savedYesterday = () =>
+      db
+        .select()
+        .from(snapshots)
+        .all()
+        .filter(({ kind, periodStart }) => kind === "daily" && periodStart === YESTERDAY);
+    const setClock = (to: Date) => {
+      moment = to;
+    };
+    return { app, savedYesterday, setClock };
+  }
+
+  it.each([
+    ["at noon", NOON],
+    ["days late", new Date(2027, 2, 14, 9, 0)],
+  ])("is given as it was saved, though no job ran: %s", async (_what, now) => {
+    const { app, savedYesterday, setClock } = await appWithYesterday();
+    const live = await readDaily(app, YESTERDAY);
+    expect(live).toMatchObject({
+      isFrozen: false,
+      content: { counts: { planned: 2, done: 1, carriedOver: 1, deliverablesFinished: 1 } },
+    });
+    setClock(now);
+
+    expect(await readDaily(app, YESTERDAY)).toEqual({
+      ...live,
+      isFrozen: true,
+      freezesAt: NOON.toISOString(),
+    });
+    expect(savedYesterday()).toEqual([
+      expect.objectContaining({ frozenAt: NOON.toISOString(), content: live.content }),
+    ]);
+
+    const url = "/api/snapshots/daily/2027-03-09";
+    const before = await app.inject({ method: "GET", url });
+    expect(before.statusCode).toBe(404);
+    await app.close();
+  });
+
+  const dates = { startDate: TODAY, dueDate: LATER };
+
+  it.each<[string, "GET" | "POST" | "PATCH" | "DELETE", string, object?]>([
+    ["renaming a task", "PATCH", "tasks/1", { title: "Run 6 km" }],
+    ["moving a task to another day", "PATCH", "tasks/2", { day: LATER }],
+    ["deleting a task", "DELETE", "tasks/1"],
+    ["renaming a deliverable", "PATCH", "deliverables/1", { title: "A 12 km run" }],
+    ["moving a deliverable to another goal", "PATCH", "deliverables/1", { goalId: 2 }],
+    ["moving a deliverable's due date", "PATCH", "deliverables/1", { dueDate: "2027-03-25" }],
+    ["deleting a deliverable", "DELETE", "deliverables/1"],
+    ["renaming a goal", "PATCH", "goals/1", { title: "Run two marathons" }],
+    ["moving a goal's target date", "PATCH", "goals/1", { targetDate: "2027-10-01" }],
+    ["deleting a goal", "DELETE", "goals/1"],
+    ["creating a task", "POST", "tasks", { title, day: TODAY }],
+    ["reordering tasks", "POST", "tasks/reorder", { day: TODAY, taskIds: [2, 3] }],
+    ["completing a task", "POST", "tasks/2/complete"],
+    ["reopening a task", "POST", "tasks/3/reopen"],
+    ["creating a deliverable", "POST", "deliverables", { title, goalId: 1, ...dates }],
+    ["finishing a deliverable", "POST", "deliverables/2/finish"],
+    ["reopening a deliverable", "POST", "deliverables/1/reopen"],
+    ["creating a goal", "POST", "goals", { title, targetDate: LATER }],
+    ["dropping a goal", "POST", "goals/1/drop"],
+    ["restoring a goal", "POST", "goals/1/restore"],
+    ["listing tasks", "GET", `tasks?day=${TODAY}`],
+    ["reading a day's list", "GET", `days/${YESTERDAY}`],
+    ["reading a deliverable", "GET", "deliverables/1"],
+    ["exporting", "GET", "export"],
+  ])(
+    "is saved before anything else from noon, though no job ran, and stays as it was: %s",
+    async (_what, method, path, payload) => {
+      const { app, savedYesterday, setClock } = await appWithYesterday();
+      const live = await readDaily(app, YESTERDAY);
+      setClock(NOON);
+
+      const response = await app.inject({ method, url: `/api/${path}`, payload });
+      expect(Math.floor(response.statusCode / 100)).toBe(2);
+
+      expect(savedYesterday()).toHaveLength(1);
+      expect(await readDaily(app, YESTERDAY)).toEqual({ ...live, isFrozen: true });
+      await app.close();
+    },
+  );
+
+  it("is known from the clock: a day that is open again is live, though it was saved", async () => {
+    const { app, db } = await buildTestApp({ now: () => NINE });
+    db.insert(tasks).values({ title, day: YESTERDAY, position: 0, doneOn: YESTERDAY }).run();
+    const counts = { planned: 0, done: 0, carriedOver: 0, movedByHand: 0, deliverablesFinished: 0 };
+    db.insert(snapshots)
+      .values({
+        kind: "daily",
+        periodStart: YESTERDAY,
+        frozenAt: NOON.toISOString(),
+        content: { counts, tasks: [], deliverablesFinished: [] },
+      })
+      .run();
+
+    expect(await readDaily(app, YESTERDAY)).toMatchObject({
+      isFrozen: false,
+      content: { counts: { planned: 1, done: 1 }, tasks: [{ id: 1, title, state: "done" }] },
+    });
     await app.close();
   });
 });

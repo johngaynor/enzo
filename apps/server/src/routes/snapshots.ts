@@ -1,11 +1,10 @@
-import { DailySnapshotSchema, DaySchema, freezesAt } from "@enzo/shared";
+import { DailySnapshotSchema, DaySchema, freezesAt, isDayOpen } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
-import { listDeliverablesFinishedOn, listDeliverableTitles } from "../db/deliverables.ts";
 import type { Db } from "../db/open.ts";
-import { listTasksLinkedTo } from "../db/tasks.ts";
-import { dailyContent, refuseDayWithoutSnapshot } from "../domain/snapshots.ts";
-import { runCarryOver } from "../jobs/carryOver.ts";
+import { findDailySnapshot, readDailyContent } from "../db/snapshots.ts";
+import { noSuchSnapshot, refuseDayToCome } from "../domain/snapshots.ts";
+import { runCatchUp } from "../jobs/catchUp.ts";
 
 export type SnapshotRouteOptions = {
   db: Db;
@@ -18,7 +17,8 @@ const DayParams = z.object({ day: DaySchema });
  * /api/snapshots: read how a period stood. The kind is part of the path.
  *
  * GET /daily/:day gives today so far, and yesterday until it freezes at noon,
- * both worked out from live data.
+ * both worked out from live data. From then on it gives the day as it was saved,
+ * whatever was changed or deleted since. A day before the first one saved has none.
  */
 export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async (app, options) => {
   const { db, now } = options;
@@ -29,18 +29,19 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
     async (request) => {
       const { day } = request.params;
       const moment = now();
-      runCarryOver(db, moment);
-      refuseDayWithoutSnapshot(day, moment);
-      const found = listTasksLinkedTo(db, day);
-      const deliverableIds = found.flatMap(({ task }) => task.deliverableId ?? []);
-      const deliverables = listDeliverableTitles(db, deliverableIds);
-      const finished = listDeliverablesFinishedOn(db, day);
+      runCatchUp(db, moment);
+      refuseDayToCome(day, moment);
+      const isFrozen = !isDayOpen(day, moment);
+      const content = isFrozen ? findDailySnapshot(db, day) : readDailyContent(db, day);
+      if (!content) {
+        throw noSuchSnapshot();
+      }
       return {
         kind: "daily" as const,
         periodStart: day,
-        isFrozen: false,
+        isFrozen,
         freezesAt: freezesAt(day).toISOString(),
-        content: dailyContent(day, found, deliverables, finished),
+        content,
       };
     },
   );

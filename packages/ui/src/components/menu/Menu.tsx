@@ -30,8 +30,8 @@ export type MenuProps = {
 };
 
 /**
- * A more button for the end of a row, and the list of actions that it opens,
- * from shadcn/ui's Base UI dropdown menu.
+ * A more button for the end of a row or of a card's heading row, and the list of
+ * actions that it opens, from shadcn/ui's Base UI dropdown menu.
  */
 export function Menu({ label, items }: MenuProps) {
   return (
