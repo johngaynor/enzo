@@ -178,6 +178,7 @@ A list whose rows John puts in his own order, such as today's tasks. It brings i
 - **By mouse or finger,** the handle alone drags the row, so a finger anywhere else still scrolls the page.
 - **By keyboard,** Space or Enter on the handle picks the row up and drops it, and the up and down arrows move it. Escape puts it back, and so does leaving the handle.
 - **The lifted row** sits on `accent`, above the others.
+- **`pending`** is a row that isn't saved yet, such as a task just added. It takes what a `ListRow` takes, shows after the others with no handle, and while it is there every handle is disabled, since an order can't name it.
 
 ### Setting row
 
@@ -273,6 +274,18 @@ Asks for one line of text, such as the title of a task.
 - **`hint`** says what John needs to know before he types.
 - **`error`** says what is wrong and how to put it right, in one plain sentence with a full stop: "Enter a title." It shows under the hint and doesn't replace it. The screen decides when there is one.
 - It fills the width of what it sits in. A `className` goes around the label, field, hint and error together.
+
+### Quick add
+
+Adds one thing to the list below it by its title alone, such as a task on Today. It is a text field and its button, on one line at every width.
+
+- **Use it where the title is all that is needed.** To ask for more, such as a goal's target date, use a dialog.
+- **It goes under the `PageHeader`,** above the cards. Its button is the screen's one `primary`.
+- **`label`** says what the field adds, such as "New task for today". Only a screen reader hears it, so **`placeholder`** says the same as an invitation: "Add a task for today".
+- **`submitLabel`** is a verb with its object, such as "Add task". The button brings its own plus icon.
+- **The screen holds the `value`,** and empties it in `onSubmit`, which Enter and the button both call.
+- **`error`** works as it does on a text field. The screen decides when there is one. It is also where a refused title says why, and the title then goes back in the field.
+- **`pending`** is for while the last one is being saved. The button is disabled and Enter does nothing, and the next title can be typed already.
 
 ### Text area
 

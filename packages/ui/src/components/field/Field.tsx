@@ -37,7 +37,10 @@ export type FieldProps = {
 /** A sentence that says what is wrong, with its icon. A field's error and `ErrorMessage` share it. */
 export function ErrorLine({ children, ...props }: Omit<ComponentProps<"p">, "className">) {
   return (
-    <p {...props} className="flex items-start gap-1 text-xs font-medium text-destructive">
+    <p
+      {...props}
+      className="flex items-start gap-1 text-xs font-medium wrap-anywhere text-destructive"
+    >
       <CircleAlert aria-hidden="true" strokeWidth={1.75} className="size-4 shrink-0" />
       {children}
     </p>

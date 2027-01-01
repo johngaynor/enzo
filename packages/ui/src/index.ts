@@ -57,6 +57,7 @@ export {
   type PageLayoutProps,
 } from "./components/page-layout/PageLayout.tsx";
 export { ProgressBar, type ProgressBarProps } from "./components/progress-bar/ProgressBar.tsx";
+export { QuickAdd, type QuickAddProps } from "./components/quick-add/QuickAdd.tsx";
 export { Select, type SelectProps } from "./components/select/Select.tsx";
 export { SettingRow, type SettingRowProps } from "./components/setting-row/SettingRow.tsx";
 export {

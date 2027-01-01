@@ -116,6 +116,8 @@ describe("TextField", () => {
     const icon = renderToStaticMarkup(<CircleAlert />);
     const errorLine = html.slice(html.indexOf(tagOf(html, "field-error") ?? "no error line"));
     expect(classesOf(html, "field-error")).toContain("text-destructive");
+    // An error can quote what was typed, which may be one long word, such as an address.
+    expect(classesOf(html, "field-error")).toContain("wrap-anywhere");
     // The icon's shapes, whatever size, stroke or class its `<svg>` has.
     expect(errorLine).toContain(icon.slice(icon.indexOf(">")));
     expect(errorLine).toMatch(/<svg[^>]*aria-hidden="true"/);
