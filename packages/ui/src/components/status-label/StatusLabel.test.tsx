@@ -25,6 +25,7 @@ const rows: Row[] = [
   { status: "dropped", word: "Dropped", icon: Ban, color: "text-state-skipped" },
   { status: "connected", word: "Connected", icon: CircleCheck, color: "text-success" },
   { status: "clocked-in", word: "Clocked in", icon: null, color: "text-foreground" },
+  { status: "running", word: "Running", icon: null, color: "text-foreground" },
 ];
 
 /** The words in some HTML, without its tags. */
@@ -48,7 +49,7 @@ describe("StatusLabel", () => {
     if (icon) expect(html).toContain(shapesOf(icon));
   });
 
-  it.each(["in-progress", "clocked-in"] as const)(
+  it.each(["in-progress", "clocked-in", "running"] as const)(
     "marks %s with a brand ring in place of an icon",
     (status) => {
       const html = renderToStaticMarkup(<StatusLabel status={status} />);

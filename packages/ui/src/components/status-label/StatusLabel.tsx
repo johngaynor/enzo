@@ -13,7 +13,8 @@ type Status =
   | "missed"
   | "dropped"
   | "connected"
-  | "clocked-in";
+  | "clocked-in"
+  | "running";
 
 /** How each status looks. RULES.md says when to use each. */
 const looks: Record<Status, { word: string; icon: LucideIcon | "ring"; color: string }> = {
@@ -29,6 +30,7 @@ const looks: Record<Status, { word: string; icon: LucideIcon | "ring"; color: st
   dropped: { word: "Dropped", icon: Ban, color: "text-state-skipped" },
   connected: { word: "Connected", icon: CircleCheck, color: "text-success" },
   "clocked-in": { word: "Clocked in", icon: "ring", color: "text-foreground" },
+  running: { word: "Running", icon: "ring", color: "text-foreground" },
 };
 
 export type StatusLabelProps = {

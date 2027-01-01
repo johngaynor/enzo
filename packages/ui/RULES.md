@@ -194,17 +194,19 @@ Says what state something is in, by an icon and its word. The caller says which 
 - **A deliverable** is `upcoming` before its dates begin, `in-progress` during them, `overdue` when they have passed and it isn't finished, and `finished` once it is done.
 - **`connected`** is for the connection to the Mac Studio, never for a goal or deliverable.
 - **`clocked-in`** is for a work session that is running, with when it began as its `detail`: "Clocked in since 13:05". A clock that isn't running has no status label.
-- Off pace and Overdue are amber, never `destructive`. The ring of In progress and of Clocked in is `brand`, and the words are not.
+- **`running`** is for that same session where it is a row in a list, beside its length. A finished session has no status label.
+- Off pace and Overdue are amber, never `destructive`. The ring of In progress, of Clocked in and of Running is `brand`, and the words are not.
 - **`detail`** is a short fact after the word, most often a date: "Finished 2 Jan". Leave it out when the row shows the date already.
 - It is not a control. For an action, use a button.
 
 ### List row
 
-Shows one task, deliverable or goal in a list. A `ListRow` always sits inside a `List`, which draws the hairlines.
+Shows one task, deliverable, goal or work session in a list. A `ListRow` always sits inside a `List`, which draws the hairlines.
 
 - **`title`** is the thing's name, as text or a link. A long one wraps. A link is a plain link element with no class, and the row gives it an underline on hover and the focus ring.
 - **`detail`** is one line of context, such as "Carried over 1 time", or a `ProgressBar`.
-- **`before`** is for a checkbox. **`after`** is for a button or a status. The caller brings these controls, and each works by keyboard and is named after its row: "Open the menu for Run 6 miles".
+- **`before`** is for a checkbox. **`after`** is for a button, a status or a `ListRowValue`. The caller brings these controls, and each works by keyboard and is named after its row: "Open the menu for Run 6 miles".
+- **A `ListRowValue`** is a short figure in `after`, such as how long a work session was: "3h 35m". It goes after a status and before a menu, so that the figures of a list line up. It is data, so it is ink.
 - **`afterWide`** is for a button before those in `after`, such as "Plan for today". The phone drops it, below 768px, so what it does must also be in the row's menu.
 - **A drag handle** comes from a `SortableList`, never from the caller.
 - **`finished`** mutes the title. It is never the only sign, so the row's box is checked too, or its status says so.
