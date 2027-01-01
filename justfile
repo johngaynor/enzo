@@ -1,0 +1,37 @@
+# Enzo's commands. `just test` is what hive and the pull request check run.
+
+# Install, check the types, then run the tests. With no areas, all of them run.
+# Areas: web, server, ui, shared. Example: `just test server shared`.
+test *areas: install
+    npm run typecheck
+    npx --no-install vitest run {{ if areas == "" { "" } else { "--project " + replace(areas, " ", " --project ") } }}
+
+# Reads changed file paths on standard input and prints the test areas they need,
+# one per line. Ends with code 1 when a change needs every test. hive runs this
+# for `hive test --changed`, before anything is installed.
+changed:
+    @awk -f scripts/changed.awk
+
+# Check formatting, lint rules and the import rules between packages.
+lint: install
+    npm run lint
+
+# Fix what the linter can fix by itself.
+format: install
+    npm run format
+
+# Install exactly what package-lock.json lists. A new worktree starts with nothing.
+install:
+    npm ci --no-audit --no-fund
+
+# Run the server and the web app for development.
+dev:
+    npm run dev
+
+# Build the web app, which the server then serves.
+build:
+    npm run build
+
+# Run the server as it runs on the Mac Studio.
+start:
+    npm run start

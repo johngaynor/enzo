@@ -1,0 +1,59 @@
+# Enzo
+
+Enzo is a personal planner and tracker for one person, John. It runs on his Mac Studio, and his phone connects to it. Version 1 has no AI.
+
+## Layout
+
+Apps are things that run. Packages are things they import.
+
+```text
+apps/
+  web/        @enzo/web      the React app (Vite)
+  server/     @enzo/server   the API, the database and the clock jobs (Node, Fastify, SQLite)
+packages/
+  ui/         @enzo/ui       the design system: tokens, components, gallery, RULES.md
+  shared/     @enzo/shared   what web and server must agree on: types, input checks, date rules
+scripts/      helpers for the justfile
+justfile      test, changed, lint, format, dev, build, start
+```
+
+Inside `apps/server/src`, as each is first needed: `routes/` for the API, `domain/` for rules such as carry-over and freezing as plain functions with no web or database code, `db/` for SQLite access and migrations, and `jobs/` for anything that runs on the clock.
+
+`ui` and `shared` have no build step. They export their TypeScript source, and the app that imports them compiles it.
+
+## Import rules
+
+Imports go one way, from apps down to packages. `just lint` enforces this.
+
+- `web` imports `ui` and `shared`.
+- `server` imports `shared`.
+- `ui` imports nothing from Enzo. Its components take plain values and know nothing about goals, tasks or the server.
+- `shared` imports nothing from Enzo, and uses neither React nor Node-only features.
+- `web` and `server` never import each other. They talk over HTTP, using the shapes in `shared`.
+
+## Where a change goes
+
+| Kind of change                                                             | Where it goes                                                                              |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| A new component, or a change to a colour or spacing value                  | `packages/ui`                                                                              |
+| A new screen, or a change to how a screen is laid out                      | `apps/web`, built only from `ui` components                                                |
+| A new field on a goal, deliverable or task                                 | The type in `packages/shared`, a migration in `apps/server`, then the screen in `apps/web` |
+| A rule both sides need, such as "a day stays open until noon the next day" | `packages/shared`                                                                          |
+| A rule only the server applies, such as carry-over or saving a snapshot    | `apps/server/src/domain`                                                                   |
+| Anything that runs on the clock                                            | `apps/server/src/jobs`                                                                     |
+
+## Rules for every change
+
+- **Every screen uses the design system and nothing else for its look.** No styling outside `packages/ui`. Read `packages/ui/RULES.md` before building a screen.
+- **No AI and no outside service in version 1.** The app loads no fonts, scripts or analytics from outside.
+- **Test data is made up.** Never put real personal data, passwords, tokens or keys in the repo.
+- **Enzo's data lives outside the repo.** Tests use a throwaway database of their own and never a fixed port, so that several cards can test at once. Test the server with `app.inject`, not a listening port.
+- **Tests pass their own clock.** Anything that depends on the time takes `now` as a value, so that midnight and noon can be tested.
+- **No git hooks.** hive doesn't run them. Formatting and lint are checked by `just lint` and by the pull request check.
+- **Put a test beside the code it tests,** as `name.test.ts` or `name.test.tsx`.
+
+## Tests
+
+`just test` installs the packages, checks the types, and runs every test. The test areas are `web`, `server`, `ui` and `shared`, one per package, as in `just test server shared`.
+
+`hive test --changed` picks the areas through `just changed`: a change in a package runs its own area and the areas of what imports it, and a change to a root file such as `package.json` runs them all. When you add a package, add it to `vitest.config.ts`, `scripts/changed.awk`, `biome.json` and this file together.

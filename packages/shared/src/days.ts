@@ -1,0 +1,31 @@
+/** A calendar day in the Mac Studio's local time, written as YYYY-MM-DD. */
+export type Day = string;
+
+const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function parts(day: Day): [number, number, number] {
+  const match = DAY_PATTERN.exec(day);
+  if (!match) {
+    throw new Error(`Not a day in YYYY-MM-DD form: ${day}`);
+  }
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+/** The day that a moment falls on, in local time. */
+export function dayOf(moment: Date): Day {
+  const year = String(moment.getFullYear()).padStart(4, "0");
+  const month = String(moment.getMonth() + 1).padStart(2, "0");
+  const date = String(moment.getDate()).padStart(2, "0");
+  return `${year}-${month}-${date}`;
+}
+
+/** The moment a day freezes: noon, local time, on the day after it. */
+export function freezesAt(day: Day): Date {
+  const [year, month, date] = parts(day);
+  return new Date(year, month - 1, date + 1, 12, 0, 0, 0);
+}
+
+/** Whether a day can still be changed. A day stays open until noon the next day. */
+export function isDayOpen(day: Day, now: Date): boolean {
+  return now.getTime() < freezesAt(day).getTime();
+}

@@ -1,0 +1,82 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
+  "linter": { "rules": { "preset": "recommended" } },
+  "overrides": [
+    {
+      "includes": ["apps/web/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@enzo/server": "web and server never import each other. They talk over HTTP, with shapes from @enzo/shared."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@enzo/web": "web and server never import each other. They talk over HTTP, with shapes from @enzo/shared.",
+                  "@enzo/ui": "The server has no screens, so it doesn't use the design system."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/ui/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@enzo/web": "Packages never import apps.",
+                  "@enzo/server": "Packages never import apps.",
+                  "@enzo/shared": "Components take plain values and know nothing about Enzo's data."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/shared/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@enzo/web": "Packages never import apps.",
+                  "@enzo/server": "Packages never import apps.",
+                  "@enzo/ui": "shared holds no screens.",
+                  "react": "shared runs in the browser and on the server, so it uses neither React nor Node-only features."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

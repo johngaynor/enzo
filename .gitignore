@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+.env
+.env.*
+# Enzo's data never lives in the repo.
+*.sqlite
+*.sqlite-*
+*.db
