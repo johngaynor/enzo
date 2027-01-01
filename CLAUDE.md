@@ -13,7 +13,7 @@ apps/
 packages/
   ui/         @enzo/ui       the design system: tokens, components, gallery, RULES.md
   shared/     @enzo/shared   what web and server must agree on: types, input checks, date rules
-scripts/      helpers for the justfile
+scripts/      helpers for the justfile and the npm scripts
 justfile      test, changed, lint, format, dev, seed, gallery, build, start, agent-install, agent-remove, agent-check, update
 ```
 

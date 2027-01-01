@@ -3,9 +3,13 @@ import { asc, eq, isNull } from "drizzle-orm";
 import type { Queryable } from "./open.ts";
 import { workSessions } from "./schema.ts";
 
-/** Saves a new session, which runs from the moment given, and gives back its row. */
-export function addWorkSession(db: Queryable, startedAt: string): WorkSession {
-  return db.insert(workSessions).values({ startedAt }).returning().get();
+/** Saves a new session, which runs when its end is `null`, and gives back its row. */
+export function addWorkSession(
+  db: Queryable,
+  session: Pick<WorkSession, "startedAt" | "endedAt">,
+): WorkSession {
+  const { startedAt, endedAt } = session;
+  return db.insert(workSessions).values({ startedAt, endedAt }).returning().get();
 }
 
 export function findWorkSession(db: Queryable, id: number): WorkSession | undefined {
