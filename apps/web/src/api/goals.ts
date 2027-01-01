@@ -3,6 +3,7 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import { z } from "zod";
 import { refreshGoalsAndDeliverables } from "./deliverables.ts";
 import { getJson, sendJson } from "./http.ts";
+import { taskQueries } from "./tasks.ts";
 
 export const goalQueries = {
   all: () => ["goals"] as const,
@@ -41,5 +42,21 @@ export function useDropGoal() {
     mutationFn: (id: number) =>
       sendJson(`/api/goals/${id}/drop`, GoalDetailSchema, { method: "POST" }),
     onSettled: () => refreshGoalsAndDeliverables(queryClient),
+  });
+}
+
+/**
+ * Deletes the goal with this id, and its deliverables with it. It asks again for the
+ * tasks too, since theirs then have none. It stays pending until all of that is up to date.
+ */
+export function useDeleteGoal() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => sendJson(`/api/goals/${id}`, z.void(), { method: "DELETE" }),
+    onSettled: () =>
+      Promise.all([
+        refreshGoalsAndDeliverables(queryClient),
+        queryClient.invalidateQueries({ queryKey: taskQueries.all() }),
+      ]),
   });
 }
