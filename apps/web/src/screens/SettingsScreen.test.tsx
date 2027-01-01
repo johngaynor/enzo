@@ -333,31 +333,38 @@ describe("days and weeks", () => {
   });
 
   it.each([
-    { presses: 2, whileWaiting: [true] },
-    { presses: 3, whileWaiting: [false, false] },
-  ])("ends on what is saved when each of $presses presses is refused", async (row) => {
-    const { server, user, reads } = await openCount();
-    const answers = Array.from({ length: row.presses }, held);
+    { presses: ["refused", "refused"], whileWaiting: true, atTheEnd: true },
+    { presses: ["refused", "refused", "refused"], whileWaiting: false, atTheEnd: true },
+    { presses: ["saved", "refused"], whileWaiting: true, atTheEnd: false },
+  ])("ends on what is saved after presses that are $presses", async (row) => {
+    const { server, user, reads, writes } = await openCount();
+    const answers = row.presses.map(held);
     let asked = 0;
     server.answers[PUT_COUNT] = () => answers[asked++]?.answer();
-    for (let pressed = 1; pressed <= row.presses; pressed++) {
+    for (const index of answers.keys()) {
       await user.click(box());
-      await waitFor(() => expect(isChecked()).toBe(pressed % 2 === 0));
+      await waitFor(() => expect(isChecked()).toBe(index % 2 === 1));
     }
+    // With no new answer about the settings, only the screen itself can put it back.
+    server.answers[SETTINGS] = never;
 
-    const lines = answers.map((_, index) => `The setting couldn't be saved. Refusal ${index + 1}.`);
+    const lines: string[] = [];
     for (const [index, answer] of answers.entries()) {
-      answer.release(refusal(`Refusal ${index + 1}.`));
-      await waitFor(() =>
-        expect(alerts().map((alert) => alert.textContent)).toEqual(lines.slice(0, index + 1)),
-      );
-      if (index < row.whileWaiting.length) {
-        expect(isChecked()).toBe(row.whileWaiting[index]);
+      if (row.presses[index] === "saved") {
+        answer.release(count(index % 2 === 1 ? "on" : "off"));
+      } else {
+        answer.release(refusal(`Refusal ${index + 1}.`));
+        lines.push(`The setting couldn't be saved. Refusal ${index + 1}.`);
+      }
+      await waitFor(() => expect(alerts().map((alert) => alert.textContent)).toEqual(lines));
+      if (index < answers.length - 1) {
+        await waitFor(() => expect(writes()).toHaveLength(index + 2));
+        expect(isChecked()).toBe(row.whileWaiting);
         expect(reads()).toBe(1);
       }
     }
     await waitFor(() => expect(reads()).toBe(2));
-    await waitFor(() => expect(isChecked()).toBe(true));
+    await waitFor(() => expect(isChecked()).toBe(row.atTheEnd));
   });
 
   it.each<{ what: string; saved: OnOff; checked: boolean }>([

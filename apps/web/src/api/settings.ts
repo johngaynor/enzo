@@ -36,6 +36,17 @@ export type SetSettingOptions = {
   onFailed?: (error: Error, input: SettingToSet) => void;
 };
 
+/**
+ * The settings as the server last had them, for each cache in which a write waits.
+ * The cache itself then shows values that may never be saved.
+ */
+const savedIn = new WeakMap<QueryClient, Setting[]>();
+
+const withSetting = (settings: Setting[], setting: Setting) => [
+  ...settings.filter(({ name }) => name !== setting.name),
+  setting,
+];
+
 /** Whether another write of a setting waits, besides the one that asks. */
 const anotherWaits = (queryClient: QueryClient) =>
   queryClient.isMutating({ mutationKey: settingQueries.all() }) > 1;
@@ -54,23 +65,31 @@ export function useSetSetting({ onFailed }: SetSettingOptions = {}) {
       sendJson(`/api/settings/${name}`, SettingSchema, { method: "PUT", body: { value } }),
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey: settingQueries.all() });
-      const before = queryClient.getQueryData(queryKey);
-      queryClient.setQueryData(
-        queryKey,
-        before && [...before.filter(({ name }) => name !== input.name), input],
-      );
-      return { before };
+      const shown = queryClient.getQueryData(queryKey);
+      if (shown) {
+        if (!savedIn.has(queryClient)) {
+          savedIn.set(queryClient, shown);
+        }
+        queryClient.setQueryData(queryKey, withSetting(shown, input));
+      }
     },
-    onError: (error, input, write) => {
+    onSuccess: (setting) => {
+      const saved = savedIn.get(queryClient);
+      if (saved) {
+        savedIn.set(queryClient, withSetting(saved, setting));
+      }
+    },
+    onError: (error, input) => {
       // What a later press set is what John wants to see.
-      if (write && !anotherWaits(queryClient)) {
-        queryClient.setQueryData(queryKey, write.before);
+      if (!anotherWaits(queryClient)) {
+        queryClient.setQueryData(queryKey, savedIn.get(queryClient));
       }
       onFailed?.(error, input);
     },
     onSettled: () => {
       // A read while another write waits would show the value before that one. The last one reads.
       if (!anotherWaits(queryClient)) {
+        savedIn.delete(queryClient);
         return queryClient.invalidateQueries({ queryKey: settingQueries.all() });
       }
     },
