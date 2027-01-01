@@ -2,14 +2,20 @@ import {
   type DailySnapshotContent,
   DailySnapshotContentSchema,
   type Day,
+  dayOf,
   daysIn,
   isDayOpen,
   type Period,
   type WeeklySnapshotContent,
 } from "@enzo/shared";
 import { and, desc, eq, max, min } from "drizzle-orm";
+import { slipOf } from "../domain/deliverables.ts";
 import { dailyContent, weeklyContent } from "../domain/snapshots.ts";
-import { listDeliverablesFinishedOn, listDeliverableTitles } from "./deliverables.ts";
+import {
+  listDeliverablesFinishedOn,
+  listDeliverablesWithDateChanges,
+  listDeliverableTitles,
+} from "./deliverables.ts";
 import type { Queryable } from "./open.ts";
 import { deliverables, snapshots, taskMoves, tasks } from "./schema.ts";
 import { listTasksLinkedTo } from "./tasks.ts";
@@ -81,14 +87,18 @@ export function findDailySnapshot(db: Queryable, day: Day): DailySnapshotContent
 
 /**
  * What the weekly snapshot of a week shows at `now`: each day that is frozen as it
- * was saved, and the others from live data.
+ * was saved, and the others from live data. What slipped is always from live data.
  */
 export function readWeeklyContent(db: Queryable, week: Period, now: Date): WeeklySnapshotContent {
   const found = daysIn(week).map((day) => ({
     day,
     content: isDayOpen(day, now) ? readDailyContent(db, day) : findDailySnapshot(db, day),
   }));
-  return weeklyContent(found);
+  const today = dayOf(now);
+  const slipped = listDeliverablesWithDateChanges(db).flatMap(
+    ({ deliverable, dateChanges }) => slipOf(deliverable, dateChanges, week, today) ?? [],
+  );
+  return weeklyContent(found, slipped);
 }
 
 /** Saves the snapshot of a day. The database refuses a second one of the same day. */

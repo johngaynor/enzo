@@ -12,6 +12,12 @@ import { deliverableDateChanges, deliverables, goals } from "./schema.ts";
 /** A deliverable's row, with the target date of its goal. */
 export type DeliverableAndTarget = { deliverable: Deliverable; goalTargetDate: Day };
 
+/** A deliverable's row, with every one of its due date changes. */
+export type DeliverableAndDateChanges = {
+  deliverable: Deliverable;
+  dateChanges: DeliverableDateChange[];
+};
+
 /** Saves a new deliverable and gives back its row. */
 export function addDeliverable(db: Queryable, deliverable: NewDeliverable): Deliverable {
   const { title, goalId, startDate, dueDate, notes } = deliverable;
@@ -86,6 +92,26 @@ export function listDeliverables(db: Queryable, goalId?: number): DeliverableAnd
     .where(goalId === undefined ? undefined : eq(deliverables.goalId, goalId))
     .orderBy(asc(deliverables.startDate), asc(deliverables.id))
     .all();
+}
+
+/** Every deliverable by start date and then id, each with its due date changes, oldest first. */
+export function listDeliverablesWithDateChanges(db: Queryable): DeliverableAndDateChanges[] {
+  const found: DeliverableAndDateChanges[] = db
+    .select()
+    .from(deliverables)
+    .orderBy(asc(deliverables.startDate), asc(deliverables.id))
+    .all()
+    .map((deliverable) => ({ deliverable, dateChanges: [] }));
+  const byId = new Map(found.map((each) => [each.deliverable.id, each]));
+  const changes = db
+    .select()
+    .from(deliverableDateChanges)
+    .orderBy(asc(deliverableDateChanges.changedAt), asc(deliverableDateChanges.id))
+    .all();
+  for (const change of changes) {
+    byId.get(change.deliverableId)?.dateChanges.push(change);
+  }
+  return found;
 }
 
 /** The titles of the deliverables with these ids, in no set order. */

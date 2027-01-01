@@ -127,10 +127,12 @@ export function dailyContent(
 
 /**
  * What the weekly snapshot of a week shows, from what the daily snapshot of each
- * of its days does, Monday first. A day that has none counts 0.
+ * of its days does, Monday first, and the deliverables that slipped in it. A day
+ * that has none counts 0.
  */
 export function weeklyContent(
   found: { day: Day; content: DailySnapshotContent | undefined }[],
+  deliverablesSlipped: WeeklySnapshotContent["deliverablesSlipped"],
 ): WeeklySnapshotContent {
   const counts = { planned: 0, done: 0 };
   const days = found.map(({ day, content }) => {
@@ -139,5 +141,5 @@ export function weeklyContent(
     counts.done += done;
     return { day, planned, done };
   });
-  return { counts, days };
+  return { counts, days, deliverablesSlipped };
 }

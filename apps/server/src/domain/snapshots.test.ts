@@ -156,24 +156,30 @@ describe("dailyContent", () => {
 });
 
 describe("weeklyContent", () => {
-  it("gives the planned and done counts of each day and their sums, with 0 for a day with no content", () => {
+  it("gives the planned and done counts of each day and their sums, with 0 for a day with no content, and what slipped", () => {
     const open = { task: TASK, moves: [] };
     const done = { task: { ...TASK, id: 2, doneOn: DAY }, moves: [] };
+    const slipped = [
+      { id: 1, title: "A 10 km run", dueDateMoved: null, becameOverdueOn: NEXT_DAY },
+    ];
 
     expect(
-      weeklyContent([
-        { day: DAY_BEFORE, content: undefined },
-        { day: DAY, content: dailyContent(DAY, [open, done], [], []) },
-        {
-          day: NEXT_DAY,
-          content: dailyContent(
-            NEXT_DAY,
-            [{ task: { ...TASK, day: NEXT_DAY, doneOn: NEXT_DAY }, moves: [CARRIED] }],
-            [],
-            [],
-          ),
-        },
-      ]),
+      weeklyContent(
+        [
+          { day: DAY_BEFORE, content: undefined },
+          { day: DAY, content: dailyContent(DAY, [open, done], [], []) },
+          {
+            day: NEXT_DAY,
+            content: dailyContent(
+              NEXT_DAY,
+              [{ task: { ...TASK, day: NEXT_DAY, doneOn: NEXT_DAY }, moves: [CARRIED] }],
+              [],
+              [],
+            ),
+          },
+        ],
+        slipped,
+      ),
     ).toEqual({
       counts: { planned: 3, done: 2 },
       days: [
@@ -181,6 +187,7 @@ describe("weeklyContent", () => {
         { day: DAY, planned: 2, done: 1 },
         { day: NEXT_DAY, planned: 1, done: 1 },
       ],
+      deliverablesSlipped: slipped,
     });
   });
 });
