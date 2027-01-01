@@ -14,10 +14,10 @@ packages/
   ui/         @enzo/ui       the design system: tokens, components, gallery, RULES.md
   shared/     @enzo/shared   what web and server must agree on: types, input checks, date rules
 scripts/      helpers for the justfile
-justfile      test, changed, lint, format, dev, gallery, build, start, agent-install, agent-remove, agent-check, update
+justfile      test, changed, lint, format, dev, seed, gallery, build, start, agent-install, agent-remove, agent-check, update
 ```
 
-Inside `apps/server/src`, as each is first needed: `routes/` for the API, `domain/` for rules such as carry-over and freezing as plain functions with no web or database code, `db/` for SQLite access and migrations, `jobs/` for anything that runs on the clock, `agent/` for what makes macOS run the server by itself, and `ai/` for the chat: `chat.ts` is the loop, `tools/` holds what the model may call, and `model/` holds one adapter per provider. `agent/` is the macOS launch code and not the AI.
+Inside `apps/server/src`, as each is first needed: `routes/` for the API, `domain/` for rules such as carry-over and freezing as plain functions with no web or database code, `db/` for SQLite access and migrations, `jobs/` for anything that runs on the clock, `agent/` for what makes macOS run the server by itself, `seed/` for the made-up data that `just seed` puts in the development database, and `ai/` for the chat: `chat.ts` is the loop, `tools/` holds what the model may call, and `model/` holds one adapter per provider. `agent/` is the macOS launch code and not the AI.
 
 `ui` and `shared` have no build step. They export their TypeScript source, and the app that imports them compiles it.
 
