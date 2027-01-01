@@ -1,35 +1,94 @@
 import { existsSync } from "node:fs";
-import { dayOf, isDayOpen } from "@enzo/shared";
+import { extname, join, relative, sep } from "node:path";
 import fastifyStatic from "@fastify/static";
-import Fastify, { type FastifyInstance } from "fastify";
+import { serializerCompiler, validatorCompiler } from "@fastify/type-provider-zod";
+import Fastify, {
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyServerOptions,
+} from "fastify";
+import { closeDatabase, type Db } from "./db/open.ts";
+import { badUrlError, notFoundError, setErrorHandling } from "./errorHandler.ts";
+import { addHostCheck, LOCAL_HOSTS } from "./hostCheck.ts";
+import { healthRoutes } from "./routes/health.ts";
 
 export type AppOptions = {
-  /** The built web app to serve. Left out in tests and in development. */
-  webRoot?: string;
+  /** The database, already opened and migrated. The app closes it when it closes. */
+  db: Db;
   /** The clock. Tests pass their own, so they never depend on the real time. */
-  now?: () => Date;
+  now: () => Date;
+  /** The host names a request may be addressed to. This computer's names when left out. */
+  allowedHosts?: readonly string[];
+  /** The folder of the built web app. Left out in tests, and ignored if it has no index.html. */
+  webRoot?: string;
+  /** Fastify's logger setting. Off when left out, which is what tests want. */
+  logger?: FastifyServerOptions["logger"];
 };
 
-export async function buildApp(options: AppOptions = {}): Promise<FastifyInstance> {
-  const now = options.now ?? (() => new Date());
-  const app = Fastify();
+const NO_CACHE = "no-cache";
+const A_YEAR = "public, max-age=31536000, immutable";
 
-  app.get("/api/health", async () => {
-    const moment = now();
-    const today = dayOf(moment);
-    return { ok: true, today, todayIsOpen: isDayOpen(today, moment) };
+/** Builds the whole server and returns it without listening. */
+export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
+  const { db, now } = options;
+  const app = Fastify({
+    logger: options.logger ?? false,
+    // A connection left idle closes soon, so that stopping never waits long for one.
+    keepAliveTimeout: 5_000,
+    // A URL that can't be read is refused before any hook or handler runs.
+    frameworkErrors: (_error, _request, reply) => {
+      (reply as FastifyReply).code(400).send(badUrlError());
+    },
   });
 
-  if (options.webRoot && existsSync(options.webRoot)) {
-    await app.register(fastifyStatic, { root: options.webRoot });
-    // The web app routes in the browser, so any other page gets its index.
-    app.setNotFoundHandler((request, reply) => {
-      if (request.url.startsWith("/api/")) {
-        return reply.code(404).send({ error: "Not found" });
-      }
-      return reply.sendFile("index.html");
+  // What applies to every route is set here, on the root, before any route.
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  setErrorHandling(app);
+  addHostCheck(app, options.allowedHosts ?? LOCAL_HOSTS);
+  // JSON bodies only. A page on another site can send plain text without asking first.
+  app.removeContentTypeParser("text/plain");
+  app.addHook("onSend", async (_request, reply) => {
+    // No other site may show Enzo inside a frame and trick a click onto it.
+    reply.header("content-security-policy", "frame-ancestors 'none'");
+    reply.header("x-frame-options", "DENY");
+    reply.header("x-content-type-options", "nosniff");
+  });
+  app.addHook("onClose", async () => closeDatabase(db));
+
+  // The API. Add each new route file to this list.
+  await app.register(healthRoutes, { prefix: "/api/health", db, now });
+
+  // The built web app, when there is one.
+  const webRoot =
+    options.webRoot && existsSync(join(options.webRoot, "index.html"))
+      ? options.webRoot
+      : undefined;
+  if (webRoot) {
+    await app.register(fastifyStatic, {
+      root: webRoot,
+      cacheControl: false,
+      setHeaders: (reply, path) => {
+        // Vite puts a hash in the names under assets/, so those files never change.
+        const hashed = relative(webRoot, path).startsWith(`assets${sep}`);
+        reply.header("cache-control", hashed ? A_YEAR : NO_CACHE);
+      },
     });
   }
+
+  app.setNotFoundHandler((request, reply) => {
+    const path = request.url.split("?")[0] ?? "";
+    const isRead = request.method === "GET" || request.method === "HEAD";
+    const isApi = path === "/api" || path.startsWith("/api/");
+    // A page has no file ending. A missing script or picture must be a 404,
+    // or the browser would be handed the index in its place.
+    const isPage = extname(path) === "" && !path.startsWith("/assets/");
+    if (webRoot && isRead && !isApi && isPage) {
+      // The web app routes in the browser, so any other page gets its index.
+      return reply.header("cache-control", NO_CACHE).sendFile("index.html");
+    }
+    return reply.code(404).send(notFoundError());
+  });
 
   return app;
 }
