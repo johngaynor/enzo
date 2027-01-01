@@ -11,6 +11,8 @@ export type CardProps = Omit<ComponentProps<"section">, "title"> & {
   status?: ReactNode;
   /** A `Menu` for the thing that the card shows, at the end of the heading row. */
   actions?: ReactNode;
+  /** A `ghost` button, in a row of its own under the content. */
+  footer?: ReactNode;
 };
 
 /** Whether React would show anything for it. A count of 0 is shown. */
@@ -27,6 +29,7 @@ export function Card({
   caption,
   status,
   actions,
+  footer,
   className,
   children,
   ...props
@@ -87,6 +90,11 @@ export function Card({
         </div>
       ) : null}
       {children}
+      {isGiven(footer) ? (
+        <div data-slot="card-footer" className="border-t px-3 py-2 md:px-4">
+          {footer}
+        </div>
+      ) : null}
     </section>
   );
 }

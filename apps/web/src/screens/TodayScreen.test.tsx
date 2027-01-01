@@ -2,6 +2,7 @@ import type { ApiError, DeliverableWithState, TaskWithHistory } from "@enzo/shar
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { goalQueries } from "../api/goals.ts";
 import { type RenderAppOptions, renderApp, type StubRequest } from "../test/renderApp.tsx";
 
 type Own = Partial<TaskWithHistory> & Pick<TaskWithHistory, "id" | "title">;
@@ -51,6 +52,26 @@ const all = (slot: string, part: ParentNode = document) => [
 const texts = (slot: string, part?: ParentNode) =>
   all(slot, part).map((element) => element.textContent);
 
+function tasksCard(): HTMLElement {
+  const card = screen.getByRole("heading", { level: 2, name: "Tasks" }).closest("section");
+  if (!card) {
+    throw new Error("no Tasks card on the page");
+  }
+  return card;
+}
+
+/** Each row of the Tasks card: its title, whether its box is checked and whether the title is muted. */
+const rows = () =>
+  all("list-row", tasksCard()).map((row) => {
+    const [title] = all("list-row-title", row);
+    const box = within(row).getByRole("checkbox", { name: title?.textContent ?? "" });
+    return {
+      title: title?.textContent,
+      checked: box.getAttribute("aria-checked"),
+      muted: title?.classList.contains("text-muted-foreground"),
+    };
+  });
+
 const yesterdayLink = () => screen.queryByRole("link", { name: "Open yesterday" });
 const openUntil = () => screen.queryByText("Open until 12:00");
 
@@ -69,19 +90,8 @@ describe("the Today screen", () => {
       task({ id: 2, title: "Review next week's plan", doneOn: "2027-03-10" }),
     ]);
 
-    const card = screen.getByRole("heading", { level: 2, name: "Tasks" }).closest("section");
-    expect(card && texts("card-caption", card)).toEqual(["2 of 6 done"]);
-    const rows = all("list-row", card ?? undefined).map((row) => {
-      const [title] = all("list-row-title", row);
-      const box = within(row).getByRole("checkbox", { name: title?.textContent ?? "" });
-      expect(box.hasAttribute("data-disabled")).toBe(true);
-      return {
-        title: title?.textContent,
-        checked: box.getAttribute("aria-checked"),
-        muted: title?.classList.contains("text-muted-foreground"),
-      };
-    });
-    expect(rows).toEqual([
+    expect(texts("card-caption", tasksCard())).toEqual(["2 of 6 done"]);
+    expect(rows()).toEqual([
       { title: "Run 6 miles", checked: "true", muted: true },
       { title: "Write 800 words of chapter 3", checked: "false", muted: false },
       { title: "Spanish lesson 14", checked: "false", muted: false },
@@ -204,7 +214,7 @@ describe("the Today screen", () => {
 
 const ran = task({ id: 8, title: "Run 6 miles", doneOn: "2027-03-10" });
 const lesson = task({ id: 11, title: "Spanish lesson 14", position: 1 });
-const dentist = task({ id: 12, title: "Call the dentist", position: 2 });
+const added = task({ id: 12, title: "Call the dentist", position: 2 });
 
 const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "New task for today" });
 const addButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Add task" });
@@ -259,8 +269,8 @@ describe("adding a task for today", () => {
     expect(errors()).toEqual([]);
     expect(field().value).toBe("Order a desk lamp");
 
-    server.answers["/api/tasks"] = [...row.tasks, dentist];
-    answer(Response.json(dentist, { status: 201 }));
+    server.answers["/api/tasks"] = [...row.tasks, added];
+    answer(Response.json(added, { status: 201 }));
     await waitFor(() => expect(addButton().disabled).toBe(false));
     expect(texts("list-row-title")).toEqual(titles);
     expect(texts("card-caption")).toEqual([caption]);
@@ -312,7 +322,7 @@ describe("adding a task for today", () => {
   });
 
   it.each([
-    { name: "goes there once it is saved", status: 201, body: dentist, to: "/goals", shown: [] },
+    { name: "goes there once it is saved", status: 201, body: added, to: "/goals", shown: [] },
     {
       name: "stays to show why it was refused",
       status: 409,
@@ -381,5 +391,207 @@ describe("adding a task for today", () => {
     expect(errors()).toEqual([
       `The server didn't answer, so "Call the dentist" may already be saved. Check the list before you add it again.`,
     ]);
+  });
+
+  it("keeps the added task on the list while a check-off made meanwhile waits", async () => {
+    const { server, user, answer, posts } = await openToAdd([lesson]);
+    const checkOff = held();
+    server.answers["POST /api/tasks/11/complete"] = checkOff.answer;
+    await user.type(field(), "Call the dentist{Enter}");
+    await screen.findByRole("checkbox", { name: "Call the dentist" });
+    await user.click(screen.getByRole("checkbox", { name: "Spanish lesson 14" }));
+
+    // The check-off takes its turn after the task is saved.
+    expect(posts()).toHaveLength(1);
+    answer(Response.json(added, { status: 201 }));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    await waitFor(() => expect(addButton().disabled).toBe(false));
+    expect(texts("list-row-title")).toEqual(["Spanish lesson 14", "Call the dentist"]);
+    expect(texts("card-caption")).toEqual(["1 of 2 done"]);
+
+    const done = { ...lesson, doneOn: "2027-03-10" };
+    server.answers["/api/tasks"] = [done, added];
+    checkOff.release(done);
+    await waitFor(() => {
+      const box = screen.getByRole("checkbox", { name: "Call the dentist" });
+      expect(box.hasAttribute("data-disabled")).toBe(false);
+    });
+    expect(texts("list-row-title")).toEqual(["Spanish lesson 14", "Call the dentist"]);
+    expect(texts("card-caption")).toEqual(["1 of 2 done"]);
+  });
+});
+
+const never = () => new Promise<never>(() => {});
+
+/** An answer that the server holds back until the test releases it. */
+function held() {
+  let release: (answer: unknown) => void = () => {};
+  const promise = new Promise<unknown>((resolve) => {
+    release = resolve;
+  });
+  return { answer: () => promise, release };
+}
+
+const frozen = () =>
+  Response.json({ error: "That day is frozen.", code: "day_frozen" } satisfies ApiError, {
+    status: 409,
+  });
+
+/** The failure lines on the page, first to last. */
+const alerts = () => screen.queryAllByRole("alert").map((alert) => alert.textContent);
+
+const run = task({ id: 8, title: "Run 6 miles", doneOn: "2027-03-10" });
+const dentist = task({ id: 1, title: "Call the dentist" });
+const lamp = task({ id: 9, title: "Order a desk lamp" });
+
+/** Opens Today with one task done and two open. */
+async function openThree() {
+  const app = await openToday([run, dentist, lamp]);
+  const user = userEvent.setup();
+  return {
+    ...app,
+    press: (title: string) => user.click(screen.getByRole("checkbox", { name: title })),
+    posts: () => app.server.requests.filter(({ method }) => method === "POST"),
+  };
+}
+
+/** Checks the whole Tasks card: these titles are done, the others open, all in their places. */
+function expectDone(...done: string[]) {
+  expect(rows()).toEqual(
+    [run, dentist, lamp].map(({ title }) => ({
+      title,
+      checked: String(done.includes(title)),
+      muted: done.includes(title),
+    })),
+  );
+  expect(texts("card-caption", tasksCard())).toEqual([`${done.length} of 3 done`]);
+}
+
+describe("checking a task off on Today", () => {
+  it("shows each press before the server answers, and sends them in order", async () => {
+    const { server, queryClient, press, posts } = await openThree();
+    queryClient.setQueryData(goalQueries.list().queryKey, []);
+    const complete = held();
+    const reopen = held();
+    server.answers["POST /api/tasks/1/complete"] = complete.answer;
+    server.answers["POST /api/tasks/1/reopen"] = reopen.answer;
+    const reads = (path: string) =>
+      server.requests.filter((request) => request.method === "GET" && request.path === path).length;
+    const sent = { method: "POST", search: "", body: { day: "2027-03-10" } };
+
+    await press("Call the dentist");
+    await waitFor(() => expectDone("Run 6 miles", "Call the dentist"));
+    await press("Call the dentist");
+    await waitFor(() => expectDone("Run 6 miles"));
+    expect(posts()).toEqual([{ ...sent, path: "/api/tasks/1/complete" }]);
+
+    complete.release({ ...dentist, doneOn: "2027-03-10" });
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts()[1]).toEqual({ ...sent, path: "/api/tasks/1/reopen" });
+    expectDone("Run 6 miles");
+    expect([reads("/api/tasks"), reads("/api/deliverables")]).toEqual([1, 1]);
+
+    reopen.release(dentist);
+    await waitFor(() => expect([reads("/api/tasks"), reads("/api/deliverables")]).toEqual([2, 2]));
+    expectDone("Run 6 miles");
+    expect(queryClient.getQueryState(goalQueries.list().queryKey)?.isInvalidated).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    {
+      name: "checked off",
+      title: "Call the dentist",
+      path: "/api/tasks/1/complete",
+      shown: ["Run 6 miles", "Call the dentist"],
+      line: "Call the dentist couldn't be checked off. That day is frozen.",
+    },
+    {
+      name: "reopened",
+      title: "Run 6 miles",
+      path: "/api/tasks/8/reopen",
+      shown: [],
+      line: "Run 6 miles couldn't be reopened. That day is frozen.",
+    },
+  ])("goes back and says why when a task can't be $name", async ({ title, path, shown, line }) => {
+    const { server, press } = await openThree();
+    const refused = held();
+    server.answers[`POST ${path}`] = refused.answer;
+    server.answers["POST /api/tasks/9/complete"] = never;
+
+    await press(title);
+    await waitFor(() => expectDone(...shown));
+    // With no new list from the server, only the screen itself can put it back.
+    server.answers["/api/tasks"] = never;
+    refused.release(frozen());
+
+    const alert = await within(tasksCard()).findByRole("alert");
+    expect(alert.textContent).toBe(line);
+    const [list] = all("list", tasksCard());
+    expect(list && alert.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await waitFor(() => expectDone("Run 6 miles"));
+
+    await press("Order a desk lamp");
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    await waitFor(() => expectDone("Run 6 miles", "Order a desk lamp"));
+  });
+
+  it("takes back only the refused one of two tasks, and names each that is refused", async () => {
+    const { server, press, posts } = await openThree();
+    const refused = held();
+    const refusedToo = held();
+    server.answers["POST /api/tasks/1/complete"] = refused.answer;
+    server.answers["POST /api/tasks/9/complete"] = refusedToo.answer;
+
+    await press("Call the dentist");
+    await press("Order a desk lamp");
+    await waitFor(() => expectDone("Run 6 miles", "Call the dentist", "Order a desk lamp"));
+    refused.release(frozen());
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Call the dentist couldn't be checked off. That day is frozen.",
+    );
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expectDone("Run 6 miles", "Order a desk lamp");
+
+    refusedToo.release(frozen());
+    await waitFor(() =>
+      expect(alerts()).toEqual([
+        "Call the dentist couldn't be checked off. That day is frozen.",
+        "Order a desk lamp couldn't be checked off. That day is frozen.",
+      ]),
+    );
+    await waitFor(() => expectDone("Run 6 miles"));
+  });
+
+  it.each([
+    { presses: 2, afterEach: [false, false] },
+    { presses: 3, afterEach: [true, true, false] },
+  ])("shows the press that still waits, with $presses on one task refused", async (row) => {
+    const { server, press } = await openThree();
+    const answers = row.afterEach.map(held);
+    let asked = 0;
+    const next = () => answers[asked++]?.answer();
+    server.answers["POST /api/tasks/1/complete"] = next;
+    server.answers["POST /api/tasks/1/reopen"] = next;
+
+    for (let pressed = 1; pressed <= row.presses; pressed++) {
+      await press("Call the dentist");
+      const checked = pressed % 2 === 1;
+      await waitFor(() => expectDone("Run 6 miles", ...(checked ? ["Call the dentist"] : [])));
+    }
+    server.answers["/api/tasks"] = never;
+
+    const lines = [
+      "Call the dentist couldn't be checked off. That day is frozen.",
+      "Call the dentist couldn't be reopened. That day is frozen.",
+    ];
+    for (const [index, checked] of row.afterEach.entries()) {
+      answers[index]?.release(frozen());
+      await waitFor(() => {
+        expect(alerts()).toEqual(lines.slice(0, index + 1));
+        expectDone("Run 6 miles", ...(checked ? ["Call the dentist"] : []));
+      });
+    }
   });
 });

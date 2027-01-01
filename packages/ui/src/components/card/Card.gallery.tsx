@@ -1,5 +1,7 @@
-import { Ban, Pencil } from "lucide-react";
+import { Ban, Pencil, Plus } from "lucide-react";
 import type { GalleryEntry } from "../../gallery/entry.ts";
+import { Button } from "../button/Button.tsx";
+import { List, ListRow } from "../list-row/ListRow.tsx";
 import { Menu } from "../menu/Menu.tsx";
 import { ProgressBar } from "../progress-bar/ProgressBar.tsx";
 import { StatusLabel } from "../status-label/StatusLabel.tsx";
@@ -21,7 +23,7 @@ function GoalMenu({ title }: { title: string }) {
 export const cardGallery: GalleryEntry = {
   name: "Card",
   summary:
-    "The box a screen's content sits in, with an optional title, caption, status and actions.",
+    "The box a screen's content sits in, with an optional title, caption, status, actions and footer.",
   examples: [
     {
       label: "Title and caption, with lines that reach the edges",
@@ -70,6 +72,37 @@ export const cardGallery: GalleryEntry = {
             <CardBody>
               <p>3 of 7 deliverables finished.</p>
             </CardBody>
+          </Card>
+        </div>
+      ),
+    },
+    {
+      label: "A list, with a footer for the button that adds to it",
+      render: () => (
+        <div className="w-full">
+          <Card
+            title="Run a half marathon"
+            caption="by 28 Mar"
+            footer={
+              <Button variant="ghost">
+                <Plus />
+                Add deliverable
+              </Button>
+            }
+          >
+            <List>
+              <ListRow
+                title="Buy race shoes"
+                detail="4 to 10 Jan"
+                finished
+                after={<StatusLabel status="finished" detail="8 Jan" />}
+              />
+              <ListRow
+                title="Run a 15 km race"
+                detail="15 Feb to 7 Mar"
+                after={<StatusLabel status="upcoming" />}
+              />
+            </List>
           </Card>
         </div>
       ),

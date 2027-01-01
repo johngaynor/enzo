@@ -101,6 +101,7 @@ Groups a screen's content under a heading.
 - **A `CardNote`** is a muted paragraph in a `CardBody`, for the thing's context in John's own words, such as a goal's why.
 - **Several cards of one kind go in a `CardGrid`,** such as the active goals. It sets them side by side where each has at least 480px, and in one column otherwise. Cards of different kinds go one under the other, without it.
 - **A list goes straight into the card,** so that its lines run the full width.
+- **`footer`** is one `ghost` button under a hairline, for adding to what the card holds, such as "Add deliverable". Leave it out when there is nothing to add.
 - Never put a card in a card.
 - Its shadow is `shadow-raised`, never `shadow-overlay`.
 
@@ -298,6 +299,7 @@ Says why the server refused something, beside what John was doing, such as a sav
 - **`children`** is the server's own sentence, as it came. When no answer came, it is the screen's own, and says what may have happened.
 - **It is the last thing in the body of a dialog,** under the fields. It goes when John saves again.
 - **Where no dialog is open any more,** as after a refused drop, it goes under the `PageHeader`, above the content. It stays until the next write.
+- **For a change in a row that was taken back,** it goes in that list's card, in a `CardBody` between the heading and the list. It first names what failed, and then gives the server's sentence: "Call the dentist couldn't be checked off. That day is frozen." It stays until the next write, with one for each that failed.
 - **What is wrong with one field** is that field's `error` instead.
 - **It looks like a field's error,** words with an icon in `destructive`, and a screen reader announces it when it shows.
 - It is never a toast, since a toast goes by itself.
