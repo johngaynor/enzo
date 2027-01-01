@@ -849,11 +849,29 @@ describe("editing a session", () => {
     await waitFor(() => expect(toasts()).toEqual(row.says));
   });
 
-  it("sends nothing when a time was changed and put back", async () => {
-    const { user, patches } = await openEditSession([clocked], title);
+  it.each<{ name: string; before: WorkSession; title: string; change: Filled; back: Filled }>([
+    {
+      name: "a time",
+      before: clocked,
+      title,
+      change: { endTime: "11:27" },
+      back: { endTime: "11:37" },
+    },
+    {
+      // The two days are the same in between, and the end day must not go along from there.
+      name: "the start day of one that ended the day after",
+      before: session(1, at(22, 10, 50, 13), at(1, 30, 20)),
+      title: "Wed 13 Jan, 22:10 to 01:30",
+      change: { startDay: "Thu 14 Jan" },
+      back: { startDay: "Wed 13 Jan" },
+    },
+  ])("sends nothing when $name was changed and put back", async (row) => {
+    const { user, patches } = await openEditSession([row.before], row.title);
+    const first = shown();
 
-    await fill(user, { endTime: "11:27" });
-    await fill(user, { endTime: "11:37" });
+    await fill(user, row.change);
+    await fill(user, row.back);
+    expect(shown()).toEqual(first);
     await user.click(named("Save session"));
 
     await waitFor(() => expect(editDialog()).toBeNull());

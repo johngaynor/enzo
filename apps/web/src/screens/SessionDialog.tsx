@@ -169,8 +169,13 @@ export function SessionDialog({
         today={today}
         value={startDay}
         // Most sessions end on the day they start, so the end goes along until it differs.
+        // A saved end on another day stays, also while the start day is picked to be the same.
         onValueChange={(next) =>
-          change(endDay === startDay ? { startDay: next, endDay: next } : { startDay: next })
+          change(
+            first.endDay === first.startDay && endDay === startDay
+              ? { startDay: next, endDay: next }
+              : { startDay: next },
+          )
         }
         disabled={pending}
       />
