@@ -69,6 +69,13 @@ async function readMonths(app: FastifyInstance) {
   return response.json();
 }
 
+/** The first day of each quarter that GET /api/snapshots/quarterly answers. */
+async function readQuarters(app: FastifyInstance) {
+  const response = await app.inject({ method: "GET", url: "/api/snapshots/quarterly" });
+  expect(response.statusCode).toBe(200);
+  return response.json();
+}
+
 /** A saved snapshot with made-up content, which the lists don't read. */
 function savedRow(periodStart: string, kind: "daily" | "weekly" | "monthly" | "quarterly") {
   return { kind, periodStart, frozenAt: NOON.toISOString(), content: {} };
@@ -826,6 +833,50 @@ describe("GET /api/snapshots/monthly/:day", () => {
       error: "There is no snapshot of that month.",
       code: "not_found",
     });
+    await app.close();
+  });
+});
+
+describe("GET /api/snapshots/quarterly", () => {
+  it("lists the first day of every quarter that has a quarterly snapshot, newest first, and no other kind", async () => {
+    const { app, db } = await buildTestApp({ now: () => new Date(2027, 0, 1, 12, 0) });
+    db.insert(snapshots)
+      .values([
+        savedRow("2026-07-01", "quarterly"),
+        savedRow("2026-10-01", "quarterly"),
+        savedRow("2026-04-01", "quarterly"),
+        // In a frozen quarter, so that only their kind keeps them out.
+        savedRow("2026-12-31", "daily"),
+        savedRow("2026-12-21", "weekly"),
+        savedRow("2026-12-01", "monthly"),
+      ])
+      .run();
+
+    expect(await readQuarters(app)).toEqual({
+      quarters: ["2026-10-01", "2026-07-01", "2026-04-01"],
+    });
+    await app.close();
+  });
+
+  it("gives an empty list when no quarter has one", async () => {
+    const { app } = await buildTestApp({ now: () => NINE });
+
+    expect(await readQuarters(app)).toEqual({ quarters: [] });
+    await app.close();
+  });
+
+  it("leaves out a quarter that is open or to come, though it was saved", async () => {
+    const { app, db } = await buildTestApp({ now: () => new Date(2027, 3, 1, 11, 59, 59) });
+    db.insert(snapshots)
+      .values([
+        savedRow("2026-10-01", "quarterly"),
+        savedRow("2027-01-01", "quarterly"),
+        savedRow("2027-04-01", "quarterly"),
+        savedRow("2027-07-01", "quarterly"),
+      ])
+      .run();
+
+    expect(await readQuarters(app)).toEqual({ quarters: ["2026-10-01"] });
     await app.close();
   });
 });
@@ -1728,6 +1779,18 @@ describe("a frozen quarter", () => {
         content: live.content,
       }),
     ]);
+    await app.close();
+  });
+
+  it("is in the list of quarters from noon on the next one's first day, though no job ran", async () => {
+    const { app, setClock } = await appWithLastQuarter();
+    expect(await readQuarters(app)).toEqual({ quarters: [] });
+
+    setClock(FREEZES_AT);
+    expect(await readQuarters(app)).toEqual({ quarters: [FIRST_DAY] });
+
+    setClock(new Date(2027, 6, 1, 12, 0));
+    expect(await readQuarters(app)).toEqual({ quarters: ["2027-04-01", FIRST_DAY] });
     await app.close();
   });
 
