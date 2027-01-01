@@ -10,6 +10,7 @@ export { DatePicker, type DatePickerProps } from "./components/date-picker/DateP
 export { DayBars, type DayBarsDay, type DayBarsProps } from "./components/day-bars/DayBars.tsx";
 export { Dialog, type DialogProps } from "./components/dialog/Dialog.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
+export { Figure, type FigureProps } from "./components/figure/Figure.tsx";
 export {
   FullPageMessage,
   type FullPageMessageProps,
