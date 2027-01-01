@@ -11,6 +11,7 @@ import { closeDatabase, type Db } from "./db/open.ts";
 import { badUrlError, notFoundError, setErrorHandling } from "./errorHandler.ts";
 import { addHostCheck, LOCAL_HOSTS } from "./hostCheck.ts";
 import { backupRoutes } from "./routes/backups.ts";
+import { dayRoutes } from "./routes/days.ts";
 import { deliverableRoutes } from "./routes/deliverables.ts";
 import { exportRoutes } from "./routes/export.ts";
 import { goalRoutes } from "./routes/goals.ts";
@@ -70,6 +71,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(goalRoutes, { prefix: "/api/goals", db, now });
   await app.register(deliverableRoutes, { prefix: "/api/deliverables", db, now });
   await app.register(taskRoutes, { prefix: "/api/tasks", db, now });
+  await app.register(dayRoutes, { prefix: "/api/days", db, now });
   await app.register(settingRoutes, { prefix: "/api/settings", db });
   await app.register(backupRoutes, { prefix: "/api/backups", backupDir });
 
