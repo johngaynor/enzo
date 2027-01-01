@@ -1,7 +1,13 @@
-import type { Day, Deliverable, NewDeliverable } from "@enzo/shared";
+import type {
+  Day,
+  Deliverable,
+  DeliverableDateChange,
+  EditDeliverable,
+  NewDeliverable,
+} from "@enzo/shared";
 import { asc, eq } from "drizzle-orm";
 import type { Queryable } from "./open.ts";
-import { deliverables, goals } from "./schema.ts";
+import { deliverableDateChanges, deliverables, goals } from "./schema.ts";
 
 /** A deliverable's row, with the target date of its goal. */
 export type DeliverableAndTarget = { deliverable: Deliverable; goalTargetDate: Day };
@@ -14,6 +20,40 @@ export function addDeliverable(db: Queryable, deliverable: NewDeliverable): Deli
     .values({ title, goalId, startDate, dueDate, notes })
     .returning()
     .get();
+}
+
+/** Saves the fields that an edit has and leaves the others as they are. */
+export function updateDeliverable(db: Queryable, id: number, edit: EditDeliverable): void {
+  const { title, goalId, startDate, dueDate, notes } = edit;
+  const fields = { title, goalId, startDate, dueDate, notes };
+  // Drizzle leaves out a field that is undefined, and throws when none is left.
+  if (Object.values(fields).every((value) => value === undefined)) {
+    return;
+  }
+  db.update(deliverables).set(fields).where(eq(deliverables.id, id)).run();
+}
+
+/** Saves one change of a deliverable's due date. */
+export function addDeliverableDateChange(
+  db: Queryable,
+  deliverableId: number,
+  change: Pick<DeliverableDateChange, "oldDate" | "newDate" | "changedAt">,
+): void {
+  const { oldDate, newDate, changedAt } = change;
+  db.insert(deliverableDateChanges).values({ deliverableId, oldDate, newDate, changedAt }).run();
+}
+
+/** Every change of a deliverable's due date, oldest first. */
+export function listDeliverableDateChanges(
+  db: Queryable,
+  deliverableId: number,
+): DeliverableDateChange[] {
+  return db
+    .select()
+    .from(deliverableDateChanges)
+    .where(eq(deliverableDateChanges.deliverableId, deliverableId))
+    .orderBy(asc(deliverableDateChanges.changedAt), asc(deliverableDateChanges.id))
+    .all();
 }
 
 /** Saves the day a deliverable was finished, or `null` for one that isn't. */

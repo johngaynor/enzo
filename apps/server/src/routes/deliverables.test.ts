@@ -1,7 +1,7 @@
 import { ApiErrorSchema } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
-import { deliverables, goals } from "../db/schema.ts";
-import { buildTestApp } from "../testApp.ts";
+import { deliverableDateChanges, deliverables, goals } from "../db/schema.ts";
+import { buildTestApp, TEST_NOW } from "../testApp.ts";
 
 // The test app's clock stands still on March 10, 2027.
 const GOAL = { title: "Run a marathon", targetDate: "2027-10-17" };
@@ -38,6 +38,7 @@ describe("POST /api/deliverables, then GET /api/deliverables/:id", () => {
       notes,
       state: "in_progress",
       dueAfterGoalTarget: false,
+      dateChanges: [],
     });
     expect(read.statusCode).toBe(200);
     expect(read.json()).toEqual(created.json());
@@ -54,6 +55,167 @@ describe("POST /api/deliverables, then GET /api/deliverables/:id", () => {
 
     expect(second.statusCode).toBe(200);
     expect(second.json()).toEqual(expect.objectContaining({ id: 2, title: "Run 30 km" }));
+    await app.close();
+  });
+});
+
+describe("PATCH /api/deliverables/:id", () => {
+  const CHANGE = {
+    id: 1,
+    deliverableId: 1,
+    oldDate: "2027-04-30",
+    newDate: "2027-05-07",
+    changedAt: TEST_NOW.toISOString(),
+  };
+
+  it.each([
+    ["a title", { title: "Finish a 5 km race" }, {}],
+    ["notes", { notes: "The one in the park" }, {}],
+    ["null, which empties the notes", { notes: null }, {}],
+    ["a start date", { startDate: "2027-03-05" }, {}],
+    ["a due date", { dueDate: "2027-05-07" }, { dateChanges: [CHANGE] }],
+    ["the due date it already has", { dueDate: "2027-04-30" }, {}],
+    [
+      "both dates, past the old due date",
+      { startDate: "2027-05-01", dueDate: "2027-05-07" },
+      { state: "upcoming", dateChanges: [CHANGE] },
+    ],
+    ["a goal", { goalId: 2 }, {}],
+    ["nothing", {}, {}],
+  ])("changes only what is sent: %s", async (_what, payload, workedOut) => {
+    const { app, db } = await buildTestApp();
+    db.insert(goals).values([GOAL, GOAL]).run();
+    db.insert(deliverables)
+      .values([{ ...RACE, notes: "The one by the river" }, RACE])
+      .run();
+    const [before, other] = db.select().from(deliverables).all();
+    const edited = await app.inject({ method: "PATCH", url: "/api/deliverables/1", payload });
+    const read = await app.inject({ method: "GET", url: "/api/deliverables/1" });
+
+    expect(edited.statusCode).toBe(200);
+    expect(edited.json()).toEqual({
+      ...before,
+      ...payload,
+      state: "in_progress",
+      dueAfterGoalTarget: false,
+      dateChanges: [],
+      ...workedOut,
+    });
+    expect(read.json()).toEqual(edited.json());
+    expect(db.select().from(deliverables).all()).toEqual([{ ...before, ...payload }, other]);
+    await app.close();
+  });
+
+  it("adds one entry for each change of the due date", async () => {
+    let now = new Date("2027-03-10T09:00:00.000Z");
+    const { app, db } = await buildTestApp({ now: () => now });
+    db.insert(goals).values(GOAL).run();
+    db.insert(deliverables).values(RACE).run();
+    const patch = (dueDate: string) =>
+      app.inject({ method: "PATCH", url: "/api/deliverables/1", payload: { dueDate } });
+    await patch("2027-05-07");
+    now = new Date("2027-04-02T18:30:00.000Z");
+    const edited = await patch("2027-04-30");
+
+    expect(edited.json().dateChanges).toEqual([
+      { ...CHANGE, changedAt: "2027-03-10T09:00:00.000Z" },
+      {
+        id: 2,
+        deliverableId: 1,
+        oldDate: "2027-05-07",
+        newDate: "2027-04-30",
+        changedAt: "2027-04-02T18:30:00.000Z",
+      },
+    ]);
+    await app.close();
+  });
+
+  const NOT_VALID = "Some of what was sent isn't valid.";
+  const DUE_TOO_EARLY = "The due date can't be before the start date";
+  const title = "Finish a 5 km race";
+
+  it.each([
+    [
+      "only a due date, before the start date",
+      1,
+      { title, dueDate: "2027-02-28" },
+      409,
+      "due_before_start",
+      DUE_TOO_EARLY,
+    ],
+    [
+      "only a start date, after the due date",
+      1,
+      { title, startDate: "2027-05-01" },
+      409,
+      "due_before_start",
+      DUE_TOO_EARLY,
+    ],
+    [
+      "both dates in the wrong order",
+      1,
+      { title, startDate: "2027-05-07", dueDate: "2027-05-01" },
+      400,
+      "invalid_input",
+      NOT_VALID,
+    ],
+    ["a blank title", 1, { title: "   ", dueDate: "2027-05-07" }, 400, "invalid_input", NOT_VALID],
+    ["a day that isn't real", 1, { title, dueDate: "2027-02-31" }, 400, "invalid_input", NOT_VALID],
+    ["a goal emptied", 1, { title, goalId: null }, 400, "invalid_input", NOT_VALID],
+    ["id 0", 0, { title }, 400, "invalid_input", NOT_VALID],
+    [
+      "a deliverable that doesn't exist",
+      2,
+      { title, dueDate: "2027-05-07" },
+      404,
+      "not_found",
+      "There is no deliverable with that number.",
+    ],
+    [
+      "a goal that doesn't exist",
+      1,
+      { title, dueDate: "2027-05-07", goalId: 2 },
+      404,
+      "not_found",
+      "There is no goal with that number.",
+    ],
+  ])("refuses %s and saves nothing", async (_what, id, payload, status, code, error) => {
+    const { app, db } = await buildTestApp();
+    db.insert(goals).values(GOAL).run();
+    db.insert(deliverables).values(RACE).run();
+    const rows = () => [db.select().from(goals).all(), db.select().from(deliverables).all()];
+    const before = rows();
+    const response = await app.inject({ method: "PATCH", url: `/api/deliverables/${id}`, payload });
+
+    expect(response.statusCode).toBe(status);
+    expect(ApiErrorSchema.parse(response.json())).toEqual(expect.objectContaining({ code, error }));
+    expect(rows()).toEqual(before);
+    expect(db.select().from(deliverableDateChanges).all()).toEqual([]);
+    await app.close();
+  });
+});
+
+describe("a deliverable's date changes", () => {
+  it("are given oldest first with the deliverable read alone, and not in a list", async () => {
+    const { app, db } = await buildTestApp();
+    db.insert(goals).values(GOAL).run();
+    db.insert(deliverables).values([RACE, RACE]).run();
+    const dates = { oldDate: "2027-04-23", newDate: "2027-04-30" };
+    const later = { ...dates, id: 1, deliverableId: 1, changedAt: "2027-03-05T09:00:00.000Z" };
+    const earlier = { ...dates, id: 2, deliverableId: 1, changedAt: "2027-03-01T09:00:00.000Z" };
+    const another = { ...dates, id: 3, deliverableId: 2, changedAt: "2027-03-03T09:00:00.000Z" };
+    db.insert(deliverableDateChanges).values([later, earlier, another]).run();
+    const read = await app.inject({ method: "GET", url: "/api/deliverables/1" });
+    const list = await app.inject({ method: "GET", url: "/api/deliverables" });
+    const goal = await app.inject({ method: "GET", url: "/api/goals/1" });
+
+    expect(read.json().dateChanges).toEqual([earlier, later]);
+    for (const listed of [list.json(), goal.json().deliverables]) {
+      expect(listed).toHaveLength(2);
+      for (const deliverable of listed) {
+        expect(deliverable).not.toHaveProperty("dateChanges");
+      }
+    }
     await app.close();
   });
 });
@@ -204,6 +366,61 @@ describe("finishing, reopening and adding, and what they do to the goal", () => 
     );
     expect(added.statusCode).toBe(201);
     expect(after.json()).toEqual(expect.objectContaining({ achievedOn: null, status: open }));
+    await app.close();
+  });
+});
+
+describe.each([
+  ["goals that aren't dropped", null],
+  ["dropped goals", "2027-03-08T09:00:00.000Z"],
+])("moving a deliverable between %s", (_which, droppedAt) => {
+  const TODAY = "2027-03-10";
+  const DONE = "2027-03-02";
+
+  // Each pair is the goal it leaves, then the goal it goes to.
+  it.each([
+    {
+      what: "an unfinished one, from finished ones to an achieved goal",
+      finishedOn: null,
+      others: [[DONE], [DONE]],
+      before: [null, "2027-03-05"],
+      after: [TODAY, null],
+    },
+    {
+      what: "a finished one, from an achieved goal with another to an achieved goal",
+      finishedOn: DONE,
+      others: [[DONE], [DONE]],
+      before: ["2027-03-04", "2027-03-05"],
+      after: ["2027-03-04", "2027-03-05"],
+    },
+    {
+      what: "the only one, finished, to a goal with none",
+      finishedOn: DONE,
+      others: [[], []],
+      before: ["2027-03-04", null],
+      after: [null, TODAY],
+    },
+  ])("updates whether both are achieved: $what", async ({ finishedOn, others, before, after }) => {
+    const { app, db } = await buildTestApp();
+    db.insert(goals)
+      .values(before.map((achievedOn) => ({ ...GOAL, droppedAt, achievedOn })))
+      .run();
+    const rest = others.flatMap((days, index) =>
+      days.map((day) => ({ ...RACE, goalId: index + 1, finishedOn: day })),
+    );
+    db.insert(deliverables)
+      .values([{ ...RACE, finishedOn }, ...rest])
+      .run();
+    const payload = { goalId: 2 };
+    const moved = await app.inject({ method: "PATCH", url: "/api/deliverables/1", payload });
+
+    expect(moved.statusCode).toBe(200);
+    for (const [index, achievedOn] of after.entries()) {
+      const goal = await app.inject({ method: "GET", url: `/api/goals/${index + 1}` });
+      const open = achievedOn === null ? "active" : "achieved";
+      const status = droppedAt === null ? open : "dropped";
+      expect(goal.json()).toEqual(expect.objectContaining({ achievedOn, droppedAt, status }));
+    }
     await app.close();
   });
 });
