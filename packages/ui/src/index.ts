@@ -17,6 +17,11 @@ export {
   Confirmation,
   type ConfirmationProps,
 } from "./components/confirmation/Confirmation.tsx";
+export {
+  CountList,
+  type CountListCount,
+  type CountListProps,
+} from "./components/count-list/CountList.tsx";
 export { DatePicker, type DatePickerProps } from "./components/date-picker/DatePicker.tsx";
 export { DayBars, type DayBarsDay, type DayBarsProps } from "./components/day-bars/DayBars.tsx";
 export { Dialog, type DialogProps } from "./components/dialog/Dialog.tsx";
