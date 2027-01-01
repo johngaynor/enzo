@@ -9,28 +9,18 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from "./routes/__root.tsx";
-import { Route as YesterdayRouteImport } from "./routes/yesterday.tsx";
-import { Route as TimelineRouteImport } from "./routes/timeline.tsx";
-import { Route as SnapshotsRouteImport } from "./routes/snapshots.tsx";
-import { Route as SettingsRouteImport } from "./routes/settings.tsx";
 import { Route as IndexRouteImport } from "./routes/index.tsx";
+import { Route as SettingsRouteImport } from "./routes/settings.tsx";
+import { Route as SnapshotsRouteImport } from "./routes/snapshots.tsx";
+import { Route as TimelineRouteImport } from "./routes/timeline.tsx";
+import { Route as YesterdayRouteImport } from "./routes/yesterday.tsx";
+import { Route as DeliverablesDeliverableIdRouteImport } from "./routes/deliverables.$deliverableId.tsx";
 import { Route as GoalsIndexRouteImport } from "./routes/goals/index.tsx";
 import { Route as GoalsGoalIdRouteImport } from "./routes/goals/$goalId.tsx";
-import { Route as DeliverablesDeliverableIdRouteImport } from "./routes/deliverables.$deliverableId.tsx";
 
-const YesterdayRoute = YesterdayRouteImport.update({
-  id: "/yesterday",
-  path: "/yesterday",
-  getParentRoute: () => rootRouteImport,
-} as any);
-const TimelineRoute = TimelineRouteImport.update({
-  id: "/timeline",
-  path: "/timeline",
-  getParentRoute: () => rootRouteImport,
-} as any);
-const SnapshotsRoute = SnapshotsRouteImport.update({
-  id: "/snapshots",
-  path: "/snapshots",
+const IndexRoute = IndexRouteImport.update({
+  id: "/",
+  path: "/",
   getParentRoute: () => rootRouteImport,
 } as any);
 const SettingsRoute = SettingsRouteImport.update({
@@ -38,11 +28,27 @@ const SettingsRoute = SettingsRouteImport.update({
   path: "/settings",
   getParentRoute: () => rootRouteImport,
 } as any);
-const IndexRoute = IndexRouteImport.update({
-  id: "/",
-  path: "/",
+const SnapshotsRoute = SnapshotsRouteImport.update({
+  id: "/snapshots",
+  path: "/snapshots",
   getParentRoute: () => rootRouteImport,
 } as any);
+const TimelineRoute = TimelineRouteImport.update({
+  id: "/timeline",
+  path: "/timeline",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const YesterdayRoute = YesterdayRouteImport.update({
+  id: "/yesterday",
+  path: "/yesterday",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const DeliverablesDeliverableIdRoute =
+  DeliverablesDeliverableIdRouteImport.update({
+    id: "/deliverables/$deliverableId",
+    path: "/deliverables/$deliverableId",
+    getParentRoute: () => rootRouteImport,
+  } as any);
 const GoalsIndexRoute = GoalsIndexRouteImport.update({
   id: "/goals/",
   path: "/goals/",
@@ -53,12 +59,6 @@ const GoalsGoalIdRoute = GoalsGoalIdRouteImport.update({
   path: "/goals/$goalId",
   getParentRoute: () => rootRouteImport,
 } as any);
-const DeliverablesDeliverableIdRoute =
-  DeliverablesDeliverableIdRouteImport.update({
-    id: "/deliverables/$deliverableId",
-    path: "/deliverables/$deliverableId",
-    getParentRoute: () => rootRouteImport,
-  } as any);
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
@@ -137,25 +137,11 @@ export interface RootRouteChildren {
 
 declare module "@tanstack/react-router" {
   interface FileRoutesByPath {
-    "/yesterday": {
-      id: "/yesterday";
-      path: "/yesterday";
-      fullPath: "/yesterday";
-      preLoaderRoute: typeof YesterdayRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/timeline": {
-      id: "/timeline";
-      path: "/timeline";
-      fullPath: "/timeline";
-      preLoaderRoute: typeof TimelineRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/snapshots": {
-      id: "/snapshots";
-      path: "/snapshots";
-      fullPath: "/snapshots";
-      preLoaderRoute: typeof SnapshotsRouteImport;
+    "/": {
+      id: "/";
+      path: "/";
+      fullPath: "/";
+      preLoaderRoute: typeof IndexRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/settings": {
@@ -165,11 +151,32 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsRouteImport;
       parentRoute: typeof rootRouteImport;
     };
-    "/": {
-      id: "/";
-      path: "/";
-      fullPath: "/";
-      preLoaderRoute: typeof IndexRouteImport;
+    "/snapshots": {
+      id: "/snapshots";
+      path: "/snapshots";
+      fullPath: "/snapshots";
+      preLoaderRoute: typeof SnapshotsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/timeline": {
+      id: "/timeline";
+      path: "/timeline";
+      fullPath: "/timeline";
+      preLoaderRoute: typeof TimelineRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/yesterday": {
+      id: "/yesterday";
+      path: "/yesterday";
+      fullPath: "/yesterday";
+      preLoaderRoute: typeof YesterdayRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/deliverables/$deliverableId": {
+      id: "/deliverables/$deliverableId";
+      path: "/deliverables/$deliverableId";
+      fullPath: "/deliverables/$deliverableId";
+      preLoaderRoute: typeof DeliverablesDeliverableIdRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/goals/": {
@@ -184,13 +191,6 @@ declare module "@tanstack/react-router" {
       path: "/goals/$goalId";
       fullPath: "/goals/$goalId";
       preLoaderRoute: typeof GoalsGoalIdRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/deliverables/$deliverableId": {
-      id: "/deliverables/$deliverableId";
-      path: "/deliverables/$deliverableId";
-      fullPath: "/deliverables/$deliverableId";
-      preLoaderRoute: typeof DeliverablesDeliverableIdRouteImport;
       parentRoute: typeof rootRouteImport;
     };
   }
