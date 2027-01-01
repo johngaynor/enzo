@@ -18,7 +18,7 @@ import {
   type TaskMove,
   type WeeklySnapshotContent,
 } from "@enzo/shared";
-import { dueDateAtStartOf } from "./deliverables.ts";
+import { dueDateAtStartOf, dueDateMovedIn } from "./deliverables.ts";
 import { NotFoundError } from "./errors.ts";
 import { goalAtEndOf, progressAtEndOf } from "./goals.ts";
 import { isNewer } from "./tasks.ts";
@@ -293,7 +293,8 @@ export function quarterlyContent(
 /**
  * What the monthly snapshot of a month shows, from every deliverable with all of its
  * due date changes, oldest first. Each is judged as the month's last day ended, so that
- * finishing it or changing its due date later leaves the month as it was.
+ * finishing it or changing its due date later leaves the month as it was. The due dates
+ * moved keep the order that the deliverables are given in.
  */
 export function monthlyContent(
   found: {
@@ -316,11 +317,17 @@ export function monthlyContent(
     })
     .filter(({ dueDate }) => dueDate >= month.firstDay && dueDate <= month.lastDay)
     .sort((a, b) => (a.dueDate === b.dueDate ? a.id - b.id : a.dueDate < b.dueDate ? -1 : 1));
+  const dueDatesMoved = found.flatMap(({ deliverable, dateChanges }) => {
+    const { id, title } = deliverable;
+    const moved = dueDateMovedIn(deliverable, dateChanges, month);
+    return moved ? { id, title, ...moved } : [];
+  });
   return {
     counts: {
       due: deliverablesDue.length,
       delivered: deliverablesDue.filter(({ finishedOn }) => finishedOn !== null).length,
     },
     deliverablesDue,
+    dueDatesMoved,
   };
 }
