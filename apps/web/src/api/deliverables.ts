@@ -26,6 +26,13 @@ export const deliverableQueries = {
       queryFn: ({ signal }) =>
         getJson("/api/deliverables", z.array(DeliverableWithStateSchema), signal),
     }),
+  /** One deliverable, with the changes to its due date. Its tasks are read with `taskQueries.deliverable`. */
+  detail: (deliverableId: number) =>
+    queryOptions({
+      queryKey: [...deliverableQueries.all(), "detail", deliverableId],
+      queryFn: ({ signal }) =>
+        getJson(`/api/deliverables/${deliverableId}`, DeliverableDetailSchema, signal),
+    }),
 };
 
 /**

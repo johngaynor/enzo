@@ -45,6 +45,17 @@ export const taskQueries = {
       queryFn: ({ signal }) =>
         getJson("/api/tasks?unplanned=true", z.array(TaskWithHistorySchema), signal),
     }),
+  /** Every task of one deliverable, done ones too, by day, and then those with none. */
+  deliverable: (deliverableId: number) =>
+    queryOptions({
+      queryKey: [...taskQueries.all(), "deliverable", deliverableId],
+      queryFn: ({ signal }) =>
+        getJson(
+          `/api/tasks?deliverableId=${deliverableId}`,
+          z.array(TaskWithHistorySchema),
+          signal,
+        ),
+    }),
 };
 
 /**

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { titleLink } from "../../lib/titleLink.ts";
+import { linkTarget } from "../../lib/titleLink.ts";
 import { DetailList } from "./DetailList.tsx";
 
 describe("DetailList", () => {
@@ -30,9 +30,16 @@ describe("DetailList", () => {
     );
   });
 
-  it("gives a link the look of a link in a title", () => {
+  it("underlines a link at all times, with the focus ring and touch height of every link", () => {
     // React escapes the & of the class names.
     const value = html.match(/<dd class="([^"]*)"/)?.[1]?.replaceAll("&amp;", "&");
-    expect(value?.split(" ")).toEqual(expect.arrayContaining(titleLink.split(" ")));
+    expect(value?.split(" ")).toEqual(
+      expect.arrayContaining([
+        ...linkTarget.split(" "),
+        "[&_a]:underline",
+        "[&_a]:decoration-input",
+        "[&_a]:underline-offset-3",
+      ]),
+    );
   });
 });
