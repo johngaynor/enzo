@@ -264,7 +264,7 @@ describe("GET /api/snapshots/weekly/:day", () => {
         isFrozen: false,
         freezesAt: new Date(2027, 2, 15, 12, 0).toISOString(),
         content: {
-          counts: { planned: 5, done: 2 },
+          counts: { planned: 5, done: 2, deliverablesFinished: 0 },
           days: [
             { day: "2027-03-08", planned: 0, done: 0 },
             { day: "2027-03-09", planned: 1, done: 1 },
@@ -274,9 +274,56 @@ describe("GET /api/snapshots/weekly/:day", () => {
             { day: LATER, planned: 0, done: 0 },
             { day: "2027-03-14", planned: 0, done: 0 },
           ],
+          deliverablesFinished: [],
+          deliverablesMovedForward: [],
         },
       });
     }
+    await app.close();
+  });
+
+  it("keeps the deliverables of a frozen day that are deleted since, and names others as they are now", async () => {
+    const { app, db } = await buildTestApp({ now: () => NOON });
+    db.insert(goals).values({ id: 1, title: "Run a marathon", targetDate: "2027-09-01" }).run();
+    const deliverable = { goalId: 1, startDate: "2027-03-08", dueDate: "2027-03-20" };
+    db.insert(deliverables)
+      .values([
+        { ...deliverable, id: 1, title: "A 10 km run", finishedOn: YESTERDAY },
+        { ...deliverable, id: 2, title: "New shoes" },
+        { ...deliverable, id: 3, title: "A half marathon" },
+      ])
+      .run();
+    const done = { title, day: YESTERDAY, doneOn: YESTERDAY };
+    db.insert(tasks)
+      .values([
+        { ...done, position: 0, deliverableId: 2 },
+        { ...done, position: 1, deliverableId: 3 },
+      ])
+      .run();
+    // The first read saves Wednesday, which is frozen from noon.
+    await readWeekly(app, TODAY);
+
+    for (const id of [1, 2]) {
+      const deleted = await app.inject({ method: "DELETE", url: `/api/deliverables/${id}` });
+      expect(deleted.statusCode).toBe(204);
+    }
+    const renamed = await app.inject({
+      method: "PATCH",
+      url: "/api/deliverables/3",
+      payload: { title: "A fast half marathon" },
+    });
+    expect(renamed.statusCode).toBe(200);
+
+    const { content } = await readWeekly(app, TODAY);
+    expect(content.counts.deliverablesFinished).toBe(1);
+    expect(content.deliverablesFinished).toEqual([
+      { id: 1, title: "A 10 km run", finishedOn: YESTERDAY },
+    ]);
+    expect(content.deliverablesMovedForward).toEqual([
+      { id: 2, title: "New shoes", tasksDone: 1 },
+      { id: 3, title: "A fast half marathon", tasksDone: 1 },
+      { id: 1, title: "A 10 km run", tasksDone: 0 },
+    ]);
     await app.close();
   });
 
