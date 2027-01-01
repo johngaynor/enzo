@@ -43,7 +43,7 @@ export function Card({ title, caption, status, className, children, ...props }: 
           className="flex flex-wrap items-center justify-between gap-3 px-3 py-3 md:px-4"
         >
           {isGiven(title) ? (
-            <h2 className={`text-lg font-semibold ${titleLink}`}>{title}</h2>
+            <h2 className={`text-lg font-semibold wrap-anywhere ${titleLink}`}>{title}</h2>
           ) : null}
           {isGiven(status) ? (
             <div className="flex flex-wrap items-center gap-2 only:ml-auto">

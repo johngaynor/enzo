@@ -63,6 +63,11 @@ describe("Card", () => {
     expect(html).toContain("<i>On pace</i>");
   });
 
+  it("breaks a word in its title that is wider than the card", () => {
+    const html = renderToStaticMarkup(<Card title="Read example.com/a-long-list-of-books" />);
+    expect(html.match(/<h2 class="([^"]*)"/)?.[1]?.split(" ")).toContain("wrap-anywhere");
+  });
+
   it("gives a link in its title the title link's look", () => {
     const html = renderToStaticMarkup(<Card title={<a href="#goal">Run a half marathon</a>} />);
     const title = html.match(/<h2 class="([^"]*)"/)?.[1] ?? "";
