@@ -1,11 +1,4 @@
-import {
-  type Day,
-  type DeliverableState,
-  type DeliverableWithState,
-  dayOf,
-  type GoalPace,
-  type GoalWithStatus,
-} from "@enzo/shared";
+import { type Day, type DeliverableWithState, dayOf, type GoalWithStatus } from "@enzo/shared";
 import {
   Ban,
   Button,
@@ -51,20 +44,9 @@ import { UnreachableError } from "../api/http.ts";
 import { dayRange, quarterOf, shortDay } from "../days.ts";
 import { DeliverableDialog } from "./DeliverableDialog.tsx";
 import { GoalDialog } from "./GoalDialog.tsx";
+import { paces, states } from "./statuses.ts";
 
 const route = getRouteApi("/goals/");
-
-const paces = { on_pace: "on-pace", off_pace: "off-pace" } as const satisfies Record<
-  GoalPace,
-  string
->;
-
-const states = {
-  upcoming: "upcoming",
-  in_progress: "in-progress",
-  overdue: "overdue",
-  finished: "finished",
-} as const satisfies Record<DeliverableState, string>;
 
 /** The goals that are over, in the order their groups show. */
 const groups = [
