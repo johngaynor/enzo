@@ -40,12 +40,6 @@ export const GoalWithStatusSchema = GoalSchema.extend({
 });
 export type GoalWithStatus = z.infer<typeof GoalWithStatusSchema>;
 
-/** A goal as the API gives it alone, with its deliverables by start date and then id. */
-export const GoalDetailSchema = GoalWithStatusSchema.extend({
-  deliverables: z.array(DeliverableWithStateSchema),
-});
-export type GoalDetail = z.infer<typeof GoalDetailSchema>;
-
 /** One time that a goal's target date was changed. */
 export const GoalDateChangeSchema = z.object({
   id: IdSchema,
@@ -55,6 +49,16 @@ export const GoalDateChangeSchema = z.object({
   changedAt: MomentSchema,
 });
 export type GoalDateChange = z.infer<typeof GoalDateChangeSchema>;
+
+/**
+ * A goal as the API gives it alone, with its deliverables by start date and then
+ * id, and each time its target date was changed, oldest first.
+ */
+export const GoalDetailSchema = GoalWithStatusSchema.extend({
+  deliverables: z.array(DeliverableWithStateSchema),
+  dateChanges: z.array(GoalDateChangeSchema),
+});
+export type GoalDetail = z.infer<typeof GoalDetailSchema>;
 
 /** What is sent to create a goal. */
 export const NewGoalSchema = z.object({

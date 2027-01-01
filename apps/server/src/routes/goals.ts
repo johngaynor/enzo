@@ -1,5 +1,6 @@
 import {
   type DeliverableWithState,
+  EditGoalSchema,
   type Goal,
   type GoalDetail,
   GoalDetailSchema,
@@ -12,11 +13,26 @@ import {
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { listDeliverables } from "../db/deliverables.ts";
-import { addGoal, deleteGoal, findGoal, listGoals, saveGoalDroppedAt } from "../db/goals.ts";
+import {
+  addGoal,
+  addGoalDateChange,
+  deleteGoal,
+  findGoal,
+  listGoalDateChanges,
+  listGoals,
+  saveGoalDroppedAt,
+  updateGoal,
+} from "../db/goals.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import { withState } from "../domain/deliverables.ts";
 import { NotFoundError } from "../domain/errors.ts";
-import { goalPace, goalProgress, goalStatus, momentDropped } from "../domain/goals.ts";
+import {
+  goalPace,
+  goalProgress,
+  goalStatus,
+  momentDropped,
+  targetDateChange,
+} from "../domain/goals.ts";
 
 export type GoalRouteOptions = {
   db: Db;
@@ -41,7 +57,8 @@ function goalDetail(db: Queryable, goal: Goal, now: Date): GoalDetail {
   const deliverables = listDeliverables(db, goal.id).map(({ deliverable, goalTargetDate }) =>
     withState(deliverable, goalTargetDate, now),
   );
-  return { ...withStatus(goal, deliverables, now), deliverables };
+  const dateChanges = listGoalDateChanges(db, goal.id);
+  return { ...withStatus(goal, deliverables, now), deliverables, dateChanges };
 }
 
 /** Every goal, from one query for the goals and one for all of their deliverables. */
@@ -78,8 +95,9 @@ function readGoal(db: Queryable, id: number, now: Date): GoalDetail {
 }
 
 /**
- * /api/goals: create a goal, list them, read one, drop it, restore it and
- * delete it. A goal is always given with its status, progress and pace.
+ * /api/goals: create a goal, list them, read one, edit it, drop it, restore it
+ * and delete it. A goal is always given with its status, progress and pace, and
+ * one that is answered alone also has its deliverables and target date changes.
  */
 export const goalRoutes: FastifyPluginAsyncZod<GoalRouteOptions> = async (app, options) => {
   const { db, now } = options;
@@ -111,6 +129,19 @@ export const goalRoutes: FastifyPluginAsyncZod<GoalRouteOptions> = async (app, o
   );
 
   app.get("/:id", { schema: oneGoal }, async (request) => readGoal(db, request.params.id, now()));
+
+  app.patch("/:id", { schema: { ...oneGoal, body: EditGoalSchema } }, async (request) => {
+    const moment = now();
+    return inTransaction(db, (tx) => {
+      const goal = goalOrRefuse(tx, request.params.id);
+      const change = targetDateChange(goal, request.body, moment);
+      updateGoal(tx, goal.id, request.body);
+      if (change) {
+        addGoalDateChange(tx, goal.id, change);
+      }
+      return readGoal(tx, goal.id, moment);
+    });
+  });
 
   app.post("/:id/drop", { schema: oneGoal }, async (request) => {
     const moment = now();
