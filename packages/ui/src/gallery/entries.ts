@@ -12,6 +12,7 @@ import { dateChangeRowGallery } from "../components/date-change-row/DateChangeRo
 import { datePickerGallery } from "../components/date-picker/DatePicker.gallery.tsx";
 import { dayBarsGallery } from "../components/day-bars/DayBars.gallery.tsx";
 import { detailListGallery } from "../components/detail-list/DetailList.gallery.tsx";
+import { dialGallery } from "../components/dial/Dial.gallery.tsx";
 import { dialogGallery } from "../components/dialog/Dialog.gallery.tsx";
 import { emptyStateGallery } from "../components/empty-state/EmptyState.gallery.tsx";
 import { errorMessageGallery } from "../components/error-message/ErrorMessage.gallery.tsx";
@@ -49,6 +50,7 @@ export const entries: GalleryEntry[] = [
   buttonGallery,
   checkboxGallery,
   pageLayoutGallery,
+  dialGallery,
   cardGallery,
   emptyStateGallery,
   loaderGallery,

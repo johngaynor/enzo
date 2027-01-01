@@ -1,24 +1,10 @@
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { block } from "../../lib/cssBlock.ts";
 import { Loader } from "./Loader.tsx";
 
 const css = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
-
-/** What is inside the first block that starts with `opening {` in `text`, other blocks included. */
-function block(text: string, opening: string): string {
-  const start = text.indexOf(`${opening} {`);
-  if (start === -1) return "";
-  const from = text.indexOf("{", start) + 1;
-  let depth = 1;
-  let to = from;
-  while (depth > 0 && to < text.length) {
-    if (text[to] === "{") depth += 1;
-    if (text[to] === "}") depth -= 1;
-    to += 1;
-  }
-  return text.slice(from, to - 1);
-}
 
 describe("Loader", () => {
   it("draws eleven ticks and nothing else, as a wait with a name and no value", () => {
