@@ -6,43 +6,49 @@ import { fileURLToPath } from "node:url";
 import { build } from "vite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-const webFolder = fileURLToPath(new URL("..", import.meta.url));
-const routeTreeFile = join(webFolder, "src", "routeTree.gen.ts");
+const webDir = fileURLToPath(new URL("..", import.meta.url));
+const routeTree = join(webDir, "src", "routeTree.gen.ts");
+const PNG_SIGNATURE = "89504e470d0a1a0a";
 
-/** The folder of this run's build, outside the repo. */
-let built: string;
+let outDir: string;
 let page: string;
 let routeTreeBefore: string;
 
+// One build for every test here, outside the repo.
 beforeAll(async () => {
-  routeTreeBefore = readFileSync(routeTreeFile, "utf8");
-  built = mkdtempSync(join(tmpdir(), "enzo-web-build-"));
+  routeTreeBefore = readFileSync(routeTree, "utf8");
+  outDir = mkdtempSync(join(tmpdir(), "enzo-web-build-"));
   // Vitest sets this to "test", and Vite would then build React for development.
   vi.stubEnv("NODE_ENV", "production");
   try {
     await build({
-      root: webFolder,
-      configFile: join(webFolder, "vite.config.ts"),
-      logLevel: "error",
-      build: { outDir: built, emptyOutDir: true },
+      root: webDir,
+      configFile: join(webDir, "vite.config.ts"),
+      logLevel: "warn",
+      build: { outDir, emptyOutDir: true },
     });
   } finally {
     vi.unstubAllEnvs();
   }
-  page = readFileSync(join(built, "index.html"), "utf8").replace(/<!--[\s\S]*?-->/g, "");
+  page = readFileSync(join(outDir, "index.html"), "utf8").replace(/<!--[\s\S]*?-->/g, "");
 }, 60_000);
 
 afterAll(() => {
-  rmSync(built, { recursive: true, force: true });
+  rmSync(outDir, { recursive: true, force: true });
 });
 
 /** The attributes of every such tag in the built page. */
 function tags(name: "link" | "meta"): Record<string, string>[] {
-  return [...page.matchAll(new RegExp(`<${name}\\s[^>]*>`, "g"))].map(([tag]) =>
+  return [...page.matchAll(new RegExp(`<${name}\\b[^>]*>`, "gi"))].map(([tag]) =>
     Object.fromEntries(
-      [...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]),
+      [...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key = "", value = ""]) => [key, value]),
     ),
   );
+}
+
+/** The attributes of each `<link>` in the built page whose `rel` has the word "icon". */
+function iconLinks(): Record<string, string>[] {
+  return tags("link").filter((link) => link.rel?.split(/\s+/).includes("icon"));
 }
 
 /** Where the page's links of one kind lead. */
@@ -68,17 +74,34 @@ function readManifest(): Manifest {
   if (!href || others.length > 0) {
     throw new Error("The built page must link one manifest");
   }
-  return JSON.parse(readFileSync(join(built, href), "utf8"));
+  return JSON.parse(readFileSync(join(outDir, href), "utf8"));
 }
 
 /** The size of a PNG in the build, as a manifest writes it. */
 function pngSize(address: string): string {
-  const file = readFileSync(join(built, address));
-  expect(file.subarray(0, 8).toString("hex"), address).toBe("89504e470d0a1a0a");
+  const file = readFileSync(join(outDir, address));
+  expect(file.subarray(0, 8).toString("hex"), address).toBe(PNG_SIGNATURE);
+  // A PNG's header holds its width at byte 16 and its height at byte 20.
   return `${file.readUInt32BE(16)}x${file.readUInt32BE(20)}`;
 }
 
 describe("the built app", () => {
+  it("gives the browser tab two icons", () => {
+    expect(iconLinks()).toEqual([
+      { rel: "icon", type: "image/png", sizes: "32x32", href: "/icons/favicon-32.png" },
+      { rel: "icon", type: "image/png", sizes: "16x16", href: "/icons/favicon-16.png" },
+    ]);
+  });
+
+  it.each(["/icons/favicon-32.png", "/icons/favicon-16.png"])(
+    "has %s, a PNG of the size the page gives",
+    (href) => {
+      const link = iconLinks().find((icon) => icon.href === href);
+
+      expect(pngSize(href)).toBe(link?.sizes);
+    },
+  );
+
   it("links a manifest that opens Enzo by itself, in the dark theme's background", () => {
     expect(readManifest()).toMatchObject({
       name: "Enzo",
@@ -144,18 +167,19 @@ describe("the built app", () => {
   });
 
   it("registers no service worker", () => {
-    const scripts = readdirSync(built, { recursive: true, encoding: "utf8" }).filter((file) =>
+    const scripts = readdirSync(outDir, { recursive: true, encoding: "utf8" }).filter((file) =>
       file.endsWith(".js"),
     );
 
     expect(scripts).not.toEqual([]);
     for (const script of scripts) {
-      const code = readFileSync(join(built, script), "utf8");
+      const code = readFileSync(join(outDir, script), "utf8");
       expect(/serviceWorker\??\.register/.test(code), script).toBe(false);
     }
   });
 
+  // The build writes this file when it is out of date. If this fails, commit what it wrote.
   it("leaves the committed route tree as it was", () => {
-    expect(readFileSync(routeTreeFile, "utf8")).toBe(routeTreeBefore);
+    expect(readFileSync(routeTree, "utf8")).toBe(routeTreeBefore);
   });
 });

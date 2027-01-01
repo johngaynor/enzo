@@ -29,7 +29,12 @@ export {
   type DateChangeRowProps,
 } from "./components/date-change-row/DateChangeRow.tsx";
 export { DatePicker, type DatePickerProps } from "./components/date-picker/DatePicker.tsx";
-export { DayBars, type DayBarsDay, type DayBarsProps } from "./components/day-bars/DayBars.tsx";
+export {
+  DayBars,
+  type DayBarsAmount,
+  type DayBarsDay,
+  type DayBarsProps,
+} from "./components/day-bars/DayBars.tsx";
 export {
   type Detail,
   DetailList,
@@ -84,6 +89,7 @@ export {
 } from "./components/page-layout/PageLayout.tsx";
 export { ProgressBar, type ProgressBarProps } from "./components/progress-bar/ProgressBar.tsx";
 export { QuickAdd, type QuickAddProps } from "./components/quick-add/QuickAdd.tsx";
+export { RatingRow, type RatingRowProps } from "./components/rating-row/RatingRow.tsx";
 export { Select, type SelectProps } from "./components/select/Select.tsx";
 export {
   SettingRow,
