@@ -89,6 +89,7 @@ export {
   Camera,
   ChartNoAxesGantt,
   ChevronLeft,
+  Download,
   ListChecks,
   Pencil,
   Plus,

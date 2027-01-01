@@ -1,5 +1,18 @@
-import { Card, CardStack, PageHeader, SettingRow, Tabs, type TabsOption } from "@enzo/ui";
+import {
+  Button,
+  Card,
+  CardBody,
+  CardStack,
+  Download,
+  ErrorMessage,
+  PageHeader,
+  SettingRow,
+  Tabs,
+  type TabsOption,
+} from "@enzo/ui";
 import { useState } from "react";
+import { useExportData } from "../api/export.ts";
+import { HttpError, UnreachableError } from "../api/http.ts";
 import { currentLook, type Density, type Mode, saveDensity, saveMode } from "../look.ts";
 
 const modes: TabsOption<Mode>[] = [
@@ -13,9 +26,23 @@ const densities: TabsOption<Density>[] = [
   { value: "comfortable", label: "Comfortable" },
 ];
 
-/** What John can set. The look is this device's own, so it never goes to the server. */
+/** Why nothing was downloaded. */
+function exportFailed(error: Error): string {
+  if (error instanceof UnreachableError) {
+    return "The server didn't answer, so nothing was downloaded.";
+  }
+  const failed = "The export couldn't be made.";
+  // Only the server's own message is a sentence for John.
+  return error instanceof HttpError ? `${failed} ${error.message}` : failed;
+}
+
+/**
+ * What John can set, and his data to take out. The look is this device's own,
+ * so it never goes to the server.
+ */
 export function SettingsScreen() {
   const [look, setLook] = useState(currentLook);
+  const exportData = useExportData();
 
   return (
     <>
@@ -46,6 +73,19 @@ export function SettingsScreen() {
                 setLook(currentLook());
               }}
             />
+          </SettingRow>
+        </Card>
+        <Card title="Data">
+          {exportData.error ? (
+            <CardBody>
+              <ErrorMessage>{exportFailed(exportData.error)}</ErrorMessage>
+            </CardBody>
+          ) : null}
+          <SettingRow name="Export" caption="Everything in Enzo as one JSON file.">
+            <Button disabled={exportData.isPending} onClick={() => exportData.mutate()}>
+              <Download />
+              Export data
+            </Button>
           </SettingRow>
         </Card>
       </CardStack>
