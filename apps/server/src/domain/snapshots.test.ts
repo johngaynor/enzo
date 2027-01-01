@@ -1,0 +1,156 @@
+import type { Task, TaskMove } from "@enzo/shared";
+import { describe, expect, it } from "vitest";
+import { dailyContent } from "./snapshots.ts";
+
+const DAY_BEFORE = "2027-03-09";
+const DAY = "2027-03-10";
+const NEXT_DAY = "2027-03-11";
+const LATER = "2027-03-12";
+
+const TASK: Task = {
+  id: 1,
+  title: "Run 5 km",
+  day: DAY,
+  deliverableId: null,
+  doneOn: null,
+  position: 0,
+};
+
+/** The moment of a local time in March 2027, as the database gives it. */
+function at(date: number, hour: number, minute = 0): string {
+  return new Date(2027, 2, date, hour, minute).toISOString();
+}
+
+const BY_HAND: TaskMove = {
+  id: 1,
+  taskId: 1,
+  fromDay: DAY,
+  toDay: LATER,
+  reason: "by_hand",
+  movedAt: at(10, 9),
+};
+const CARRIED: TaskMove = {
+  ...BY_HAND,
+  toDay: NEXT_DAY,
+  reason: "carry_over",
+  movedAt: at(11, 0),
+};
+const BACK: TaskMove = { ...BY_HAND, id: 2, fromDay: LATER, toDay: DAY, movedAt: at(10, 10) };
+
+describe("dailyContent", () => {
+  it.each<[string, Partial<Task>, TaskMove[], string | undefined, string | null]>([
+    ["done for the day and on it", { doneOn: DAY }, [], "done", null],
+    ["done for the day, planned for a later one", { doneOn: DAY, day: LATER }, [], "done", null],
+    ["done for the day and unplanned", { doneOn: DAY, day: null }, [], "done", null],
+    ["done for the day, then moved", { doneOn: DAY, day: LATER }, [BY_HAND], "done", null],
+    ["done for an earlier day", { doneOn: DAY_BEFORE }, [], undefined, null],
+    [
+      "done for an earlier day, then moved away by hand",
+      { doneOn: DAY_BEFORE, day: LATER },
+      [BY_HAND],
+      undefined,
+      null,
+    ],
+    ["unfinished on the day", {}, [], "open", null],
+    ["moved away and put back", {}, [BY_HAND, BACK], "open", null],
+    ["carried over", { day: NEXT_DAY }, [CARRIED], "carried_over", NEXT_DAY],
+    [
+      "carried over and done the next day",
+      { day: NEXT_DAY, doneOn: NEXT_DAY },
+      [CARRIED],
+      "carried_over",
+      NEXT_DAY,
+    ],
+    [
+      "carried over and then moved on by hand",
+      { day: LATER },
+      [CARRIED, { ...BY_HAND, id: 2, fromDay: NEXT_DAY, movedAt: at(11, 9) }],
+      "carried_over",
+      NEXT_DAY,
+    ],
+    ["moved by hand to a later day", { day: LATER }, [BY_HAND], "moved_by_hand", LATER],
+    [
+      "moved by hand to unplanned",
+      { day: null },
+      [{ ...BY_HAND, toDay: null }],
+      "moved_by_hand",
+      null,
+    ],
+    [
+      "moved by hand at the first moment of the day",
+      { day: LATER },
+      [{ ...BY_HAND, movedAt: at(10, 0) }],
+      "moved_by_hand",
+      LATER,
+    ],
+    [
+      "moved by hand in the last minute before the day",
+      { day: LATER },
+      [{ ...BY_HAND, movedAt: at(9, 23, 59) }],
+      undefined,
+      null,
+    ],
+    [
+      "moved away twice at one moment",
+      { day: LATER },
+      [
+        { ...BY_HAND, id: 1, toDay: NEXT_DAY },
+        { ...BY_HAND, id: 2 },
+      ],
+      "moved_by_hand",
+      LATER,
+    ],
+    [
+      "moved away twice, the later time with the lower id",
+      { day: LATER },
+      [
+        { ...BY_HAND, id: 1, movedAt: at(10, 11) },
+        { ...CARRIED, id: 2, movedAt: at(10, 9) },
+      ],
+      "moved_by_hand",
+      LATER,
+    ],
+    ["done for a later day and never moved away", { doneOn: NEXT_DAY }, [], undefined, null],
+    [
+      "only moved to the day and away from another",
+      { day: LATER },
+      [
+        { ...BACK, fromDay: DAY_BEFORE },
+        { ...BY_HAND, id: 3, fromDay: NEXT_DAY },
+      ],
+      undefined,
+      null,
+    ],
+  ])("says how a task stood on the day: %s", (_what, fields, moves, state, toDay) => {
+    const task = { ...TASK, ...fields };
+    const expected = state ? [{ id: 1, title: TASK.title, deliverable: null, state, toDay }] : [];
+
+    for (const inSomeOrder of [moves, moves.toReversed()]) {
+      const content = dailyContent(DAY, [{ task, moves: inSomeOrder }], [], []);
+      expect(content.tasks).toEqual(expected);
+      expect(content.counts.planned).toBe(expected.length);
+    }
+  });
+
+  it("counts the tasks by how they stood, and the deliverables finished", () => {
+    const found = [
+      { task: { ...TASK, id: 1 }, moves: [] },
+      { task: { ...TASK, id: 2, doneOn: DAY }, moves: [] },
+      { task: { ...TASK, id: 3, doneOn: DAY }, moves: [] },
+      { task: { ...TASK, id: 4, doneOn: DAY_BEFORE }, moves: [] },
+      ...[5, 6, 7].map((id) => ({ task: { ...TASK, id, day: NEXT_DAY }, moves: [CARRIED] })),
+      ...[8, 9, 10, 11].map((id) => ({ task: { ...TASK, id, day: LATER }, moves: [BY_HAND] })),
+    ];
+    const finished = [
+      { id: 1, title: "A 10 km run", dueDate: DAY, goal: { id: 1, title: "Run a marathon" } },
+    ];
+
+    expect(dailyContent(DAY, found, [], finished).counts).toEqual({
+      planned: 10,
+      done: 2,
+      carriedOver: 3,
+      movedByHand: 4,
+      deliverablesFinished: 1,
+    });
+  });
+});
