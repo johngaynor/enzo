@@ -1,0 +1,257 @@
+import type { ChatErrorKind, ChatEvent, ChatMessage } from "@enzo/shared";
+import { z } from "zod";
+import { AppError } from "../domain/errors.ts";
+import {
+  type ChatModel,
+  type ModelEnd,
+  ModelError,
+  type ModelMessage,
+  type ModelTool,
+  type ToolRequest,
+  type ToolResult,
+} from "./model/model.ts";
+import type { ChatTool } from "./tools/tool.ts";
+
+/** How many times one question may call the model. */
+export const MAX_ROUNDS = 6;
+
+/** What John reads when a question ends with no finished answer. */
+const ERROR_MESSAGES: Record<ChatErrorKind, string> = {
+  unreachable: "Enzo can't reach the model.",
+  bad_key: "The model didn't accept Enzo's key.",
+  over_limit: "The model's usage limit has been reached.",
+  refused: "The model declined to answer this question.",
+  cut_off: "The answer was cut off because it got too long.",
+  too_many_rounds: `Enzo stopped after ${MAX_ROUNDS} rounds without reaching an answer.`,
+  failed: "Something went wrong on the server.",
+};
+
+/** Never give it a question, an answer, a tool's input, or an error's message, which can hold them. */
+export type ChatLog = {
+  error: (details: object, message: string) => void;
+};
+
+export type AnswerOptions = {
+  model: ChatModel;
+  tools: readonly ChatTool[];
+  instructions: string;
+  /** What was said before the question, oldest first. */
+  conversation: readonly ChatMessage[];
+  question: string;
+  now: Date;
+  /** Aborted when nobody is waiting for the answer any more. */
+  signal: AbortSignal;
+  log: ChatLog;
+};
+
+/**
+ * Answers one question. It sends the conversation and the tools to the model,
+ * runs the tools that the model asks for, and sends again with their results,
+ * until the model answers. The last event is a `done` or an `error`, unless the
+ * caller left, and then it just stops. It never tries a failed call again.
+ */
+export async function* answerQuestion(options: AnswerOptions): AsyncGenerator<ChatEvent> {
+  const { signal, log } = options;
+  try {
+    yield* playRounds(options);
+  } catch (error) {
+    if (signal.aborted) {
+      return;
+    }
+    if (error instanceof ModelError) {
+      yield errorEvent(error.kind);
+      return;
+    }
+    log.error(factsOf(error), "The chat failed");
+    yield errorEvent("failed");
+  }
+}
+
+export function errorEvent(kind: ChatErrorKind): ChatEvent {
+  return { type: "error", kind, message: ERROR_MESSAGES[kind] };
+}
+
+async function* playRounds(options: AnswerOptions): AsyncGenerator<ChatEvent> {
+  const { model, tools, instructions, signal, log } = options;
+  const modelTools = tools.map(asModelTool);
+  let conversation: readonly ModelMessage[] = [
+    ...options.conversation.map(asModelMessage),
+    { from: "john", text: options.question },
+  ];
+  /** All the text of the question so far, as John sees it. */
+  let answer = "";
+
+  for (let round = 1; round <= MAX_ROUNDS; round += 1) {
+    if (signal.aborted) {
+      return;
+    }
+    let roundText = "";
+    let end: ModelEnd | undefined;
+    for await (const part of model.answer(
+      { instructions, conversation, tools: modelTools },
+      signal,
+    )) {
+      if (signal.aborted) {
+        return;
+      }
+      if (part.type === "end") {
+        end = part;
+        break;
+      }
+      if (part.text === "") {
+        continue;
+      }
+      if (roundText === "" && answer !== "") {
+        // Keeps what was said before the tools apart from what comes after them.
+        answer += "\n\n";
+        yield { type: "text", text: "\n\n" };
+        if (signal.aborted) {
+          return;
+        }
+      }
+      roundText += part.text;
+      answer += part.text;
+      yield { type: "text", text: part.text };
+    }
+    if (signal.aborted) {
+      return;
+    }
+
+    if (!end) {
+      // The stream stopped in the middle, as it does when the connection is lost.
+      yield errorEvent("unreachable");
+      return;
+    }
+    if (end.stop === "refused" || end.stop === "cut_off") {
+      yield errorEvent(end.stop);
+      return;
+    }
+    if (end.stop === "finished") {
+      if (roundText === "") {
+        // What it said before a tool isn't an answer, so don't pass it off as one.
+        log.error({}, "The model finished with no text");
+        yield errorEvent("failed");
+        return;
+      }
+      yield { type: "done", message: { from: "enzo", text: answer } };
+      return;
+    }
+    if (end.toolRequests.length === 0) {
+      log.error({}, "The model wanted a tool and named none");
+      yield errorEvent("failed");
+      return;
+    }
+    if (round === MAX_ROUNDS) {
+      // No round is left to read the results, so the tools don't run.
+      break;
+    }
+
+    const results = yield* runTools(end.toolRequests, options);
+    conversation = [
+      ...conversation,
+      { from: "enzo", text: roundText, toolRequests: end.toolRequests },
+      { from: "tools", results },
+    ];
+  }
+
+  yield errorEvent("too_many_rounds");
+}
+
+/** A request whose input is checked, or why it can't run. */
+type Prepared = { tool: ChatTool; input: unknown; status: string } | { failure: string };
+
+/** Runs every tool asked for, together, and gives the results in the order of the requests. */
+async function* runTools(
+  requests: readonly ToolRequest[],
+  options: AnswerOptions,
+): AsyncGenerator<ChatEvent, ToolResult[]> {
+  const { tools, now, signal, log } = options;
+  const ready: { request: ToolRequest; prepared: Prepared }[] = [];
+  for (const request of requests) {
+    const prepared = await prepare(request, tools, log);
+    if (signal.aborted) {
+      return [];
+    }
+    if ("status" in prepared) {
+      yield { type: "status", text: prepared.status };
+      if (signal.aborted) {
+        return [];
+      }
+    }
+    ready.push({ request, prepared });
+  }
+
+  return Promise.all(
+    ready.map(async ({ request, prepared }) => {
+      const requestId = request.id;
+      if ("failure" in prepared) {
+        return { requestId, text: prepared.failure, failed: true };
+      }
+      const { tool, input } = prepared;
+      try {
+        return { requestId, text: await tool.run(input, now), failed: false };
+      } catch (error) {
+        return { requestId, text: failureText(tool, error, log), failed: true };
+      }
+    }),
+  );
+}
+
+async function prepare(
+  request: ToolRequest,
+  tools: readonly ChatTool[],
+  log: ChatLog,
+): Promise<Prepared> {
+  const tool = tools.find(({ name }) => name === request.tool);
+  if (!tool) {
+    return { failure: `There is no tool called ${request.tool}.` };
+  }
+  try {
+    const checked = await tool.input.safeParseAsync(request.input);
+    if (!checked.success) {
+      return { failure: `The input isn't valid: ${describeIssues(checked.error)}` };
+    }
+    return { tool, input: checked.data, status: tool.status(checked.data) };
+  } catch (error) {
+    return { failure: failureText(tool, error, log) };
+  }
+}
+
+/** What the model reads when a tool failed. Only an AppError's message is written to be read. */
+function failureText(tool: ChatTool, error: unknown, log: ChatLog): string {
+  if (error instanceof AppError) {
+    return error.message;
+  }
+  log.error({ tool: tool.name, ...factsOf(error) }, "A chat tool failed");
+  return `The tool ${tool.name} failed, so what it would have said isn't known.`;
+}
+
+function describeIssues(error: z.ZodError): string {
+  return error.issues
+    .map(({ path, message }) =>
+      path.length > 0 ? `${path.map(String).join(".")}: ${message}` : message,
+    )
+    .join("; ");
+}
+
+/** What may be logged of an error. Its message and its stack could hold what John asked. */
+function factsOf(error: unknown): { errorName: string; errorCode?: string } {
+  if (!(error instanceof Error)) {
+    return { errorName: typeof error };
+  }
+  return "code" in error && typeof error.code === "string"
+    ? { errorName: error.name, errorCode: error.code }
+    : { errorName: error.name };
+}
+
+function asModelTool(tool: ChatTool): ModelTool {
+  return {
+    name: tool.name,
+    description: tool.description,
+    inputSchema: z.toJSONSchema(tool.input, { io: "input" }),
+  };
+}
+
+function asModelMessage({ from, text }: ChatMessage): ModelMessage {
+  return from === "john" ? { from, text } : { from, text, toolRequests: [] };
+}
