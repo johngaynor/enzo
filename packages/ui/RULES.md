@@ -161,7 +161,7 @@ Splits a screen into what it is for, in the main column, and secondary facts at 
 
 Says what state something is in, by an icon and its word. The caller says which status it is.
 
-- **A goal that is still running** is `on-pace` or `off-pace`, against its dates. Where its status shows too, as on its own screen, `active` stands before the pace.
+- **A goal that is still running** is `on-pace` or `off-pace`, against its dates. Where its status shows too, as on its own screen, `active` stands before the pace. It stands alone in a record of what became of each goal, such as a quarterly snapshot, which has no pace.
 - **A goal that is over** is `achieved`, `missed` when its date passed without it, or `dropped` when it was given up on purpose.
 - **A deliverable** is `upcoming` before its dates begin, `in-progress` during them, `overdue` when they have passed and it isn't finished, and `finished` once it is done.
 - **`connected`** is for the connection to the Mac Studio, never for a goal or deliverable.
@@ -223,6 +223,16 @@ Shows how many of a set are finished, such as the deliverables of a goal.
 - **`label`** says what is counted, such as "Deliverables finished". Only a screen reader hears it.
 - **It is data, so it is ink,** and takes no state colour. A status beside it says whether the goal is on pace.
 - Over the total the bar stays full, and the count still gives the real numbers: "7 of 5".
+
+### Level meter
+
+Shows a rating of 1 to 5 at a glance in a row, as five small marks with the first ones filled. For how many of a set are finished, use a progress bar.
+
+- **The number always shows as text beside it,** which the screen brings, since the marks alone are hard to count.
+- **`label`** says what is rated, such as "Stress". Only a screen reader hears it, followed by "3 of 5".
+- **`level`** is a whole number from 1 to 5. Something that isn't rated has no meter.
+- **It is data, so it is ink,** the same at every level. No level has a good or bad colour.
+- It only shows a rating. It is not a control.
 
 ### Frozen record
 
@@ -299,7 +309,8 @@ Shows several facts about each of a few things, such as the progress, pace and t
 - **Use it to read and compare,** where nothing can be pressed. For one fact about each thing, use a fact list. For things that John opens, checks off or moves, use list rows in a card.
 - **`label`** says what the table shows, such as "Goals and how they stand". Only a screen reader hears it. The table brings no heading, so in a `FrozenRecord` a `FrozenRecordTitle` stands over it.
 - **`columns`** are the headings, each a word or two in sentence case, such as "Target date". No two are the same.
-- **A row's `cells`** are one for each column: short text or a `StatusLabel`. The first is the thing's name. It wraps, and is at least 168px wide. The others stay on one line.
+- **A row's `cells`** are one for each column: short text, a `StatusLabel` or a `TextWithSlip`. The first is the thing's name. It wraps, and is at least 168px wide. The others stay on one line.
+- **A `TextWithSlip`** is for a cell that says a date moved: "Target date 14 Mar to 28 Mar" and then "+14 days". Its `slip` is always signed and looks as it does in a fact list, in the normal text colour, whichever way the date moved.
 - **An empty cell** is an en dash, and a count reads "2/5".
 - **`empty`** stands in place of the table when there are no rows. It is an en dash and what there is none of, with no full stop: "– No goals".
 - On a narrow window it scrolls sideways inside itself, names included, and takes the focus so that the arrow keys scroll it too.

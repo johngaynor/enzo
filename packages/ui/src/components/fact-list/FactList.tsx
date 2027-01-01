@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { cn } from "../../lib/cn.ts";
+import { Slip } from "../slip/Slip.tsx";
 
 export type Fact = {
   /** Tells the facts of one list apart. It isn't shown. */
@@ -35,9 +36,7 @@ export function FactList({ title, facts, empty, className, ...props }: FactListP
                 <span className="min-w-0 text-right wrap-anywhere text-muted-foreground">
                   {detail}
                   {detail && slip ? " " : null}
-                  {slip ? (
-                    <span className="font-medium whitespace-nowrap text-foreground">{slip}</span>
-                  ) : null}
+                  {slip ? <Slip>{slip}</Slip> : null}
                 </span>
               ) : null}
             </li>

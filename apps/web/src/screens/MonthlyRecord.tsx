@@ -1,4 +1,4 @@
-import type { Day, GoalProgress, MonthlySnapshot } from "@enzo/shared";
+import type { Day, MonthlySnapshot } from "@enzo/shared";
 import {
   FactColumns,
   FactList,
@@ -9,6 +9,7 @@ import {
   Table,
 } from "@enzo/ui";
 import { dayAndTime, shortDay, slipBetween } from "../days.ts";
+import { progressOrDash } from "./counts.ts";
 import { statusOf } from "./statuses.ts";
 
 type Content = MonthlySnapshot["content"];
@@ -23,9 +24,6 @@ function dueDetail(due: Content["deliverablesDue"][number], today: Day): string 
   // Days are text with the year first, so they compare as they are.
   return dueDate < today ? `${dueOn} · Not finished` : dueOn;
 }
-
-const progressOrDash = ({ finished, total }: GoalProgress) =>
-  total === 0 ? "–" : `${finished}/${total}`;
 
 /** The section with a row for each goal. */
 function Goals({ goals, today }: { goals: Content["goals"]; today: Day }) {
