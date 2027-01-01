@@ -10,6 +10,7 @@ import { z } from "zod";
 import {
   addDeliverable,
   type DeliverableAndTarget,
+  deleteDeliverable,
   findDeliverable,
   listDeliverables,
   saveDeliverableFinishedOn,
@@ -25,9 +26,11 @@ export type DeliverableRouteOptions = {
   now: () => Date;
 };
 
+const DeliverableParams = z.object({ id: z.coerce.number().pipe(IdSchema) });
+
 /** What every route that answers with one saved deliverable takes and gives. */
 const oneDeliverable = {
-  params: z.object({ id: z.coerce.number().pipe(IdSchema) }),
+  params: DeliverableParams,
   response: { 200: DeliverableWithStateSchema },
 };
 
@@ -61,9 +64,10 @@ function updateGoalAchieved(tx: Queryable, goalId: number, now: Date): void {
 }
 
 /**
- * /api/deliverables: create a deliverable, list them, read one, finish it and
- * reopen it. A deliverable is always given with its state. Creating, finishing
- * and reopening one also save whether its goal is achieved.
+ * /api/deliverables: create a deliverable, list them, read one, finish it,
+ * reopen it and delete it. A deliverable is always given with its state.
+ * Creating, finishing, reopening and deleting one also save whether its goal is
+ * achieved.
  */
 export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> = async (
   app,
@@ -125,4 +129,18 @@ export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> =
       return readDeliverable(tx, deliverable.id, moment);
     });
   });
+
+  app.delete(
+    "/:id",
+    { schema: { params: DeliverableParams, response: { 204: z.undefined() } } },
+    async (request, reply) => {
+      const moment = now();
+      inTransaction(db, (tx) => {
+        const { deliverable } = deliverableOrRefuse(tx, request.params.id);
+        deleteDeliverable(tx, deliverable.id);
+        updateGoalAchieved(tx, deliverable.goalId, moment);
+      });
+      reply.code(204);
+    },
+  );
 };
