@@ -5,16 +5,15 @@ import type {
   EditDeliverable,
   NewDeliverable,
 } from "@enzo/shared";
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, eq, getTableColumns, inArray } from "drizzle-orm";
 import type { Queryable } from "./open.ts";
 import { deliverableDateChanges, deliverables, goals } from "./schema.ts";
 
 /** A deliverable's row, with the target date of its goal. */
 export type DeliverableAndTarget = { deliverable: Deliverable; goalTargetDate: Day };
 
-/** A deliverable's row, with every one of its due date changes. */
-export type DeliverableAndDateChanges = {
-  deliverable: Deliverable;
+/** A deliverable's row, with the target date of its goal and every one of its due date changes. */
+export type DeliverableAndDateChanges = DeliverableAndTarget & {
   dateChanges: DeliverableDateChange[];
 };
 
@@ -86,26 +85,23 @@ export function findDeliverable(db: Queryable, id: number): DeliverableAndTarget
   return selectWithTarget(db).where(eq(deliverables.id, id)).get();
 }
 
-/** Every deliverable, or only those of one goal, by start date and then id. */
-export function listDeliverables(db: Queryable, goalId?: number): DeliverableAndTarget[] {
-  return selectWithTarget(db)
-    .where(goalId === undefined ? undefined : eq(deliverables.goalId, goalId))
-    .orderBy(asc(deliverables.startDate), asc(deliverables.id))
-    .all();
-}
-
-/** Every deliverable by start date and then id, each with its due date changes, oldest first. */
-export function listDeliverablesWithDateChanges(db: Queryable): DeliverableAndDateChanges[] {
-  const found: DeliverableAndDateChanges[] = db
-    .select()
-    .from(deliverables)
+/**
+ * Every deliverable, or only those of one goal, by start date and then id, each
+ * with its due date changes, oldest first.
+ */
+export function listDeliverables(db: Queryable, goalId?: number): DeliverableAndDateChanges[] {
+  const condition = goalId === undefined ? undefined : eq(deliverables.goalId, goalId);
+  const found: DeliverableAndDateChanges[] = selectWithTarget(db)
+    .where(condition)
     .orderBy(asc(deliverables.startDate), asc(deliverables.id))
     .all()
-    .map((deliverable) => ({ deliverable, dateChanges: [] }));
+    .map((each) => ({ ...each, dateChanges: [] }));
   const byId = new Map(found.map((each) => [each.deliverable.id, each]));
   const changes = db
-    .select()
+    .select(getTableColumns(deliverableDateChanges))
     .from(deliverableDateChanges)
+    .innerJoin(deliverables, eq(deliverableDateChanges.deliverableId, deliverables.id))
+    .where(condition)
     .orderBy(asc(deliverableDateChanges.changedAt), asc(deliverableDateChanges.id))
     .all();
   for (const change of changes) {

@@ -66,7 +66,8 @@ function goalRow(goal: GoalWithStatus, firstDay: Day): Row {
   };
 }
 
-function deliverableRow({ id, title, startDate, dueDate, state }: DeliverableWithState): Row {
+function deliverableRow(deliverable: DeliverableWithState): Row {
+  const { id, title, startDate, dueDate, state, movedFrom } = deliverable;
   return {
     id: `deliverable-${id}`,
     name: (
@@ -82,6 +83,7 @@ function deliverableRow({ id, title, startDate, dueDate, state }: DeliverableWit
         state: states[state],
         start: startDate,
         end: dueDate,
+        movedFrom: movedFrom ?? undefined,
         link: <Link to="/deliverables/$deliverableId" params={{ deliverableId: id }} />,
       },
     ],
