@@ -3,9 +3,12 @@ import {
   DeliverableSchema,
   GoalDateChangeSchema,
   GoalSchema,
+  HoursTargetSchema,
   SettingSchema,
+  StressRatingSchema,
   TaskMoveSchema,
   TaskSchema,
+  WorkSessionSchema,
 } from "@enzo/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -16,10 +19,13 @@ import {
   deliverables,
   goalDateChanges,
   goals,
+  hoursTargets,
   settings,
   snapshots,
+  stressRatings,
   taskMoves,
   tasks,
+  workSessions,
 } from "./schema.ts";
 
 const MOMENT = "2027-03-10T09:00:00.123Z";
@@ -91,6 +97,21 @@ function addSnapshot(more: Partial<typeof snapshots.$inferInsert> = {}): number 
   return db.insert(snapshots).values(row).returning().get().id;
 }
 
+function addWorkSession(more: Partial<typeof workSessions.$inferInsert> = {}): number {
+  const row = { startedAt: MOMENT, ...more };
+  return db.insert(workSessions).values(row).returning().get().id;
+}
+
+function addHoursTarget(more: Partial<typeof hoursTargets.$inferInsert> = {}): number {
+  const row = { hoursPerWeek: 40, appliesFrom: "2027-03-08", ...more };
+  return db.insert(hoursTargets).values(row).returning().get().id;
+}
+
+function addStressRating(more: Partial<typeof stressRatings.$inferInsert> = {}): number {
+  const row = { level: 3, ratedAt: MOMENT, ...more };
+  return db.insert(stressRatings).values(row).returning().get().id;
+}
+
 /** A goal with one of everything that hangs from it. */
 function addGoalWithEverything() {
   const goalId = addGoal();
@@ -110,6 +131,9 @@ function readEverything() {
     deliverableDateChanges: db.select().from(deliverableDateChanges).all(),
     tasks: db.select().from(tasks).all(),
     taskMoves: db.select().from(taskMoves).all(),
+    workSessions: db.select().from(workSessions).all(),
+    hoursTargets: db.select().from(hoursTargets).all(),
+    stressRatings: db.select().from(stressRatings).all(),
     snapshots: db.select().from(snapshots).all(),
     settings: db.select().from(settings).all(),
   };
@@ -182,6 +206,12 @@ describe("the tables", () => {
     };
     const planned = { ...carryOver, id: 2, fromDay: null, reason: "by_hand" as const };
     const unplanned = { ...carryOver, id: 3, toDay: null, reason: "by_hand" as const };
+    const finishedSession = { id: 1, startedAt: MOMENT, endedAt: "2027-03-10T12:30:00.000Z" };
+    const runningSession = { ...finishedSession, id: 2, endedAt: null };
+    const hoursTarget = { id: 1, hoursPerWeek: 37.5, appliesFrom: "2027-03-08" };
+    const noHoursTarget = { id: 2, hoursPerWeek: null, appliesFrom: "2027-03-15" };
+    const fullRating = { id: 1, level: 4, ratedAt: MOMENT, note: "Three calls in a row" };
+    const emptyRating = { ...fullRating, id: 2, note: null };
     const snapshot = {
       id: 1,
       kind: "weekly" as const,
@@ -197,6 +227,9 @@ describe("the tables", () => {
       deliverableDateChanges: [deliverableDateChange],
       tasks: [fullTask, emptyTask],
       taskMoves: [carryOver, planned, unplanned],
+      workSessions: [finishedSession, runningSession],
+      hoursTargets: [hoursTarget, noHoursTarget],
+      stressRatings: [fullRating, emptyRating],
       snapshots: [snapshot],
       settings: [setting],
     };
@@ -207,6 +240,9 @@ describe("the tables", () => {
     db.insert(deliverableDateChanges).values(saved.deliverableDateChanges).run();
     db.insert(tasks).values(saved.tasks).run();
     db.insert(taskMoves).values(saved.taskMoves).run();
+    db.insert(workSessions).values(saved.workSessions).run();
+    db.insert(hoursTargets).values(saved.hoursTargets).run();
+    db.insert(stressRatings).values(saved.stressRatings).run();
     db.insert(snapshots).values(saved.snapshots).run();
     db.insert(settings).values(saved.settings).run();
 
@@ -223,6 +259,9 @@ describe("the tables", () => {
       ),
       tasks: TaskSchema.array().parse(rows.tasks),
       taskMoves: TaskMoveSchema.array().parse(rows.taskMoves),
+      workSessions: WorkSessionSchema.array().parse(rows.workSessions),
+      hoursTargets: HoursTargetSchema.array().parse(rows.hoursTargets),
+      stressRatings: StressRatingSchema.array().parse(rows.stressRatings),
       snapshots: rows.snapshots,
       settings: SettingSchema.array().parse(rows.settings),
     }).toStrictEqual(saved);
@@ -323,6 +362,41 @@ describe("the database's own checks", () => {
       () => [addSnapshot(), addSnapshot()],
       "UNIQUE constraint failed: snapshots.kind, snapshots.period_start",
     ],
+    [
+      "a session that ends before it starts",
+      () => addWorkSession({ endedAt: "2027-03-10T09:00:00.122Z" }),
+      "CHECK constraint failed: work_sessions_end_on_or_after_start",
+    ],
+    [
+      "a target of 0 hours",
+      () => addHoursTarget({ hoursPerWeek: 0 }),
+      "CHECK constraint failed: hours_targets_hours",
+    ],
+    [
+      "a target of more hours than a week has",
+      () => addHoursTarget({ hoursPerWeek: 168.5 }),
+      "CHECK constraint failed: hours_targets_hours",
+    ],
+    [
+      "a second target from the same day",
+      () => [addHoursTarget(), addHoursTarget({ hoursPerWeek: 32 })],
+      "UNIQUE constraint failed: hours_targets.applies_from",
+    ],
+    [
+      "a stress level below 1",
+      () => addStressRating({ level: 0 }),
+      "CHECK constraint failed: stress_ratings_level",
+    ],
+    [
+      "a stress level above 5",
+      () => addStressRating({ level: 6 }),
+      "CHECK constraint failed: stress_ratings_level",
+    ],
+    [
+      "a stress level that isn't whole",
+      () => addStressRating({ level: 2.5 }),
+      "CHECK constraint failed: stress_ratings_level",
+    ],
   ])("refuse %s", (_what, change, message) => {
     expect(refusalOf(change)).toContain(message);
   });
@@ -339,6 +413,10 @@ describe("the database's own checks", () => {
       "two kinds of snapshot for periods that start on the same day",
       () => [addSnapshot({ kind: "daily" }), addSnapshot({ kind: "weekly" })],
     ],
+    ["a session that ends the moment it starts", () => addWorkSession({ endedAt: MOMENT })],
+    ["a target of every hour of the week", () => addHoursTarget({ hoursPerWeek: 168 })],
+    ["the lowest stress level", () => addStressRating({ level: 1 })],
+    ["the highest stress level", () => addStressRating({ level: 5 })],
   ])("accept %s", (_what, change) => {
     expect(change).not.toThrow();
   });
@@ -369,6 +447,9 @@ describe("the id of a deleted row", () => {
     ["tasks", () => addTask()],
     ["task_moves", () => addTaskMove(1)],
     ["snapshots", () => addSnapshot()],
+    ["work_sessions", () => addWorkSession()],
+    ["hours_targets", () => addHoursTarget()],
+    ["stress_ratings", () => addStressRating()],
   ])("is never handed out again in %s", (table, add) => {
     addGoalWithEverything();
     const deleted = add();
