@@ -5,7 +5,7 @@ import { titleLink } from "../../lib/titleLink.ts";
 
 export type ListProps = ComponentProps<"ul">;
 
-/** Holds `ListRow`s, with a hairline above the first and between them. */
+/** Holds `ListRow`s or `DateChangeRow`s, with a hairline above the first and between them. */
 export function List({ className, ...props }: ListProps) {
   return <ul data-slot="list" className={cn("divide-y border-t", className)} {...props} />;
 }
