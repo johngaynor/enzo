@@ -17,8 +17,7 @@ export type ChatTurn = {
   id: string;
   /**
    * The numbers that the server gave its tries, each once it had saved the question. Asking again
-   * adds one, and keeps the earlier ones, since the server may still finish one of those. A saved
-   * question with no answer yet has none.
+   * adds one, and keeps the earlier ones, since the server may still finish one of those.
    */
   numbers: readonly number[];
   /** As John typed it. */

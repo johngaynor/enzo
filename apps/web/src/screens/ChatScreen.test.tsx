@@ -837,6 +837,26 @@ describe("a question that fails", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("doesn't keep back an answer that was still being written when John asked the next one", async () => {
+    const first: SavedTurn = ["How close am I?", finished("3 of 5 are finished.")];
+    const { stream, server } = await openChat(
+      { ...twoSaved, "/api/conversations/5": saved(5, [first, ["What is left?"]]) },
+      "/chat/5",
+    );
+    await ask("Why?");
+    await stream().send({ type: "conversation", id: 5, turn: 3 });
+    await stream().send(done("You planned it so."));
+
+    server.answers["/api/conversations/5"] = saved(5, [
+      first,
+      ["What is left?", finished("Two deliverables are left.")],
+      ["Why?", finished("You planned it so.")],
+    ]);
+    expect(
+      await screen.findByText("Two deliverables are left.", {}, { timeout: 4000 }),
+    ).toBeTruthy();
+  });
+
   it("stays when the server never saved the question, whatever it has of the earlier ones", async () => {
     const error = "Something went wrong on the server.";
     const { queryClient } = await openChat(

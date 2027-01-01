@@ -51,7 +51,7 @@ function savedTurn(turn: number, question: string, answer: SavedMessage | undefi
   const state = answer?.state ?? "stopped";
   return {
     id: `saved ${turn}`,
-    numbers: answer ? [turn] : [],
+    numbers: [turn],
     question,
     answer: answer?.text ?? "",
     source: answer?.source ?? undefined,
@@ -65,7 +65,10 @@ export function isAnswered(detail: ConversationDetail | undefined, turn: number)
   return detail?.messages.some((saved) => saved.turn === turn && saved.from === "enzo") ?? false;
 }
 
-/** Whether the answer ended here before it was whole. The server may still have all of it. */
+/**
+ * Whether the answer ended here before it was whole, or wasn't saved yet when its question was
+ * read. The server may still get all of it.
+ */
 export function endedEarly({ state }: ChatTurn): boolean {
   return state === "failed" || state === "stopped";
 }
