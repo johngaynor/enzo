@@ -1,7 +1,7 @@
 import { createRef } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Month, type MonthProps } from "./Month.tsx";
+import { ignoreHeldEnter, Month, type MonthProps } from "./Month.tsx";
 
 /** April 2027 starts on a Thursday and ends on a Friday, so it has blanks at both ends. */
 const render = (props: Partial<MonthProps> = {}) =>
@@ -38,6 +38,21 @@ const datesWhere = (html: string, check: (place: ReturnType<typeof placesOf>[num
 
 const isFilled = ({ button }: { button: string }) =>
   attr(button, "class")?.split(" ").includes("bg-primary") ?? false;
+
+describe("ignoreHeldEnter", () => {
+  it.each([
+    { key: "Enter", repeat: true, stopped: true },
+    { key: "Enter", repeat: false, stopped: false },
+    { key: "ArrowDown", repeat: true, stopped: false },
+  ])("with $key, held: $repeat, stops the click: $stopped", ({ key, repeat, stopped }) => {
+    let prevented = false;
+    const preventDefault = () => {
+      prevented = true;
+    };
+    ignoreHeldEnter({ key, repeat, preventDefault });
+    expect(prevented).toBe(stopped);
+  });
+});
 
 describe("Month", () => {
   it("shows the month of the day it is at, under its name", () => {

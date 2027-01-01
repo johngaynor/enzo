@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { cn } from "../../lib/cn.ts";
 import { Field, type FieldProps, fieldEdge } from "../field/Field.tsx";
 import { isDay, openingDay, showDay } from "./days.ts";
-import { Month } from "./Month.tsx";
+import { ignoreHeldEnter, Month } from "./Month.tsx";
 
 export type DatePickerProps = Pick<FieldProps, "label" | "className"> & {
   /** The day it is now, such as "2027-01-12". It is always a real day. */
@@ -52,6 +52,7 @@ export function DatePicker({
             id={control.id}
             aria-label={`${label}, ${shown}`}
             disabled={disabled}
+            onKeyDown={ignoreHeldEnter}
             className={cn(
               fieldEdge,
               "flex h-(--control-h) items-center justify-between gap-2 text-left",

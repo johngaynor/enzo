@@ -16,7 +16,17 @@ export type MonthProps = {
   dayRef: RefObject<HTMLButtonElement | null>;
 };
 
-/** The month inside an open date picker. Only the date picker uses it. */
+/**
+ * Stops the click that a browser makes again and again while Enter is held. The
+ * one key press that opens the month would otherwise pick the day it opens at.
+ */
+export function ignoreHeldEnter(event: Pick<KeyboardEvent, "key" | "repeat" | "preventDefault">) {
+  if (event.key === "Enter" && event.repeat) {
+    event.preventDefault();
+  }
+}
+
+/** The month inside an open date picker.Only the date picker uses it. */
 export function Month({ today, value, at, onAtChange, onPick, dayRef }: MonthProps) {
   const nameId = useId();
   const movedByKey = useRef(false);
@@ -42,6 +52,7 @@ export function Month({ today, value, at, onAtChange, onPick, dayRef }: MonthPro
   // Enter and Space are left to the button's own click. Picking on key down would
   // give the field the focus before the key is up, which would open it again.
   const onKeyDown = (event: KeyboardEvent) => {
+    ignoreHeldEnter(event);
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
       return;
     }
