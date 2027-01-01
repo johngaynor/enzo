@@ -17,6 +17,7 @@ import { menuGallery } from "../components/menu/Menu.gallery.tsx";
 import { pageHeaderGallery } from "../components/page-header/PageHeader.gallery.tsx";
 import { pageLayoutGallery } from "../components/page-layout/PageLayout.gallery.tsx";
 import { progressBarGallery } from "../components/progress-bar/ProgressBar.gallery.tsx";
+import { quickAddGallery } from "../components/quick-add/QuickAdd.gallery.tsx";
 import { selectGallery } from "../components/select/Select.gallery.tsx";
 import { settingRowGallery } from "../components/setting-row/SettingRow.gallery.tsx";
 import { sortableListGallery } from "../components/sortable-list/SortableList.gallery.tsx";
@@ -51,6 +52,7 @@ export const entries: GalleryEntry[] = [
   figureGallery,
   factListGallery,
   textFieldGallery,
+  quickAddGallery,
   textAreaGallery,
   selectGallery,
   datePickerGallery,

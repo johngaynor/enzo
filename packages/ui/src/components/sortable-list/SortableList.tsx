@@ -24,7 +24,21 @@ export type SortableListProps = {
   items: SortableListItem[];
   /** Gets every id in the new order, once for each drop that changed it. */
   onReorder: (ids: number[]) => void;
+  /**
+   * A row that isn't saved yet, after the others. It has no handle, and while it
+   * is there no row can be moved, since it has no place in an order yet.
+   */
+  pending?: SortableListItem["row"];
 };
+
+/** The room a handle takes in its row, which a row without one keeps, to stay in line. */
+const handleRoom = [
+  // In the row it takes the room of its icon, and its target reaches past that.
+  "mx-[calc((--spacing(4)-var(--control-h))/2)]",
+  // A finger's target goes as far as the row's padding and the gap before the box.
+  "pointer-coarse:-ml-3 pointer-coarse:-mr-2",
+  "pointer-coarse:md:-ml-4 pointer-coarse:md:-mr-3",
+];
 
 /** Where a row was when one was picked up. */
 type Place = { top: number; height: number };
@@ -99,7 +113,7 @@ function shiftOf(lift: Lift, index: number): number {
  * start: dragged by a mouse or a finger, or moved by keyboard. Until the drop
  * the rows only look moved, since moving the handle's own element could end a touch.
  */
-export function SortableList({ items, onReorder }: SortableListProps) {
+export function SortableList({ items, onReorder, pending }: SortableListProps) {
   const list = useRef<HTMLUListElement>(null);
   const [lifted, setLift] = useState<Lift | null>(null);
   const [dropped, setDropped] = useState<{ over: number[]; ids: number[] } | null>(null);
@@ -116,7 +130,7 @@ export function SortableList({ items, onReorder }: SortableListProps) {
   const shown = ids.flatMap((id) => items.find((item) => item.id === id) ?? []);
 
   // A list that changed has no place for the row that was picked up from the old one.
-  const lift = lifted && sameIds(lifted.ids, ids) ? lifted : null;
+  const lift = lifted && !pending && sameIds(lifted.ids, ids) ? lifted : null;
   if (lifted && !lift) {
     setLift(null);
   }
@@ -262,13 +276,10 @@ export function SortableList({ items, onReorder }: SortableListProps) {
                     size="icon"
                     className={cn(
                       "touch-none text-muted-foreground",
-                      // In the row it takes the room of its icon, and its target reaches past that.
-                      "mx-[calc((--spacing(4)-var(--control-h))/2)]",
-                      // A finger's target goes as far as the row's padding and the gap before the box.
-                      "pointer-coarse:-ml-3 pointer-coarse:-mr-2",
-                      "pointer-coarse:md:-ml-4 pointer-coarse:md:-mr-3",
+                      handleRoom,
                       own ? "cursor-grabbing" : "cursor-grab",
                     )}
+                    disabled={pending !== undefined}
                     {...handleProps(item)}
                   >
                     <GripVertical />
@@ -279,6 +290,21 @@ export function SortableList({ items, onReorder }: SortableListProps) {
             />
           );
         })}
+        {pending && (
+          <ListRow
+            {...pending}
+            before={
+              <>
+                <span
+                  aria-hidden="true"
+                  data-slot="handle-room"
+                  className={cn("w-(--control-h) shrink-0 pointer-coarse:min-w-11", handleRoom)}
+                />
+                {pending.before}
+              </>
+            }
+          />
+        )}
       </List>
       <div aria-live="assertive" className="sr-only">
         {heard}

@@ -11,7 +11,7 @@ const tasks = [
 ];
 
 /** A list that keeps its order and its checked boxes, as a screen would. */
-function Tasks() {
+function Tasks({ saving }: { saving?: string }) {
   const [order, setOrder] = useState(tasks.map(({ id }) => id));
   const [done, setDone] = useState([1]);
 
@@ -19,6 +19,11 @@ function Tasks() {
     <div className="w-full">
       <SortableList
         onReorder={setOrder}
+        pending={
+          saving
+            ? { title: saving, before: <Checkbox label={saving} checked={false} disabled /> }
+            : undefined
+        }
         items={order.flatMap((id) =>
           tasks
             .filter((task) => task.id === id)
@@ -49,5 +54,8 @@ function Tasks() {
 export const sortableListGallery: GalleryEntry = {
   name: "SortableList",
   summary: "A list whose rows are put in order, by dragging a handle or by keyboard.",
-  examples: [{ label: "Tasks", render: () => <Tasks /> }],
+  examples: [
+    { label: "Tasks", render: () => <Tasks /> },
+    { label: "While a task is saved", render: () => <Tasks saving="Order a desk lamp" /> },
+  ],
 };

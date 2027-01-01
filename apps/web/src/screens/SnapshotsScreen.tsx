@@ -156,7 +156,7 @@ function DailyView({ day, now }: { day: Day; now: Date }) {
  * the day in the address, or the current day so far.
  */
 export function SnapshotsScreen() {
-  const now = useNow();
+  const { now } = useNow();
   const today = dayOf(now);
   const { kind, period } = route.useSearch();
   const navigate = useNavigate({ from: "/snapshots" });

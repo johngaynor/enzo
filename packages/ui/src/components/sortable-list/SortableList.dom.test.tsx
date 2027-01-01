@@ -256,6 +256,30 @@ describe("SortableList", () => {
     expect(onReorder).not.toHaveBeenCalled();
   });
 
+  it("shows a pending row last with no handle, and moves no row while it is there", () => {
+    const onReorder = vi.fn();
+    const list = (saving?: string) => (
+      <SortableList
+        items={itemsOf([1, 2, 3])}
+        onReorder={onReorder}
+        pending={saving ? { title: saving } : undefined}
+      />
+    );
+    const { rerender } = render(list());
+    liftAndMove();
+
+    rerender(list(titles[4]));
+    expect(order()).toEqual(titlesOf(1, 2, 3, 4));
+    expect(transforms()).toEqual(["", "", "", ""]);
+    expect(rows()[3]?.querySelector("button")).toBeNull();
+    expect([1, 2, 3].map((id) => handle(id).hasAttribute("disabled"))).toEqual([true, true, true]);
+
+    rerender(list());
+    expect(handle(2).hasAttribute("disabled")).toBe(false);
+    expect(handle(2).getAttribute("aria-pressed")).toBe("false");
+    expect(onReorder).not.toHaveBeenCalled();
+  });
+
   it("holds a dropped order for 250 ms while the caller still has the old one", () => {
     const { show } = renderList();
     liftAndMove();
