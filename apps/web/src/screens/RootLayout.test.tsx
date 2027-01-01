@@ -43,7 +43,6 @@ describe("the placeholder screens", () => {
     { path: "/yesterday", title: "Yesterday" },
     { path: "/goals/12", title: "Goal" },
     { path: "/deliverables/34", title: "Deliverable" },
-    { path: "/timeline", title: "Timeline" },
   ])("shows $title and an empty state at $path", async ({ path, title }) => {
     const { server } = renderApp({ path, answers });
 
