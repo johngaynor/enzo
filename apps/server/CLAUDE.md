@@ -38,6 +38,11 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/jobs/scheduler.ts` | The `Job` type, `runJobs` and `startScheduler`.                                                                                     |
 | `src/routes/health.ts`  | The smallest real route. Copy its shape for a new route file.                                                                       |
 | `src/agent/agent.ts`    | `installAgent`, `removeAgent`, `checkAgent`, given `launchctl`, `plutil`, `fetch` and the clock. `agentFile.ts` fills `enzo.plist`. |
+| `src/ai/chat.ts`        | `answerQuestion`, the chat's loop. It takes the model, the tools, the instructions and `now`, and knows nothing of HTTP.            |
+| `src/ai/model/model.ts` | `ChatModel`, which every provider supplies, Enzo's shapes for a conversation and a tool request, and `ModelError`.                  |
+| `src/ai/model/scripted.ts` | `createScriptedModel`, the stand-in that replays a script. Every test of the chat uses it.                                       |
+| `src/ai/model/choose.ts` | `chooseModel`, the one place that picks the model. With no provider set up, it is the stand-in.                                    |
+| `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, for what the model may call. `app.ts` passes the list, which is empty for now.                     |
 | `src/testApp.ts`        | `buildTestApp`, `openTestDatabase` and `TEST_NOW`, for tests. It sits in `src` so that tests beside the code can import it.         |
 
 The error shape, its codes and the health shape are in `packages/shared/src/api.ts`. The rules for weeks, months and quarters, such as `periodOf` and `periodFreezesAt`, are in `packages/shared/src/periods.ts`.
@@ -68,13 +73,14 @@ src/
   db/          the connection, the Drizzle schema, the queries, and migrations/
   jobs/        what runs on the clock, as plain functions that take `now` and the database
   agent/       what makes macOS run the server by itself. cli.ts runs by hand, never in the server
+  ai/          the chat. chat.ts is the loop, tools/ what the model may call, model/ one adapter per provider
 ```
 
 A request moves one way: a route checks the input, calls `domain` or `db`, and returns the result. `domain` never imports from `routes` or `db`. `db` never imports from `routes`. Only files in `db/` import Drizzle or `better-sqlite3`.
 
 ## Building the app
 
-- **`buildApp` takes everything that varies as options:** the clock, the database, the backup folder, the allowed host names, the logger setting. It reads no environment variables and never calls `listen`. That is what lets every test build its own server.
+- **`buildApp` takes everything that varies as options:** the clock, the database, the backup folder, the chat's model, the allowed host names, the logger setting. It reads no environment variables and never calls `listen`. That is what lets every test build its own server.
 - **`index.ts` stays small.** It reads and checks the environment once, opens the database, runs migrations, calls `buildApp`, starts the jobs, and listens. A bad setting stops the server at start with a clear message.
 - **Pass dependencies down as plugin options, not as decorators.** `app.register(taskRoutes, { prefix: "/api/tasks", db, now })`. Options are typed without extending Fastify's types, and a test can pass its own. If something must be shared as a decorator later, wrap that plugin in `fastify-plugin`, give it a name, and read it with `getDecorator<T>()`.
 - **Register route plugins by hand in `app.ts`,** in one list. Enzo has few enough that `@fastify/autoload` would only hide the list.
@@ -93,6 +99,8 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 - **Every route that creates, changes or deletes a task, a deliverable or a goal calls `runCatchUp` first,** outside its own transaction. Without it, a change made just after noon would get into the day that is frozen, on a Monday into the week, on the 1st into the month, and on a quarter's first day into the quarter.
 - **No route can change or delete a snapshot.** Don't add one.
 - **Routes that need the time call the `now` they were given,** once per request, and pass the value down.
+- **`POST /api/chat` streams server-sent events.** It returns a Node `Readable`, and each event is one `data:` line of JSON and a blank line. Fastify doesn't check a stream against the response schema, so the route checks each event with `ChatEventSchema` itself. Bad input is a plain 400, but once the stream has begun the status is 200, and a failure is an `error` event.
+- **The server never sends a question to the model again by itself.** Only the client asking again does. When the client goes away, the route aborts the signal that the model was given.
 
 ## How a feature fits together
 
@@ -211,6 +219,7 @@ Enzo has no accounts, so the network is its lock. A web page open in the same br
 
 - **Use Fastify's logger, and `request.log` inside a request.** `index.ts` turns it on, and tests leave it off. No `console.log` outside `index.ts` and `agent/cli.ts`.
 - **Don't log request bodies.** They hold personal data. The default request log, with the method, path, status and time taken, is enough.
+- **The chat logs no question, no answer and no tool's input.** An error's message and stack can hold them, so for an unexpected error it logs only the tool's name and the error's name and code.
 - **`index.ts` stops the server with `close-with-grace`,** which calls `app.close()` on a signal or an uncaught error. Fastify then lets requests in flight finish and runs the `onClose` hooks.
 - **Whatever starts Enzo on the Mac Studio must run `node --import tsx src/index.ts` itself,** from `apps/server`. A stop signal sent to `npm` or `just` doesn't reach the server, which would leave it running and holding the port. The launchd agent that `just agent-install` makes from `agent/enzo.plist` does this.
 

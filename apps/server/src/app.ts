@@ -7,10 +7,12 @@ import Fastify, {
   type FastifyReply,
   type FastifyServerOptions,
 } from "fastify";
+import type { ChatModel } from "./ai/model/model.ts";
 import { closeDatabase, type Db } from "./db/open.ts";
 import { badUrlError, notFoundError, setErrorHandling } from "./errorHandler.ts";
 import { addHostCheck, LOCAL_HOSTS } from "./hostCheck.ts";
 import { backupRoutes } from "./routes/backups.ts";
+import { chatRoutes } from "./routes/chat.ts";
 import { dayRoutes } from "./routes/days.ts";
 import { deliverableRoutes } from "./routes/deliverables.ts";
 import { exportRoutes } from "./routes/export.ts";
@@ -27,6 +29,8 @@ export type AppOptions = {
   now: () => Date;
   /** The folder that holds the nightly copies of the database. It need not exist yet. */
   backupDir: string;
+  /** The model that answers the chat. */
+  model: ChatModel;
   /** The host names a request may be addressed to. This computer's names when left out. */
   allowedHosts?: readonly string[];
   /** The folder of the built web app. Left out in tests, and ignored if it has no index.html. */
@@ -40,7 +44,7 @@ const A_YEAR = "public, max-age=31536000, immutable";
 
 /** Builds the whole server and returns it without listening. */
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
-  const { db, now, backupDir } = options;
+  const { db, now, backupDir, model } = options;
   const app = Fastify({
     logger: options.logger ?? false,
     // A connection left idle closes soon, so that stopping never waits long for one.
@@ -76,6 +80,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(snapshotRoutes, { prefix: "/api/snapshots", db, now });
   await app.register(settingRoutes, { prefix: "/api/settings", db });
   await app.register(backupRoutes, { prefix: "/api/backups", backupDir });
+  await app.register(chatRoutes, { prefix: "/api/chat", now, model, tools: [], instructions: "" });
 
   // The built web app, when there is one.
   const webRoot =

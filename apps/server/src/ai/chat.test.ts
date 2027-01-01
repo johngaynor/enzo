@@ -1,0 +1,255 @@
+import type { ChatEvent } from "@enzo/shared";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { NotFoundError } from "../domain/errors.ts";
+import { TEST_NOW } from "../testApp.ts";
+import { type AnswerOptions, answerQuestion } from "./chat.ts";
+import { createScriptedModel, type ScriptedStep } from "./model/scripted.ts";
+import { defineChatTool } from "./tools/tool.ts";
+
+/** A made-up tool that reads one goal. */
+const readGoal = defineChatTool({
+  name: "read_goal",
+  description: "Reads one goal.",
+  input: z.object({ title: z.string() }),
+  status: ({ title }) => `Reading ${title}`,
+  run: ({ title }, now) => `${title}, as of ${now.toISOString()}`,
+});
+
+/** Asks one question and collects what came back, what the model got and what was logged. */
+async function ask(steps: ScriptedStep[], options: Partial<AnswerOptions> = {}) {
+  const model = createScriptedModel(steps);
+  const logged: unknown[] = [];
+  const events: ChatEvent[] = [];
+  for await (const event of answerQuestion({
+    model,
+    tools: [readGoal],
+    instructions: "Be brief.",
+    conversation: [],
+    question: "How is it going?",
+    now: TEST_NOW,
+    signal: new AbortController().signal,
+    log: { error: (details, message) => logged.push({ details, message }) },
+    ...options,
+  })) {
+    events.push(event);
+  }
+  return { events, requests: model.requests, logged };
+}
+
+const asksFor = (tool: string, input: unknown) => ({ toolRequests: [{ id: "a", tool, input }] });
+const answered = (text: string) => ({ type: "done", message: { from: "enzo", text } });
+
+describe("answerQuestion", () => {
+  it("streams a plain answer and stops", async () => {
+    const { events, requests, logged } = await ask([{ text: ["On ", "pace."] }], {
+      conversation: [
+        { from: "john", text: "Hi" },
+        { from: "enzo", text: "Hello", source: "From: your goals" },
+      ],
+    });
+
+    expect(events).toEqual([
+      { type: "text", text: "On " },
+      { type: "text", text: "pace." },
+      answered("On pace."),
+    ]);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      instructions: "Be brief.",
+      tools: [
+        {
+          name: "read_goal",
+          description: "Reads one goal.",
+          inputSchema: { type: "object", properties: { title: { type: "string" } } },
+        },
+      ],
+    });
+    // The source line is for John, so the model doesn't get it.
+    expect(requests[0]?.conversation).toEqual([
+      { from: "john", text: "Hi" },
+      { from: "enzo", text: "Hello", toolRequests: [] },
+      { from: "john", text: "How is it going?" },
+    ]);
+    expect(logged).toEqual([]);
+  });
+
+  it("runs every tool asked for, sends the results in one message, then answers", async () => {
+    const toolRequests = [
+      { id: "a", tool: "read_goal", input: { title: "Run a marathon" } },
+      { id: "b", tool: "read_goal", input: { title: "Learn to sail" } },
+    ];
+    // The first tool ends last, so the order of the results isn't the order of ending.
+    const slowFirst = defineChatTool({
+      name: "read_goal",
+      description: "Reads one goal.",
+      input: z.object({ title: z.string() }),
+      status: ({ title }) => `Reading ${title}`,
+      run: async ({ title }, now) => {
+        await new Promise((resolve) => setTimeout(resolve, title === "Run a marathon" ? 20 : 0));
+        return `${title}, as of ${now.toISOString()}`;
+      },
+    });
+    const { events, requests } = await ask(
+      [{ text: ["Let me look."], toolRequests }, { text: ["Both are on pace."] }],
+      { tools: [slowFirst] },
+    );
+
+    expect(events).toEqual([
+      { type: "text", text: "Let me look." },
+      { type: "status", text: "Reading Run a marathon" },
+      { type: "status", text: "Reading Learn to sail" },
+      { type: "text", text: "\n\n" },
+      { type: "text", text: "Both are on pace." },
+      answered("Let me look.\n\nBoth are on pace."),
+    ]);
+    expect(requests).toHaveLength(2);
+    const at = TEST_NOW.toISOString();
+    expect(requests[1]?.conversation).toEqual([
+      { from: "john", text: "How is it going?" },
+      { from: "enzo", text: "Let me look.", toolRequests },
+      {
+        from: "tools",
+        results: [
+          { requestId: "a", text: `Run a marathon, as of ${at}`, failed: false },
+          { requestId: "b", text: `Learn to sail, as of ${at}`, failed: false },
+        ],
+      },
+    ]);
+  });
+
+  const SECRET = "made-up private title";
+  const failing = (error: unknown, where: "run" | "status" = "run") =>
+    defineChatTool({
+      name: "read_goal",
+      description: "Fails.",
+      input: z.object({ title: z.string() }),
+      status: () => {
+        if (where === "status") {
+          throw error;
+        }
+        return "Reading";
+      },
+      run: () => {
+        throw error;
+      },
+    });
+  const surprise = Object.assign(new Error(`SQLITE_ERROR near ${SECRET}`), {
+    code: "SQLITE_ERROR",
+  });
+  const unknownText = "The tool read_goal failed, so what it would have said isn't known.";
+
+  it.each([
+    ["throws an error of its own", failing(surprise), "read_goal", { title: SECRET }, unknownText],
+    [
+      "can't give its status line",
+      failing(surprise, "status"),
+      "read_goal",
+      { title: SECRET },
+      unknownText,
+    ],
+    [
+      "refuses on purpose",
+      failing(new NotFoundError("There is no such goal.")),
+      "read_goal",
+      { title: SECRET },
+      "There is no such goal.",
+    ],
+    ["doesn't exist", readGoal, "read_mind", {}, "There is no tool called read_mind."],
+    [
+      "gets bad input",
+      readGoal,
+      "read_goal",
+      { title: 3 },
+      expect.stringMatching(/^The input isn't valid: title: ./),
+    ],
+  ])("tells the model when a tool %s, and goes on", async (_what, tool, name, input, text) => {
+    const { events, requests, logged } = await ask(
+      [asksFor(name, input), { text: ["I can't tell."] }],
+      { tools: [tool] },
+    );
+
+    expect(requests[1]?.conversation.at(-1)).toEqual({
+      from: "tools",
+      results: [{ requestId: "a", text, failed: true }],
+    });
+    expect(events.at(-1)).toEqual(answered("I can't tell."));
+    // Only a surprise is logged, and never what it or the input said.
+    expect(logged).toEqual(
+      text === unknownText
+        ? [
+            {
+              details: { tool: "read_goal", errorName: "Error", errorCode: "SQLITE_ERROR" },
+              message: "A chat tool failed",
+            },
+          ]
+        : [],
+    );
+  });
+
+  it.each([
+    ["the model refuses", { text: ["I"], stop: "refused" }, "refused"],
+    ["the answer is cut off", { text: ["I"], stop: "cut_off" }, "cut_off"],
+    ["the model can't be reached", { error: "unreachable" }, "unreachable"],
+    ["the key is bad", { error: "bad_key" }, "bad_key"],
+    ["the limit is reached", { error: "over_limit" }, "over_limit"],
+    ["the connection is lost", { text: ["I"], breaksOff: true }, "unreachable"],
+    ["the model finishes with no text", {}, "failed"],
+    ["the model wants a tool and names none", { stop: "wants_tool" }, "failed"],
+  ] satisfies [string, ScriptedStep, string][])(
+    "ends in one error and never asks twice when %s",
+    async (_what, step, kind) => {
+      const { events, requests } = await ask([step, { text: ["A second answer"] }]);
+
+      expect(events).toEqual([
+        ...("text" in step ? [{ type: "text", text: "I" }] : []),
+        { type: "error", kind, message: expect.any(String) },
+      ]);
+      expect(requests).toHaveLength(1);
+    },
+  );
+
+  it("doesn't pass what it said before a tool off as the answer", async () => {
+    const { events } = await ask([
+      { text: ["Let me look."], ...asksFor("read_goal", { title: "Learn to sail" }) },
+      {},
+    ]);
+
+    expect(events.at(-1)).toMatchObject({ type: "error", kind: "failed" });
+    expect(events.map((event) => event.type)).not.toContain("done");
+  });
+
+  it("stops after 6 rounds with a plain message", async () => {
+    const { events, requests } = await ask([asksFor("read_goal", { title: "Learn to sail" })]);
+
+    expect(requests).toHaveLength(6);
+    // The tools asked for in the last round aren't run, since no round would read them.
+    expect(events.filter((event) => event.type === "status")).toHaveLength(5);
+    expect(events.at(-1)).toEqual({
+      type: "error",
+      kind: "too_many_rounds",
+      message: "Enzo stopped after 6 rounds without reaching an answer.",
+    });
+  });
+
+  it("says nothing more and never asks again once the caller leaves", async () => {
+    const caller = new AbortController();
+    const leavesDuringRun = defineChatTool({
+      name: "read_goal",
+      description: "The caller leaves while it runs.",
+      input: z.object({}),
+      status: () => "Reading",
+      run: () => {
+        caller.abort();
+        return "Too late";
+      },
+    });
+    const { events, requests } = await ask(
+      [asksFor("read_goal", {}), { text: ["A second answer"] }],
+      { tools: [leavesDuringRun], signal: caller.signal },
+    );
+
+    expect(events).toEqual([{ type: "status", text: "Reading" }]);
+    expect(requests).toHaveLength(1);
+  });
+});

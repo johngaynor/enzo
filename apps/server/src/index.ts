@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import closeWithGrace from "close-with-grace";
+import { chooseModel } from "./ai/model/choose.ts";
 import { buildApp } from "./app.ts";
 import { type Config, readConfig } from "./config.ts";
 import { runMigrations } from "./db/migrate.ts";
@@ -28,6 +29,7 @@ const app = await buildApp({
   db,
   now,
   backupDir: config.backupDir,
+  model: chooseModel(),
   webRoot,
   allowedHosts: config.allowedHosts,
   logger: { level: config.logLevel },
