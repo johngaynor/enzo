@@ -175,12 +175,18 @@ export function SortableList({ items, onReorder }: SortableListProps) {
       own?.pointer?.id === event.pointerId
         ? dragged(own, event.clientY + window.scrollY - own.pointer.startY)
         : null;
+    const endDrag = (event: PointerEvent) => {
+      if (own?.pointer?.id === event.pointerId) {
+        putBack(name, own.from);
+      }
+    };
 
     return {
       "aria-label": `Move ${name}`,
       "aria-pressed": own !== null,
       onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
-        if (lift || event.button !== 0 || !event.isPrimary) {
+        // A Control-click opens the context menu on a Mac, though it is the primary button.
+        if (lift || event.button !== 0 || event.ctrlKey || !event.isPrimary) {
           return;
         }
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -188,7 +194,10 @@ export function SortableList({ items, onReorder }: SortableListProps) {
       },
       onPointerMove: (event: PointerEvent) => {
         const next = draggedBy(event);
-        if (next) {
+        if (event.buttons === 0) {
+          // It was let go where the page didn't hear of it, such as over a menu.
+          endDrag(event);
+        } else if (next) {
           move(name, next);
         }
       },
@@ -198,11 +207,9 @@ export function SortableList({ items, onReorder }: SortableListProps) {
           drop(name, last);
         }
       },
-      onPointerCancel: (event: PointerEvent) => {
-        if (own?.pointer?.id === event.pointerId) {
-          putBack(name, own.from);
-        }
-      },
+      onPointerCancel: endDrag,
+      // This comes after every drag. Once the row was dropped, there is nothing left to put back.
+      onLostPointerCapture: endDrag,
       onBlur: () => {
         if (own && !own.pointer) {
           putBack(name, own.from);

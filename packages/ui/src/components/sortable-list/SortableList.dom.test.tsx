@@ -44,6 +44,7 @@ const pointer = (type: "Down" | "Move" | "Up" | "Cancel", id: number, clientY = 
     pointerId: 1,
     isPrimary: true,
     button: 0,
+    buttons: type === "Down" || type === "Move" ? 1 : 0,
     clientY,
     ...more,
   });
@@ -126,6 +127,7 @@ describe("SortableList", () => {
   it.each([
     { what: "another button", more: { button: 2 } },
     { what: "a second finger", more: { isPrimary: false, pointerId: 2 } },
+    { what: "a Control-click, which opens a menu on a Mac", more: { ctrlKey: true } },
   ])("doesn't pick a row up with $what", ({ more }) => {
     renderList();
     pointer("Down", 4, 140, more);
@@ -199,6 +201,16 @@ describe("SortableList", () => {
     { how: "the focus leaving", lift: liftAndMove, end: () => act(() => handle(2).blur()) },
     { how: "the browser taking the touch", lift: drag, end: () => pointer("Cancel", 2, 100) },
     { how: "Escape during a drag", lift: drag, end: () => key(2, "Escape") },
+    {
+      how: "the handle losing the pointer",
+      lift: drag,
+      end: () => fireEvent.lostPointerCapture(handle(2), { pointerId: 1 }),
+    },
+    {
+      how: "a release that the page never heard of",
+      lift: drag,
+      end: () => pointer("Move", 2, 140, { buttons: 0 }),
+    },
   ])("puts the row back and gives no order after $how", ({ lift, end }) => {
     const { onReorder } = renderList();
     lift();
