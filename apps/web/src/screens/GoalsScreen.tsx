@@ -13,6 +13,7 @@ import {
   CardBody,
   CardGrid,
   CardNote,
+  Checkbox,
   Confirmation,
   EmptyState,
   ErrorMessage,
@@ -24,12 +25,19 @@ import {
   Plus,
   ProgressBar,
   StatusLabel,
+  useToast,
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useReachable } from "../api/connection.ts";
-import { deliverableQueries, useCreateDeliverable } from "../api/deliverables.ts";
+import {
+  deliverableQueries,
+  useCreateDeliverable,
+  useDeliverablesBeingWritten,
+  useFinishDeliverable,
+  useReopenDeliverable,
+} from "../api/deliverables.ts";
 import { goalQueries, useCreateGoal, useDropGoal, useEditGoal } from "../api/goals.ts";
 import { UnreachableError } from "../api/http.ts";
 import { dayRange, quarterOf, shortDay } from "../days.ts";
@@ -65,11 +73,29 @@ function GoalLink({ goal }: { goal: GoalWithStatus }) {
   );
 }
 
-function DeliverableRow({ deliverable, today }: { deliverable: DeliverableWithState; today: Day }) {
+type DeliverableRowProps = {
+  deliverable: DeliverableWithState;
+  today: Day;
+  /** Whether it is being finished or reopened now. */
+  busy: boolean;
+  /** Called with whether John wants it finished. */
+  onFinishedChange: (finished: boolean) => void;
+};
+
+function DeliverableRow({ deliverable, today, busy, onFinishedChange }: DeliverableRowProps) {
   const { id, title, startDate, dueDate, finishedOn, state, dueAfterGoalTarget } = deliverable;
   const dates = dayRange(startDate, dueDate, today);
   return (
     <ListRow
+      before={
+        // It shows what the server last said, so it changes only once the lists are read again.
+        <Checkbox
+          label={title}
+          checked={state === "finished"}
+          disabled={busy}
+          onCheckedChange={onFinishedChange}
+        />
+      }
       title={
         <Link to="/deliverables/$deliverableId" params={{ deliverableId: id }}>
           {title}
@@ -92,6 +118,9 @@ type ActiveGoalProps = {
   /** The goal's own, in the order the API gives. */
   deliverables: DeliverableWithState[];
   today: Day;
+  /** Whether this deliverable is being finished or reopened now. */
+  isBusy: (deliverable: DeliverableWithState) => boolean;
+  onFinishedChange: (deliverable: DeliverableWithState, finished: boolean) => void;
   onAddDeliverable: () => void;
   onEdit: () => void;
   onDrop: () => void;
@@ -101,6 +130,8 @@ function ActiveGoal({
   goal,
   deliverables,
   today,
+  isBusy,
+  onFinishedChange,
   onAddDeliverable,
   onEdit,
   onDrop,
@@ -138,7 +169,13 @@ function ActiveGoal({
       {deliverables.length > 0 ? (
         <List>
           {deliverables.map((deliverable) => (
-            <DeliverableRow key={deliverable.id} deliverable={deliverable} today={today} />
+            <DeliverableRow
+              key={deliverable.id}
+              deliverable={deliverable}
+              today={today}
+              busy={isBusy(deliverable)}
+              onFinishedChange={(finished) => onFinishedChange(deliverable, finished)}
+            />
           ))}
         </List>
       ) : null}
@@ -283,14 +320,58 @@ export function GoalsScreen() {
   const [dropping, setDropping] = useState<Picked>({ open: false });
   const reachable = useReachable();
   const drop = useDropGoal();
-  // Why a drop failed, until the next write. It isn't read from `drop`, which
-  // forgets a drop that still waits when another goal is dropped.
-  const [dropError, setDropError] = useState<Error>();
-  const clearDropError = () => setDropError(undefined);
+  const finish = useFinishDeliverable();
+  const reopen = useReopenDeliverable();
+  const beingWritten = useDeliverablesBeingWritten();
+  const showToast = useToast();
+  // Why each drop, finish and reopen since the last write was sent failed. They aren't
+  // read from the mutations, which forget a write that still waits when another is sent.
+  const [failures, setFailures] = useState<string[]>([]);
+  const clearFailures = () => setFailures([]);
+  const addFailure = (error: Error, unanswered: string) => {
+    const line = whyFailed(error, unanswered);
+    setFailures((lines) => (lines.includes(line) ? lines : [...lines, line]));
+  };
 
   const dropGoal = (goal: GoalWithStatus) => {
-    clearDropError();
-    drop.mutateAsync(goal.id).catch(setDropError);
+    clearFailures();
+    drop
+      .mutateAsync(goal.id)
+      .catch((error) =>
+        addFailure(
+          error,
+          "The server didn't answer, so the goal may already be dropped. Check the list before you drop it again.",
+        ),
+      );
+  };
+
+  const reopenDeliverable = ({ id }: DeliverableWithState) => {
+    clearFailures();
+    reopen
+      .mutateAsync(id)
+      .catch((error) =>
+        addFailure(
+          error,
+          "The server didn't answer, so the deliverable may already be reopened. Check the list before you reopen it again.",
+        ),
+      );
+  };
+
+  const finishDeliverable = (deliverable: DeliverableWithState) => {
+    clearFailures();
+    finish.mutateAsync(deliverable.id).then(
+      // Its goal may be achieved now, which takes the box to untick off the screen.
+      () =>
+        showToast({
+          text: `${deliverable.title} finished.`,
+          action: { label: "Reopen deliverable", onSelect: () => reopenDeliverable(deliverable) },
+        }),
+      (error) =>
+        addFailure(
+          error,
+          "The server didn't answer, so the deliverable may already be finished. Check the list before you finish it again.",
+        ),
+    );
   };
 
   return (
@@ -308,18 +389,13 @@ export function GoalsScreen() {
           </Button>
         }
       />
-      {dropError ? (
-        <ErrorMessage>
-          {whyFailed(
-            dropError,
-            "The server didn't answer, so the goal may already be dropped. Check the list before you drop it again.",
-          )}
-        </ErrorMessage>
-      ) : null}
+      {failures.map((line) => (
+        <ErrorMessage key={line}>{line}</ErrorMessage>
+      ))}
       <AddGoal
         key={`goal-${adding.opening}`}
         open={adding.open}
-        onSend={clearDropError}
+        onSend={clearFailures}
         onClose={() => setAdding(({ opening }) => ({ open: false, opening }))}
         today={today}
       />
@@ -327,7 +403,7 @@ export function GoalsScreen() {
         <AddDeliverable
           key={`deliverable-${addingTo.opening}`}
           open={addingTo.open}
-          onSend={clearDropError}
+          onSend={clearFailures}
           onClose={() => setAddingTo((last) => ({ ...last, open: false }))}
           goalId={addingTo.goalId}
           goals={active}
@@ -339,7 +415,7 @@ export function GoalsScreen() {
           key={`edit ${editing.opening}`}
           goal={editing.goal}
           open={editing.open}
-          onSend={clearDropError}
+          onSend={clearFailures}
           onClose={() => setEditing((now) => ({ ...now, open: false }))}
           today={today}
         />
@@ -365,6 +441,10 @@ export function GoalsScreen() {
               goal={goal}
               deliverables={deliverables.filter(({ goalId }) => goalId === goal.id)}
               today={today}
+              isBusy={({ id }) => beingWritten.includes(id)}
+              onFinishedChange={(deliverable, finished) =>
+                (finished ? finishDeliverable : reopenDeliverable)(deliverable)
+              }
               onAddDeliverable={() =>
                 setAddingTo(({ opening }) => ({
                   open: true,
