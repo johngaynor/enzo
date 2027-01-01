@@ -1,6 +1,6 @@
 import { ApiErrorSchema } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
-import { deliverableDateChanges, deliverables, goals, tasks } from "../db/schema.ts";
+import { deliverableDateChanges, deliverables, goals, taskMoves, tasks } from "../db/schema.ts";
 import { buildTestApp, TEST_NOW } from "../testApp.ts";
 
 // The test app's clock stands still on March 10, 2027.
@@ -39,6 +39,7 @@ describe("POST /api/deliverables, then GET /api/deliverables/:id", () => {
       state: "in_progress",
       dueAfterGoalTarget: false,
       dateChanges: [],
+      tasks: [],
     });
     expect(read.statusCode).toBe(200);
     expect(read.json()).toEqual(created.json());
@@ -99,6 +100,7 @@ describe("PATCH /api/deliverables/:id", () => {
       state: "in_progress",
       dueAfterGoalTarget: false,
       dateChanges: [],
+      tasks: [],
       ...workedOut,
     });
     expect(read.json()).toEqual(edited.json());
@@ -214,6 +216,54 @@ describe("a deliverable's date changes", () => {
       expect(listed).toHaveLength(2);
       for (const deliverable of listed) {
         expect(deliverable).not.toHaveProperty("dateChanges");
+      }
+    }
+    await app.close();
+  });
+});
+
+describe("a deliverable's tasks", () => {
+  it("are given with the deliverable alone, as the task list gives them, and not in a list", async () => {
+    const { app, db } = await buildTestApp();
+    db.insert(goals).values(GOAL).run();
+    db.insert(deliverables).values([RACE, RACE]).run();
+    const title = "Run 5 km";
+    const day = "2027-03-10";
+    db.insert(tasks)
+      .values([
+        { id: 1, title, position: 0, deliverableId: 1 },
+        { id: 2, title, day, position: 1, deliverableId: 1 },
+        { id: 3, title, day, position: 0, deliverableId: 2 },
+      ])
+      .run();
+    const move = { taskId: 2, toDay: day, movedAt: "2027-03-09T09:00:00.000Z" };
+    db.insert(taskMoves)
+      .values([
+        { ...move, fromDay: "2027-03-05", reason: "by_hand" },
+        { ...move, fromDay: "2027-03-09", reason: "carry_over" },
+      ])
+      .run();
+    const own = await app.inject({ method: "GET", url: "/api/tasks?deliverableId=1" });
+
+    expect(own.json()).toEqual([
+      expect.objectContaining({ id: 2, carryOverCount: 1, movedFrom: "2027-03-05" }),
+      expect.objectContaining({ id: 1, carryOverCount: 0, movedFrom: null }),
+    ]);
+    for (const [method, rest, payload] of [
+      ["GET", "", undefined],
+      ["PATCH", "", { title: "Finish a 5 km race" }],
+      ["POST", "/finish", undefined],
+      ["POST", "/reopen", undefined],
+    ] as const) {
+      const one = await app.inject({ method, url: `/api/deliverables/1${rest}`, payload });
+      expect(one.json().tasks).toEqual(own.json());
+    }
+    const list = await app.inject({ method: "GET", url: "/api/deliverables" });
+    const goal = await app.inject({ method: "GET", url: "/api/goals/1" });
+    for (const listed of [list.json(), goal.json().deliverables]) {
+      expect(listed).toHaveLength(2);
+      for (const deliverable of listed) {
+        expect(deliverable).not.toHaveProperty("tasks");
       }
     }
     await app.close();

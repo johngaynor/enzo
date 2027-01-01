@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DaySchema, IdSchema, MomentSchema, TitleInputSchema } from "./api.ts";
 import type { Day } from "./days.ts";
+import { TaskWithHistorySchema } from "./tasks.ts";
 
 /** A deliverable: one thing to finish on the way to a goal. */
 export const DeliverableSchema = z.object({
@@ -36,9 +37,14 @@ export const DeliverableDateChangeSchema = z.object({
 });
 export type DeliverableDateChange = z.infer<typeof DeliverableDateChangeSchema>;
 
-/** A deliverable as the API gives it alone, with each time its due date was changed, oldest first. */
+/**
+ * A deliverable as the API gives it alone, with each time its due date was
+ * changed, oldest first, and its tasks: those with a day first, by day and then
+ * by their order in it, and then the unplanned ones in their order.
+ */
 export const DeliverableDetailSchema = DeliverableWithStateSchema.extend({
   dateChanges: z.array(DeliverableDateChangeSchema),
+  tasks: z.array(TaskWithHistorySchema),
 });
 export type DeliverableDetail = z.infer<typeof DeliverableDetailSchema>;
 
