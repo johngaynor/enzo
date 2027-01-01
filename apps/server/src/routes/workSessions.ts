@@ -1,0 +1,70 @@
+import { DaySchema, WorkSessionSchema } from "@enzo/shared";
+import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
+import { z } from "zod";
+import { type Db, inTransaction } from "../db/open.ts";
+import {
+  addWorkSession,
+  findRunningWorkSession,
+  listWorkSessions,
+  saveWorkSessionEndedAt,
+} from "../db/workSessions.ts";
+import {
+  momentEnded,
+  refuseSecondClockIn,
+  runningOrRefuse,
+  touchesDay,
+} from "../domain/workSessions.ts";
+
+export type WorkSessionRouteOptions = {
+  db: Db;
+  now: () => Date;
+};
+
+/**
+ * /api/work-sessions: clock in, which starts a session, clock out, which ends
+ * the running one, and list the sessions that touch a day, each with its real
+ * start and end. No route catches up on what is due first, since sessions are
+ * part of neither carry-over nor any snapshot.
+ */
+export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> = async (
+  app,
+  options,
+) => {
+  const { db, now } = options;
+
+  app.post(
+    "/clock-in",
+    { schema: { response: { 201: WorkSessionSchema } } },
+    async (_request, reply) => {
+      const moment = now();
+      reply.code(201);
+      return inTransaction(db, (tx) => {
+        refuseSecondClockIn(findRunningWorkSession(tx));
+        return addWorkSession(tx, moment.toISOString());
+      });
+    },
+  );
+
+  app.post("/clock-out", { schema: { response: { 200: WorkSessionSchema } } }, async () => {
+    const moment = now();
+    return inTransaction(db, (tx) => {
+      const running = runningOrRefuse(findRunningWorkSession(tx));
+      return saveWorkSessionEndedAt(tx, running.id, momentEnded(running, moment));
+    });
+  });
+
+  app.get(
+    "/",
+    {
+      schema: {
+        querystring: z.object({ day: DaySchema }),
+        response: { 200: z.array(WorkSessionSchema) },
+      },
+    },
+    async (request) => {
+      const moment = now();
+      const { day } = request.query;
+      return listWorkSessions(db).filter((session) => touchesDay(session, day, moment));
+    },
+  );
+};
