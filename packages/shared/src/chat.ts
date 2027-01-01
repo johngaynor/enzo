@@ -113,3 +113,7 @@ export const ChatEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("error"), kind: ChatErrorKindSchema, message: z.string() }),
 ]);
 export type ChatEvent = z.infer<typeof ChatEventSchema>;
+
+/** Which model answers, and whether a question leaves the Mac Studio on its way to it. */
+export const ChatStatusSchema = z.object({ name: z.string(), sendsDataOut: z.boolean() });
+export type ChatStatus = z.infer<typeof ChatStatusSchema>;

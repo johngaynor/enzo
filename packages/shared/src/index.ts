@@ -21,6 +21,8 @@ export {
   ChatMessageSchema,
   type ChatQuestion,
   ChatQuestionSchema,
+  type ChatStatus,
+  ChatStatusSchema,
   type Conversation,
   type ConversationDetail,
   ConversationDetailSchema,

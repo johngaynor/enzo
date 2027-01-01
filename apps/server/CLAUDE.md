@@ -41,7 +41,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/db/tokenUses.ts`   | `addTokenUse`, which saves what one call to the model used. Deleting a conversation keeps these rows.                               |
 | `src/ai/chat.ts`        | `answerQuestion`, the chat's loop. It takes the model, the tools, `now` and a recorder, and knows nothing of HTTP or the database.  |
 | `src/ai/model/model.ts` | `ChatModel`, which every provider supplies, Enzo's shapes for a conversation and a tool request, and `ModelError`.                  |
-| `src/ai/model/`         | `createScriptedModel`, the stand-in that every test of the chat uses, and `chooseModel`, the one place that picks the model.        |
+| `src/ai/model/`         | `createAnthropicModel` in `anthropic.ts`, and `createScriptedModel`, the stand-in for tests of the chat. See "The chat's model".    |
 | `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, for what the model may call. `app.ts` passes the list, which is empty for now.                     |
 | `src/testApp.ts`        | `buildTestApp`, `openTestDatabase` and `TEST_NOW`, for tests. It sits in `src` so that tests beside the code can import it.         |
 
@@ -59,6 +59,13 @@ The error shape, its codes and the health shape are in `packages/shared/src/api.
 | `ENZO_BACKUP_DIR`    | `backups` in the data folder | The folder for the nightly copies of the database, as a full path, such as one on another drive. Copies already in the old folder stay there. Don't share one folder between two databases: the copies have the same names. `npm run dev` clears this setting. |
 | `ENZO_ALLOWED_HOSTS` | none                         | More host names the server answers to, with commas between and no ports, such as the Mac Studio's private network name. Without it, a phone that opens that name gets a 403.                                                                                   |
 | `ENZO_LOG_LEVEL`     | `info`                       | How much the server logs.                                                                                                                                                                                                                                      |
+
+Two more set the chat's model. Neither is ever the key itself.
+
+| Setting                   | Default                            | What it sets                                                                                                                                                           |
+| ------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENZO_ANTHROPIC_KEY_FILE` | `anthropic-key` in the data folder | The file that holds Anthropic's key and nothing else, as a full path. It need not exist. `npm run dev` clears this setting, so development never touches the real key. |
+| `ENZO_ANTHROPIC_MODEL`    | `claude-sonnet-5-6`                | Which of Anthropic's models answers when there is a key. It must support low effort, which the adapter always asks for.                                                |
 
 The launchd agent's server gets them from the agent file. `just agent-install` writes each one that is set in the shell there, keeps the others that the installed file has, and drops one that is set to empty. `ENZO_DATA_DIR` is the exception: the agent's is always `~/.enzo`. A new setting that the agent should take goes into `KEPT_SETTINGS` in `src/agent/agentFile.ts`.
 
@@ -104,6 +111,14 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 - **The chat's conversations are saved, and the client never sends them.** It sends a question and the id of its conversation, or none to start one, and the stream's first event is that id. The question is saved before the stream begins, and the answer however it ends, as `finished`, `stopped` or `failed`. `src/db/conversations.ts` has the queries, and `src/domain/conversations.ts` has the limit of 40 turns and what the model is given of earlier ones, which is always all of them.
 - **Every call to the model gets a row in `token_uses`,** also one that failed, with its counts empty.
 - **The server never sends a question to the model again by itself.** Only the client asking again does. When the client goes away, the route aborts the signal that the model was given.
+- **`GET /api/chat/status` says which model answers,** and whether questions leave the Mac Studio. It never says anything about the key.
+
+## The chat's model
+
+- **`chooseModel` in `ai/model/choose.ts` picks the model once, at start.** With a usable key file it is Claude, and otherwise `createStandIn()`, which plays a scripted answer. A key file that can't be used never stops the server. `index.ts` logs a warning that names the file.
+- **Only `ai/model/anthropic.ts` imports `@anthropic-ai/sdk`,** and everything particular to Claude stays in it: the length limit, the effort, the stop reasons, the errors, and the thinking that must go back with a tool's results.
+- **No error of the SDK's leaves the adapter,** not even as a `cause`, since its message can quote the question or the key.
+- **A test of the adapter passes its own `fetch`,** and plays recorded shapes with made-up content. Every other test uses a scripted model, and `buildTestApp` uses `createStandIn()` unless the test passes one.
 
 ## How a feature fits together
 

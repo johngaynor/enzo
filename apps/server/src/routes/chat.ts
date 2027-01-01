@@ -6,6 +6,7 @@ import {
   type ChatMessage,
   type ChatQuestion,
   ChatQuestionSchema,
+  ChatStatusSchema,
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
@@ -36,6 +37,8 @@ export type ChatRouteOptions = {
  * POST /api/chat: saves a question, and answers it as a stream of server-sent
  * events, each a ChatEvent. Once the stream has begun the status is 200, so a
  * failure is an `error` event. The answer is saved however it ends.
+ *
+ * GET /api/chat/status: which model answers, and whether questions leave the Mac Studio.
  */
 export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, options) => {
   const { db, now, model, tools, instructions } = options;
@@ -83,6 +86,11 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
       return stream;
     },
   );
+
+  app.get("/status", { schema: { response: { 200: ChatStatusSchema } } }, async () => ({
+    name: model.name,
+    sendsDataOut: model.sendsDataOut,
+  }));
 };
 
 /**
