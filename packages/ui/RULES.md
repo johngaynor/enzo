@@ -191,6 +191,7 @@ Shows one setting: its name and caption on the left, and its control on the righ
 - **`name`** is the setting in a few words, in sentence case, such as "Export". A long one wraps.
 - **`caption`** is one plain sentence on what the setting does. Leave it out when the name says it all.
 - **`children`** is the one control, or a `StatusLabel` or plain text where there is nothing to change.
+- **A moment that the row states goes in a `SettingTime`,** such as "Last backup Thu 14 Jan, 02:00". Where there is none yet, the row has an en dash and the reason in plain text: "– No backup made yet".
 - **The caller names the control for a screen reader,** since the row doesn't. A button's own label does, such as "Export data". Any other control takes the setting's name as its label.
 - For a task, deliverable or goal, use a list row.
 
@@ -268,6 +269,16 @@ Shows a few facts to read, such as the tasks done on a day, each a name with a m
 - **A fact's `detail`** is what there is to say of it, such as "Moved to Thu 14 Jan" or what it belongs to. Leave it out when there is nothing to say.
 - **`empty`** stands in place of the list when there are no facts. It is an en dash and what there is none of, with no full stop: "– No tasks done".
 - **Several lists of one record go in a `FactColumns`.** It sets them side by side where each has at least 280px, and in one column otherwise, as on the phone.
+
+### Count list
+
+Shows a few counts to read, one under the other, such as how yesterday stands so far. Each is a muted label with its count at the right.
+
+- **Use it in a `CardBody` of a narrow card,** such as one in the side column. For the counts of a record side by side, use figures. For things with names, such as the tasks done, use a fact list.
+- **It brings no heading.** The card's `title` says what the counts are of.
+- **A `label`** says what is counted, in sentence case, such as "Carried over to Thu 14 Jan". No two in a list are the same.
+- **A `count`** is a number. The list writes 0 as an en dash itself.
+- **`caption`** is one small, muted sentence under the counts that says something about them all, such as "Freezes Thu 14 Jan, 12:00." Leave it out when there is nothing to say.
 
 ### Text field
 

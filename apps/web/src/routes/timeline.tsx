@@ -8,7 +8,8 @@ import { TimelineScreen } from "../screens/TimelineScreen.tsx";
 
 export const Route = createFileRoute("/timeline")({
   validateSearch: z.object({
-    // A day in the quarter to show. Without one, it is the current quarter.
+    scale: z.enum(["month", "quarter"]).default("quarter").catch("quarter"),
+    // A day in the month or quarter to show. Without one, it is the current one.
     period: DaySchema.refine((day) => day >= firstTimelineDay)
       .optional()
       .catch(undefined),

@@ -151,6 +151,38 @@ export const QuarterlySnapshotSchema = z.object({
 });
 export type QuarterlySnapshot = z.infer<typeof QuarterlySnapshotSchema>;
 
+/** What a monthly snapshot shows: what was due in the month, and how much of it was delivered. */
+export const MonthlySnapshotContentSchema = z.object({
+  counts: z.object({
+    /** How many deliverables are due in the month. */
+    due: CountSchema,
+    /** How many of those are finished, whenever that was. */
+    delivered: CountSchema,
+  }),
+  /** Each deliverable due in the month, once, by due date and then id. */
+  deliverablesDue: z.array(
+    TitledSchema.extend({
+      dueDate: DaySchema,
+      /** `null` for one that wasn't finished by the end of the month. */
+      finishedOn: DaySchema.nullable(),
+    }),
+  ),
+});
+export type MonthlySnapshotContent = z.infer<typeof MonthlySnapshotContentSchema>;
+
+/** What GET /api/snapshots/monthly/:day answers. */
+export const MonthlySnapshotSchema = z.object({
+  kind: z.literal("monthly"),
+  /** The 1st of the month. */
+  periodStart: DaySchema,
+  /** Whether it can't change any more. */
+  isFrozen: z.boolean(),
+  /** Noon, local time, on the 1st of the next month. */
+  freezesAt: MomentSchema,
+  content: MonthlySnapshotContentSchema,
+});
+export type MonthlySnapshot = z.infer<typeof MonthlySnapshotSchema>;
+
 /** What GET /api/snapshots/daily answers. */
 export const DailySnapshotDaysSchema = z.object({
   /** Every day that has a frozen snapshot, newest first. */

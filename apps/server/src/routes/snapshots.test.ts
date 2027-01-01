@@ -34,6 +34,13 @@ async function readWeekly(app: FastifyInstance, day: string) {
   return response.json();
 }
 
+/** What GET /api/snapshots/monthly/:day answers for a month that has a snapshot. */
+async function readMonthly(app: FastifyInstance, day: string) {
+  const response = await app.inject({ method: "GET", url: `/api/snapshots/monthly/${day}` });
+  expect(response.statusCode).toBe(200);
+  return response.json();
+}
+
 /** What GET /api/snapshots/quarterly/:day answers for a quarter that has a snapshot. */
 async function readQuarterly(app: FastifyInstance, day: string) {
   const response = await app.inject({ method: "GET", url: `/api/snapshots/quarterly/${day}` });
@@ -546,6 +553,110 @@ describe("GET /api/snapshots/weekly/:day", () => {
   });
 });
 
+describe("GET /api/snapshots/monthly/:day", () => {
+  it("gives the month in progress for any of its days, with what is due in it by due date and then id", async () => {
+    const { app, db } = await buildTestApp({ now: () => NINE });
+    db.insert(goals)
+      .values([
+        { id: 1, title: "Run a marathon", targetDate: "2027-09-01" },
+        {
+          id: 2,
+          title: "Learn the cello",
+          targetDate: "2027-06-30",
+          droppedAt: "2027-03-02T09:00:00.000Z",
+        },
+      ])
+      .run();
+    const run = { id: 1, title, dueDate: "2027-03-31", finishedOn: null };
+    const scale = { id: 2, title: "Play a scale", dueDate: "2027-03-31", finishedOn: null };
+    const shoes = { id: 3, title: "New shoes", dueDate: "2027-03-01", finishedOn: "2027-02-20" };
+    const plan = { id: 4, title: "A plan", dueDate: "2027-03-05", finishedOn: "2027-03-09" };
+    db.insert(deliverables)
+      .values([
+        { ...run, goalId: 1, startDate: "2027-03-05" },
+        { ...scale, goalId: 2, startDate: "2027-03-01" },
+        { ...shoes, goalId: 1, startDate: "2027-02-10" },
+        { ...plan, goalId: 1, startDate: "2027-03-02" },
+        { id: 5, title, goalId: 1, startDate: "2027-02-01", dueDate: "2027-02-28" },
+        { id: 6, title, goalId: 1, startDate: "2027-03-01", dueDate: "2027-04-01" },
+      ])
+      .run();
+
+    for (const day of ["2027-03-01", TODAY, "2027-03-31"]) {
+      expect(await readMonthly(app, day)).toEqual({
+        kind: "monthly",
+        periodStart: "2027-03-01",
+        isFrozen: false,
+        freezesAt: new Date(2027, 3, 1, 12, 0).toISOString(),
+        content: {
+          counts: { due: 4, delivered: 2 },
+          deliverablesDue: [shoes, plan, run, scale],
+        },
+      });
+    }
+    await app.close();
+  });
+
+  it("gives last month until noon on the 1st, with zeros and an empty list when nothing was due", async () => {
+    const { app } = await buildTestApp({ now: () => new Date(2027, 3, 1, 11, 59, 59) });
+
+    for (const day of ["2027-03-01", "2027-03-31"]) {
+      expect(await readMonthly(app, day)).toEqual({
+        kind: "monthly",
+        periodStart: "2027-03-01",
+        isFrozen: false,
+        freezesAt: new Date(2027, 3, 1, 12, 0).toISOString(),
+        content: { counts: { due: 0, delivered: 0 }, deliverablesDue: [] },
+      });
+    }
+    await app.close();
+  });
+
+  it.each<[string, "PATCH" | "POST", string, object?]>([
+    ["finishing a deliverable", "POST", "1/finish"],
+    ["moving its due date", "PATCH", "1", { dueDate: "2027-04-08" }],
+  ])(
+    "keeps last month as its last day ended: %s on the 1st",
+    async (_what, method, path, payload) => {
+      const { app, db } = await buildTestApp({ now: () => new Date(2027, 3, 1, 11, 59) });
+      db.insert(goals).values({ id: 1, title: "Run a marathon", targetDate: "2027-09-01" }).run();
+      const run = { id: 1, title, dueDate: "2027-03-20" };
+      db.insert(deliverables)
+        .values({ ...run, goalId: 1, startDate: "2027-03-01" })
+        .run();
+      const asItEnded = {
+        counts: { due: 1, delivered: 0 },
+        deliverablesDue: [{ ...run, finishedOn: null }],
+      };
+      expect((await readMonthly(app, "2027-03-31")).content).toEqual(asItEnded);
+
+      const changed = await app.inject({ method, url: `/api/deliverables/${path}`, payload });
+      expect(changed.statusCode).toBe(200);
+
+      expect((await readMonthly(app, "2027-03-31")).content).toEqual(asItEnded);
+      await app.close();
+    },
+  );
+
+  it.each([
+    ["next month", "2027-04-01", NINE],
+    ["last month after the 1st", "2027-02-28", NINE],
+    ["last month from noon on the 1st", "2027-03-31", new Date(2027, 3, 1, 12, 0)],
+    ["the first month there is", "0000-01-01", NINE],
+    ["the last month there is", "9999-12-31", NINE],
+  ])("has no snapshot of %s", async (_what, day, now) => {
+    const { app } = await buildTestApp({ now: () => now });
+    const response = await app.inject({ method: "GET", url: `/api/snapshots/monthly/${day}` });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({
+      error: "There is no snapshot of that month.",
+      code: "not_found",
+    });
+    await app.close();
+  });
+});
+
 describe("GET /api/snapshots/quarterly/:day", () => {
   const LAST_DAY = "2027-03-31";
   const LAST_MINUTE = new Date(2027, 3, 1, 11, 59);
@@ -750,7 +861,7 @@ describe("GET /api/snapshots/quarterly/:day", () => {
   });
 });
 
-it.each(["daily", "weekly", "quarterly"])(
+it.each(["daily", "weekly", "monthly", "quarterly"])(
   "GET /api/snapshots/%s/:day refuses a day that isn't real",
   async (kind) => {
     const { app } = await buildTestApp();

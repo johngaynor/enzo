@@ -4,6 +4,7 @@ import {
   DaySchema,
   freezesAt,
   isDayOpen,
+  MonthlySnapshotSchema,
   periodFreezesAt,
   periodOf,
   QuarterlySnapshotSchema,
@@ -18,11 +19,14 @@ import {
   findWeeklySnapshot,
   listSnapshotStarts,
   readDailyContent,
+  readMonthlyContent,
   readQuarterlyContent,
   readWeeklyContent,
 } from "../db/snapshots.ts";
 import {
   isPeriodFrozen,
+  monthAsOf,
+  noSuchMonthlySnapshot,
   noSuchQuarterlySnapshot,
   noSuchSnapshot,
   noSuchWeeklySnapshot,
@@ -59,6 +63,11 @@ const DayParams = z.object({ day: DaySchema });
  * deliverables that slipped in the week, from live data, which leaves out a deleted
  * one. From then on it gives the week as it was saved, whatever was changed or
  * deleted since. A week before the first one saved has none.
+ *
+ * GET /monthly/:day takes any day of a month. It gives this month so far, and last
+ * month until it freezes at noon on the 1st: the deliverables due in it, judged as its
+ * last day ended, from live data, which leaves out a deleted one. A month that is
+ * frozen has none, since months aren't saved yet.
  *
  * GET /quarterly/:day takes any day of a quarter. It gives how each goal stands in this
  * quarter so far, and how each stood as last quarter ended until that freezes at noon on
@@ -126,6 +135,26 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
         isFrozen,
         freezesAt: periodFreezesAt(week).toISOString(),
         content,
+      };
+    },
+  );
+
+  app.get(
+    "/monthly/:day",
+    { schema: { params: DayParams, response: { 200: MonthlySnapshotSchema } } },
+    async (request) => {
+      const moment = now();
+      runCatchUp(db, moment);
+      const { month, isFrozen } = monthAsOf(request.params.day, moment);
+      if (isFrozen) {
+        throw noSuchMonthlySnapshot();
+      }
+      return {
+        kind: "monthly" as const,
+        periodStart: month.firstDay,
+        isFrozen,
+        freezesAt: periodFreezesAt(month).toISOString(),
+        content: readMonthlyContent(db, month),
       };
     },
   );

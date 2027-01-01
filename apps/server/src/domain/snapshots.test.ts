@@ -1,5 +1,6 @@
 import {
   type DailySnapshotContent,
+  type DeliverableDateChange,
   type Goal,
   type GoalDateChange,
   periodOf,
@@ -7,7 +8,7 @@ import {
   type TaskMove,
 } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
-import { dailyContent, quarterlyContent, weeklyContent } from "./snapshots.ts";
+import { dailyContent, monthlyContent, quarterlyContent, weeklyContent } from "./snapshots.ts";
 
 const DAY_BEFORE = "2027-03-09";
 const DAY = "2027-03-10";
@@ -292,6 +293,79 @@ describe("weeklyContent", () => {
       { id: 1, title: "A 12 km run", tasksDone: 1 },
       { id: 2, title: "New shoes", tasksDone: 0 },
     ]);
+  });
+});
+
+describe("monthlyContent", () => {
+  const [MARCH_20, MARCH_25, MARCH_31] = ["2027-03-20", "2027-03-25", "2027-03-31"];
+  const [APRIL_1, APRIL_8] = ["2027-04-01", "2027-04-08"];
+  const APRIL_1_MIDNIGHT = new Date(2027, 3, 1, 0, 0).toISOString();
+
+  /** The changes that take a due date through these days, each made at the moment beside it. */
+  function changes(from: string, ...to: [day: string, at: string][]): DeliverableDateChange[] {
+    return to.map(([newDate, changedAt], index) => ({
+      id: index + 1,
+      deliverableId: 1,
+      oldDate: to[index - 1]?.[0] ?? from,
+      newDate,
+      changedAt,
+    }));
+  }
+
+  type Due = { dueDate: string; finishedOn: string | null };
+
+  it.each<[string, Due, DeliverableDateChange[], Due | null]>([
+    [
+      "finished on the last day",
+      { dueDate: MARCH_20, finishedOn: MARCH_31 },
+      [],
+      { dueDate: MARCH_20, finishedOn: MARCH_31 },
+    ],
+    [
+      "finished on the day after",
+      { dueDate: MARCH_20, finishedOn: APRIL_1 },
+      [],
+      { dueDate: MARCH_20, finishedOn: null },
+    ],
+    [
+      "moved out of the month in its last minute",
+      { dueDate: APRIL_8, finishedOn: null },
+      changes(MARCH_20, [APRIL_8, at(31, 23, 59)]),
+      null,
+    ],
+    [
+      "moved out of the month at the first moment after it",
+      { dueDate: APRIL_8, finishedOn: null },
+      changes(MARCH_20, [APRIL_8, APRIL_1_MIDNIGHT]),
+      { dueDate: MARCH_20, finishedOn: null },
+    ],
+    [
+      "moved into the month after it",
+      { dueDate: MARCH_20, finishedOn: null },
+      changes(APRIL_8, [MARCH_20, APRIL_1_MIDNIGHT]),
+      null,
+    ],
+    [
+      "moved within the month after it",
+      { dueDate: MARCH_25, finishedOn: null },
+      changes(MARCH_20, [MARCH_25, APRIL_1_MIDNIGHT]),
+      { dueDate: MARCH_20, finishedOn: null },
+    ],
+    [
+      "moved in the month and again after it",
+      { dueDate: APRIL_8, finishedOn: null },
+      changes(MARCH_20, [MARCH_25, at(10, 9)], [APRIL_8, APRIL_1_MIDNIGHT]),
+      { dueDate: MARCH_25, finishedOn: null },
+    ],
+  ])("judges a deliverable as the month's last day ended: %s", (_what, now, dateChanges, then) => {
+    const run = { id: 1, title: "A 10 km run" };
+
+    expect(
+      monthlyContent([{ deliverable: { ...run, ...now }, dateChanges }], periodOf("monthly", DAY)),
+    ).toEqual({
+      counts: { due: then ? 1 : 0, delivered: then?.finishedOn ? 1 : 0 },
+      deliverablesDue: then ? [{ ...run, ...then }] : [],
+    });
   });
 });
 

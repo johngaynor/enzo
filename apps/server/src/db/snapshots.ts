@@ -5,6 +5,7 @@ import {
   dayOf,
   daysIn,
   isDayOpen,
+  type MonthlySnapshotContent,
   type Period,
   type QuarterlySnapshotContent,
   type WeeklySnapshotContent,
@@ -15,6 +16,7 @@ import { slipOf } from "../domain/deliverables.ts";
 import {
   dailyContent,
   deliverablesNamedIn,
+  monthlyContent,
   quarterlyContent,
   weeklyContent,
 } from "../domain/snapshots.ts";
@@ -146,6 +148,15 @@ export function readQuarterlyContent(
   now: Date,
 ): QuarterlySnapshotContent {
   return quarterlyContent(quarter, listGoalsWithDateChanges(db), now);
+}
+
+/**
+ * What the monthly snapshot of a month shows, worked out from live data. It has the
+ * deliverables there are now, with their titles as they are now, and judges them as
+ * the month's last day ended.
+ */
+export function readMonthlyContent(db: Queryable, month: Period): MonthlySnapshotContent {
+  return monthlyContent(listDeliverables(db), month);
 }
 
 /** Saves the snapshot of a day or a week. The database refuses a second one of the same period. */
