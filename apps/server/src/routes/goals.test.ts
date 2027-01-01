@@ -98,6 +98,31 @@ describe("PATCH /api/goals/:id", () => {
     await app.close();
   });
 
+  it.each([
+    ["makes a missed goal active, given today", MISSED, { targetDate: "2027-03-10" }, "active"],
+    [
+      "keeps an achieved goal achieved",
+      ACHIEVED,
+      { title: "Paint the shed", targetDate: "2027-04-30" },
+      "achieved",
+    ],
+    [
+      "keeps a dropped goal dropped",
+      DROPPED,
+      { title: "Learn the viola", targetDate: "2027-07-31" },
+      "dropped",
+    ],
+  ])("%s", async (_what, goal, payload, status) => {
+    const { app, db } = await buildTestApp();
+    db.insert(goals).values(goal).run();
+    const edited = await app.inject({ method: "PATCH", url: "/api/goals/1", payload });
+    const list = await app.inject({ method: "GET", url: "/api/goals" });
+
+    expect(edited.json()).toEqual(expect.objectContaining({ ...goal, ...payload, status }));
+    expect(list.json()).toEqual([expect.objectContaining({ ...goal, ...payload, status })]);
+    await app.close();
+  });
+
   it("adds one entry for each change of the target date", async () => {
     let now = new Date("2027-03-10T09:00:00.000Z");
     const { app, db } = await buildTestApp({ now: () => now });
