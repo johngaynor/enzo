@@ -89,20 +89,26 @@ describe("GET /api/tasks", () => {
     ["a day's tasks, done ones too", `day=${DAY}`, [3, 2, 4, 1]],
     ["the unplanned tasks, those of a deliverable too", "unplanned=true", [7, 6, 8]],
     ["nothing for a day with no tasks", `day=${EMPTY_DAY}`, []],
-  ])("gives %s, by position and then id", async (_what, filter, ids) => {
+    ["a deliverable's tasks, the unplanned ones last", "deliverableId=1", [2, 4, 5, 7, 6]],
+    ["nothing for a deliverable with no tasks", "deliverableId=3", []],
+    ["nothing for a deliverable that doesn't exist", "deliverableId=99", []],
+  ])("gives %s, in order", async (_what, filter, ids) => {
     const { app, db } = await buildTestApp();
+    // Deliverables 1, 2 and 3.
+    addRace(db);
+    addRace(db);
     addRace(db);
     const title = "Run 5 km";
     db.insert(tasks)
       .values([
         { id: 1, title, day: DAY, position: 2 },
-        { id: 4, title, day: DAY, position: 1 },
-        { id: 2, title, day: DAY, position: 1, doneOn: DAY },
-        { id: 3, title, day: DAY, position: 0, deliverableId: 1 },
-        { id: 5, title, day: OTHER_DAY, position: 0 },
+        { id: 5, title, day: OTHER_DAY, position: 0, deliverableId: 1 },
+        { id: 4, title, day: DAY, position: 1, deliverableId: 1 },
+        { id: 2, title, day: DAY, position: 1, doneOn: DAY, deliverableId: 1 },
+        { id: 3, title, day: DAY, position: 0, deliverableId: 2 },
         { id: 8, title, position: 1 },
         { id: 6, title, position: 1, deliverableId: 1 },
-        { id: 7, title, position: 0 },
+        { id: 7, title, position: 0, deliverableId: 1 },
       ])
       .run();
     const response = await app.inject({ method: "GET", url: `/api/tasks?${filter}` });
@@ -485,6 +491,19 @@ describe("bad input", () => {
     ["a list with unplanned set to false", "GET", "?unplanned=false", undefined],
     ["a list with unplanned left empty", "GET", "?unplanned=", undefined],
     ["a day's list with unplanned set to false", "GET", `?day=${DAY}&unplanned=false`, undefined],
+    ["the list of deliverable 0", "GET", "?deliverableId=0", undefined],
+    ["the list of a negative deliverable id", "GET", "?deliverableId=-1", undefined],
+    ["the list of a deliverable id that isn't whole", "GET", "?deliverableId=1.5", undefined],
+    ["the list of a deliverable id that isn't a number", "GET", "?deliverableId=seven", undefined],
+    ["the list of a deliverable id left empty", "GET", "?deliverableId=", undefined],
+    ["a deliverable's list for a day", "GET", `?deliverableId=1&day=${DAY}`, undefined],
+    ["a deliverable's unplanned list", "GET", "?deliverableId=1&unplanned=true", undefined],
+    [
+      "a list with all three filters",
+      "GET",
+      `?deliverableId=1&day=${DAY}&unplanned=true`,
+      undefined,
+    ],
     ["completing id 0", "POST", "/0/complete", undefined],
     ["completing a negative id", "POST", "/-1/complete", undefined],
     ["completing an id that isn't whole", "POST", "/1.5/complete", undefined],

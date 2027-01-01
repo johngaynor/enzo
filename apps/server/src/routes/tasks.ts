@@ -17,6 +17,7 @@ import {
   addTaskMove,
   deleteTask,
   findTask,
+  listDeliverableTasks,
   listTasks,
   nextPosition,
   saveTaskDoneOn,
@@ -46,13 +47,21 @@ const oneTask = {
   response: { 200: TaskWithHistorySchema },
 };
 
-/** Which list is asked for: one day's, or the unplanned tasks. */
+/** Which list is asked for: one day's, one deliverable's, or the unplanned tasks. */
 const TaskListQuery = z
-  .object({ day: DaySchema.optional(), unplanned: z.literal("true").optional() })
-  .refine((query) => (query.day === undefined) !== (query.unplanned === undefined), {
-    path: ["day"],
-    message: "Ask for one day or for the unplanned tasks",
-  });
+  .object({
+    day: DaySchema.optional(),
+    deliverableId: z.coerce.number().pipe(IdSchema).optional(),
+    unplanned: z.literal("true").optional(),
+  })
+  .refine(
+    ({ day, deliverableId, unplanned }) =>
+      [day, deliverableId, unplanned].filter((filter) => filter !== undefined).length === 1,
+    {
+      path: ["day"],
+      message: "Ask for one day, for one deliverable or for the unplanned tasks",
+    },
+  );
 
 function noSuchTask(): NotFoundError {
   return new NotFoundError("There is no task with that number.");
@@ -84,10 +93,11 @@ function readTasks(db: Queryable, day: Day | null): TaskWithHistory[] {
 }
 
 /**
- * /api/tasks: create a task, list those of one day or the unplanned ones, put a
- * day's tasks in order, edit a task, which also moves it to another day or to
- * unplanned, complete it, reopen it and delete it. A task is always given with
- * how many times it was carried over and the day it was last moved from by hand.
+ * /api/tasks: create a task, list those of one day, those of one deliverable or
+ * the unplanned ones, put a day's tasks in order, edit a task, which also moves
+ * it to another day or to unplanned, complete it, reopen it and delete it. A task
+ * is always given with how many times it was carried over and the day it was last
+ * moved from by hand.
  */
 export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, options) => {
   const { db, now } = options;
@@ -110,7 +120,14 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
   app.get(
     "/",
     { schema: { querystring: TaskListQuery, response: { 200: z.array(TaskWithHistorySchema) } } },
-    async (request) => readTasks(db, request.query.day ?? null),
+    async (request) => {
+      const { day, deliverableId } = request.query;
+      if (deliverableId === undefined) {
+        return readTasks(db, day ?? null);
+      }
+      const found = listDeliverableTasks(db, deliverableId);
+      return found.map(({ task, moves }) => withHistory(task, moves));
+    },
   );
 
   app.post(
