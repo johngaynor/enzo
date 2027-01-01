@@ -1,5 +1,18 @@
-import { type Day, localDate, type NewWorkSession, type WorkSession } from "@enzo/shared";
-import { momentAt } from "./days.ts";
+import { type Day, dayOf, localDate, type NewWorkSession, type WorkSession } from "@enzo/shared";
+import { dayAndTime, momentAt, timeOf } from "./days.ts";
+
+/** When a session began, such as "13:05", with its day when that isn't today. */
+export const startText = (start: Date, today: Day) =>
+  dayOf(start) === today ? timeOf(start) : dayAndTime(start, today);
+
+/** What a session is called: when it ran, such as "08:02 to 11:37" or "Wed 13 Jan, 22:10 to now". */
+export function sessionTitle(
+  { startedAt, endedAt }: Pick<WorkSession, "startedAt" | "endedAt">,
+  today: Day,
+): string {
+  const end = endedAt === null ? "now" : timeOf(new Date(endedAt));
+  return `${startText(new Date(startedAt), today)} to ${end}`;
+}
 
 const wholeMinutes = (moment: Date) => Math.floor(moment.getTime() / 60_000);
 

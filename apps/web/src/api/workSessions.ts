@@ -1,4 +1,9 @@
-import { type Day, type NewWorkSession, WorkSessionSchema } from "@enzo/shared";
+import {
+  type Day,
+  type EditWorkSession,
+  type NewWorkSession,
+  WorkSessionSchema,
+} from "@enzo/shared";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { getJson, sendJson } from "./http.ts";
@@ -33,6 +38,26 @@ export function useAddWorkSession() {
   return useMutation({
     mutationFn: (input: NewWorkSession) =>
       sendJson("/api/work-sessions", WorkSessionSchema, { method: "POST", body: input }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: workSessionQueries.all() }),
+  });
+}
+
+/** Changes the times that are given of the session with this id. It stays pending as `useClockIn` does. */
+export function useEditWorkSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...times }: EditWorkSession & { id: number }) =>
+      sendJson(`/api/work-sessions/${id}`, WorkSessionSchema, { method: "PATCH", body: times }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: workSessionQueries.all() }),
+  });
+}
+
+/** Deletes the session with this id, finished or running. It stays pending as `useClockIn` does. */
+export function useDeleteWorkSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      sendJson(`/api/work-sessions/${id}`, z.void(), { method: "DELETE" }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: workSessionQueries.all() }),
   });
 }

@@ -66,8 +66,11 @@ function sessionsCard() {
       return {
         title: textIn(row, "list-row-title"),
         detail: textIn(row, "list-row-detail"),
-        // In their order, since the status comes before the length.
-        after: [...after].map((part) => [part.getAttribute("data-slot"), part.textContent]),
+        // In their order: the status, the length and the menu, whose button has a name and no text.
+        after: [...after].map((part) => [
+          part.getAttribute("data-slot"),
+          part.getAttribute("aria-label") ?? part.textContent,
+        ]),
       };
     }),
   };
@@ -75,6 +78,8 @@ function sessionsCard() {
 
 const runningLabel = ["status-label", "Running"];
 const lengthOf = (text: string) => ["list-row-value", text];
+const menuName = (title: string) => `Open the menu for the session ${title}`;
+const menuOf = (title: string) => ["menu", menuName(title)];
 
 const button = () => within(clockCard()).getByRole<HTMLButtonElement>("button");
 
@@ -99,8 +104,16 @@ describe("the Work screen", () => {
         caption: "2 sessions",
         empty: null,
         rows: [
-          { title: "08:02 to 11:37", detail: null, after: [lengthOf("3h 35m")] },
-          { title: "13:05 to now", detail: null, after: [runningLabel, lengthOf("1h 37m")] },
+          {
+            title: "08:02 to 11:37",
+            detail: null,
+            after: [lengthOf("3h 35m"), menuOf("08:02 to 11:37")],
+          },
+          {
+            title: "13:05 to now",
+            detail: null,
+            after: [runningLabel, lengthOf("1h 37m"), menuOf("13:05 to now")],
+          },
         ],
       },
     },
@@ -122,7 +135,7 @@ describe("the Work screen", () => {
           {
             title: "Wed 13 Jan, 22:10 to now",
             detail: "14h 42m of it today",
-            after: [runningLabel, lengthOf("16h 32m")],
+            after: [runningLabel, lengthOf("16h 32m"), menuOf("Wed 13 Jan, 22:10 to now")],
           },
         ],
       },
@@ -145,7 +158,7 @@ describe("the Work screen", () => {
           {
             title: "Wed 13 Jan, 22:10 to 01:30",
             detail: "1h 30m of it today",
-            after: [lengthOf("3h 20m")],
+            after: [lengthOf("3h 20m"), menuOf("Wed 13 Jan, 22:10 to 01:30")],
           },
         ],
       },
@@ -166,8 +179,16 @@ describe("the Work screen", () => {
         caption: "2 sessions",
         empty: null,
         rows: [
-          { title: "13:05 to 17:50", detail: null, after: [lengthOf("4h 45m")] },
-          { title: "08:02 to 11:37", detail: null, after: [lengthOf("3h 35m")] },
+          {
+            title: "13:05 to 17:50",
+            detail: null,
+            after: [lengthOf("4h 45m"), menuOf("13:05 to 17:50")],
+          },
+          {
+            title: "08:02 to 11:37",
+            detail: null,
+            after: [lengthOf("3h 35m"), menuOf("08:02 to 11:37")],
+          },
         ],
       },
     },
@@ -185,7 +206,13 @@ describe("the Work screen", () => {
       lists: {
         caption: "1 session",
         empty: null,
-        rows: [{ title: "08:02 to 11:37", detail: null, after: [lengthOf("3h 35m")] }],
+        rows: [
+          {
+            title: "08:02 to 11:37",
+            detail: null,
+            after: [lengthOf("3h 35m"), menuOf("08:02 to 11:37")],
+          },
+        ],
       },
     },
     {
@@ -231,13 +258,14 @@ describe("the Work screen", () => {
     let now = at(14, 41, 59);
     await openWork([running], () => now);
     expect(clock().value).toBe("1h 36m");
-    expect(sessionsCard().rows[0]?.after).toEqual([runningLabel, lengthOf("1h 36m")]);
+    const menu = menuOf("13:05 to now");
+    expect(sessionsCard().rows[0]?.after).toEqual([runningLabel, lengthOf("1h 36m"), menu]);
 
     now = at(14, 42);
     await act(() => vi.advanceTimersByTimeAsync(1_000));
 
     expect(clock().value).toBe("1h 37m");
-    expect(sessionsCard().rows[0]?.after).toEqual([runningLabel, lengthOf("1h 37m")]);
+    expect(sessionsCard().rows[0]?.after).toEqual([runningLabel, lengthOf("1h 37m"), menu]);
   });
 
   const clockIn = {
@@ -426,12 +454,13 @@ const toasts = () =>
 const dayField = (label: string) =>
   screen.getByRole<HTMLButtonElement>("button", { name: new RegExp(`^${label}, `) });
 
-/** What the four fields hold. */
+/** What the fields hold, which are only the two of the start for a running session. */
 const shown = () => ({
   startDay: dayField("Start day").textContent,
   startTime: timeField("Start time").value,
-  endDay: dayField("End day").textContent,
-  endTime: timeField("End time").value,
+  ...(screen.queryByText("End day") || screen.queryByText("End time")
+    ? { endDay: dayField("End day").textContent, endTime: timeField("End time").value }
+    : {}),
 });
 
 const afresh = { startDay: "Thu 14 Jan", startTime: "", endDay: "Thu 14 Jan", endTime: "" };
@@ -442,18 +471,23 @@ async function pickDay(user: User, label: string, day: string) {
   await screen.findByRole("button", { name: `${label}, ${day}` });
 }
 
+async function setTime(user: User, label: string, time: string) {
+  await user.clear(timeField(label));
+  await user.type(timeField(label), time);
+}
+
 async function fill(user: User, { startDay, startTime, endDay, endTime }: Filled) {
   if (startDay) {
     await pickDay(user, "Start day", startDay);
   }
   if (startTime) {
-    await user.type(timeField("Start time"), startTime);
+    await setTime(user, "Start time", startTime);
   }
   if (endDay) {
     await pickDay(user, "End day", endDay);
   }
   if (endTime) {
-    await user.type(timeField("End time"), endTime);
+    await setTime(user, "End time", endTime);
   }
 }
 
@@ -512,8 +546,16 @@ describe("adding a session", () => {
       caption: "2 sessions",
       empty: null,
       rows: [
-        { title: "06:00 to 06:30", detail: null, after: [lengthOf("0h 30m")] },
-        { title: "08:02 to 11:37", detail: null, after: [lengthOf("3h 35m")] },
+        {
+          title: "06:00 to 06:30",
+          detail: null,
+          after: [lengthOf("0h 30m"), menuOf("06:00 to 06:30")],
+        },
+        {
+          title: "08:02 to 11:37",
+          detail: null,
+          after: [lengthOf("3h 35m"), menuOf("08:02 to 11:37")],
+        },
       ],
     });
     expect(clock()).toMatchObject({ value: "4h 05m", label: "worked today, in 2 sessions" });
@@ -659,5 +701,346 @@ describe("adding a session", () => {
     expect(posts().map(({ body }) => body)).toEqual([
       { startedAt: row.added.startedAt, endedAt: row.added.endedAt },
     ]);
+  });
+});
+
+/** Opens the menu of the row with this title, and picks one of its two items. */
+async function pick(user: User, title: string, item: "Edit session" | "Delete session") {
+  await user.click(named(menuName(title)));
+  const items = await screen.findAllByRole("menuitem");
+  expect(items.map(({ textContent }) => textContent)).toEqual(["Edit session", "Delete session"]);
+  await user.click(screen.getByRole("menuitem", { name: item }));
+}
+
+const editDialog = () => screen.queryByRole("dialog", { name: "Edit session" });
+
+/** Opens Work with these sessions, and then the dialog that edits the one with this title. */
+async function openEditSession(sessions: WorkSession[], title: string) {
+  const app = await openWork(sessions);
+  const user = userEvent.setup();
+  const open = async () => {
+    await pick(user, title, "Edit session");
+    return screen.findByRole("dialog", { name: "Edit session" });
+  };
+  const patches = () =>
+    app.server.requests
+      .filter(({ method }) => method === "PATCH")
+      .map(({ path, body }) => [path, body]);
+  return { ...app, user, open, dialog: await open(), patches };
+}
+
+describe("editing a session", () => {
+  // Saved by the clock, so with seconds.
+  const clocked = session(1, at(8, 2, 50), at(11, 37, 20));
+  const clockedIn = session(1, at(13, 5, 40));
+  const title = "08:02 to 11:37";
+  const filledIn = {
+    startDay: "Thu 14 Jan",
+    startTime: "08:02",
+    endDay: "Thu 14 Jan",
+    endTime: "11:37",
+  };
+
+  it.each<{
+    name: string;
+    before: WorkSession;
+    title: string;
+    first: Filled;
+    filled: Filled;
+    sent: { startedAt?: string; endedAt?: string };
+    after: WorkSession;
+    row?: { title: string; detail: string | null; after: string[][] };
+    clock: { value: string; label: string };
+    says: string[];
+  }>([
+    {
+      name: "only the end",
+      before: clocked,
+      title,
+      first: filledIn,
+      filled: { endTime: "11:27" },
+      sent: { endedAt: at(11, 27).toISOString() },
+      after: session(1, at(8, 2, 50), at(11, 27)),
+      row: {
+        title: "08:02 to 11:27",
+        detail: null,
+        after: [lengthOf("3h 25m"), menuOf("08:02 to 11:27")],
+      },
+      clock: { value: "3h 25m", label: "worked today, in 1 session" },
+      says: [],
+    },
+    {
+      name: "only the start",
+      before: clocked,
+      title,
+      first: filledIn,
+      filled: { startTime: "08:12" },
+      sent: { startedAt: at(8, 12).toISOString() },
+      after: session(1, at(8, 12), at(11, 37, 20)),
+      row: {
+        title: "08:12 to 11:37",
+        detail: null,
+        after: [lengthOf("3h 25m"), menuOf("08:12 to 11:37")],
+      },
+      clock: { value: "3h 25m", label: "worked today, in 1 session" },
+      says: [],
+    },
+    {
+      name: "the start of a running one",
+      before: clockedIn,
+      title: "13:05 to now",
+      first: { startDay: "Thu 14 Jan", startTime: "13:05" },
+      filled: { startTime: "12:55" },
+      sent: { startedAt: at(12, 55).toISOString() },
+      after: session(1, at(12, 55)),
+      row: {
+        title: "12:55 to now",
+        detail: null,
+        after: [runningLabel, lengthOf("1h 47m"), menuOf("12:55 to now")],
+      },
+      clock: { value: "1h 47m", label: "this session · 1h 47m today" },
+      says: [],
+    },
+    {
+      name: "the day of both",
+      before: clocked,
+      title,
+      first: filledIn,
+      filled: { startDay: "Wed 13 Jan" },
+      sent: {
+        startedAt: at(8, 2, 0, 13).toISOString(),
+        endedAt: at(11, 37, 0, 13).toISOString(),
+      },
+      after: session(1, at(8, 2, 0, 13), at(11, 37, 0, 13)),
+      clock: { value: "–", label: "no sessions today" },
+      says: ["Session moved to Wed 13 Jan."],
+    },
+    {
+      name: "the day of the start, with the end still today",
+      before: clocked,
+      title,
+      first: filledIn,
+      filled: { startDay: "Wed 13 Jan", endDay: "Thu 14 Jan" },
+      sent: { startedAt: at(8, 2, 0, 13).toISOString() },
+      after: session(1, at(8, 2, 0, 13), at(11, 37, 20)),
+      row: {
+        title: "Wed 13 Jan, 08:02 to 11:37",
+        detail: "11h 37m of it today",
+        after: [lengthOf("27h 35m"), menuOf("Wed 13 Jan, 08:02 to 11:37")],
+      },
+      clock: { value: "11h 37m", label: "worked today, in 1 session" },
+      says: [],
+    },
+  ])("sends and shows what was changed: $name", async (row) => {
+    const { user, server, patches } = await openEditSession([row.before], row.title);
+    expect(shown()).toEqual(row.first);
+    server.answers[`PATCH ${path}/1`] = () => {
+      server.answers[path] = row.row ? [row.after] : [];
+      return row.after;
+    };
+
+    await fill(user, row.filled);
+    await user.click(named("Save session"));
+
+    await waitFor(() => expect(editDialog()).toBeNull());
+    expect(patches()).toEqual([[`${path}/1`, row.sent]]);
+    expect(sessionsCard().rows).toEqual(row.row ? [row.row] : []);
+    expect(clock()).toMatchObject(row.clock);
+    await waitFor(() => expect(toasts()).toEqual(row.says));
+  });
+
+  it.each<{ name: string; before: WorkSession; title: string; change: Filled; back: Filled }>([
+    {
+      name: "a time",
+      before: clocked,
+      title,
+      change: { endTime: "11:27" },
+      back: { endTime: "11:37" },
+    },
+    {
+      // The two days are the same in between, and the end day must not go along from there.
+      name: "the start day of one that ended the day after",
+      before: session(1, at(22, 10, 50, 13), at(1, 30, 20)),
+      title: "Wed 13 Jan, 22:10 to 01:30",
+      change: { startDay: "Thu 14 Jan" },
+      back: { startDay: "Wed 13 Jan" },
+    },
+  ])("sends nothing when $name was changed and put back", async (row) => {
+    const { user, patches } = await openEditSession([row.before], row.title);
+    const first = shown();
+
+    await fill(user, row.change);
+    await fill(user, row.back);
+    expect(shown()).toEqual(first);
+    await user.click(named("Save session"));
+
+    await waitFor(() => expect(editDialog()).toBeNull());
+    expect(patches()).toEqual([]);
+  });
+
+  it("checks a new end against the seconds of a start that was left alone", async () => {
+    const { user, dialog, patches } = await openEditSession([clocked], title);
+
+    await fill(user, { endTime: "08:02" });
+    await user.click(named("Save session"));
+
+    await within(dialog).findByText("A session can't end before it starts.");
+    expect(patches()).toEqual([]);
+  });
+
+  it("keeps what was typed when the server refuses, and starts afresh when opened again", async () => {
+    const refusal: ApiError = {
+      error: "This session overlaps another one.",
+      code: "session_overlap",
+    };
+    const { user, server, open, dialog } = await openEditSession([clocked, running], title);
+    server.answers[`PATCH ${path}/1`] = Response.json(refusal, { status: 409 });
+    await fill(user, { endTime: "13:30" });
+    await user.click(named("Save session"));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(refusal.error);
+    expect(shown()).toEqual({ ...filledIn, endTime: "13:30" });
+
+    await user.click(named("Cancel"));
+    await waitFor(() => expect(editDialog()).toBeNull());
+    await open();
+    expect(shown()).toEqual(filledIn);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("sends the saved time again after a save with no answer, which may have changed it", async () => {
+    const { user, server, patches } = await openEditSession([clocked], title);
+    server.answers[`PATCH ${path}/1`] = new TypeError("Failed to fetch");
+    await fill(user, { endTime: "11:27" });
+    await user.click(named("Save session"));
+
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    await user.click(named("Try again"));
+    const dialog = await screen.findByRole("dialog", { name: "Edit session" });
+    expect(within(dialog).getByRole("alert").textContent).toBe(
+      "The server didn't answer, so this change may already be saved. You can save it again.",
+    );
+    expect(shown()).toEqual({ ...filledIn, endTime: "11:27" });
+
+    server.answers[`PATCH ${path}/1`] = clocked;
+    await fill(user, { endTime: "11:37" });
+    await user.click(named("Save session"));
+
+    await waitFor(() => expect(editDialog()).toBeNull());
+    expect(patches().map(([, body]) => body)).toEqual([
+      { endedAt: at(11, 27).toISOString() },
+      { endedAt: clocked.endedAt },
+    ]);
+  });
+});
+
+/** Picks "Delete session" in the menu of the row with this title, and gives the question. */
+async function askToDelete(user: User, title: string) {
+  await pick(user, title, "Delete session");
+  return screen.findByRole("alertdialog", { name: "Delete this session?" });
+}
+
+describe("deleting a session", () => {
+  it.each([
+    {
+      name: "a finished one",
+      title: "08:02 to 11:37",
+      id: 1,
+      asks: "08:02 to 11:37 will be deleted.",
+      left: [running],
+      rows: ["13:05 to now"],
+      shows: { label: "this session · 1h 37m today", buttons: ["Clock out"] },
+    },
+    {
+      name: "the running one",
+      title: "13:05 to now",
+      id: 2,
+      asks: "13:05 to now will be deleted. You will then no longer be clocked in.",
+      left: [morning],
+      rows: ["08:02 to 11:37"],
+      shows: { label: "worked today, in 1 session", value: "3h 35m", buttons: ["Clock in"] },
+    },
+  ])("asks first, and then takes it from the list and the total: $name", async (row) => {
+    const { server } = await openWork([morning, running]);
+    const user = userEvent.setup();
+    const writes = () =>
+      server.requests
+        .filter(({ method }) => method !== "GET")
+        .map(({ method, path }) => `${method} ${path}`);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.answers[`DELETE ${path}/${row.id}`] = async () => {
+      await held;
+      server.answers[path] = row.left;
+      return 204;
+    };
+
+    const question = await askToDelete(user, row.title);
+    expect(question.querySelector('[data-slot="confirmation-text"]')?.textContent).toBe(row.asks);
+    await user.click(named("Cancel"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(writes()).toEqual([]);
+
+    await askToDelete(user, row.title);
+    await user.click(named("Delete session"));
+    // A clock out now could end the session that is going.
+    await waitFor(() => expect(button().disabled).toBe(true));
+    release();
+
+    await waitFor(() => expect(sessionsCard().rows.map(({ title }) => title)).toEqual(row.rows));
+    await waitFor(() => expect(button().disabled).toBe(false));
+    expect(clock()).toMatchObject(row.shows);
+    expect(writes()).toEqual([`DELETE ${path}/${row.id}`]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    {
+      how: "the server refuses",
+      answer: Response.json(
+        {
+          error: "There is no work session with that number.",
+          code: "not_found",
+        } satisfies ApiError,
+        { status: 404 },
+      ),
+      says: "There is no work session with that number.",
+    },
+    {
+      how: "the server doesn't answer",
+      answer: new TypeError("Failed to fetch"),
+      says: "The server didn't answer when you deleted the session. The list shows whether it was saved.",
+    },
+  ])("says why under the header until the next write, when $how", async ({ answer, says }) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { server } = await openWork([morning, running]);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    server.answers[`DELETE ${path}/1`] = answer;
+
+    await askToDelete(user, "08:02 to 11:37");
+    await user.click(named("Delete session"));
+    if (answer instanceof Error) {
+      await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+      await user.click(named("Try again"));
+    }
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(says);
+    const header = document.querySelector('[data-slot="page-header"]');
+    expect(header?.compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(alert.compareDocumentPosition(clockCard())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    // Read once as it was, and then with a clock out on another device.
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    server.answers[path] = [morning, session(2, at(13, 5), at(14, 41))];
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(clock().status).toBe("Clocked out at 14:41");
+    expect(screen.getByRole("alert").textContent).toBe(says);
+
+    server.answers[`POST ${path}/clock-in`] = () => new Promise(() => {});
+    await user.click(button());
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 });
