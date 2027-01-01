@@ -231,6 +231,66 @@ describe("POST /api/tasks/reorder", () => {
   });
 });
 
+describe("DELETE /api/tasks/:id", () => {
+  const title = "Run 5 km";
+  const move = {
+    fromDay: "2027-03-09",
+    toDay: DAY,
+    reason: "carry_over",
+    movedAt: "2027-03-09T09:00:00.000Z",
+  } as const;
+
+  it("deletes the task and its moves, and leaves the others as they are", async () => {
+    const { app, db } = await buildTestApp();
+    db.insert(tasks)
+      .values([
+        { id: 1, title, day: DAY, position: 0 },
+        { id: 2, title, day: DAY, position: 1 },
+        { id: 3, title, day: DAY, position: 2 },
+        { id: 4, title, day: OTHER_DAY, position: 1 },
+        { id: 5, title, position: 1 },
+      ])
+      .run();
+    db.insert(taskMoves)
+      .values([5, 4, 3, 2, 1].map((taskId) => ({ ...move, taskId })))
+      .run();
+    const tasksBefore = db.select().from(tasks).all();
+    const movesBefore = db.select().from(taskMoves).all();
+
+    const deleted = await app.inject({ method: "DELETE", url: "/api/tasks/2" });
+    const list = await app.inject({ method: "GET", url: `/api/tasks?day=${DAY}` });
+
+    expect(deleted.statusCode).toBe(204);
+    expect(deleted.body).toBe("");
+    expect(db.select().from(tasks).all()).toEqual(tasksBefore.filter(({ id }) => id !== 2));
+    expect(db.select().from(taskMoves).all()).toEqual(
+      movesBefore.filter(({ taskId }) => taskId !== 2),
+    );
+    expect(list.json().map((task: { id: number }) => task.id)).toEqual([1, 3]);
+    await app.close();
+  });
+
+  it("answers 404 for a task that doesn't exist, and deletes nothing", async () => {
+    const { app, db } = await buildTestApp();
+    db.insert(tasks).values({ id: 1, title, day: DAY, position: 0 }).run();
+    db.insert(taskMoves)
+      .values({ ...move, taskId: 1 })
+      .run();
+    const tasksBefore = db.select().from(tasks).all();
+    const movesBefore = db.select().from(taskMoves).all();
+    const response = await app.inject({ method: "DELETE", url: "/api/tasks/2" });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({
+      error: "There is no task with that number.",
+      code: "not_found",
+    });
+    expect(db.select().from(tasks).all()).toEqual(tasksBefore);
+    expect(db.select().from(taskMoves).all()).toEqual(movesBefore);
+    await app.close();
+  });
+});
+
 describe("bad input", () => {
   const title = "Run 5 km";
 
@@ -252,6 +312,10 @@ describe("bad input", () => {
     ["a list with unplanned set to false", "GET", "?unplanned=false", undefined],
     ["a list with unplanned left empty", "GET", "?unplanned=", undefined],
     ["a day's list with unplanned set to false", "GET", `?day=${DAY}&unplanned=false`, undefined],
+    ["deleting id 0", "DELETE", "/0", undefined],
+    ["deleting a negative id", "DELETE", "/-1", undefined],
+    ["deleting an id that isn't whole", "DELETE", "/1.5", undefined],
+    ["deleting an id that isn't a number", "DELETE", "/seven", undefined],
   ] as const)("is refused with 400: %s", async (_what, method, rest, payload) => {
     const { app, db } = await buildTestApp();
     addRace(db);

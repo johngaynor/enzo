@@ -1,6 +1,7 @@
 import {
   type Day,
   DaySchema,
+  IdSchema,
   NewTaskSchema,
   ReorderTasksSchema,
   type TaskWithHistory,
@@ -10,7 +11,7 @@ import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { findDeliverable } from "../db/deliverables.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
-import { addTask, findTask, listTasks, saveTaskPosition } from "../db/tasks.ts";
+import { addTask, deleteTask, findTask, listTasks, saveTaskPosition } from "../db/tasks.ts";
 import { NotFoundError } from "../domain/errors.ts";
 import { refuseChangedDay, withHistory } from "../domain/tasks.ts";
 
@@ -26,6 +27,12 @@ const TaskListQuery = z
     message: "Ask for one day or for the unplanned tasks",
   });
 
+const TaskParams = z.object({ id: z.coerce.number().pipe(IdSchema) });
+
+function noSuchTask(): NotFoundError {
+  return new NotFoundError("There is no task with that number.");
+}
+
 function refuseMissingDeliverable(db: Queryable, id: number): void {
   if (!findDeliverable(db, id)) {
     throw new NotFoundError("There is no deliverable with that number.");
@@ -36,7 +43,7 @@ function refuseMissingDeliverable(db: Queryable, id: number): void {
 function readTask(db: Queryable, id: number): TaskWithHistory {
   const found = findTask(db, id);
   if (!found) {
-    throw new NotFoundError("There is no task with that number.");
+    throw noSuchTask();
   }
   return withHistory(found.task, found.moves);
 }
@@ -47,9 +54,9 @@ function readTasks(db: Queryable, day: Day | null): TaskWithHistory[] {
 }
 
 /**
- * /api/tasks: create a task, list those of one day or the unplanned ones, and
- * put a day's tasks in order. A task is always given with how many times it was
- * carried over and the day it was last moved from by hand.
+ * /api/tasks: create a task, list those of one day or the unplanned ones, put a
+ * day's tasks in order, and delete a task. A task is always given with how many
+ * times it was carried over and the day it was last moved from by hand.
  */
 export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, options) => {
   const { db } = options;
@@ -88,6 +95,17 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
         }
         return readTasks(tx, day);
       });
+    },
+  );
+
+  app.delete(
+    "/:id",
+    { schema: { params: TaskParams, response: { 204: z.undefined() } } },
+    async (request, reply) => {
+      if (!deleteTask(db, request.params.id)) {
+        throw noSuchTask();
+      }
+      reply.code(204);
     },
   );
 };
