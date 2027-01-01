@@ -1,5 +1,7 @@
 import { buttonGallery } from "../components/button/Button.gallery.tsx";
+import { cardGallery } from "../components/card/Card.gallery.tsx";
+import { emptyStateGallery } from "../components/empty-state/EmptyState.gallery.tsx";
 import type { GalleryEntry } from "./entry.ts";
 
 /** Every component's gallery entry, in the order the gallery shows them. Add new ones here. */
-export const entries: GalleryEntry[] = [buttonGallery];
+export const entries: GalleryEntry[] = [buttonGallery, cardGallery, emptyStateGallery];

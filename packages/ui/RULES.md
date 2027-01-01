@@ -63,3 +63,22 @@ Starts an action.
 - **`size="icon"`** is a square button holding one icon, and needs an `aria-label`.
 - The label is a verb with its object. A button never holds a value, a date or a count.
 - To go somewhere, use a link. A button does something.
+
+### Card
+
+Groups a screen's content under a heading.
+
+- **`title`** is a short name in sentence case, such as "Tasks". Leave it out only when the page title already names the content.
+- **`caption`** is a count or a date, such as "2 of 6 done". It is never an action.
+- **Text and other loose content go in a `CardBody`,** which has the card's padding.
+- **A list goes straight into the card,** so that its lines run the full width.
+- Never put a card in a card.
+- Its shadow is `shadow-raised`, never `shadow-overlay`.
+
+### EmptyState
+
+Says that a card or a screen has nothing to show.
+
+- **One plain sentence** saying what there is none of, with a full stop: "No tasks planned for today." No praise and no nudge.
+- **At most one `action`,** the next useful step. When it goes somewhere, such as "Open goals", it is a link styled with `buttonVariants()`.
+- It goes straight into a `Card`, not in a `CardBody`, since it has padding of its own.
