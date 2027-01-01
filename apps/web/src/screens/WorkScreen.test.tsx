@@ -202,6 +202,29 @@ describe("the Work screen", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it.each([clockIn, clockOut])("takes a double press of $press as one", async (row) => {
+    const { server, queryClient } = await openWork(row.before);
+    server.answers[row.write] = () => {
+      server.answers[path] = row.after;
+      return row.after.at(-1);
+    };
+    server.answers[row.nextWrite] = row.after.at(-1);
+
+    await userEvent.click(button());
+    await waitFor(() => {
+      expect(button().textContent).toBe(row.next);
+      expect(queryClient.isMutating()).toBe(0);
+    });
+    await userEvent.click(button());
+
+    await waitFor(() => expect(button().disabled).toBe(false));
+    expect(
+      server.requests
+        .filter(({ method }) => method !== "GET")
+        .map(({ method, path }) => `${method} ${path}`),
+    ).toEqual([row.write]);
+  });
+
   const refused = (error: string, code: string) => ({
     how: "the server refuses, since the other device was first",
     answer: Response.json({ error, code } satisfies ApiError, { status: 409 }),
@@ -213,12 +236,70 @@ describe("the Work screen", () => {
     says: `The server didn't answer when you ${did}. The clock shows whether it was saved.`,
   });
 
-  it.each([
-    { ...clockIn, ...refused("You are already clocked in.", "already_clocked_in") },
-    { ...clockOut, ...refused("You are not clocked in.", "not_clocked_in") },
-    { ...clockIn, ...unanswered("clocked in") },
-    { ...clockOut, ...unanswered("clocked out") },
-  ])("says why until the next press, after $press when $how", async (row) => {
+  const refusedIn = {
+    ...clockIn,
+    ...refused("You are already clocked in.", "already_clocked_in"),
+    later: [morning, session(2, at(14, 42), at(14, 50))],
+    laterStatus: "Clocked out at 14:50",
+  };
+  const refusedOut = {
+    ...clockOut,
+    ...refused("You are not clocked in.", "not_clocked_in"),
+    later: [session(2, at(13, 5), at(14, 42)), session(3, at(14, 50))],
+    laterStatus: "Clocked in since 14:50",
+  };
+  const failing = [
+    refusedIn,
+    refusedOut,
+    { ...refusedIn, ...unanswered("clocked in") },
+    { ...refusedOut, ...unanswered("clocked out") },
+  ];
+
+  it.each(failing)(
+    "takes the line away once the clock changes again, after $press when $how",
+    async (row) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { server } = await openWork(row.before);
+      server.answers[row.write] = () => {
+        server.answers[path] = row.after;
+        return row.answer;
+      };
+      await userEvent.click(button());
+      if (row.answer instanceof Error) {
+        await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+        await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+      }
+      await screen.findByRole("alert");
+
+      // Reading the same again leaves it there.
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(screen.getByRole("alert").textContent).toBe(row.says);
+
+      server.answers[path] = row.later;
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(clock().status).toBe(row.laterStatus);
+      expect(screen.queryByRole("alert")).toBeNull();
+    },
+  );
+
+  it.each([refusedIn, refusedOut])(
+    "leaves no line when the clock has changed back already, after $press when $how",
+    async (row) => {
+      const { server } = await openWork(row.before);
+      server.answers[row.write] = () => {
+        server.answers[path] = row.later;
+        return row.answer;
+      };
+
+      await userEvent.click(button());
+
+      await waitFor(() => expect(clock().status).toBe(row.laterStatus));
+      await waitFor(() => expect(button().disabled).toBe(false));
+      expect(screen.queryByRole("alert")).toBeNull();
+    },
+  );
+
+  it.each(failing)("says why until the next press, after $press when $how", async (row) => {
     const { server } = await openWork(row.before);
     server.answers[row.write] = () => {
       server.answers[path] = row.after;

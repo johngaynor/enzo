@@ -333,7 +333,7 @@ Shows whether John is clocked in and the time worked, as one large figure, with 
 - **`status`** is a `StatusLabel` `clocked-in` while a session runs. Otherwise it is plain text with no icon, which the clock mutes: "Clocked out at 17:50" or "Not clocked in".
 - **`value`** is a length in hours and minutes, always with two digits for the minutes, such as "1h 05m" or "0h 45m". Pass "–" when there is none.
 - **`label`** reads on from the value in lower case: "this session · 5h 12m today", "worked today, in 2 sessions" or "no sessions today".
-- **`action`** is one `Button` with its icon: "Clock in" with `Play`, or "Clock out" with `Square`. It is `primary` where clocking is what the screen is for, and disabled while a press is being saved.
+- **`action`** is one `Button` with its icon: "Clock in" with `Play`, or "Clock out" with `Square`. It is `primary` where clocking is what the screen is for, and disabled while a press is being saved and for a moment after, so that a double press doesn't undo itself.
 - **It is data, so it is ink.** Only the ring of the status is red, and no length is good or bad.
 
 ### Fact list

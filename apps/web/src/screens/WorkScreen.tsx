@@ -11,6 +11,8 @@ import {
   type TimeClockProps,
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { HttpError } from "../api/http.ts";
 import { useClockIn, useClockOut, workSessionQueries } from "../api/workSessions.ts";
 import { dayAndTime, timeOf, weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
@@ -22,6 +24,13 @@ const ASK_EVERY_MS = 5_000;
 
 /** How often it looks at the clock, so that two devices turn to a new minute together. */
 const LOOK_EVERY_MS = 1_000;
+
+/**
+ * How long the button stays off once a press is saved. The opposite button takes its
+ * place, so the second half of a double press would undo the first. A phone doesn't
+ * count taps, so the click's own count can't tell.
+ */
+const REST_MS = 500;
 
 /** What the clock says of today's sessions, of which `running` is the one with no end. */
 function readClock(
@@ -58,18 +67,57 @@ function readClock(
 export function WorkScreen() {
   const { now } = useNow(LOOK_EVERY_MS);
   const today = dayOf(now);
-  const { data: sessions } = useSuspenseQuery({
+  const { data: sessions, isStale } = useSuspenseQuery({
     ...workSessionQueries.day(today),
     refetchInterval: ASK_EVERY_MS,
   });
-  const { failures, showFailure } = useWriteFailures();
+  const { failures, clearFailures, showFailure } = useWriteFailures();
   const clockIn = useClockIn();
   const clockOut = useClockOut();
   const saving = clockIn.isPending || clockOut.isPending;
   const running = sessions.find(({ endedAt }) => endedAt === null);
+  const runningId = running?.id ?? null;
 
-  const unanswered = (did: string) =>
-    `The server didn't answer when you ${did}. The clock shows whether it was saved.`;
+  const [resting, setResting] = useState(false);
+  useEffect(() => {
+    if (!resting || saving) {
+      return;
+    }
+    const timer = setTimeout(() => setResting(false), REST_MS);
+    return () => clearTimeout(timer);
+  }, [resting, saving]);
+
+  /** The last press that failed: the server's code, and what ran at the first read after it. */
+  const failed = useRef<{ code?: string; runningId?: number | null }>({});
+  // A failure's line goes once the clock has changed since, or when it says what isn't so.
+  useEffect(() => {
+    // While the sessions are stale, they may be from before the press.
+    if (failures.length === 0 || isStale) {
+      return;
+    }
+    const { code } = failed.current;
+    if (failed.current.runningId === undefined) {
+      failed.current.runningId = runningId;
+    }
+    const isUntrue =
+      (code === "already_clocked_in" && runningId === null) ||
+      (code === "not_clocked_in" && runningId !== null);
+    if (isUntrue || failed.current.runningId !== runningId) {
+      clearFailures();
+    }
+  }, [failures, isStale, runningId, clearFailures]);
+
+  const press = (write: Promise<unknown>, did: string) => {
+    setResting(true);
+    failed.current = {};
+    write.catch((error: Error) => {
+      failed.current = { code: error instanceof HttpError ? error.code : undefined };
+    });
+    showFailure(
+      write,
+      `The server didn't answer when you ${did}. The clock shows whether it was saved.`,
+    );
+  };
 
   return (
     <>
@@ -84,8 +132,8 @@ export function WorkScreen() {
             running ? (
               <Button
                 variant="primary"
-                disabled={saving}
-                onClick={() => showFailure(clockOut.mutateAsync(), unanswered("clocked out"))}
+                disabled={saving || resting}
+                onClick={() => press(clockOut.mutateAsync(), "clocked out")}
               >
                 <Square />
                 Clock out
@@ -93,8 +141,8 @@ export function WorkScreen() {
             ) : (
               <Button
                 variant="primary"
-                disabled={saving}
-                onClick={() => showFailure(clockIn.mutateAsync(), unanswered("clocked in"))}
+                disabled={saving || resting}
+                onClick={() => press(clockIn.mutateAsync(), "clocked in")}
               >
                 <Play />
                 Clock in
