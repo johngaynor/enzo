@@ -55,7 +55,7 @@ export function Table({ label, columns, rows, empty }: TableProps) {
                   key={column}
                   scope="col"
                   className={cn(
-                    "py-1.5 pr-4 text-xs font-medium whitespace-nowrap text-muted-foreground last:pr-0",
+                    "py-1.5 pr-4 text-xs font-medium whitespace-nowrap text-muted-foreground",
                     index === 0 && firstColumn,
                   )}
                 >
@@ -67,17 +67,11 @@ export function Table({ label, columns, rows, empty }: TableProps) {
           <tbody className="divide-y">
             {rows.map(({ id, cells: [name, ...others] }) => (
               <tr key={id} className="align-top">
-                <th
-                  scope="row"
-                  className={cn("py-2 pr-4 font-normal wrap-anywhere last:pr-0", firstColumn)}
-                >
+                <th scope="row" className={cn("py-2 pr-4 font-normal wrap-anywhere", firstColumn)}>
                   {name}
                 </th>
                 {others.map((cell, index) => (
-                  <td
-                    key={columns[index + 1]}
-                    className="py-2 pr-4 align-top whitespace-nowrap last:pr-0"
-                  >
+                  <td key={columns[index + 1]} className="py-2 pr-4 align-top whitespace-nowrap">
                     {cell}
                   </td>
                 ))}
