@@ -8,6 +8,7 @@ import {
   MonthlySnapshotSchema,
   periodFreezesAt,
   periodOf,
+  QuarterlySnapshotQuartersSchema,
   QuarterlySnapshotSchema,
   WeeklySnapshotSchema,
   WeeklySnapshotWeeksSchema,
@@ -74,6 +75,9 @@ const DayParams = z.object({ day: DaySchema });
  * day ended. All are from live data, which leaves out a deleted one. From then on it gives
  * the month as it was saved, whatever was changed or deleted since. A month before the
  * first one saved has none.
+ *
+ * GET /quarterly lists the first day of each quarter that is frozen and has a snapshot,
+ * newest first. A quarter that is open is left out even if it was saved, as a day is.
  *
  * GET /quarterly/:day takes any day of a quarter. It gives how each goal stands in this
  * quarter so far, and how each stood as last quarter ended until that freezes at noon on
@@ -175,6 +179,19 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
         isFrozen,
         freezesAt: periodFreezesAt(month).toISOString(),
         content,
+      };
+    },
+  );
+
+  app.get(
+    "/quarterly",
+    { schema: { response: { 200: QuarterlySnapshotQuartersSchema } } },
+    async () => {
+      const moment = now();
+      runCatchUp(db, moment);
+      const firsts = listSnapshotStarts(db, "quarterly");
+      return {
+        quarters: firsts.filter((first) => isPeriodFrozen(periodOf("quarterly", first), moment)),
       };
     },
   );
