@@ -5,7 +5,9 @@ import {
   freezesAt,
   isDayOpen,
   periodFreezesAt,
+  periodOf,
   WeeklySnapshotSchema,
+  WeeklySnapshotWeeksSchema,
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
@@ -13,11 +15,12 @@ import type { Db } from "../db/open.ts";
 import {
   findDailySnapshot,
   findWeeklySnapshot,
-  listDailySnapshotDays,
+  listSnapshotStarts,
   readDailyContent,
   readWeeklyContent,
 } from "../db/snapshots.ts";
 import {
+  isWeekFrozen,
   noSuchSnapshot,
   noSuchWeeklySnapshot,
   refuseDayToCome,
@@ -42,6 +45,9 @@ const DayParams = z.object({ day: DaySchema });
  * both worked out from live data. From then on it gives the day as it was saved,
  * whatever was changed or deleted since. A day before the first one saved has none.
  *
+ * GET /weekly lists the Monday of each week that is frozen and has a snapshot, newest
+ * first. A week that is open is left out even if it was saved, as a day is.
+ *
  * GET /weekly/:day takes any day of a week. It gives this week so far, and last
  * week until it freezes at noon on Monday, from what the daily snapshot of each day
  * shows. A day that is frozen and has none counts 0. Its deliverables have their
@@ -56,7 +62,7 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
   app.get("/daily", { schema: { response: { 200: DailySnapshotDaysSchema } } }, async () => {
     const moment = now();
     runCatchUp(db, moment);
-    return { days: listDailySnapshotDays(db).filter((day) => !isDayOpen(day, moment)) };
+    return { days: listSnapshotStarts(db, "daily").filter((day) => !isDayOpen(day, moment)) };
   });
 
   app.get(
@@ -81,6 +87,13 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
       };
     },
   );
+
+  app.get("/weekly", { schema: { response: { 200: WeeklySnapshotWeeksSchema } } }, async () => {
+    const moment = now();
+    runCatchUp(db, moment);
+    const mondays = listSnapshotStarts(db, "weekly");
+    return { weeks: mondays.filter((monday) => isWeekFrozen(periodOf("weekly", monday), moment)) };
+  });
 
   app.get(
     "/weekly/:day",

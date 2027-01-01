@@ -88,6 +88,8 @@ export {
   type WeeklySnapshotContent,
   WeeklySnapshotContentSchema,
   WeeklySnapshotSchema,
+  type WeeklySnapshotWeeks,
+  WeeklySnapshotWeeksSchema,
 } from "./snapshots.ts";
 export {
   type CheckOffTask,

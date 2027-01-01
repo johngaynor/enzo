@@ -44,13 +44,13 @@ export function earliestDailySnapshotDay(db: Queryable): Day | undefined {
   return earliest?.day ?? undefined;
 }
 
-/** Every day that has a saved snapshot, newest first. */
-export function listDailySnapshotDays(db: Queryable): Day[] {
+/** The first day of every period of a kind that has a saved snapshot, newest first. */
+export function listSnapshotStarts(db: Queryable, kind: SavedKind): Day[] {
   return (
     db
       .select({ day: snapshots.periodStart })
       .from(snapshots)
-      .where(eq(snapshots.kind, "daily"))
+      .where(eq(snapshots.kind, kind))
       // Days written as YYYY-MM-DD sort as text.
       .orderBy(desc(snapshots.periodStart))
       .all()
