@@ -88,7 +88,7 @@ function DataCard() {
         )}
       </SettingRow>
       <SettingRow name="Connection" caption="This device reaches Enzo on the Mac Studio.">
-        {/* Always so: while the server can't be reached, `RootLayout` hides every screen. */}
+        {/* It goes by the last request: when one gets no answer, `RootLayout` hides the screen. */}
         <StatusLabel status="connected" />
       </SettingRow>
     </Card>
