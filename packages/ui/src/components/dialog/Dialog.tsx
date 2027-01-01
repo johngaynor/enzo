@@ -72,7 +72,7 @@ export function Dialog({ open, onOpenChange, title, children, actions, onSubmit 
           >
             <DialogPrimitive.Title
               data-slot="dialog-title"
-              className="shrink-0 px-5 text-lg font-semibold tracking-tight"
+              className="shrink-0 px-5 text-lg font-semibold"
             >
               {title}
             </DialogPrimitive.Title>
