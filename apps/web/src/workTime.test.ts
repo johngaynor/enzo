@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lengthText, minutesBetween, minutesToday } from "./workTime.ts";
+import { lengthText, minutesBetween, minutesToday, touchesToday } from "./workTime.ts";
 
 /** A time on Thu 14 Jan, or on another day of that month. */
 const at = (hours: number, minutes: number, seconds = 0, date = 14) =>
@@ -25,6 +25,17 @@ describe("minutesToday", () => {
   ])("is $minutes for $what", ({ start, end, minutes }) => {
     const session = { startedAt: start.toISOString(), endedAt: end?.toISOString() ?? null };
     expect(minutesToday(session, at(14, 42, 30))).toBe(minutes);
+  });
+});
+
+describe("touchesToday", () => {
+  it.each([
+    { what: "one that ended at today's 00:00", start: at(22, 0, 0, 13), end: at(0, 0), on: false },
+    { what: "one that ended a minute later", start: at(22, 0, 0, 13), end: at(0, 1), on: true },
+    { what: "one with no length at 00:00", start: at(0, 0), end: at(0, 0), on: true },
+  ])("is $on for $what", ({ start, end, on }) => {
+    const session = { startedAt: start.toISOString(), endedAt: end.toISOString() };
+    expect(touchesToday(session, "2027-01-14")).toBe(on);
   });
 });
 

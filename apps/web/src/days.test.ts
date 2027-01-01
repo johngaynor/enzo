@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dayAndTime, dayRange, momentWithYear, quarterOf, slipBetween } from "./days.ts";
+import { dayAndTime, dayRange, momentAt, momentWithYear, quarterOf, slipBetween } from "./days.ts";
 
 describe("dayRange", () => {
   it.each([
@@ -13,6 +13,28 @@ describe("dayRange", () => {
     { start: "2027-01-04", end: "2028-01-10", shown: "4 Jan to 10 Jan 2028" },
   ])("writes $start to $end as $shown in 2027", ({ start, end, shown }) => {
     expect(dayRange(start, end, "2027-01-01")).toBe(shown);
+  });
+});
+
+describe("momentAt", () => {
+  beforeEach(() => {
+    vi.stubEnv("TZ", "America/New_York");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    { what: "a winter day", day: "2027-01-14", time: "13:05", moment: "2027-01-14T18:05:00.000Z" },
+    { what: "its midnight", day: "2027-01-14", time: "00:00", moment: "2027-01-14T05:00:00.000Z" },
+    {
+      what: "a day with 23 hours",
+      day: "2027-03-14",
+      time: "13:05",
+      moment: "2027-03-14T17:05:00.000Z",
+    },
+  ])("is the local time $time on $what", ({ day, time, moment }) => {
+    expect(momentAt(day, time).toISOString()).toBe(moment);
   });
 });
 

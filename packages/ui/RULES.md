@@ -445,6 +445,17 @@ Asks for one day, such as the target date of a goal. It shows the day, and opens
 - **`error`** works as it does on a text field: "Pick a target date."
 - It fills the width of what it sits in. A `className` goes around the label, field and error together.
 
+### Time field
+
+Asks for a time of day, such as when a work session started. It is the device's own time field, with Enzo's edge, label and error.
+
+- **Use it for a time on the clock,** and not for a length such as "1h 05m". It asks for no day, so where the day can differ, a `DatePicker` stands before it.
+- **`label`** is a short noun in sentence case, such as "Start time", and always shows.
+- **Times are text** in the form `13:05`, on the 24-hour clock, both in `value` and in what `onValueChange` gives. Empty text is no time, and is also what a half-filled field gives.
+- **The device decides how the time looks** in the field and while it is picked, so a device set to a 12-hour clock shows "01:05 PM". Everywhere else, Enzo writes the 24-hour clock itself.
+- **`error`** works as it does on a text field: "Enter a start time."
+- It fills the width of what it sits in. A `className` goes around the label, field and error together.
+
 ### Rating row
 
 Asks for a rating from 1 to 5, such as stress at clock-out. Five buttons, with at most one pressed.

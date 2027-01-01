@@ -128,6 +128,7 @@ export { Tabs, type TabsOption, type TabsProps } from "./components/tabs/Tabs.ts
 export { TextArea, type TextAreaProps } from "./components/text-area/TextArea.tsx";
 export { TextField, type TextFieldProps } from "./components/text-field/TextField.tsx";
 export { TimeClock, type TimeClockProps } from "./components/time-clock/TimeClock.tsx";
+export { TimeField, type TimeFieldProps } from "./components/time-field/TimeField.tsx";
 export { Timeline, type TimelineProps } from "./components/timeline/Timeline.tsx";
 export {
   type ToastOptions,
