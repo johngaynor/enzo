@@ -6,7 +6,7 @@ import { Field, type FieldProps, fieldEdge } from "../field/Field.tsx";
 import { isDay, openingDay, showDay } from "./days.ts";
 import { ignoreHeldEnter, Month } from "./Month.tsx";
 
-export type DatePickerProps = Pick<FieldProps, "label" | "className"> & {
+export type DatePickerProps = Pick<FieldProps, "label" | "error" | "className"> & {
   /** The day it is now, such as "2027-01-12". It is always a real day. */
   today: string;
   /** The picked day, such as "2027-03-10". Empty text, or text that isn't a real day, picks none. */
@@ -22,6 +22,7 @@ export type DatePickerProps = Pick<FieldProps, "label" | "className"> & {
  */
 export function DatePicker({
   label,
+  error,
   today,
   value,
   onValueChange,
@@ -42,7 +43,7 @@ export function DatePicker({
   };
 
   return (
-    <Field label={label} className={className}>
+    <Field label={label} error={error} className={className}>
       {(control) => (
         <Popover.Root open={open} onOpenChange={onOpenChange}>
           {/* The label element would name the button by the label alone, and hide the day. */}
@@ -51,6 +52,8 @@ export function DatePicker({
             type="button"
             id={control.id}
             aria-label={`${label}, ${shown}`}
+            aria-describedby={control["aria-describedby"]}
+            aria-invalid={control["aria-invalid"]}
             disabled={disabled}
             onKeyDown={ignoreHeldEnter}
             className={cn(

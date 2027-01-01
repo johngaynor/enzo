@@ -19,6 +19,7 @@ export { DatePicker, type DatePickerProps } from "./components/date-picker/DateP
 export { DayBars, type DayBarsDay, type DayBarsProps } from "./components/day-bars/DayBars.tsx";
 export { Dialog, type DialogProps } from "./components/dialog/Dialog.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
+export { ErrorMessage, type ErrorMessageProps } from "./components/error-message/ErrorMessage.tsx";
 export { Figure, type FigureProps } from "./components/figure/Figure.tsx";
 export {
   FrozenMark,
@@ -57,5 +58,13 @@ export {
   type ToastProviderProps,
   useToast,
 } from "./components/toast/Toast.tsx";
-export { Camera, ChartNoAxesGantt, ListChecks, Settings2, Target, WifiOff } from "./icons.ts";
+export {
+  Camera,
+  ChartNoAxesGantt,
+  ListChecks,
+  Plus,
+  Settings2,
+  Target,
+  WifiOff,
+} from "./icons.ts";
 export { cn } from "./lib/cn.ts";

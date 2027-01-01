@@ -274,7 +274,18 @@ Asks for one day, such as the target date of a goal. It shows the day, and opens
 - **The year shows only when it isn't this one:** "Thu 14 Jan", and "Fri 14 Jan 2028".
 - **The picked day is `primary`,** and today has a small `brand` mark under it.
 - A pick takes effect at once and closes the month.
-- It fills the width of what it sits in. A `className` goes around the label and the field together.
+- **`error`** works as it does on a text field: "Pick a target date."
+- It fills the width of what it sits in. A `className` goes around the label, field and error together.
+
+### Error message
+
+Says why the server refused something, beside what John was doing, such as a save in a dialog.
+
+- **`children`** is the server's own sentence, as it came. When no answer came, it is the screen's own, and says what may have happened.
+- **It is the last thing in the body of a dialog,** under the fields. It goes when John saves again.
+- **What is wrong with one field** is that field's `error` instead.
+- **It looks like a field's error,** words with an icon in `destructive`, and a screen reader announces it when it shows.
+- It is never a toast, since a toast goes by itself.
 
 ### Menu
 
@@ -304,7 +315,7 @@ Asks for what a screen needs to add or edit something, without leaving the page.
 - **`title`** is a verb with its object, such as "Add goal".
 - **`actions`** are a `ghost` "Cancel", then one `primary` button with `type="submit"`. That one repeats the title, or says "Save" and the object when editing, such as "Save task".
 - **`onSubmit`** makes the body and the actions one form. Without a submit button, Enter does nothing in a form of several fields.
-- **The screen closes it:** when `onOpenChange` gives `false`, on "Cancel", and after a submit that worked. A submit that fails leaves it open, with the `error` on its field.
+- **The screen closes it:** when `onOpenChange` gives `false`, on "Cancel", and after a submit that worked. A submit that fails leaves it open, with the `error` on its field, or an `ErrorMessage` for what the server refused.
 - **A press outside doesn't close it,** so that typed text isn't lost. Escape does.
 - **The body is one column** of fields. It scrolls when it is taller than the window, and the title and actions stay in view.
 
@@ -330,5 +341,5 @@ Reports what the app just did, at the bottom of the window, and then goes by its
 - **`action`** is one button at most, which undoes what the toast reports. Its label is a verb with its object, such as "Undo move".
 - **Nothing may be only there,** since it is gone after 5 seconds, or 10 with an action. The time stands still while the pointer or the focus is on it. What it reports also shows on the screen, and what it undoes can be undone elsewhere.
 - **One shows at a time.** A new one takes the place of the one before.
-- **A failure isn't a toast.** It shows where it happened, such as the `error` of a text field.
+- **A failure isn't a toast.** It shows where it happened, such as the `error` of a text field or an `ErrorMessage` in a dialog.
 - **One `ToastProvider`** goes around the whole app. `useToast()` inside it gives the function that shows a toast.

@@ -1,7 +1,7 @@
-import { GoalWithStatusSchema } from "@enzo/shared";
-import { queryOptions } from "@tanstack/react-query";
+import { GoalDetailSchema, GoalWithStatusSchema, type NewGoal } from "@enzo/shared";
+import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { getJson } from "./http.ts";
+import { getJson, sendJson } from "./http.ts";
 
 export const goalQueries = {
   all: () => ["goals"] as const,
@@ -12,3 +12,13 @@ export const goalQueries = {
       queryFn: ({ signal }) => getJson("/api/goals", z.array(GoalWithStatusSchema), signal),
     }),
 };
+
+/** Adds a goal. It stays pending until the goals on the screen are up to date. */
+export function useCreateGoal() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NewGoal) =>
+      sendJson("/api/goals", GoalDetailSchema, { method: "POST", body: input }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: goalQueries.all() }),
+  });
+}
