@@ -461,7 +461,7 @@ describe("quarterlyContent", () => {
   ])(
     "compares the target date as the quarter began with the one now: %s",
     (_what, targetDate, dateChanges, targetDateChanged) => {
-      const found = [{ goal: { ...GOAL, targetDate }, dateChanges }];
+      const found = [{ goal: { ...GOAL, targetDate }, dateChanges, deliverables: [] }];
       const { counts, goals } = quarterlyContent(QUARTER, found, NOW);
 
       expect(goals).toEqual([
@@ -472,6 +472,8 @@ describe("quarterlyContent", () => {
           status: "active",
           endedOn: null,
           targetDateChanged,
+          progressAtStart: { finished: 0, total: 0 },
+          progressAtEnd: { finished: 0, total: 0 },
         },
       ]);
       expect(counts).toEqual({
@@ -490,9 +492,14 @@ describe("quarterlyContent", () => {
       {
         goal: { ...GOAL, id: 3, targetDate: "2027-04-25" },
         dateChanges: [change(NEXT_MORNING, MAY, "2027-04-25")],
+        deliverables: [],
       },
-      { goal: { ...GOAL, id: 2, targetDate: MAY }, dateChanges: [] },
-      { goal: GOAL, dateChanges: [change(NEXT_MORNING, "2027-04-20", JUNE)] },
+      { goal: { ...GOAL, id: 2, targetDate: MAY }, dateChanges: [], deliverables: [] },
+      {
+        goal: GOAL,
+        dateChanges: [change(NEXT_MORNING, "2027-04-20", JUNE)],
+        deliverables: [],
+      },
     ];
 
     const { goals } = quarterlyContent(QUARTER, found, NEXT_MORNING);
@@ -550,7 +557,7 @@ describe("quarterlyContent", () => {
     ],
     ["has", "active as it began", {}, []],
   ])("%s a goal %s", (verb, _what, fields, dateChanges) => {
-    const found = [{ goal: { ...GOAL, ...fields }, dateChanges }];
+    const found = [{ goal: { ...GOAL, ...fields }, dateChanges, deliverables: [] }];
 
     const ids = quarterlyContent(QUARTER, found, NOW).goals.map(({ id }) => id);
     expect(ids).toEqual(verb === "has" ? [1] : []);
@@ -585,10 +592,30 @@ describe("quarterlyContent", () => {
       null,
     ],
   ])("judges a goal as the quarter ended: %s", (_what, fields, now, status, endedOn) => {
-    const found = [{ goal: { ...GOAL, ...fields }, dateChanges: [] }];
+    const found = [{ goal: { ...GOAL, ...fields }, dateChanges: [], deliverables: [] }];
 
     expect(quarterlyContent(QUARTER, found, now).goals).toEqual([
       expect.objectContaining({ id: 1, status, endedOn }),
     ]);
   });
+
+  it.each<[string, string | null, number, number]>([
+    ["on the day before it", "2026-12-31", 1, 1],
+    ["on its first day", "2027-01-01", 0, 1],
+    ["on its last day", LAST_DAY, 0, 1],
+    ["on the day after it", "2027-04-01", 0, 0],
+    ["never", null, 0, 0],
+  ])(
+    "counts a deliverable in the progress as the quarter began and ended: finished %s",
+    (_what, finishedOn, atStart, atEnd) => {
+      const found = [{ goal: GOAL, dateChanges: [], deliverables: [{ finishedOn }] }];
+
+      expect(quarterlyContent(QUARTER, found, NEXT_MORNING).goals).toEqual([
+        expect.objectContaining({
+          progressAtStart: { finished: atStart, total: 1 },
+          progressAtEnd: { finished: atEnd, total: 1 },
+        }),
+      ]);
+    },
+  );
 });

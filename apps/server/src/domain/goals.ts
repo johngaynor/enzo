@@ -75,6 +75,21 @@ export function goalProgress(
   return { finished, total: deliverables.length };
 }
 
+/**
+ * How many of a goal's deliverables were finished as a day ended, out of all those it
+ * has now, also the ones added after the day.
+ */
+export function progressAtEndOf(
+  deliverables: readonly Pick<Deliverable, "finishedOn">[],
+  day: Day,
+): GoalProgress {
+  // Days written as YYYY-MM-DD sort as text.
+  const finished = deliverables.filter(
+    ({ finishedOn }) => finishedOn !== null && finishedOn <= day,
+  ).length;
+  return { finished, total: deliverables.length };
+}
+
 /** Whether a goal is on pace, which one overdue deliverable ends. With none at all it has no pace. */
 export function goalPace(
   deliverables: readonly Pick<DeliverableWithState, "state">[],

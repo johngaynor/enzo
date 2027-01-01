@@ -20,7 +20,7 @@ import {
 } from "@enzo/shared";
 import { dueDateAtStartOf, dueDateMovedIn } from "./deliverables.ts";
 import { NotFoundError } from "./errors.ts";
-import { goalAtEndOf } from "./goals.ts";
+import { goalAtEndOf, progressAtEndOf } from "./goals.ts";
 import { isNewer } from "./tasks.ts";
 
 type DailyTask = DailySnapshotContent["tasks"][number];
@@ -244,21 +244,34 @@ export function weeklyContent(
  * What the quarterly snapshot of a quarter shows: how each goal stood as it ended, or
  * stands at `now` in the quarter in progress. A goal that had ended before the quarter
  * began is left out, unless its status or its target date has changed since. Each is
- * given with every change of its target date, oldest first.
+ * given with every change of its target date, oldest first, and with all of its
+ * deliverables, which its progress at the start and the end is counted from.
  */
 export function quarterlyContent(
   quarter: Period,
-  found: { goal: Goal; dateChanges: GoalDateChange[] }[],
+  found: {
+    goal: Goal;
+    dateChanges: GoalDateChange[];
+    deliverables: Pick<Deliverable, "finishedOn">[];
+  }[],
   now: Date,
 ): QuarterlySnapshotContent {
+  const dayBeforeIt = dayBefore(quarter.firstDay);
   const goals: QuarterlySnapshotContent["goals"] = [];
-  for (const { goal, dateChanges } of found) {
-    const before = goalAtEndOf(goal, dateChanges, dayBefore(quarter.firstDay), now);
+  for (const { goal, dateChanges, deliverables } of found) {
+    const before = goalAtEndOf(goal, dateChanges, dayBeforeIt, now);
     const after = goalAtEndOf(goal, dateChanges, quarter.lastDay, now);
     const [from, to] = [before.targetDate, after.targetDate];
     if (before.status === "active" || before.status !== after.status || from !== to) {
       const targetDateChanged = from === to ? null : { from, to };
-      goals.push({ id: goal.id, title: goal.title, ...after, targetDateChanged });
+      goals.push({
+        id: goal.id,
+        title: goal.title,
+        ...after,
+        targetDateChanged,
+        progressAtStart: progressAtEndOf(deliverables, dayBeforeIt),
+        progressAtEnd: progressAtEndOf(deliverables, quarter.lastDay),
+      });
     }
   }
   // By the target dates shown, which may not be those that the goals have now.
