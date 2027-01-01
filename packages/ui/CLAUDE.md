@@ -55,7 +55,7 @@ packages/ui/
 - **Controls take their height from `--control-h` and rows from `--row-h`,** so that they follow the density without a size prop.
 - **Every control works by keyboard and shows the focus ring:** `focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`.
 - **Touch targets are at least 44px** on a coarse pointer, with `pointer-coarse:min-h-11`.
-- **Motion uses the duration and easing tokens,** and nothing runs longer than `--duration-slow`. The tokens drop to zero under reduced motion, so a component needs no media query of its own. The one exception so far is the Loader, whose loop lasts 1.6s. The tokens can't stop a loop, so it has its own reduced-motion rule, beside its keyframes in `src/styles.css`.
+- **Motion uses the duration and easing tokens,** and nothing runs longer than `--duration-slow`. The tokens drop to zero under reduced motion, so a component needs no media query of its own. The two exceptions are the Loader, whose loop lasts 1.6s, and the Dial, whose startup lasts 3.57s and plays once. The tokens can't time or stop them, so each has its own reduced-motion rule, beside its keyframes in `src/styles.css`.
 - **A component that acts as a link stays a plain element here.** The web app wraps it with the router's `createLink`.
 - **Icons are Lucide,** added as `lucide-react` with the first component that needs one. No emoji and no second icon set.
 
