@@ -1,15 +1,10 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { closeDatabase, type Db, openDatabase } from "../db/open.ts";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { closeDatabase, type Db } from "../db/open.ts";
 import { taskMoves, tasks } from "../db/schema.ts";
 import { findTask } from "../db/tasks.ts";
 import { withHistory } from "../domain/tasks.ts";
 import { openTestDatabase } from "../testApp.ts";
 import { runCarryOver } from "./carryOver.ts";
-import { createJobs } from "./index.ts";
-import { runJobs } from "./scheduler.ts";
 
 const title = "Run 5 km";
 
@@ -91,20 +86,5 @@ describe("runCarryOver", () => {
 
     runCarryOver(db, secondRun);
     expect(rows()).toEqual(after);
-  });
-
-  it("is one of the server's jobs, and runs before the backup", async () => {
-    const backupDir = mkdtempSync(join(tmpdir(), "enzo-carry-over-"));
-    db.insert(tasks).values({ title, day: "2027-03-10", position: 0 }).run();
-    const log = { error: vi.fn() };
-
-    await runJobs(createJobs({ backupDir }), db, new Date(2027, 2, 11, 3, 0), log);
-
-    expect(log.error).not.toHaveBeenCalled();
-    const copy = openDatabase(join(backupDir, "enzo-2027-03-11.db"));
-    expect(copy.select().from(tasks).all()).toEqual([
-      expect.objectContaining({ day: "2027-03-11" }),
-    ]);
-    closeDatabase(copy);
   });
 });
