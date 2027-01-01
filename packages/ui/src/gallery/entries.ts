@@ -1,5 +1,7 @@
 import { buttonGallery } from "../components/button/Button.gallery.tsx";
+import { cardGallery } from "../components/card/Card.gallery.tsx";
 import { columnsGallery } from "../components/columns/Columns.gallery.tsx";
+import { emptyStateGallery } from "../components/empty-state/EmptyState.gallery.tsx";
 import { pageHeaderGallery } from "../components/page-header/PageHeader.gallery.tsx";
 import { pageLayoutGallery } from "../components/page-layout/PageLayout.gallery.tsx";
 import { statusLabelGallery } from "../components/status-label/StatusLabel.gallery.tsx";
@@ -9,6 +11,8 @@ import type { GalleryEntry } from "./entry.ts";
 export const entries: GalleryEntry[] = [
   buttonGallery,
   pageLayoutGallery,
+  cardGallery,
+  emptyStateGallery,
   pageHeaderGallery,
   columnsGallery,
   statusLabelGallery,
