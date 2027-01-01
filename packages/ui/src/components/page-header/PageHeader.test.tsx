@@ -23,9 +23,22 @@ describe("PageHeader", () => {
   });
 
   it.each([
+    { given: "after the actions", actions: <a href="#yesterday">Open</a> },
+    { given: "without actions", actions: undefined },
+  ])("shows the caption small and muted, $given", ({ actions }) => {
+    const html = renderToStaticMarkup(
+      <PageHeader title="Today" actions={actions} caption="Open until 12:00" />,
+    );
+    const caption = html.match(/<span class="([^"]*)">Open until 12:00<\/span><\/div><\/header>$/);
+    expect(caption?.[1]).toContain("text-xs");
+    expect(caption?.[1]).toContain("text-muted-foreground");
+    expect(html.includes('<a href="#yesterday">Open</a><span')).toBe(actions !== undefined);
+  });
+
+  it.each([
     { given: "left out", props: {} },
-    { given: "false", props: { eyebrow: false, actions: false } },
-  ])("leaves nothing in place of a line and actions that are $given", ({ props }) => {
+    { given: "false", props: { eyebrow: false, actions: false, caption: false } },
+  ])("leaves nothing in place of a line, actions and a caption that are $given", ({ props }) => {
     expect(renderToStaticMarkup(<PageHeader title="Settings" {...props} />)).toMatch(
       /^<header[^>]*><div[^>]*><h1[^>]*>Settings<\/h1><\/div><\/header>$/,
     );

@@ -61,6 +61,7 @@ export {
 export {
   Camera,
   ChartNoAxesGantt,
+  ChevronLeft,
   ListChecks,
   Plus,
   Settings2,
