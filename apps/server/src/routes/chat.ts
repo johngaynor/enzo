@@ -11,6 +11,7 @@ import {
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { answerQuestion, type ChatLog, type EndedAnswer, errorEvent, factsOf } from "../ai/chat.ts";
+import { chatInstructions } from "../ai/instructions.ts";
 import type { ChatModel } from "../ai/model/model.ts";
 import type { ChatTool } from "../ai/tools/tool.ts";
 import {
@@ -24,24 +25,27 @@ import { type Db, inTransaction } from "../db/open.ts";
 import { addTokenUse } from "../db/tokenUses.ts";
 import { earlierTurns, nextTurn } from "../domain/conversations.ts";
 import { AppError, NotFoundError } from "../domain/errors.ts";
+import { runCatchUp } from "../jobs/catchUp.ts";
 
 export type ChatRouteOptions = {
   db: Db;
   now: () => Date;
   model: ChatModel;
+  /** What the model may call, as `toolsFor` gives it. */
   tools: readonly ChatTool[];
-  instructions: string;
 };
 
 /**
  * POST /api/chat: saves a question, and answers it as a stream of server-sent
  * events, each a ChatEvent. Once the stream has begun the status is 200, so a
- * failure is an `error` event. The answer is saved however it ends.
+ * failure is an `error` event. The answer is saved however it ends. It first
+ * catches up on what is due, since no tool may write and a day's tasks depend on
+ * it.
  *
  * GET /api/chat/status: which model answers, and whether questions leave the Mac Studio.
  */
 export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, options) => {
-  const { db, now, model, tools, instructions } = options;
+  const { db, now, model, tools } = options;
 
   app.post(
     "/",
@@ -49,6 +53,8 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
     async (request, reply) => {
       const moment = now();
       const { log } = request;
+      // Before the question is saved, so that a failure here leaves none unanswered.
+      runCatchUp(db, moment);
       const { conversationId, turn, earlier } = saveQuestion(db, request.body, moment, log);
       // Nobody reads the rest once the client has gone, so the model stops too.
       const client = new AbortController();
@@ -62,7 +68,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
       const events = answerQuestion({
         model,
         tools,
-        instructions,
+        instructions: chatInstructions(moment),
         conversation: earlier,
         question: request.body.question,
         now: moment,
