@@ -1,22 +1,31 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type AgentOptions,
+  type CheckOptions,
+  type CommandResult,
+  checkAgent,
   type InstallOptions,
   installAgent,
-  type LaunchctlResult,
   removeAgent,
 } from "./agent.ts";
 import { agentFile } from "./agentFile.ts";
 
-const OK: LaunchctlResult = { code: 0, output: "" };
-const NOT_FOUND: LaunchctlResult = { code: 113, output: "Could not find service\n" };
-const FAILED: LaunchctlResult = { code: 5, output: "It failed: 5: Made-up error\nTry again.\n" };
-const SILENT: LaunchctlResult = { code: 5, output: "" };
+const OK: CommandResult = { code: 0, output: "" };
+const NOT_FOUND: CommandResult = { code: 113, output: "Could not find service\n" };
+const FAILED: CommandResult = { code: 5, output: "It failed: 5: Made-up error\nTry again.\n" };
+const SILENT: CommandResult = { code: 5, output: "" };
 /** What a bootout ends with when the agent is still on its way out. */
-const STOPPING: LaunchctlResult = { code: 36, output: "Operation now in progress\n" };
+const STOPPING: CommandResult = { code: 36, output: "Operation now in progress\n" };
 const FAILED_SAID = "It failed: 5: Made-up error Try again.";
 
 const nodePath = join("/", "made-up", "bin", "node");
@@ -67,15 +76,15 @@ type LaunchdSetup = {
   loaded?: boolean;
   /** How many more times `print` finds the agent after a bootout. */
   lingers?: number;
-  bootout?: LaunchctlResult;
-  bootstrap?: LaunchctlResult;
+  bootout?: CommandResult;
+  bootstrap?: CommandResult;
 };
 
 /** A made-up launchd that knows one agent, and notes each call in `calls`. */
 function fakeLaunchd(setup: LaunchdSetup, calls: string[]) {
   let loaded = setup.loaded ?? false;
   let lingers = Number.POSITIVE_INFINITY;
-  return async (args: string[]): Promise<LaunchctlResult> => {
+  return async (args: string[]): Promise<CommandResult> => {
     calls.push(args.join(" "));
     if (args[0] === "print") {
       if (loaded && lingers-- <= 0) loaded = false;
@@ -340,6 +349,226 @@ describe("removeAgent", () => {
       expect(calls, name).toEqual(then.calls);
       expect(fileNow(), name).toBe(then.fileStays ? OLD_FILE : undefined);
       expect(readFileSync(data, "utf8"), name).toBe("made-up data");
+    }
+  });
+});
+
+describe("checkAgent", () => {
+  /** What `launchctl print` gives for an agent that runs, in short. */
+  const RUNNING: CommandResult = {
+    code: 0,
+    output: "gui/501/local.enzo.server = {\n\tstate = running\n\n\tpid = 4242\n}\n",
+  };
+  /** The same for one that launchd knows and that doesn't run just now. */
+  const WAITING: CommandResult = {
+    code: 0,
+    output: "gui/501/local.enzo.server = {\n\tstate = spawn scheduled\n\tlast exit code = 1\n}\n",
+  };
+
+  /** What `plutil` gives for an agent file with these variables. */
+  function plist(EnvironmentVariables?: Record<string, unknown>): CommandResult {
+    const output = JSON.stringify({ Label: "local.enzo.server", EnvironmentVariables });
+    return { code: 0, output };
+  }
+
+  /** Everything check takes, all made up, for an Enzo that runs and answers. Notes each call. */
+  function checkOptions(calls: string[]): CheckOptions {
+    return {
+      home,
+      uid: 501,
+      platform: "darwin",
+      plutil: async (args) => {
+        calls.push(`plutil ${args.join(" ")}`);
+        return plist();
+      },
+      launchctl: async (args) => {
+        calls.push(`launchctl ${args.join(" ")}`);
+        return RUNNING;
+      },
+      fetch: async (url) => {
+        calls.push(`fetch ${url}`);
+        return { status: 200 };
+      },
+    };
+  }
+
+  /** Every file and folder in the home folder, with what each file holds. */
+  function everythingAtHome() {
+    return readdirSync(home, { recursive: true, withFileTypes: true })
+      .map((entry) => {
+        const path = join(entry.parentPath, entry.name);
+        return [path, entry.isFile() ? readFileSync(path, "utf8") : "a folder"];
+      })
+      .sort();
+  }
+
+  const READ = () => `plutil -convert json -o - ${paths.agentFile}`;
+  const ASK_LAUNCHD = `launchctl ${PRINT}`;
+
+  it("gives the address that the installed file's settings make, and changes nothing", async () => {
+    const cases: Array<{ variables?: Record<string, string>; address: string }> = [
+      { address: "http://127.0.0.1:4317" },
+      {
+        variables: { ENZO_HOST: "100.64.0.7", ENZO_PORT: "8080" },
+        address: "http://100.64.0.7:8080",
+      },
+      {
+        variables: { ENZO_HOST: "fd7a:115c:a1e0::7" },
+        address: "http://[fd7a:115c:a1e0::7]:4317",
+      },
+    ];
+    for (const { variables, address } of cases) {
+      startAfresh();
+      writeOldFile();
+      const before = everythingAtHome();
+      const calls: string[] = [];
+      const options = checkOptions(calls);
+
+      const result = await checkAgent({
+        ...options,
+        plutil: async (args) => {
+          await options.plutil(args);
+          return plist(variables);
+        },
+      });
+
+      expect(result, address).toEqual({
+        code: 0,
+        message: `Enzo is running at ${address}. Its log is ${paths.logFile}.`,
+      });
+      expect(calls, address).toEqual([READ(), ASK_LAUNCHD, `fetch ${address}/api/health`]);
+      expect(everythingAtHome(), address).toEqual(before);
+    }
+  });
+
+  it("says what is wrong, and changes nothing", async () => {
+    const cantRead = () =>
+      `Enzo is installed, but its agent file can't be read: ${paths.agentFile}. Run just agent-install to replace it.`;
+    const notRunning = () => `Enzo is installed but isn't running. Look in ${paths.logFile}.`;
+    const noAnswer = () =>
+      `Enzo is running but doesn't answer at http://127.0.0.1:4317. Look in ${paths.logFile}.`;
+    const askHealth = "fetch http://127.0.0.1:4317/api/health";
+    const cases: Array<{
+      name: string;
+      platform?: string;
+      file?: false;
+      plutil?: CommandResult;
+      print?: CommandResult;
+      fetch?: () => Promise<{ status: number }>;
+      message: () => string;
+      calls: () => string[];
+    }> = [
+      {
+        name: "not macOS",
+        platform: "linux",
+        message: () => "This works only on macOS.",
+        calls: () => [],
+      },
+      {
+        name: "no agent file, though the agent is still loaded",
+        file: false,
+        message: () => "Enzo isn't installed.",
+        calls: () => [],
+      },
+      {
+        name: "a file that plutil can't read",
+        plutil: { code: 1, output: "" },
+        message: cantRead,
+        calls: () => [READ()],
+      },
+      {
+        name: "no JSON from plutil",
+        plutil: { code: 0, output: "made-up text" },
+        message: cantRead,
+        calls: () => [READ()],
+      },
+      {
+        name: "a setting that isn't text",
+        plutil: plist({ ENZO_PORT: 4317 }),
+        message: cantRead,
+        calls: () => [READ()],
+      },
+      {
+        name: "a setting that the server refuses",
+        plutil: plist({ ENZO_PORT: "seventy" }),
+        message: () =>
+          "Enzo can't start because a setting isn't valid. ENZO_PORT must be a whole number.",
+        calls: () => [READ()],
+      },
+      {
+        name: "launchd doesn't know the agent",
+        print: NOT_FOUND,
+        message: notRunning,
+        calls: () => [READ(), ASK_LAUNCHD],
+      },
+      {
+        name: "launchd knows the agent, and it has no process",
+        print: WAITING,
+        message: notRunning,
+        calls: () => [READ(), ASK_LAUNCHD],
+      },
+      {
+        name: "nothing listens",
+        fetch: async () => Promise.reject(new TypeError("fetch failed")),
+        message: noAnswer,
+        calls: () => [READ(), ASK_LAUNCHD, askHealth],
+      },
+      {
+        name: "the server answers with an error",
+        fetch: async () => ({ status: 503 }),
+        message: noAnswer,
+        calls: () => [READ(), ASK_LAUNCHD, askHealth],
+      },
+    ];
+    for (const { name, platform = "darwin", file, plutil, print, fetch, ...then } of cases) {
+      startAfresh();
+      if (file !== false) writeOldFile();
+      const before = everythingAtHome();
+      const calls: string[] = [];
+      const options = checkOptions(calls);
+
+      const result = await checkAgent({
+        ...options,
+        platform,
+        plutil: async (args) => {
+          const usual = await options.plutil(args);
+          return plutil ?? usual;
+        },
+        launchctl: async (args) => {
+          const usual = await options.launchctl(args);
+          return print ?? usual;
+        },
+        fetch: async (url, init) => {
+          const usual = await options.fetch(url, init);
+          return fetch ? fetch() : usual;
+        },
+      });
+
+      expect(result, name).toEqual({ code: 1, message: then.message() });
+      expect(calls, name).toEqual(then.calls());
+      expect(everythingAtHome(), name).toEqual(before);
+    }
+  });
+
+  it("gives the server 3 seconds to answer", async () => {
+    writeOldFile();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
+    try {
+      const result = await checkAgent({
+        ...checkOptions([]),
+        fetch: async (_url, { signal }) => {
+          signal.throwIfAborted();
+          return { status: 200 };
+        },
+      });
+
+      expect(timeout.mock.calls).toEqual([[3_000]]);
+      expect(result).toEqual({
+        code: 1,
+        message: `Enzo is running but doesn't answer at http://127.0.0.1:4317. Look in ${paths.logFile}.`,
+      });
+    } finally {
+      timeout.mockRestore();
     }
   });
 });

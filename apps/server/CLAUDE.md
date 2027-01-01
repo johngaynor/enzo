@@ -35,7 +35,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/jobs/carryOver.ts` | `runCarryOver`, which moves unfinished tasks on to today, a day at a time. A route that answers with tasks calls it first.          |
 | `src/jobs/scheduler.ts` | The `Job` type, `runJobs` and `startScheduler`.                                                                                     |
 | `src/routes/health.ts`  | The smallest real route. Copy its shape for a new route file.                                                                       |
-| `src/agent/agent.ts`    | `installAgent` and `removeAgent`, given `launchctl`, `fetch` and the clock. `agentFile.ts` beside it fills in `enzo.plist`.         |
+| `src/agent/agent.ts`    | `installAgent`, `removeAgent`, `checkAgent`, given `launchctl`, `plutil`, `fetch` and the clock. `agentFile.ts` fills `enzo.plist`. |
 | `src/testApp.ts`        | `buildTestApp`, `openTestDatabase` and `TEST_NOW`, for tests. It sits in `src` so that tests beside the code can import it.         |
 
 The error shape, its codes and the health shape are in `packages/shared/src/api.ts`.
