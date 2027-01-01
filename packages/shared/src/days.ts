@@ -3,12 +3,24 @@ export type Day = string;
 
 const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-function parts(day: Day): [number, number, number] {
+/** The year, month and date of a day, with January as month 1. */
+export function parts(day: Day): [year: number, month: number, date: number] {
   const match = DAY_PATTERN.exec(day);
   if (!match) {
     throw new Error(`Not a day in YYYY-MM-DD form: ${day}`);
   }
   return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+/**
+ * The start of a day in local time, with January as month 0. A date outside the
+ * month counts on into the months around it.
+ */
+export function localDate(year: number, monthIndex: number, date: number): Date {
+  // `new Date(year, …)` takes a year below 100 for one in the 1900s.
+  const moment = new Date(2000, 0, 1);
+  moment.setFullYear(year, monthIndex, date);
+  return moment;
 }
 
 /** Whether some text is a real calendar day written as YYYY-MM-DD. February 31 is not. */
@@ -18,8 +30,7 @@ export function isDay(text: string): text is Day {
     return false;
   }
   const [year, month, date] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const moment = new Date(2000, 0, 1);
-  moment.setFullYear(year, month - 1, date);
+  const moment = localDate(year, month - 1, date);
   return (
     moment.getFullYear() === year && moment.getMonth() === month - 1 && moment.getDate() === date
   );
@@ -36,19 +47,13 @@ export function dayOf(moment: Date): Day {
 /** The day after a day. */
 export function dayAfter(day: Day): Day {
   const [year, month, date] = parts(day);
-  // `new Date(year, …)` takes a year below 100 for one in the 1900s.
-  const moment = new Date(2000, 0, 1);
-  moment.setFullYear(year, month - 1, date + 1);
-  return dayOf(moment);
+  return dayOf(localDate(year, month - 1, date + 1));
 }
 
 /** The day before a day. */
 export function dayBefore(day: Day): Day {
   const [year, month, date] = parts(day);
-  // As in `dayAfter`, for a year below 100.
-  const moment = new Date(2000, 0, 1);
-  moment.setFullYear(year, month - 1, date - 1);
-  return dayOf(moment);
+  return dayOf(localDate(year, month - 1, date - 1));
 }
 
 /** The moment a day freezes: noon, local time, on the day after it. */

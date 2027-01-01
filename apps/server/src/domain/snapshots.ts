@@ -1,4 +1,15 @@
-import { type DailySnapshotContent, type Day, dayOf, type Task, type TaskMove } from "@enzo/shared";
+import {
+  type DailySnapshotContent,
+  type Day,
+  dayOf,
+  type Period,
+  periodBefore,
+  periodFreezesAt,
+  periodOf,
+  type Task,
+  type TaskMove,
+  type WeeklySnapshotContent,
+} from "@enzo/shared";
 import { NotFoundError } from "./errors.ts";
 import { isNewer } from "./tasks.ts";
 
@@ -14,6 +25,28 @@ export function refuseDayToCome(day: Day, now: Date): void {
   if (day > dayOf(now)) {
     throw noSuchSnapshot();
   }
+}
+
+export function noSuchWeeklySnapshot(): NotFoundError {
+  return new NotFoundError("There is no snapshot of that week.");
+}
+
+/**
+ * The week that a day is in, when it is open at `now`: this week, or last week
+ * until it freezes. Refuses a day of any other.
+ */
+export function openWeekOf(day: Day, now: Date): Period {
+  const thisWeek = periodOf("weekly", dayOf(now));
+  const lastWeek = periodBefore(thisWeek);
+  const isLastWeekOpen = now.getTime() < periodFreezesAt(lastWeek).getTime();
+  const open = isLastWeekOpen ? [thisWeek, lastWeek] : [thisWeek];
+  // The week of a day that is refused isn't worked out, since that of the first or
+  // the last day there is has days that can't be written as YYYY-MM-DD.
+  const week = open.find(({ firstDay, lastDay }) => firstDay <= day && day <= lastDay);
+  if (!week) {
+    throw noSuchWeeklySnapshot();
+  }
+  return week;
 }
 
 /**
@@ -90,4 +123,21 @@ export function dailyContent(
     tasks,
     deliverablesFinished,
   };
+}
+
+/**
+ * What the weekly snapshot of a week shows, from what the daily snapshot of each
+ * of its days does, Monday first. A day that has none counts 0.
+ */
+export function weeklyContent(
+  found: { day: Day; content: DailySnapshotContent | undefined }[],
+): WeeklySnapshotContent {
+  const counts = { planned: 0, done: 0 };
+  const days = found.map(({ day, content }) => {
+    const { planned, done } = content?.counts ?? { planned: 0, done: 0 };
+    counts.planned += planned;
+    counts.done += done;
+    return { day, planned, done };
+  });
+  return { counts, days };
 }
