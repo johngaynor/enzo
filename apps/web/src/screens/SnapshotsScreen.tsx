@@ -26,12 +26,14 @@ import {
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { snapshotQueries } from "../api/snapshots.ts";
 import { dayAndTime, firstTimelineDay, periodName, periodShown, weekdayDay } from "../days.ts";
 import { useNewDay } from "../useNewDay.ts";
 import { useNow } from "../useNow.ts";
+import { countOrDash } from "./counts.ts";
 import { MonthlyRecord } from "./MonthlyRecord.tsx";
+import { QuarterlyRecord } from "./QuarterlyRecord.tsx";
 import { WeeklyRecord } from "./WeeklyRecord.tsx";
 
 const route = getRouteApi("/snapshots");
@@ -44,8 +46,6 @@ const kinds: TabsOption<Snapshot["kind"]>[] = [
 ];
 
 type SnapshotTask = DailySnapshot["content"]["tasks"][number];
-
-const countOrDash = (count: number) => (count === 0 ? "–" : count);
 
 /** Where a task went that was carried over or moved. */
 function wentTo({ state, toDay }: SnapshotTask, today: Day): string {
@@ -231,8 +231,7 @@ function PeriodView({ shown, now }: { shown: Period; now: Date }) {
     case "monthly":
       return <MonthlyRecord snapshot={snapshot} name={name} today={today} />;
     case "quarterly":
-      // No tab shows a quarter yet.
-      return null;
+      return <QuarterlyRecord snapshot={snapshot} today={today} />;
   }
 }
 
@@ -246,17 +245,13 @@ export function SnapshotsScreen() {
   const { kind, period } = route.useSearch();
   const navigate = useNavigate({ from: "/snapshots" });
 
-  let stepper = null;
-  let view = (
-    <Card>
-      <EmptyState>{`No ${kind} snapshots yet.`}</EmptyState>
-    </Card>
-  );
+  let stepper: ReactNode;
+  let view: ReactNode;
   if (kind === "daily") {
     const day = period ?? today;
     stepper = <DayStepper day={day} today={today} />;
     view = <DailyView day={day} now={now} />;
-  } else if (kind === "weekly" || kind === "monthly") {
+  } else {
     const shown = periodShown(kind, period, today);
     stepper = <PeriodStepper shown={shown} today={today} />;
     view = <PeriodView shown={shown} now={now} />;
