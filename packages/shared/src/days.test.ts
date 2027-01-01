@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayAfter, dayBefore, dayOf, freezesAt, isDayOpen } from "./days.ts";
+import { dayAfter, dayBefore, dayOf, freezesAt, isDayOpen, shortDay, weekdayDay } from "./days.ts";
 
 describe("a day stays open until noon the next day", () => {
   it("is open during the day itself", () => {
@@ -52,5 +52,26 @@ describe("dayBefore", () => {
 describe("freezesAt", () => {
   it("refuses text that isn't a day", () => {
     expect(() => freezesAt("March 10")).toThrow("Not a day");
+  });
+});
+
+describe("shortDay", () => {
+  it.each([
+    { day: "2027-03-28", shown: "28 Mar" },
+    { day: "2027-09-01", shown: "1 Sep" },
+    { day: "2028-01-14", shown: "14 Jan 2028" },
+    { day: "2026-12-31", shown: "31 Dec 2026" },
+  ])("writes $day as $shown in 2027", ({ day, shown }) => {
+    expect(shortDay(day, "2027-01-01")).toBe(shown);
+  });
+});
+
+describe("weekdayDay", () => {
+  it.each([
+    { day: "2027-01-12", shown: "Tue 12 Jan" },
+    { day: "2027-03-14", shown: "Sun 14 Mar" },
+    { day: "2026-12-31", shown: "Thu 31 Dec 2026" },
+  ])("writes $day as $shown in 2027", ({ day, shown }) => {
+    expect(weekdayDay(day, "2027-03-10")).toBe(shown);
   });
 });

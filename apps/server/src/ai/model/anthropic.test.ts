@@ -418,9 +418,11 @@ describe("createAnthropicModel", () => {
     const readGoal = defineChatTool({
       name: "read_goal",
       description: "Reads one goal.",
+      access: "read",
+      data: "plans",
       input: z.object({ title: z.string() }),
       status: ({ title }) => `Reading ${title}`,
-      run: ({ title }) => `${title} is on pace`,
+      run: ({ title }) => ({ text: `${title} is on pace`, source: title }),
     });
 
     const events: ChatEvent[] = [];

@@ -11,6 +11,7 @@ import {
   type GoalPace,
   type GoalProgress,
   type GoalStatus,
+  type GoalWithStatus,
 } from "@enzo/shared";
 import { type DateChange, dateAtStartOf } from "./dateChanges.ts";
 
@@ -98,6 +99,20 @@ export function goalPace(
     return null;
   }
   return deliverables.some(({ state }) => state === "overdue") ? "off_pace" : "on_pace";
+}
+
+/** A goal with its status, progress and pace at `now`, given all of its deliverables. */
+export function withStatus(
+  goal: Goal,
+  deliverables: readonly DeliverableWithState[],
+  now: Date,
+): GoalWithStatus {
+  return {
+    ...goal,
+    status: goalStatus(goal, now),
+    progress: goalProgress(deliverables),
+    pace: goalPace(deliverables),
+  };
 }
 
 /**

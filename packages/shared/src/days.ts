@@ -66,3 +66,37 @@ export function freezesAt(day: Day): Date {
 export function isDayOpen(day: Day, now: Date): boolean {
   return now.getTime() < freezesAt(day).getTime();
 }
+
+/** The months in full, from January. */
+// Not `Intl`, which writes "Sept" in some browsers. The date picker writes "Sep".
+export const monthNames = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+/** The months in short, from "Jan". */
+export const shortMonthNames = monthNames.map((name) => name.slice(0, 3));
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** A day as Enzo writes it, "28 Mar", with the year only when it isn't today's. */
+export function shortDay(day: Day, today: Day): string {
+  // At noon, so that no clock change moves the day.
+  const date = new Date(`${day}T12:00`);
+  const shown = `${date.getDate()} ${shortMonthNames[date.getMonth()]}`;
+  return day.slice(0, 4) === today.slice(0, 4) ? shown : `${shown} ${date.getFullYear()}`;
+}
+
+/** A day with its weekday, "Tue 12 Jan", with the year only when it isn't today's. */
+export function weekdayDay(day: Day, today: Day): string {
+  const date = new Date(`${day}T12:00`);
+  return `${weekdays[date.getDay()]} ${shortDay(day, today)}`;
+}
