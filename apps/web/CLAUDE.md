@@ -132,6 +132,7 @@ The fetch helper throws one of two errors, and the foundation already handles bo
 - **`UnreachableError`: no answer came,** or none within 8 seconds. A read is retried once. Then `RootLayout` hides the screen and its navigation, and shows the unreachable screen in its place, so nothing stale is visible. It looks for the server every 5 seconds. When the server is back it refreshes everything the screen holds, then shows it again. The screen stays mounted the whole time, so a draft and a failed write's state survive. A dialog shows over the whole page and isn't hidden with its screen, so open it only while `useReachable()` from `api/connection.ts` is true, as `GoalDialog` does.
 - **`HttpError`: the server answered with an error.** It carries `status`, and from the error shape in `@enzo/shared`: `message` (the server's sentence for a person), `code` (what to branch on) and `issues` (what was wrong with the input, by field). A loader's failure shows the error screen.
 - **A write's failure is the screen's to show,** beside what the user was doing, from the mutation's `error`. That includes a write that got no answer: once the server is back, the screen is there again with the failed write, and the user sends it again. By then `UnreachableError`'s own message is no longer true, and the write may have been saved, so the screen says that in its place.
+- **Where several writes can wait at once, as on Today, the screen keeps the failure in its own state,** set from the hook's `onFailed`. The mutation's `error` is only that of the last write.
 - **A wrong shape or a bug in a screen shows the error screen** and is never retried.
 
 ## Changing data
@@ -152,6 +153,7 @@ export function useCreateGoal() {
 - **After a write, invalidate by key prefix and return the promise,** as above. The mutation then stays pending until the screen is right.
 - **A write also invalidates what it changes elsewhere.** Checking off a task changes its deliverable, its goal's progress and the current snapshots.
 - **Checking off, reordering and moving a task update the cache first,** in `onMutate`: cancel the queries, keep the old value, set the new one, and put the old one back in `onError`.
+- **A write that changes a day's list goes through `useTaskWrite` in `api/tasks.ts`,** which takes those steps. It sends the writes one at a time, in order, and reads the list again after the last. Its `undo` takes back only its own write, since a later one may already be on the screen.
 - **Adding something shows the pending item from the mutation's `variables`,** with no cache writes.
 - **The server decides.** The web app never works out carry-over, freezing, progress or pace itself. It shows what `/api` returns.
 

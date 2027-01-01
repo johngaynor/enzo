@@ -2,17 +2,21 @@ import { type Day, dayBefore, dayOf, isDayOpen, type TaskWithHistory } from "@en
 import {
   buttonVariants,
   Card,
+  CardBody,
   Checkbox,
   ChevronLeft,
   EmptyState,
+  ErrorMessage,
   List,
   ListRow,
   PageHeader,
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
-import { taskQueries } from "../api/tasks.ts";
+import { UnreachableError } from "../api/http.ts";
+import { taskQueries, useCompleteTask, useReopenTask } from "../api/tasks.ts";
 import { weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
 
@@ -29,7 +33,15 @@ function detailOf(task: TaskWithHistory, deliverable: string | undefined, today:
   return parts.filter(Boolean).join(" · ");
 }
 
-/** Today's tasks in John's order, and until noon the way to yesterday's. */
+/** What couldn't be done to a task, and why. */
+function writeFailed(error: Error, title: string, done: "checked off" | "reopened"): string {
+  // This is read once the server is back. What was sent may have reached it, and only its answer been lost.
+  return error instanceof UnreachableError
+    ? `The server didn't answer when you ${done} ${title}. The list shows whether it was saved.`
+    : `${title} couldn't be ${done}. ${error.message}`;
+}
+
+/** Today's tasks in John's order, to check off, and until noon the way to yesterday's. */
 export function TodayScreen() {
   const now = useNow();
   const today = dayOf(now);
@@ -38,6 +50,14 @@ export function TodayScreen() {
   const { data: deliverables } = useSuspenseQuery(deliverableQueries.list());
   const deliverableTitles = new Map(deliverables.map(({ id, title }) => [id, title]));
   const done = tasks.filter((task) => task.doneOn !== null).length;
+  // Why the last write that failed did. It goes at the next one.
+  const [failure, setFailure] = useState<string>();
+  const complete = useCompleteTask({
+    onFailed: (error, { task }) => setFailure(writeFailed(error, task.title, "checked off")),
+  });
+  const reopen = useReopenTask({
+    onFailed: (error, { task }) => setFailure(writeFailed(error, task.title, "reopened")),
+  });
 
   return (
     <>
@@ -56,6 +76,11 @@ export function TodayScreen() {
       />
       {tasks.length > 0 ? (
         <Card title="Tasks" caption={`${done} of ${tasks.length} done`}>
+          {failure ? (
+            <CardBody>
+              <ErrorMessage>{failure}</ErrorMessage>
+            </CardBody>
+          ) : null}
           <List>
             {tasks.map((task) => (
               <ListRow
@@ -69,7 +94,16 @@ export function TodayScreen() {
                   today,
                 )}
                 finished={task.doneOn !== null}
-                before={<Checkbox label={task.title} checked={task.doneOn !== null} disabled />}
+                before={
+                  <Checkbox
+                    label={task.title}
+                    checked={task.doneOn !== null}
+                    onCheckedChange={(checked) => {
+                      setFailure(undefined);
+                      (checked ? complete : reopen).mutate({ task, day: today });
+                    }}
+                  />
+                }
               />
             ))}
           </List>

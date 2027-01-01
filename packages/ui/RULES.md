@@ -284,6 +284,7 @@ Says why the server refused something, beside what John was doing, such as a sav
 
 - **`children`** is the server's own sentence, as it came. When no answer came, it is the screen's own, and says what may have happened.
 - **It is the last thing in the body of a dialog,** under the fields. It goes when John saves again.
+- **In a card it goes in a `CardBody`,** between the heading and the list, for a row's change that was taken back. It first names what failed, and then gives the server's sentence: "Call the dentist couldn't be checked off. That day is frozen." It goes at the next change.
 - **What is wrong with one field** is that field's `error` instead.
 - **It looks like a field's error,** words with an icon in `destructive`, and a screen reader announces it when it shows.
 - It is never a toast, since a toast goes by itself.
