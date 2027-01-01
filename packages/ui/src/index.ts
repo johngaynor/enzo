@@ -7,6 +7,7 @@ export {
   type ConfirmationProps,
 } from "./components/confirmation/Confirmation.tsx";
 export { DatePicker, type DatePickerProps } from "./components/date-picker/DatePicker.tsx";
+export { DayBars, type DayBarsDay, type DayBarsProps } from "./components/day-bars/DayBars.tsx";
 export { Dialog, type DialogProps } from "./components/dialog/Dialog.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
 export {
