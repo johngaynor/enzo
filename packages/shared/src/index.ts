@@ -26,6 +26,7 @@ export {
   type NewDeliverable,
   NewDeliverableSchema,
 } from "./deliverables.ts";
+export { type AppMeta, AppMetaSchema, type Export, ExportSchema } from "./export.ts";
 export {
   type EditGoal,
   EditGoalSchema,
@@ -59,6 +60,7 @@ export {
   SettingNameSchema,
   SettingSchema,
 } from "./settings.ts";
+export { type Snapshot, SnapshotSchema } from "./snapshots.ts";
 export {
   type EditTask,
   EditTaskSchema,
