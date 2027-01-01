@@ -1,7 +1,6 @@
 import {
   type ApiError,
   type DailySnapshot,
-  type Day,
   type DeliverableWithState,
   freezesAt,
   type TaskWithHistory,
@@ -962,18 +961,18 @@ describe("moving a task from Today", () => {
   });
 });
 
-/** What the API gives for a day with nothing on it. */
-const snapshotOf = (day: Day, isFrozen: boolean): DailySnapshot => ({
+/** A snapshot of Wed 10 Mar that isn't frozen yet, with nothing on it. */
+const todaySoFar: DailySnapshot = {
   kind: "daily",
-  periodStart: day,
-  isFrozen,
-  freezesAt: freezesAt(day).toISOString(),
+  periodStart: "2027-03-10",
+  isFrozen: false,
+  freezesAt: freezesAt("2027-03-10").toISOString(),
   content: {
     counts: { planned: 0, done: 0, carriedOver: 0, movedByHand: 0, deliverablesFinished: 0 },
     tasks: [],
     deliverablesFinished: [],
   },
-});
+};
 
 /** Opens Today with two tasks in each card, to delete one of them. */
 async function openToDelete() {
@@ -1030,11 +1029,9 @@ describe("deleting a task from Today", () => {
     const { server, queryClient, user, askToDelete, closed, writes, settled } =
       await openToDelete();
     queryClient.setQueryData(goalQueries.list().queryKey, []);
-    // Another screen has read today's snapshot so far, and the frozen one of the day before yesterday.
-    const openDay = snapshotQueries.daily("2027-03-10").queryKey;
-    const frozenDay = snapshotQueries.daily("2027-03-08").queryKey;
-    queryClient.setQueryData(openDay, snapshotOf("2027-03-10", false));
-    queryClient.setQueryData(frozenDay, snapshotOf("2027-03-08", true));
+    // Another screen has read today's snapshot so far.
+    const snapshotKey = snapshotQueries.daily("2027-03-10").queryKey;
+    queryClient.setQueryData(snapshotKey, todaySoFar);
     const answer = held();
     server.answers[`DELETE /api/tasks/${deleted.id}`] = answer.answer;
     const deliverableReads = () =>
@@ -1057,8 +1054,7 @@ describe("deleting a task from Today", () => {
     await settled();
     expect(deliverableReads()).toBe(2);
     expect(queryClient.getQueryState(goalQueries.list().queryKey)?.isInvalidated).toBe(true);
-    expect(queryClient.getQueryState(openDay)?.isInvalidated).toBe(true);
-    expect(queryClient.getQueryState(frozenDay)?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(snapshotKey)?.isInvalidated).toBe(true);
     expect(writes()).toHaveLength(1);
     expect(alerts()).toEqual([]);
   });

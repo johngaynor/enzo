@@ -16,7 +16,7 @@ import { z } from "zod";
 import { deliverableQueries } from "./deliverables.ts";
 import { goalQueries } from "./goals.ts";
 import { getJson, sendJson } from "./http.ts";
-import { refreshOpenSnapshots } from "./snapshots.ts";
+import { snapshotQueries } from "./snapshots.ts";
 
 export const taskQueries = {
   all: () => ["tasks"] as const,
@@ -134,12 +134,12 @@ function useTaskWrite<Input, Saved = TaskWithHistory>({
       if (queryClient.isMutating({ mutationKey: taskQueries.all() }) > 1) {
         return;
       }
-      await Promise.all([
-        ...[taskQueries, deliverableQueries, goalQueries].map((queries) =>
+      await Promise.all(
+        // A snapshot that isn't frozen yet shows how the tasks of its period stand.
+        [taskQueries, deliverableQueries, goalQueries, snapshotQueries].map((queries) =>
           queryClient.invalidateQueries({ queryKey: queries.all() }),
         ),
-        refreshOpenSnapshots(queryClient),
-      ]);
+      );
     },
   });
 }

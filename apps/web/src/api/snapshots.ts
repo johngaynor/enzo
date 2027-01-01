@@ -1,5 +1,5 @@
 import { type DailySnapshot, DailySnapshotSchema, type Day } from "@enzo/shared";
-import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import { queryOptions } from "@tanstack/react-query";
 import { getJson, HttpError } from "./http.ts";
 import { FRESH_FOR_MS } from "./queryClient.ts";
 
@@ -25,11 +25,3 @@ export const snapshotQueries = {
       staleTime: (query) => (query.state.data?.isFrozen ? Number.POSITIVE_INFINITY : FRESH_FOR_MS),
     }),
 };
-
-/** Asks again for the snapshots that can still change, for after a write that they show. */
-export function refreshOpenSnapshots(queryClient: QueryClient): Promise<void> {
-  return queryClient.invalidateQueries({
-    queryKey: snapshotQueries.all(),
-    predicate: ({ state }) => !(state.data as DailySnapshot | null | undefined)?.isFrozen,
-  });
-}
