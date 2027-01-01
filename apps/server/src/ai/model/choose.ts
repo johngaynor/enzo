@@ -10,8 +10,11 @@ export type ModelSettings = {
   model: string;
 };
 
-/** The model, and what to log when there is a key file that is no use. */
-export type ModelChoice = { model: ChatModel; warning?: string };
+/**
+ * The model, whether it is only the stand-in, and what to log when there is a
+ * key file that is no use.
+ */
+export type ModelChoice = { model: ChatModel; isStandIn: boolean; warning?: string };
 
 /**
  * The one place that picks the model. With a key it is Claude, and with none it
@@ -20,15 +23,16 @@ export type ModelChoice = { model: ChatModel; warning?: string };
 export function chooseModel({ keyFile, model }: ModelSettings): ModelChoice {
   const key = readKey(keyFile);
   if (key === "none") {
-    return { model: createStandIn() };
+    return { model: createStandIn(), isStandIn: true };
   }
   if (key === "unusable") {
     return {
       model: createStandIn(),
+      isStandIn: true,
       warning: `The chat uses the stand-in, because the Anthropic key file can't be used: ${keyFile}`,
     };
   }
-  return { model: createAnthropicModel({ apiKey: key.text, model }) };
+  return { model: createAnthropicModel({ apiKey: key.text, model }), isStandIn: false };
 }
 
 /** The stand-in that answers when there is no key, and in every test that passes no model. */

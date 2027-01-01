@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest";
+import { addGoal } from "../../db/goals.ts";
+import { openTestDatabase } from "../../testApp.ts";
+import { chatInstructions } from "../instructions.ts";
+import type { ChatModel, ToolRequest } from "../model/model.ts";
+import { createScriptedModel, type ScriptedStep } from "../model/scripted.ts";
+import { ASK_NOW, fillAskData } from "./data.ts";
+import { ASK_QUESTIONS, type AskQuestion } from "./questions.ts";
+import { type AskEnd, type AskResult, askAll, endLines, resultLines } from "./run.ts";
+
+/** Asks the questions on a database of their own, and collects what came back. */
+async function ask(
+  model: ChatModel,
+  questions: readonly AskQuestion[],
+  db = openTestDatabase(),
+): Promise<{ results: AskResult[]; end: AskEnd | undefined }> {
+  fillAskData(db);
+  const results: AskResult[] = [];
+  let end: AskEnd | undefined;
+  const log = { error: (_details: object, message: string) => expect.fail(message) };
+  for await (const event of askAll({ model, db, questions, now: ASK_NOW, log })) {
+    if (event.type === "end") {
+      end = event;
+    } else {
+      results.push(event);
+    }
+  }
+  return { results, end };
+}
+
+/** A made-up question that any answer with "yes" in it passes. */
+const question = (number: number, more: Partial<AskQuestion> = {}): AskQuestion => ({
+  number,
+  text: `Question ${number}?`,
+  mustSay: [["yes"]],
+  mustNotSay: ["no"],
+  ...more,
+});
+
+describe("askAll", () => {
+  it("asks each of the 20 once, in order, and the follow-up after number 3 and its answer", async () => {
+    const model = createScriptedModel(
+      ASK_QUESTIONS.map(({ number }) => ({ text: [`A${number}`] })),
+    );
+    const { results, end } = await ask(model, ASK_QUESTIONS);
+
+    expect(results.map(({ question, answer }) => [question.number, answer])).toEqual(
+      ASK_QUESTIONS.map(({ number }) => [number, `A${number}`]),
+    );
+    expect(end).toMatchObject({ passed: 0, total: 20 });
+    expect(model.requests.map(({ conversation }) => conversation)).toEqual(
+      ASK_QUESTIONS.map(({ number, text }) => [
+        ...(number === 16
+          ? [
+              { from: "john", text: "What is left on the kitchen refit?" },
+              { from: "enzo", text: "A3", toolRequests: [] },
+            ]
+          : []),
+        { from: "john", text },
+      ]),
+    );
+    expect(model.requests[0]?.instructions).toBe(chatInstructions(ASK_NOW));
+    expect(model.requests[0]?.tools.map(({ name }) => name)).toEqual([
+      "list_goals",
+      "get_goal",
+      "get_day",
+    ]);
+  });
+
+  it("fails a question that ends in an error, doesn't ask its follow-up, and goes on", async () => {
+    const steps: ScriptedStep[] = [
+      { text: ["I"], error: "unreachable", tokensIn: 5 },
+      { text: ["Yes"] },
+    ];
+    const model = createScriptedModel(steps);
+    const { results, end } = await ask(model, [
+      question(1),
+      question(2, { follows: 1 }),
+      question(3),
+    ]);
+
+    expect(results.map(({ passed, answer, problems }) => ({ passed, answer, problems }))).toEqual([
+      { passed: false, answer: undefined, problems: ["Enzo can't reach the model."] },
+      {
+        passed: false,
+        answer: undefined,
+        problems: ["Not asked, because number 1 gave no answer."],
+      },
+      { passed: true, answer: "Yes", problems: [] },
+    ]);
+    expect(model.requests).toHaveLength(2);
+    expect(end).toMatchObject({ passed: 1, total: 3 });
+  });
+
+  it("adds up the tokens of every round, and gives the model its own tool requests back", async () => {
+    const toolRequests: ToolRequest[] = [{ id: "a", tool: "list_goals", input: {} }];
+    const sentBack: unknown[] = [];
+    const model: ChatModel = {
+      name: "Made up",
+      sendsDataOut: true,
+      async *answer({ conversation }) {
+        const before = conversation.at(-2);
+        if (before?.from === "enzo") {
+          sentBack.push(before.toolRequests);
+          yield { type: "text", text: "Yes" };
+          yield { type: "end", toolRequests: [], stop: "finished", tokensIn: 200, tokensOut: 20 };
+        } else {
+          yield { type: "end", toolRequests, stop: "wants_tool", tokensIn: 100, tokensOut: 1 };
+        }
+      },
+    };
+    const { end } = await ask(model, [question(1), question(2)]);
+
+    expect(end).toEqual({
+      type: "end",
+      passed: 2,
+      total: 2,
+      tokensIn: 600,
+      tokensOut: 42,
+      modelName: "Made up",
+    });
+    // The very same list, since the Anthropic adapter finds Claude's thinking by it.
+    expect(sentBack).toHaveLength(2);
+    expect(sentBack.every((each) => each === toolRequests)).toBe(true);
+  });
+
+  it("fails only the question after which the data differs, whatever the answer", async () => {
+    const db = openTestDatabase();
+    let calls = 0;
+    const model: ChatModel = {
+      name: "Made up",
+      sendsDataOut: false,
+      async *answer() {
+        calls += 1;
+        if (calls === 1) {
+          addGoal(db, { title: "Learn to sail", targetDate: "2027-08-01" });
+        }
+        yield { type: "text", text: "Yes" };
+        yield { type: "end", toolRequests: [], stop: "finished", tokensIn: 0, tokensOut: 0 };
+      },
+    };
+    const { results } = await ask(model, [question(1), question(2)], db);
+
+    expect(results.map(({ passed, problems }) => ({ passed, problems }))).toEqual([
+      { passed: false, problems: ["The data was changed."] },
+      { passed: true, problems: [] },
+    ]);
+  });
+});
+
+describe("the printed lines", () => {
+  it("say pass or fail, the answer, and what was wrong with it", async () => {
+    const model = createScriptedModel([
+      { text: ["Yes.\n\nAll of it."] },
+      { text: ["No."] },
+      { error: "bad_key" },
+    ]);
+    const { results } = await ask(model, [question(3), question(12), question(13)]);
+
+    expect(results.map(resultLines)).toEqual([
+      ["PASS  3. Question 3?", "    Yes.", "", "    All of it."],
+      ["FAIL 12. Question 12?", "    No.", "    Missing: yes", "    Must not say: no"],
+      ["FAIL 13. Question 13?", "    The model didn't accept Enzo's key."],
+    ]);
+  });
+
+  it("end with how many passed and the tokens used", () => {
+    const end: AskEnd = {
+      type: "end",
+      passed: 18,
+      total: 20,
+      tokensIn: 12345,
+      tokensOut: 678,
+      modelName: "Claude (made-up-model)",
+    };
+
+    expect(endLines(end)).toEqual([
+      "18 of 20 passed.",
+      "Tokens: 12345 in, 678 out, with Claude (made-up-model).",
+    ]);
+  });
+});

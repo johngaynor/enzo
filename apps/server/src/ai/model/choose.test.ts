@@ -28,9 +28,10 @@ describe("chooseModel", () => {
     const keyFile = join(mkdtempSync(join(tmpdir(), "enzo-key-")), "anthropic-key");
     put(keyFile);
 
-    const { model, warning } = chooseModel({ keyFile, model: "made-up-model" });
+    const { model, isStandIn, warning } = chooseModel({ keyFile, model: "made-up-model" });
 
     expect(model.name).toBe(name);
+    expect(isStandIn).toBe(name === STAND_IN);
     expect(model.sendsDataOut).toBe(name === CLAUDE);
     // The whole warning, so it holds nothing of what is in the file.
     expect(warning).toBe(

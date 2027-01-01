@@ -14,10 +14,10 @@ packages/
   ui/         @enzo/ui       the design system: tokens, components, gallery, RULES.md
   shared/     @enzo/shared   what web and server must agree on: types, input checks, date rules
 scripts/      helpers for the justfile
-justfile      test, changed, lint, format, dev, seed, gallery, build, start, agent-install, agent-remove, agent-check, update
+justfile      test, changed, lint, format, dev, seed, ask-tests, gallery, build, start, agent-install, agent-remove, agent-check, update
 ```
 
-Inside `apps/server/src`, as each is first needed: `routes/` for the API, `domain/` for rules such as carry-over and freezing as plain functions with no web or database code, `db/` for SQLite access and migrations, `jobs/` for anything that runs on the clock, `agent/` for what makes macOS run the server by itself, `seed/` for the made-up data that `just seed` puts in the development database, and `ai/` for the chat: `chat.ts` is the loop, `tools/` holds what the model may call, and `model/` holds one adapter per provider. `agent/` is the macOS launch code and not the AI.
+Inside `apps/server/src`, as each is first needed: `routes/` for the API, `domain/` for rules such as carry-over and freezing as plain functions with no web or database code, `db/` for SQLite access and migrations, `jobs/` for anything that runs on the clock, `agent/` for what makes macOS run the server by itself, `seed/` for the made-up data that `just seed` puts in the development database, and `ai/` for the chat: `chat.ts` is the loop, `tools/` holds what the model may call, `model/` holds one adapter per provider, and `askTests/` holds the questions that `just ask-tests` asks the real model. `agent/` is the macOS launch code and not the AI.
 
 `ui` and `shared` have no build step. They export their TypeScript source, and the app that imports them compiles it.
 
@@ -47,7 +47,7 @@ Imports go one way, from apps down to packages. `just lint` enforces this.
 - **Every screen uses the design system and nothing else for its look.** No styling outside `packages/ui`. Read `packages/ui/RULES.md` before building a screen. Read `packages/ui/CLAUDE.md` before changing the design system.
 - **The server may call the configured model provider, and only from `apps/server/src/ai/model/`.** Nothing else reaches outside. The web app loads no fonts, scripts or analytics from outside, and never calls a provider.
 - **The chat is read-only.** No tool that the chat can reach changes data.
-- **No test calls a real model.** Tests use the scripted stand-in in `ai/model/`.
+- **No test calls a real model.** Tests use the scripted stand-in in `ai/model/`. Only `just ask-tests`, which John runs by hand, asks a real one.
 - **No API key in the repo, in a test, or in anything the browser receives.**
 - **Test data is made up.** Never put real personal data, passwords, tokens or keys in the repo.
 - **Enzo's data lives outside the repo.** Tests use a throwaway database of their own and never a fixed port, so that several cards can test at once. Test the server with `app.inject`, not a listening port.

@@ -38,6 +38,14 @@ dev:
 seed:
     @cd apps/server && node --import tsx src/seed/cli.ts
 
+# Ask the real model 20 questions about made-up data, and print a pass or fail
+# for each and the tokens used. It needs an Anthropic key, and each run is
+# billed to it. Run it by hand before a change to the chat's instructions,
+# tools or model is accepted. `just test` never runs it.
+[no-exit-message]
+ask-tests:
+    @cd apps/server && node --import tsx src/ai/askTests/cli.ts
+
 # Open the design system gallery: every token and component, in both modes.
 gallery:
     npm run gallery --workspace @enzo/ui
