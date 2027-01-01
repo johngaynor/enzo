@@ -1,6 +1,6 @@
 import { ApiErrorSchema } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
-import { deliverableDateChanges, deliverables, goals } from "../db/schema.ts";
+import { deliverableDateChanges, deliverables, goals, tasks } from "../db/schema.ts";
 import { buildTestApp, TEST_NOW } from "../testApp.ts";
 
 // The test app's clock stands still on March 10, 2027.
@@ -303,7 +303,41 @@ describe("what is worked out about a deliverable", () => {
   });
 });
 
-describe("finishing, reopening and adding, and what they do to the goal", () => {
+describe("DELETE /api/deliverables/:id", () => {
+  it("deletes the deliverable, and leaves its tasks with none", async () => {
+    const { app, db } = await buildTestApp();
+    db.insert(goals).values(GOAL).run();
+    db.insert(deliverables).values([RACE, RACE]).run();
+    db.insert(tasks)
+      .values([
+        {
+          title: "Run 5 km",
+          position: 0,
+          deliverableId: 1,
+          day: "2027-03-09",
+          doneOn: "2027-03-09",
+        },
+        { title: "Run 10 km", position: 1, deliverableId: 2 },
+      ])
+      .run();
+    const [firstTask, secondTask] = db.select().from(tasks).all();
+
+    const deleted = await app.inject({ method: "DELETE", url: "/api/deliverables/1" });
+    const read = await app.inject({ method: "GET", url: "/api/deliverables/1" });
+
+    expect(deleted.statusCode).toBe(204);
+    expect(deleted.body).toBe("");
+    expect(read.statusCode).toBe(404);
+    expect(db.select().from(deliverables).all()).toEqual([expect.objectContaining({ id: 2 })]);
+    expect(db.select().from(tasks).all()).toEqual([
+      { ...firstTask, deliverableId: null },
+      secondTask,
+    ]);
+    await app.close();
+  });
+});
+
+describe("finishing, reopening, adding and deleting, and what they do to the goal", () => {
   const GOALS = [
     ["an active goal", GOAL, "active", "achieved"],
     ["a missed goal", { ...GOAL, targetDate: "2027-03-09" }, "missed", "achieved"],
@@ -366,6 +400,46 @@ describe("finishing, reopening and adding, and what they do to the goal", () => 
     );
     expect(added.statusCode).toBe(201);
     expect(after.json()).toEqual(expect.objectContaining({ achievedOn: null, status: open }));
+    await app.close();
+  });
+
+  it.each(GOALS)("deletes the deliverables of %s", async (_what, goal, open, done) => {
+    let now = new Date(2027, 2, 10, 9, 0);
+    const { app, db } = await buildTestApp({ now: () => now });
+    const finished = { ...RACE, finishedOn: "2027-03-02" };
+    db.insert(goals).values(goal).run();
+    db.insert(deliverables).values([finished, finished, RACE]).run();
+    async function goalAfterDeleting(id: number) {
+      const deleted = await app.inject({ method: "DELETE", url: `/api/deliverables/${id}` });
+      expect(deleted.statusCode).toBe(204);
+      return (await app.inject({ method: "GET", url: "/api/goals/1" })).json();
+    }
+
+    expect(await goalAfterDeleting(3)).toEqual(
+      expect.objectContaining({
+        achievedOn: "2027-03-10",
+        status: done,
+        progress: { finished: 2, total: 2 },
+      }),
+    );
+
+    now = new Date(2027, 2, 11, 9, 0);
+    expect(await goalAfterDeleting(1)).toEqual(
+      expect.objectContaining({
+        achievedOn: "2027-03-10",
+        status: done,
+        progress: { finished: 1, total: 1 },
+      }),
+    );
+
+    now = new Date(2027, 2, 12, 9, 0);
+    expect(await goalAfterDeleting(2)).toEqual(
+      expect.objectContaining({
+        achievedOn: null,
+        status: open,
+        progress: { finished: 0, total: 0 },
+      }),
+    );
     await app.close();
   });
 });
@@ -444,6 +518,10 @@ describe("bad input", () => {
     ["reopening a negative id", "POST", "/-1/reopen", undefined],
     ["reopening an id that isn't whole", "POST", "/1.5/reopen", undefined],
     ["reopening an id that isn't a number", "POST", "/seven/reopen", undefined],
+    ["deleting id 0", "DELETE", "/0", undefined],
+    ["deleting a negative id", "DELETE", "/-1", undefined],
+    ["deleting an id that isn't whole", "DELETE", "/1.5", undefined],
+    ["deleting an id that isn't a number", "DELETE", "/seven", undefined],
     ["the list of goal 0", "GET", "?goalId=0", undefined],
     ["the list of a negative goal id", "GET", "?goalId=-1", undefined],
     ["the list of a goal id that isn't whole", "GET", "?goalId=1.5", undefined],
@@ -464,6 +542,7 @@ describe("a missing row", () => {
     ["a deliverable", "GET", "/1", undefined, "There is no deliverable with that number."],
     ["one to finish", "POST", "/1/finish", undefined, "There is no deliverable with that number."],
     ["one to reopen", "POST", "/1/reopen", undefined, "There is no deliverable with that number."],
+    ["one to delete", "DELETE", "/1", undefined, "There is no deliverable with that number."],
     ["the goal of a new one", "POST", "", RACE, "There is no goal with that number."],
   ] as const)("is answered with 404: %s", async (_what, method, rest, payload, error) => {
     const { app, db } = await buildTestApp();

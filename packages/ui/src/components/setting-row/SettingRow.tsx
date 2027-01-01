@@ -1,0 +1,49 @@
+import type { ComponentProps, ReactNode } from "react";
+import { cn } from "../../lib/cn.ts";
+
+export type SettingRowProps = Omit<ComponentProps<"div">, "children"> & {
+  /** What the setting is called. */
+  name: ReactNode;
+  /** One sentence under the name on what the setting does. */
+  caption?: ReactNode;
+  /** The setting's control, or its value where there is nothing to change. */
+  children: ReactNode;
+};
+
+/**
+ * One setting, with its control on the right, or below the text where both don't fit.
+ * It draws its own hairline above it, so it goes straight into a `Card`.
+ */
+export function SettingRow({ name, caption, children, className, ...props }: SettingRowProps) {
+  return (
+    <div
+      data-slot="setting-row"
+      className={cn(
+        "flex min-h-(--row-h) flex-wrap items-center justify-between gap-4 border-t px-3 py-3 md:px-4",
+        className,
+      )}
+      {...props}
+    >
+      {/* The basis is the width that the text keeps before the control goes below it. */}
+      <div
+        data-slot="setting-row-text"
+        className="flex min-w-0 grow basis-65 flex-col wrap-anywhere"
+      >
+        <div data-slot="setting-row-name" className="text-ui font-medium">
+          {name}
+        </div>
+        {caption ? (
+          <div data-slot="setting-row-caption" className="text-xs text-muted-foreground">
+            {caption}
+          </div>
+        ) : null}
+      </div>
+      <div
+        data-slot="setting-row-control"
+        className="flex min-w-0 items-center gap-2 text-ui font-medium"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}

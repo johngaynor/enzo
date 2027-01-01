@@ -61,6 +61,14 @@ export function saveDeliverableFinishedOn(db: Queryable, id: number, finishedOn:
   db.update(deliverables).set({ finishedOn }).where(eq(deliverables.id, id)).run();
 }
 
+/**
+ * Deletes a deliverable. The foreign keys delete its due date changes with it,
+ * and leave its tasks with no deliverable.
+ */
+export function deleteDeliverable(db: Queryable, id: number): void {
+  db.delete(deliverables).where(eq(deliverables.id, id)).run();
+}
+
 function selectWithTarget(db: Queryable) {
   return db
     .select({ deliverable: deliverables, goalTargetDate: goals.targetDate })
