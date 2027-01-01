@@ -1,20 +1,32 @@
-import { type Day, type DayTask, dayBefore, dayOf, isDayOpen } from "@enzo/shared";
+import {
+  type DailySnapshot,
+  type Day,
+  type DayTask,
+  dayBefore,
+  dayOf,
+  isDayOpen,
+} from "@enzo/shared";
 import {
   buttonVariants,
   Card,
+  CardBody,
   Checkbox,
   ChevronRight,
+  Columns,
+  CountList,
   EmptyState,
+  FrozenMark,
   List,
   ListRow,
   PageHeader,
 } from "@enzo/ui";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
+import { snapshotQueries } from "../api/snapshots.ts";
 import { taskQueries } from "../api/tasks.ts";
-import { weekdayDay } from "../days.ts";
+import { dayAndTime, weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
 import { CardFailures, useCardFailures } from "./cardFailures.tsx";
 import { useTaskMenu } from "./useTaskMenu.tsx";
@@ -33,13 +45,38 @@ function whereNow({ state, day }: DayTask, yesterday: Day, today: Day): string |
   return day === today ? "Also on today's list" : `Also on the list for ${weekdayDay(day, today)}`;
 }
 
-/** Yesterday's tasks as that day sees them, to edit, move or delete until the server says that the day is frozen. */
+/** How yesterday stands so far, and when it freezes. */
+function SoFarCard({ snapshot, today }: { snapshot: DailySnapshot; today: Day }) {
+  const { counts } = snapshot.content;
+
+  return (
+    <Card title={`${weekdayDay(snapshot.periodStart, today)} so far`} caption={<FrozenMark />}>
+      <CardBody>
+        <CountList
+          counts={[
+            { label: "Tasks planned", count: counts.planned },
+            { label: "Tasks done", count: counts.done },
+            { label: `Carried over to ${weekdayDay(today, today)}`, count: counts.carriedOver },
+            { label: "Deliverables finished", count: counts.deliverablesFinished },
+          ]}
+          caption={`Freezes ${dayAndTime(new Date(snapshot.freezesAt), today)}.`}
+        />
+      </CardBody>
+    </Card>
+  );
+}
+
+/**
+ * Yesterday's tasks as that day sees them, to edit, move or delete, with its
+ * counts so far at the side, until the server says that the day is frozen.
+ */
 export function YesterdayScreen() {
   const { now } = useNow();
   const today = dayOf(now);
   const yesterday = dayBefore(today);
   const { data: list, refetch } = useSuspenseQuery(taskQueries.seenOn(yesterday));
   const { data: deliverables } = useSuspenseQuery(deliverableQueries.list());
+  const counts = useQuery(snapshotQueries.daily(yesterday));
   const deliverableTitles = new Map(deliverables.map(({ id, title }) => [id, title]));
   const { isOpen, tasks } = list;
   const done = tasks.filter(({ state }) => state === "done").length;
@@ -113,6 +150,9 @@ export function YesterdayScreen() {
     );
   }
 
+  // After a failed read the query still holds the old counts, so go by its status.
+  const soFar = isOpen && counts.isSuccess && !counts.data?.isFrozen ? counts.data : null;
+
   return (
     <>
       <PageHeader
@@ -132,7 +172,11 @@ export function YesterdayScreen() {
         }
       />
       {dialogs}
-      {content}
+      {soFar ? (
+        <Columns side={<SoFarCard snapshot={soFar} today={today} />}>{content}</Columns>
+      ) : (
+        content
+      )}
     </>
   );
 }
