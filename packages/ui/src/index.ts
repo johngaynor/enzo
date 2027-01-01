@@ -29,7 +29,12 @@ export {
   type DateChangeRowProps,
 } from "./components/date-change-row/DateChangeRow.tsx";
 export { DatePicker, type DatePickerProps } from "./components/date-picker/DatePicker.tsx";
-export { DayBars, type DayBarsDay, type DayBarsProps } from "./components/day-bars/DayBars.tsx";
+export {
+  DayBars,
+  type DayBarsAmount,
+  type DayBarsDay,
+  type DayBarsProps,
+} from "./components/day-bars/DayBars.tsx";
 export {
   type Detail,
   DetailList,
