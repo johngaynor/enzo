@@ -1,3 +1,4 @@
+import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
@@ -15,6 +16,8 @@ export default defineConfig({
       semicolons: true,
     }),
     react(),
+    // Compiles @enzo/ui/styles.css, which holds the theme and every component's classes.
+    tailwindcss(),
   ],
   server: {
     // In development the web app runs by itself and hands /api to the server.

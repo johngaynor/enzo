@@ -142,6 +142,7 @@ export function useCreateGoal() {
 ## Screens
 
 - **A screen is built only from `@enzo/ui` components,** with no `className`, inline style or CSS file in `apps/web`.
+- **The look comes from one import,** `@enzo/ui/styles.css` in `main.tsx`, compiled by the `@tailwindcss/vite` plugin. Dark is the default, set by `class="dark"` on `<html>` in `index.html`.
 - **A screen takes its data through hooks and passes plain values to `ui` components.** `ui` components never see a query, a route or an Enzo type.
 
 ## Tests
