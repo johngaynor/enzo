@@ -1,5 +1,16 @@
 import type { Day, EditTask, NewTask, Task, TaskMove } from "@enzo/shared";
-import { and, asc, eq, getTableColumns, isNull, lt, max, min, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  lt,
+  max,
+  min,
+  type SQL,
+} from "drizzle-orm";
 import type { Queryable } from "./open.ts";
 import { taskMoves, tasks } from "./schema.ts";
 
@@ -57,6 +68,11 @@ export function addTaskMove(
 ): void {
   const { fromDay, toDay, reason, movedAt } = move;
   db.insert(taskMoves).values({ taskId, fromDay, toDay, reason, movedAt }).run();
+}
+
+/** Deletes the task moves with these ids. */
+export function deleteTaskMoves(db: Queryable, ids: number[]): void {
+  db.delete(taskMoves).where(inArray(taskMoves.id, ids)).run();
 }
 
 /** Saves the day a task counts as done for, or `null` for one that isn't done. */

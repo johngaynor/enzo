@@ -326,6 +326,204 @@ describe("POST /api/tasks/:id/complete and /api/tasks/:id/reopen", () => {
   });
 });
 
+describe("completing and reopening on the list of a day", () => {
+  const TODAY = OTHER_DAY;
+  const MORNING = new Date(2027, 2, 11, 9, 0);
+  const AFTER_NOON = new Date(2027, 2, 11, 12, 1);
+  const at = (date: number, hour: number) => new Date(2027, 2, date, hour).toISOString();
+
+  type Move = Omit<typeof taskMoves.$inferInsert, "id" | "taskId">;
+  type Saved = { day: string | null; doneOn?: string; moves: Move[] };
+
+  const OLDER: Move = {
+    fromDay: "2027-03-09",
+    toDay: DAY,
+    reason: "carry_over",
+    movedAt: at(10, 0),
+  };
+  const CARRIED: Move = { fromDay: DAY, toDay: TODAY, reason: "carry_over", movedAt: at(11, 0) };
+  const AGAIN: Move = { ...CARRIED, movedAt: at(11, 8) };
+  const BACK: Move = { fromDay: TODAY, toDay: DAY, reason: "by_hand", movedAt: at(11, 8) };
+  const TO_LATER: Move = { ...BACK, toDay: "2027-03-15" };
+  const BY_HAND: Move = { fromDay: DAY, toDay: TODAY, reason: "by_hand", movedAt: at(10, 8) };
+
+  const carried: Saved = { day: TODAY, moves: [OLDER, CARRIED] };
+  const carriedAndDone: Saved = { ...carried, doneOn: TODAY };
+  const doneYesterday: Saved = { day: DAY, doneOn: DAY, moves: [] };
+  const doneToday: Saved = { day: TODAY, doneOn: TODAY, moves: [] };
+  const movedByHand: Saved = { day: TODAY, moves: [BY_HAND] };
+  const unplanned: Saved = { day: null, moves: [] };
+
+  /** The app at `now` with the task as number 1, and another one carried over from yesterday. */
+  async function appWith({ day, doneOn, moves }: Saved, now: Date) {
+    const { app, db } = await buildTestApp({ now: () => now });
+    db.insert(tasks)
+      .values([
+        { title: "Run 5 km", day, doneOn, position: 3 },
+        { title: "Stretch", day: TODAY, position: 0 },
+      ])
+      .run();
+    db.insert(taskMoves)
+      .values([{ ...CARRIED, taskId: 2 }, ...moves.map((move) => ({ ...move, taskId: 1 }))])
+      .run();
+    const rows = () => ({
+      tasks: db.select().from(tasks).all(),
+      moves: db.select().from(taskMoves).all(),
+    });
+    return { app, rows };
+  }
+
+  // The last number is how many of the task's moves are kept, from the first.
+  it.each<[string, Saved, object | undefined, string, string, number]>([
+    ["yesterday's, carried over once", carried, { day: DAY }, DAY, DAY, 1],
+    [
+      "yesterday's, moved by hand since",
+      { day: "2027-03-15", moves: [OLDER, CARRIED, TO_LATER] },
+      { day: DAY },
+      DAY,
+      DAY,
+      1,
+    ],
+    [
+      "yesterday's, carried over twice",
+      { day: TODAY, moves: [OLDER, CARRIED, BACK, AGAIN] },
+      { day: DAY },
+      DAY,
+      DAY,
+      1,
+    ],
+    ["today's", carried, { day: TODAY }, TODAY, TODAY, 2],
+    ["no day", carried, {}, TODAY, TODAY, 2],
+    ["no body", carried, undefined, TODAY, TODAY, 2],
+    ["a later day's", { day: EMPTY_DAY, moves: [] }, { day: EMPTY_DAY }, EMPTY_DAY, TODAY, 0],
+    ["yesterday's, done today already", carriedAndDone, { day: DAY }, TODAY, TODAY, 2],
+    ["yesterday's, done and not on it", doneToday, { day: DAY }, TODAY, TODAY, 0],
+  ])(
+    "completes a task on the list of the day sent: %s",
+    async (_what, saved, payload, day, doneOn, kept) => {
+      const { app, rows } = await appWith(saved, MORNING);
+      const before = rows();
+      const [task, other] = before.tasks;
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/tasks/1/complete",
+        payload,
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({
+        ...task,
+        day,
+        doneOn,
+        carryOverCount: kept,
+        movedFrom: null,
+      });
+      expect(rows()).toEqual({
+        tasks: [{ ...task, day, doneOn }, other],
+        moves: before.moves.slice(0, 1 + kept),
+      });
+      for (const listed of [DAY, TODAY]) {
+        const list = await app.inject({ method: "GET", url: `/api/tasks?day=${listed}` });
+        const ids = list.json().map((each: { id: number }) => each.id);
+        expect(ids.includes(1)).toBe(listed === day);
+      }
+      await app.close();
+    },
+  );
+
+  it.each<[string, Saved, string, Move[]]>([
+    [
+      "yesterday's, which carries it over again",
+      doneYesterday,
+      DAY,
+      [{ ...CARRIED, movedAt: MORNING.toISOString() }],
+    ],
+    ["yesterday's, done today", carriedAndDone, DAY, []],
+    ["today's", carriedAndDone, TODAY, []],
+  ])("reopens a task on the list of the day sent: %s", async (_what, saved, day, added) => {
+    const { app, rows } = await appWith(saved, MORNING);
+    const before = rows();
+    const [task, other] = before.tasks;
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/tasks/1/reopen",
+      payload: { day },
+    });
+    // One that is carried over again goes after the other task, which is at 0.
+    const reopened = { ...task, day: TODAY, doneOn: null, position: added.length > 0 ? 1 : 3 };
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      ...reopened,
+      carryOverCount: saved.moves.length + added.length,
+      movedFrom: null,
+    });
+    expect(rows()).toEqual({
+      tasks: [reopened, other],
+      moves: [
+        ...before.moves,
+        ...added.map((move) => ({ ...move, id: before.moves.length + 1, taskId: 1 })),
+      ],
+    });
+    await app.close();
+  });
+
+  const FROZEN = [409, "day_frozen", "That day is frozen."] as const;
+  const NOT_ON_DAY = [409, "task_not_on_day", "That task isn't on that day's list."] as const;
+  const NOT_VALID = [400, "invalid_input", "Some of what was sent isn't valid."] as const;
+  const UNREAL = "2027-02-31";
+
+  it.each<[string, Date, string, Saved, string | undefined, number, string, string]>([
+    ["completing on a frozen day", AFTER_NOON, "complete", carried, DAY, ...FROZEN],
+    ["completing a done one there", AFTER_NOON, "complete", doneYesterday, DAY, ...FROZEN],
+    ["reopening on a frozen day", AFTER_NOON, "reopen", carried, DAY, ...FROZEN],
+    ["reopening one done on a frozen day", AFTER_NOON, "reopen", doneYesterday, DAY, ...FROZEN],
+    ["the same with today sent", AFTER_NOON, "reopen", doneYesterday, TODAY, ...FROZEN],
+    ["the same with no day sent", AFTER_NOON, "reopen", doneYesterday, undefined, ...FROZEN],
+    ["completing one that left by hand", MORNING, "complete", movedByHand, DAY, ...NOT_ON_DAY],
+    ["reopening one that left by hand", MORNING, "reopen", movedByHand, DAY, ...NOT_ON_DAY],
+    ["reopening a done one of another day", MORNING, "reopen", doneToday, DAY, ...NOT_ON_DAY],
+    ["completing an unplanned one", MORNING, "complete", unplanned, TODAY, ...NOT_ON_DAY],
+    ["completing on a later day", MORNING, "complete", carried, EMPTY_DAY, ...NOT_ON_DAY],
+    ["completing on an unreal day", MORNING, "complete", carried, UNREAL, ...NOT_VALID],
+    ["reopening on an unreal day", MORNING, "reopen", carriedAndDone, UNREAL, ...NOT_VALID],
+  ])(
+    "refuses to complete or reopen a task, and changes nothing: %s",
+    async (_what, now, action, saved, day, status, code, error) => {
+      const { app, rows } = await appWith(saved, now);
+      const before = rows();
+      const response = await app.inject({
+        method: "POST",
+        url: `/api/tasks/1/${action}`,
+        payload: day && { day },
+      });
+
+      expect(response.statusCode).toBe(status);
+      expect(ApiErrorSchema.parse(response.json())).toEqual(
+        expect.objectContaining({ code, error }),
+      );
+      expect(rows()).toEqual(before);
+      await app.close();
+    },
+  );
+
+  it("keeps what was carried over first when it then refuses", async () => {
+    const { app, rows } = await appWith({ day: DAY, moves: [] }, AFTER_NOON);
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/tasks/1/complete",
+      payload: { day: DAY },
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(rows().tasks[0]).toEqual(expect.objectContaining({ day: TODAY, doneOn: null }));
+    expect(rows().moves.filter(({ taskId }) => taskId === 1)).toEqual([
+      { ...CARRIED, id: 2, taskId: 1, movedAt: AFTER_NOON.toISOString() },
+    ]);
+    await app.close();
+  });
+});
+
 describe("an unfinished task from a past day", () => {
   const TODAY = "2027-03-13";
   const title = "Run 5 km";
@@ -339,7 +537,7 @@ describe("an unfinished task from a past day", () => {
     ["a reorder", "POST", "/reorder", { day: TODAY, taskIds: [1] }, null, [one(CARRIED)]],
     ["an edit", "PATCH", "/1", { title: "Run 6 km" }, null, one(CARRIED)],
     ["completing it", "POST", "/1/complete", undefined, null, one({ ...CARRIED, doneOn: TODAY })],
-    ["reopening it", "POST", "/1/reopen", undefined, DAY, one(CARRIED)],
+    ["reopening it", "POST", "/1/reopen", undefined, "2027-03-12", one(CARRIED)],
   ] as const)(
     "is carried over first, with no job run: %s",
     async (_what, method, rest, payload, doneOn, answer) => {

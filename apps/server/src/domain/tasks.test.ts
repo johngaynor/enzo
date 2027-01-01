@@ -4,6 +4,7 @@ import { ConflictError } from "./errors.ts";
 import {
   dayCompleted,
   moveByHand,
+  movesSinceCarriedOver,
   refuseChangedDay,
   refuseFrozenDay,
   withHistory,
@@ -39,10 +40,33 @@ const AT_ONE_MOMENT: TaskMove[] = [
 
 describe("dayCompleted", () => {
   it.each([
-    ["today for one that isn't done", null, "2027-03-10"],
-    ["the first day for one that is done", "2027-03-09", "2027-03-09"],
-  ])("is %s", (_what, doneOn, day) => {
-    expect(dayCompleted({ doneOn }, new Date(2027, 2, 10, 23, 59, 59))).toBe(day);
+    ["today with no day sent", null, "2027-03-10"],
+    ["yesterday on yesterday's list", "2027-03-09", "2027-03-09"],
+    ["today on today's list", "2027-03-10", "2027-03-10"],
+    ["today on a later day's list", "2027-03-11", "2027-03-10"],
+  ])("is %s", (_what, listDay, day) => {
+    expect(dayCompleted(listDay, new Date(2027, 2, 10, 9, 0))).toBe(day);
+  });
+});
+
+describe("movesSinceCarriedOver", () => {
+  // A catch-up of three days saves all of its moves at one moment.
+  const CAUGHT_UP: TaskMove[] = [
+    { ...CARRIED, id: 1, fromDay: "2027-03-08", toDay: "2027-03-09" },
+    { ...CARRIED, id: 2, fromDay: "2027-03-09", toDay: "2027-03-10" },
+    { ...CARRIED, id: 3, fromDay: "2027-03-10", toDay: "2027-03-11" },
+  ];
+  const LATER = { ...MOVE, id: 4, fromDay: "2027-03-11", movedAt: "2027-03-11T09:00:00.000Z" };
+  const AGAIN = { ...CARRIED, id: 5, fromDay: "2027-03-09", movedAt: "2027-03-11T10:00:00.000Z" };
+
+  it.each<[string, TaskMove[], number[]]>([
+    ["several at one moment", CAUGHT_UP, [2, 3]],
+    ["the same in another order", CAUGHT_UP.toReversed(), [3, 2]],
+    ["a later move by hand and a second carry-over", [AGAIN, LATER, ...CAUGHT_UP], [5, 4, 2, 3]],
+    ["only a move by hand from that day", [{ ...MOVE, fromDay: "2027-03-09" }], []],
+    ["none", [], []],
+  ])("gives the first carry-over from a day and what came after: %s", (_what, moves, ids) => {
+    expect(movesSinceCarriedOver(moves, "2027-03-09").map(({ id }) => id)).toEqual(ids);
   });
 });
 
