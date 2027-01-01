@@ -8,6 +8,8 @@ export {
   CardNote,
   type CardNoteProps,
   type CardProps,
+  CardStack,
+  type CardStackProps,
 } from "./components/card/Card.tsx";
 export { Checkbox, type CheckboxProps } from "./components/checkbox/Checkbox.tsx";
 export { Columns, type ColumnsProps } from "./components/columns/Columns.tsx";
@@ -87,6 +89,7 @@ export {
   Camera,
   ChartNoAxesGantt,
   ChevronLeft,
+  ChevronRight,
   ListChecks,
   Pencil,
   Plus,

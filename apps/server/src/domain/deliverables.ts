@@ -116,15 +116,21 @@ export function slipOf(
   return dueDateMoved || becameOverdueOn ? { id, title, dueDateMoved, becameOverdueOn } : undefined;
 }
 
-/** A deliverable with its state, and whether it is due later than its goal's target date. */
+/**
+ * A deliverable with its state, whether it is due later than its goal's target
+ * date, and the day it was due before its due date last changed. `dateChanges`
+ * has every change of its due date, oldest first.
+ */
 export function withState(
   deliverable: Deliverable,
   goalTargetDate: Day,
+  dateChanges: DeliverableDateChange[],
   now: Date,
 ): DeliverableWithState {
   return {
     ...deliverable,
     state: deliverableState(deliverable, now),
     dueAfterGoalTarget: deliverable.dueDate > goalTargetDate,
+    movedFrom: dateChanges.at(-1)?.oldDate ?? null,
   };
 }

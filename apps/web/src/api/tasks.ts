@@ -1,5 +1,6 @@
 import {
   type Day,
+  DayListSchema,
   type EditTask,
   type NewTask,
   type ReorderTasks,
@@ -28,6 +29,12 @@ export const taskQueries = {
       queryKey: [...taskQueries.all(), "day", day],
       queryFn: ({ signal }) =>
         getJson(`/api/tasks?day=${day}`, z.array(TaskWithHistorySchema), signal),
+    }),
+  /** One day's list as that day sees it, with the tasks carried over from it, and whether it is open. */
+  seenOn: (day: Day) =>
+    queryOptions({
+      queryKey: [...taskQueries.all(), "seen-on", day],
+      queryFn: ({ signal }) => getJson(`/api/days/${day}`, DayListSchema, signal),
     }),
   /** The tasks with no day, with every one that was ever checked off there. */
   unplanned: () =>

@@ -5,7 +5,7 @@ import { List, ListRow } from "../list-row/ListRow.tsx";
 import { Menu } from "../menu/Menu.tsx";
 import { ProgressBar } from "../progress-bar/ProgressBar.tsx";
 import { StatusLabel } from "../status-label/StatusLabel.tsx";
-import { Card, CardBody, CardGrid, CardNote } from "./Card.tsx";
+import { Card, CardBody, CardGrid, CardNote, CardStack } from "./Card.tsx";
 
 /** The menu of a goal's card. Its items do nothing here. */
 function GoalMenu({ title }: { title: string }) {
@@ -135,6 +135,25 @@ export const cardGallery: GalleryEntry = {
               </CardBody>
             </Card>
           </CardGrid>
+        </div>
+      ),
+    },
+    {
+      label: "A stack of cards, 720px wide at most",
+      render: () => (
+        <div className="w-full">
+          <CardStack>
+            <Card title="Days and weeks">
+              <CardBody>
+                <p>A day stays open until 12:00 the next day.</p>
+              </CardBody>
+            </Card>
+            <Card title="Data">
+              <CardBody>
+                <p>Last backup Thu 14 Jan, 02:00.</p>
+              </CardBody>
+            </Card>
+          </CardStack>
         </div>
       ),
     },
