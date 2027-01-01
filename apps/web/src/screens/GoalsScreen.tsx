@@ -145,9 +145,20 @@ function EditGoal({ goal, open, today, onSend, onClose }: FormProps & { goal: Go
             )
           : undefined
       }
-      onSave={(fields) => {
+      onSave={({ title, why, targetDate }) => {
         onSend();
-        edit.mutate({ id: goal.id, ...fields }, { onSuccess: onClose });
+        // Only what was changed is sent, since this list may be older than what the
+        // server has. What the last try sent goes too, as it may have been saved.
+        const sent = edit.variables ?? {};
+        edit.mutate(
+          {
+            id: goal.id,
+            ...("title" in sent || title !== goal.title ? { title } : {}),
+            ...("why" in sent || why !== (goal.why || null) ? { why } : {}),
+            ...("targetDate" in sent || targetDate !== goal.targetDate ? { targetDate } : {}),
+          },
+          { onSuccess: onClose },
+        );
       }}
       onClose={onClose}
     />

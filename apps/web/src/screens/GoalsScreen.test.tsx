@@ -471,8 +471,9 @@ describe("editing a goal", () => {
     await user.click(button("Save goal"));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    const { title, why, targetDate } = marathon;
-    expect(writes()).toEqual([["PATCH /api/goals/5", { title, why, targetDate, ...row.sent }]]);
+    const { title } = marathon;
+    // Only what was changed, since the list may be older than what the server has.
+    expect(writes()).toEqual([["PATCH /api/goals/5", row.sent]]);
     if (row.shown) {
       const card = cardOf(title);
       expect([...texts("card-caption", card), ...texts("card-note", card)]).toEqual(row.shown);
@@ -618,5 +619,27 @@ describe("a change to a goal that got no answer", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await user.click(button("Try again"));
     expect((await screen.findByRole("alert")).textContent).toBe(says);
+  });
+
+  it("is put back when John types the old title again, since it may have been saved", async () => {
+    const { user, server, edit, writes } = await openWithMenus([marathon]);
+    server.answers["PATCH /api/goals/5"] = new TypeError("Failed to fetch");
+    await edit(marathon.title);
+    await user.type(field("Title"), " again");
+    await user.click(button("Save goal"));
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+
+    server.answers["PATCH /api/goals/5"] = detailOf(marathon);
+    await user.click(button("Try again"));
+    await screen.findByRole("dialog", { name: "Edit goal" });
+    await user.clear(field("Title"));
+    await user.type(field("Title"), marathon.title);
+    await user.click(button("Save goal"));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(writes().map(([, body]) => body)).toEqual([
+      { title: "Run a half marathon again" },
+      { title: marathon.title },
+    ]);
   });
 });
