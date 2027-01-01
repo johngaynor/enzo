@@ -1,4 +1,4 @@
-import { type Day, dayOf, type TaskWithHistory } from "@enzo/shared";
+import { type Day, dayAfter, dayOf, type TaskWithHistory } from "@enzo/shared";
 import {
   Card,
   CardBody,
@@ -7,62 +7,196 @@ import {
   Checkbox,
   ChevronRight,
   Columns,
+  DatePicker,
   DetailList,
   EmptyState,
   LabelledText,
   List,
   ListRow,
   PageHeader,
+  QuickAdd,
+  Select,
   StatusLabel,
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { goalQueries } from "../api/goals.ts";
-import { taskQueries } from "../api/tasks.ts";
+import { type TaskToAdd, taskQueries } from "../api/tasks.ts";
 import { weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
 import { DateChangesCard } from "./DateChangesCard.tsx";
 import { states } from "./statuses.ts";
+import { useAddTask } from "./useAddTask.ts";
 
 const route = getRouteApi("/deliverables/$deliverableId");
 
-/** The tasks under each heading that has any. The API gives them by day, and then those with none. */
-function groupsOf(tasks: TaskWithHistory[], today: Day) {
-  const planned: TaskWithHistory[] = [];
-  const unplanned: TaskWithHistory[] = [];
-  const doneEarlier: (TaskWithHistory & { day: Day })[] = [];
-  for (const task of tasks) {
-    const { day, doneOn } = task;
+/** What a row shows of a task, which has no id while it is being added. */
+type TaskRow = Pick<TaskWithHistory, "title" | "day" | "doneOn"> & { key: number | "added" };
+
+/** A row for each task, and one for the added task in the place that the API will give it. */
+function rowsOf(tasks: TaskWithHistory[], added: TaskToAdd | undefined): TaskRow[] {
+  const rows: TaskRow[] = tasks.map(({ id, title, day, doneOn }) => ({
+    key: id,
+    title,
+    day,
+    doneOn,
+  }));
+  if (!added) {
+    return rows;
+  }
+  // The API gives the tasks by day, and then those with none. A new one is the last of its day.
+  const { title, day } = added;
+  const place =
+    day === null
+      ? rows.length
+      : rows.findLastIndex((row) => row.day !== null && row.day <= day) + 1;
+  return rows.toSpliced(place, 0, { key: "added", title, day, doneOn: null });
+}
+
+/** The rows under each heading that has any, from rows by day and then those with none. */
+function groupsOf(rows: TaskRow[], today: Day) {
+  const planned: TaskRow[] = [];
+  const unplanned: TaskRow[] = [];
+  const doneEarlier: (TaskRow & { day: Day })[] = [];
+  for (const row of rows) {
+    const { day, doneOn } = row;
     if (day === null) {
-      unplanned.push(task);
+      unplanned.push(row);
     } else if (day < today && doneOn !== null) {
-      doneEarlier.push({ ...task, day });
+      doneEarlier.push({ ...row, day });
     } else {
       // An open one of an earlier day too, until the server has carried it over.
-      planned.push(task);
+      planned.push(row);
     }
   }
   // Newest first, and the tasks of one day stay in their order.
   doneEarlier.sort((a, b) => (a.day === b.day ? 0 : a.day < b.day ? 1 : -1));
   return [
-    { heading: "Planned", tasks: planned },
-    { heading: "Unplanned", tasks: unplanned },
-    { heading: "Done earlier", tasks: doneEarlier },
-  ].filter((group) => group.tasks.length > 0);
+    { heading: "Planned", rows: planned },
+    { heading: "Unplanned", rows: unplanned },
+    { heading: "Done earlier", rows: doneEarlier },
+  ].filter((group) => group.rows.length > 0);
 }
 
-/** One deliverable, to read: its tasks by day, and beside them what it is, how it stands and how its due date has moved. */
+/** The choices of a day for a new task. */
+const DAY_OPTIONS = [
+  { value: "none", label: "No day" },
+  { value: "today", label: "Today" },
+  { value: "tomorrow", label: "Tomorrow" },
+  { value: "pick", label: "Pick a day" },
+];
+
+type TasksCardProps = {
+  deliverableId: number;
+  today: Day;
+  /** Reads the clock at once, as `useNow` gives it. */
+  look: () => Date;
+};
+
+/** A deliverable's tasks by day, under the field that adds one for a day or with none. */
+function TasksCard({ deliverableId, today, look }: TasksCardProps) {
+  // Not the detail's own, since a write to a task changes the cached lists of tasks.
+  const { data: tasks } = useSuspenseQuery(taskQueries.deliverable(deliverableId));
+  const [dayChoice, setDayChoice] = useState("none");
+  const [pickedDay, setPickedDay] = useState(today);
+
+  /** The day of a task that is sent now. The screen's own can be the day before, just after midnight. */
+  const dayToSend = (): Day | null => {
+    switch (dayChoice) {
+      case "today":
+        return dayOf(look());
+      case "tomorrow":
+        return dayAfter(dayOf(look()));
+      case "pick":
+        return pickedDay;
+      default:
+        return null;
+    }
+  };
+
+  const { draft, setDraft, add, error, added } = useAddTask({
+    tasks,
+    newTask: () => ({ day: dayToSend(), deliverableId }),
+  });
+  const rows = rowsOf(tasks, added);
+  const done = rows.filter(({ doneOn }) => doneOn !== null).length;
+
+  return (
+    <Card title="Tasks" caption={rows.length > 0 && `${done} of ${rows.length} done`}>
+      <CardBody>
+        <QuickAdd
+          label="New task for this deliverable"
+          placeholder="Add a task to this deliverable"
+          submitLabel="Add task"
+          submitVariant="secondary"
+          value={draft}
+          onValueChange={setDraft}
+          onSubmit={add}
+          error={error}
+          // Another add, or a blank one, would take away the row of a task that isn't read yet.
+          pending={added !== undefined}
+          controls={
+            <>
+              <Select
+                label="Day"
+                hideLabel
+                options={DAY_OPTIONS}
+                value={dayChoice}
+                onValueChange={(choice) => {
+                  setDayChoice(choice);
+                  setPickedDay(dayOf(look()));
+                }}
+              />
+              {dayChoice === "pick" ? (
+                <DatePicker
+                  label="Date"
+                  hideLabel
+                  today={today}
+                  value={pickedDay}
+                  onValueChange={setPickedDay}
+                />
+              ) : null}
+            </>
+          }
+        />
+      </CardBody>
+      {rows.length > 0 ? (
+        groupsOf(rows, today).map((group) => (
+          <Fragment key={group.heading}>
+            <CardSubheading>{group.heading}</CardSubheading>
+            <List>
+              {group.rows.map(({ key, title, day, doneOn }) => (
+                <ListRow
+                  key={key}
+                  title={title}
+                  detail={day === null ? "No day" : weekdayDay(day, today)}
+                  finished={doneOn !== null}
+                  before={<Checkbox label={title} checked={doneOn !== null} disabled />}
+                />
+              ))}
+            </List>
+          </Fragment>
+        ))
+      ) : (
+        <EmptyState>No tasks yet.</EmptyState>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * One deliverable: its tasks by day, to add to, and beside them what it is, how it
+ * stands and how its due date has moved.
+ */
 export function DeliverableScreen() {
   const { deliverableId } = route.useParams();
   const { data: deliverable } = useSuspenseQuery(deliverableQueries.detail(deliverableId));
-  // Not the detail's own, since a write to a task changes the cached lists of tasks.
-  const { data: tasks } = useSuspenseQuery(taskQueries.deliverable(deliverableId));
   const { data: goals } = useSuspenseQuery(goalQueries.list());
-  const today = dayOf(useNow().now);
+  const { now, look } = useNow();
+  const today = dayOf(now);
   const { goalId, title, state, startDate, dueDate, finishedOn, notes } = deliverable;
-  const done = tasks.filter(({ doneOn }) => doneOn !== null).length;
 
   const goalLink = (
     <Link to="/goals/$goalId" params={{ goalId }}>
@@ -113,32 +247,8 @@ export function DeliverableScreen() {
           </>
         }
       >
-        {tasks.length > 0 ? (
-          <Card title="Tasks" caption={`${done} of ${tasks.length} done`}>
-            {groupsOf(tasks, today).map((group) => (
-              <Fragment key={group.heading}>
-                <CardSubheading>{group.heading}</CardSubheading>
-                <List>
-                  {group.tasks.map((task) => (
-                    <ListRow
-                      key={task.id}
-                      title={task.title}
-                      detail={task.day === null ? "No day" : weekdayDay(task.day, today)}
-                      finished={task.doneOn !== null}
-                      before={
-                        <Checkbox label={task.title} checked={task.doneOn !== null} disabled />
-                      }
-                    />
-                  ))}
-                </List>
-              </Fragment>
-            ))}
-          </Card>
-        ) : (
-          <Card title="Tasks">
-            <EmptyState>No tasks yet.</EmptyState>
-          </Card>
-        )}
+        {/* By its key, what was typed for one deliverable never shows at another. */}
+        <TasksCard key={deliverableId} deliverableId={deliverableId} today={today} look={look} />
       </Columns>
     </>
   );

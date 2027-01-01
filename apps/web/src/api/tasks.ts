@@ -73,22 +73,27 @@ function readAfterLastWrite(queryClient: QueryClient) {
   return { tasks, everything: Promise.all([tasks, ...others, refreshSnapshots(queryClient)]) };
 }
 
+/** A task to add, for a day or with none. */
+export type TaskToAdd = NewTask & { day: Day | null };
+
 /**
- * Adds a task, last on its day. It takes its turn among the other task writes,
- * and writes nothing to the cache.
+ * Adds a task, last on its day, or last among the unplanned ones. It takes its
+ * turn among the other task writes, and writes nothing to the cache.
  */
 export function useCreateTask() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationKey: taskQueries.all(),
     scope: { id: "tasks" },
-    mutationFn: (input: NewTask & { day: Day }) =>
+    mutationFn: (input: TaskToAdd) =>
       sendJson("/api/tasks", TaskWithHistorySchema, { method: "POST", body: input }),
-    onSettled: (_saved, _error, { day }) => {
-      // Once the day's list has the task, a row for the pending one would show it twice.
+    onSettled: (_saved, _error, { day, deliverableId }) => {
+      // Once its list has the task, a row for the pending one would show it twice.
       // So it waits for that read alone, which has just begun, and for no other list.
+      // One that is added to a deliverable shows in the list of that, and not in its day's.
       const { tasks } = readAfterLastWrite(queryClient);
-      const { queryKey } = taskQueries.day(day);
+      const queryKey =
+        deliverableId == null ? listKey(day) : taskQueries.deliverable(deliverableId).queryKey;
       return tasks && queryClient.refetchQueries({ queryKey }, { cancelRefetch: false });
     },
   });

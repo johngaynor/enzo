@@ -56,6 +56,33 @@ describe("QuickAdd", () => {
     expect(classesOf(html, "button")).toContain("shrink-0");
   });
 
+  it("has room for controls between the two, which wrap under the field on the phone", () => {
+    const html = show({ controls: <i data-slot="control" /> });
+    const order = ["text-field", "quick-add-controls", "control", "button"];
+    const places = order.map((slot) => html.indexOf(tagOf(html, slot) ?? "not there"));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual(places.toSorted((a, b) => a - b));
+    expect(classesOf(html, "quick-add")).toContain("flex-wrap");
+    expect(classesOf(html, "field")).toEqual(
+      expect.arrayContaining(["grow", "basis-full", "md:basis-60"]),
+    );
+    expect(classesOf(html, "field")).not.toContain("flex-1");
+    // Each control is an item of the form's own row, whatever width it would take by itself.
+    expect(classesOf(html, "quick-add-controls")).toEqual([
+      "contents",
+      "*:w-auto",
+      "*:flex-1",
+      "md:*:flex-none",
+    ]);
+    expect(tagOf(show(), "quick-add-controls")).toBeUndefined();
+  });
+
+  it("can have a secondary button, for a screen whose primary one is another", () => {
+    const classes = classesOf(show({ submitVariant: "secondary" }), "button");
+    expect(classes).toContain("bg-secondary");
+    expect(classes).not.toContain("bg-primary");
+  });
+
   it("disables only the button while pending", () => {
     const html = show({ pending: true });
     expect(attr(html, "button", "disabled")).toBe("");
@@ -78,6 +105,7 @@ describe("QuickAdd", () => {
       { label: "Empty", filled: false, error: false, pending: false },
       { label: "With an error", filled: false, error: true, pending: false },
       { label: "While saving", filled: true, error: false, pending: true },
+      { label: "With a choice of day", filled: false, error: false, pending: false },
     ]);
   });
 });

@@ -1,9 +1,12 @@
 import { useState } from "react";
 import type { GalleryEntry } from "../../gallery/entry.ts";
-import { DatePicker } from "./DatePicker.tsx";
+import { DatePicker, type DatePickerProps } from "./DatePicker.tsx";
 
 /** Holds the picked day, as a screen would, so that a pick shows. */
-function Example({ day, ...props }: { day: string; disabled?: boolean; error?: string }) {
+function Example({
+  day,
+  ...props
+}: { day: string } & Pick<DatePickerProps, "disabled" | "error" | "hideLabel">) {
   const [value, setValue] = useState(day);
   return (
     <DatePicker
@@ -35,6 +38,10 @@ export const datePickerGallery: GalleryEntry = {
     {
       label: "With an error",
       render: () => <Example day="" error="Pick a target date." />,
+    },
+    {
+      label: "Hidden label",
+      render: () => <Example day="2027-01-14" hideLabel />,
     },
     {
       label: "Disabled",
