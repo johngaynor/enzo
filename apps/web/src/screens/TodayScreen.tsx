@@ -1,26 +1,39 @@
-import { type Day, dayBefore, dayOf, isDayOpen, type TaskWithHistory } from "@enzo/shared";
+import {
+  type Day,
+  dayBefore,
+  dayOf,
+  type GoalWithStatus,
+  isDayOpen,
+  type TaskWithHistory,
+} from "@enzo/shared";
 import {
   Button,
   buttonVariants,
   Card,
   Checkbox,
   ChevronLeft,
+  Columns,
   EmptyState,
   ErrorMessage,
   List,
   ListRow,
   PageHeader,
+  ProgressBar,
   QuickAdd,
   SortableList,
+  StatusLabel,
 } from "@enzo/ui";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { deliverableQueries } from "../api/deliverables.ts";
+import { goalQueries } from "../api/goals.ts";
 import { isSettingOn, settingQueries } from "../api/settings.ts";
 import { taskQueries, useCompleteTask, useReopenTask, useReorderTasks } from "../api/tasks.ts";
 import { weekdayDay } from "../days.ts";
+import { useNewDay } from "../useNewDay.ts";
 import { useNow } from "../useNow.ts";
 import { CardFailures, useCardFailures } from "./cardFailures.tsx";
+import { paces } from "./statuses.ts";
 import { useAddTask } from "./useAddTask.ts";
 import { useTaskMenu } from "./useTaskMenu.tsx";
 import { failureLine, writeFailed } from "./writeFailed.ts";
@@ -49,9 +62,44 @@ type CardName = "tasks" | "unplanned";
 /** The card of a day's list, or of the unplanned tasks for `null`. */
 const cardOf = (day: Day | null): CardName => (day === null ? "unplanned" : "tasks");
 
+/** How each active goal stands, of all the goals, with the way to it and to the Goals screen. */
+function GoalsCard({ goals }: { goals: GoalWithStatus[] }) {
+  const active = goals.filter(({ status }) => status === "active");
+
+  return (
+    <Card title="Goals" caption={<Link to="/goals">{`${active.length} active`}</Link>}>
+      {active.length > 0 ? (
+        <List>
+          {active.map(({ id, title, progress, pace }) => (
+            <ListRow
+              key={id}
+              title={
+                <Link to="/goals/$goalId" params={{ goalId: id }}>
+                  {title}
+                </Link>
+              }
+              detail={
+                <ProgressBar
+                  done={progress.finished}
+                  total={progress.total}
+                  label="Deliverables finished"
+                />
+              }
+              after={pace && <StatusLabel status={paces[pace]} />}
+            />
+          ))}
+        </List>
+      ) : (
+        <EmptyState>No active goals.</EmptyState>
+      )}
+    </Card>
+  );
+}
+
 /**
  * Today's tasks in John's order, to add to, check off, reorder, edit or move, then
- * the ones with no day, to plan, and until noon the way to yesterday's.
+ * the ones with no day, to plan, and until noon the way to yesterday's. The active
+ * goals stand at the side.
  */
 export function TodayScreen() {
   const { now, look } = useNow();
@@ -61,6 +109,9 @@ export function TodayScreen() {
   const { data: everUnplanned } = useSuspenseQuery(taskQueries.unplanned());
   const { data: deliverables } = useSuspenseQuery(deliverableQueries.list());
   const { data: settings } = useSuspenseQuery(settingQueries.list());
+  const goals = useQuery(goalQueries.list());
+  // The server works out each pace for the day it is asked on.
+  useNewDay(now, () => void goals.refetch());
   const deliverableTitles = new Map(deliverables.map(({ id, title }) => [id, title]));
   const done = tasks.filter((task) => task.doneOn !== null).length;
   const unplanned = everUnplanned.filter(({ doneOn }) => doneOn === null || doneOn === today);
@@ -148,80 +199,83 @@ export function TodayScreen() {
         <ErrorMessage key={`${card} ${line}`}>{line}</ErrorMessage>
       ))}
       {dialogs}
-      <QuickAdd
-        label="New task for today"
-        placeholder="Add a task for today"
-        submitLabel="Add task"
-        value={draft}
-        onValueChange={setDraft}
-        onSubmit={add}
-        error={error}
-        // Another add, or a blank one, would take away the row of a task that isn't read yet.
-        pending={saving || adding !== undefined}
-      />
-      {total > 0 ? (
-        <Card title="Tasks" caption={`${done} of ${total} done`}>
-          <CardFailures failures={failuresIn("tasks")} />
-          <SortableList
-            items={tasks.map((task) => ({
-              id: task.id,
-              name: task.title,
-              row: rowOf(task, today),
-            }))}
-            onReorder={(taskIds) => {
-              clearFailures();
-              reorder.mutate({ day: today, taskIds });
-            }}
-            // While it shows, no row can be moved: the server refuses an order without the new task.
-            pending={
-              adding && {
-                title: adding.title,
-                before: <Checkbox label={adding.title} checked={false} disabled />,
-              }
-            }
-          />
-        </Card>
-      ) : (
-        <Card>
-          <CardFailures failures={failuresIn("tasks")} />
-          <EmptyState
-            action={
-              <Link to="/goals" className={buttonVariants()}>
-                Open goals
-              </Link>
-            }
-          >
-            No tasks planned for today.
-          </EmptyState>
-        </Card>
-      )}
-      {unplanned.length > 0 ? (
-        <Card
-          title="Unplanned"
-          caption={open > 0 && `${open} ${open === 1 ? "task" : "tasks"} with no day`}
-        >
-          <CardFailures failures={failuresIn("unplanned")} />
-          <List>
-            {unplanned.map((task) => (
-              <ListRow
-                key={task.id}
-                {...rowOf(task, null)}
-                afterWide={
-                  task.doneOn === null ? (
-                    <Button
-                      variant="ghost"
-                      aria-label={`Plan for today: ${task.title}`}
-                      onClick={() => moveTo(task, today)}
-                    >
-                      Plan for today
-                    </Button>
-                  ) : null
+      {/* After a failed read the query still holds the old goals, so go by its status. */}
+      <Columns side={goals.isSuccess && <GoalsCard goals={goals.data} />}>
+        <QuickAdd
+          label="New task for today"
+          placeholder="Add a task for today"
+          submitLabel="Add task"
+          value={draft}
+          onValueChange={setDraft}
+          onSubmit={add}
+          error={error}
+          // Another add, or a blank one, would take away the row of a task that isn't read yet.
+          pending={saving || adding !== undefined}
+        />
+        {total > 0 ? (
+          <Card title="Tasks" caption={`${done} of ${total} done`}>
+            <CardFailures failures={failuresIn("tasks")} />
+            <SortableList
+              items={tasks.map((task) => ({
+                id: task.id,
+                name: task.title,
+                row: rowOf(task, today),
+              }))}
+              onReorder={(taskIds) => {
+                clearFailures();
+                reorder.mutate({ day: today, taskIds });
+              }}
+              // While it shows, no row can be moved: the server refuses an order without the new task.
+              pending={
+                adding && {
+                  title: adding.title,
+                  before: <Checkbox label={adding.title} checked={false} disabled />,
                 }
-              />
-            ))}
-          </List>
-        </Card>
-      ) : null}
+              }
+            />
+          </Card>
+        ) : (
+          <Card>
+            <CardFailures failures={failuresIn("tasks")} />
+            <EmptyState
+              action={
+                <Link to="/goals" className={buttonVariants()}>
+                  Open goals
+                </Link>
+              }
+            >
+              No tasks planned for today.
+            </EmptyState>
+          </Card>
+        )}
+        {unplanned.length > 0 ? (
+          <Card
+            title="Unplanned"
+            caption={open > 0 && `${open} ${open === 1 ? "task" : "tasks"} with no day`}
+          >
+            <CardFailures failures={failuresIn("unplanned")} />
+            <List>
+              {unplanned.map((task) => (
+                <ListRow
+                  key={task.id}
+                  {...rowOf(task, null)}
+                  afterWide={
+                    task.doneOn === null ? (
+                      <Button
+                        variant="ghost"
+                        aria-label={`Plan for today: ${task.title}`}
+                        onClick={() => moveTo(task, today)}
+                      >
+                        Plan for today
+                      </Button>
+                    ) : null
+                  }
+                />
+              ))}
+            </List>
+          </Card>
+        ) : null}
+      </Columns>
     </>
   );
 }
