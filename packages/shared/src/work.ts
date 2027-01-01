@@ -3,6 +3,19 @@ import { DaySchema, IdSchema, MomentSchema } from "./api.ts";
 import { type Day, dayOf, localDate, parts } from "./days.ts";
 import { type Period, periodOf } from "./periods.ts";
 
+function isEndOnOrAfterStart(session: { startedAt: string; endedAt: string | null }): boolean {
+  const { startedAt, endedAt } = session;
+  // Not compared as text: moments may differ in how many decimals they have.
+  // A moment that isn't one has an issue of its own, and compares as false.
+  return endedAt === null || !(Date.parse(endedAt) < Date.parse(startedAt));
+}
+
+// Each schema gets an object of its own, since Zod empties the message of the one it is given.
+const endBeforeStartIssue = () => ({
+  path: ["endedAt"],
+  message: "A session can't end before it starts",
+});
+
 /** A stretch of work, as times only. `endedAt` is `null` while the session runs. */
 export const WorkSessionSchema = z
   .object({
@@ -10,13 +23,17 @@ export const WorkSessionSchema = z
     startedAt: MomentSchema,
     endedAt: MomentSchema.nullable(),
   })
-  .refine(
-    // Not compared as text: moments may differ in how many decimals they have.
-    // A moment that isn't one has an issue of its own, and compares as false.
-    ({ startedAt, endedAt }) => endedAt === null || !(Date.parse(endedAt) < Date.parse(startedAt)),
-    { path: ["endedAt"], message: "A session can't end before it starts" },
-  );
+  .refine(isEndOnOrAfterStart, endBeforeStartIssue());
 export type WorkSession = z.infer<typeof WorkSessionSchema>;
+
+/** A moment that is sent in, given back in the form of `toISOString()`, the one the database takes. */
+const MomentInputSchema = MomentSchema.transform((text) => new Date(text).toISOString());
+
+/** What is sent to add a session by hand. It has an end, since only clock in starts a running one. */
+export const NewWorkSessionSchema = z
+  .object({ startedAt: MomentInputSchema, endedAt: MomentInputSchema })
+  .refine(isEndOnOrAfterStart, endBeforeStartIssue());
+export type NewWorkSession = z.infer<typeof NewWorkSessionSchema>;
 
 /** The hours to work each week from a day on, or `null` for no target from that day on. */
 export const HoursTargetSchema = z.object({
@@ -50,6 +67,23 @@ export const NewStressRatingSchema = z.object({
     .transform((note) => note || null),
 });
 export type NewStressRating = z.infer<typeof NewStressRatingSchema>;
+
+/**
+ * What is sent to edit a stress rating. A field that is left out stays as it is,
+ * and a note of `null`, or with only spaces, takes the note away. Its time can't
+ * be changed.
+ */
+export const EditStressRatingSchema = z.object({
+  level: StressRatingSchema.shape.level.optional(),
+  // Not the note of NewStressRatingSchema, which makes one that is left out `null`.
+  note: z
+    .string()
+    .trim()
+    .transform((note) => note || null)
+    .nullable()
+    .optional(),
+});
+export type EditStressRating = z.infer<typeof EditStressRatingSchema>;
 
 /** The part of a session that falls on one day, with the day and the week that it counts for. */
 export type SessionPart = { day: Day; week: Period; startedAt: string; endedAt: string };
