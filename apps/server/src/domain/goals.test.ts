@@ -1,6 +1,13 @@
 import type { DeliverableState, GoalPace, GoalProgress } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
-import { dayAchieved, goalPace, goalProgress, goalStatus, momentDropped } from "./goals.ts";
+import {
+  dayAchieved,
+  goalPace,
+  goalProgress,
+  goalStatus,
+  momentDropped,
+  targetDateChange,
+} from "./goals.ts";
 
 const GOAL = { targetDate: "2027-10-17", droppedAt: null, achievedOn: null };
 const DROPPED_AT = "2027-05-01T09:00:00.000Z";
@@ -42,6 +49,20 @@ describe("goalStatus", () => {
     ],
   ])("is %s", (_what, goal, now, status) => {
     expect(goalStatus(goal, now)).toBe(status);
+  });
+});
+
+describe("targetDateChange", () => {
+  const now = new Date("2027-03-10T09:00:00.000Z");
+  const moved = { oldDate: "2027-10-17", changedAt: "2027-03-10T09:00:00.000Z" };
+
+  it.each([
+    ["a later date", { targetDate: "2027-10-24" }, { ...moved, newDate: "2027-10-24" }],
+    ["an earlier date", { targetDate: "2027-10-10" }, { ...moved, newDate: "2027-10-10" }],
+    ["no change for the same date", { targetDate: "2027-10-17" }, undefined],
+    ["no change when no date is sent", { title: "Run a half marathon" }, undefined],
+  ])("gives %s", (_what, edit, change) => {
+    expect(targetDateChange(GOAL, edit, now)).toEqual(change);
   });
 });
 
