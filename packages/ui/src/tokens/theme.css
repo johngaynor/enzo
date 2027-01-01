@@ -102,7 +102,11 @@
   --tabbar-height: 3.25rem;
   --content-max: 75rem;
 
-  /* Motion. Nothing runs longer than --duration-slow. */
+  /*
+   * Motion. Nothing runs longer than --duration-slow, except the Loader's loop
+   * of 1.6s in styles.css. These tokens can't stop a loop, so the Loader has
+   * its own reduced-motion rule there.
+   */
   --duration-fast: 100ms;
   --duration-base: 160ms;
   --duration-slow: 280ms;

@@ -33,7 +33,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
 - **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
-- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales, and `needle` is the one position mark on a chart. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
+- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales and the target mark on a progress bar, and `needle` is the one position mark on a chart. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
 - **`border` is a decorative hairline.** `input` is the edge of a control, and the underline of a link in a detail list or a card's caption.
 
 ## Type
@@ -116,7 +116,20 @@ Says that a card or a screen has nothing to show.
 - **At most one `action`,** the next useful step. When it goes somewhere, such as "Open goals", it is a link styled with `buttonVariants()`.
 - It goes straight into a `Card`, not in a `CardBody`, since it has padding of its own.
 - **A card whose content can't be shown any more uses it too,** such as for a day that is frozen: "Yesterday is frozen. Nothing here can be changed." Its action is a link to where the content is now, such as "Open daily snapshot".
-- **A screen that is loading or has failed uses it too.** Loading says "Loading…" and has no `PageHeader`. A failed screen says the error's own message, with "Try again" as its action.
+- **A screen that is loading or has failed uses it too.** Loading has the 24px `Loader` as its `mark`, says "Loading…" and has no `PageHeader`. A failed screen says the error's own message, with "Try again" as its action.
+- **`mark`** is a `Loader` above the sentence, only while the content is loading. Leave it out otherwise.
+
+### Loader
+
+Shows that content is on its way, as a run of lit ticks that travels round the dial.
+
+- **It goes in place, where the content is loading,** never in the navigation. It never stands in for the logo.
+- **Travelling ticks mean a wait of unknown length.** They never fill, so they say nothing of how far along it is.
+- **The Loader is for a wait, and a `ProgressBar` is for data,** such as how many deliverables are finished.
+- **For a wait under about 300ms nothing shows.** The router's `defaultPendingMs` already does this for a screen.
+- **`size`** is `small` (16px) beside a line of text, the default (24px) in a card, and `large` (48px) on an empty screen.
+- **`label`** says what is loading, such as "Loading today". Only a screen reader hears it.
+- **Its loop lasts 1.6s,** the one motion longer than `--duration-slow`. Under reduced motion it stands still.
 
 ### Note
 
@@ -218,12 +231,16 @@ Shows one setting: its name and caption on the left, and its control on the righ
 
 ### Progress bar
 
-Shows how many of a set are finished, such as the deliverables of a goal.
+Shows how many of a set are finished, such as the deliverables of a goal, or an amount against a target, such as the hours worked in a week.
 
-- **It always shows its count,** "2 of 5", and never a percentage.
+- **It always shows its count,** "2 of 5", and never a percentage. The one exception is a bar with a `target`, which shows no count: the screen puts the words as text above it.
 - **`label`** says what is counted, such as "Deliverables finished". Only a screen reader hears it.
 - **It is data, so it is ink,** and takes no state colour. A status beside it says whether the goal is on pace.
 - Over the total the bar stays full, and the count still gives the real numbers: "7 of 5".
+- **`target`** is for an amount that may go over what was aimed for, not for a set to finish. It is a thin `tick` mark on the bar, which the ink can run past.
+- **`valueText`** comes with every `target`. It is what a screen reader hears, in the same words as the text above the bar, such as "41h 10m of 40h".
+- **With a `target`, `total` is where the bar ends.** It is above 0 and no smaller than the target. Leave room past the mark, such as 50 hours for a target of 40 or 45.
+- **The colours are the same under, at and over the target,** since neither is good or bad.
 
 ### Level meter
 
