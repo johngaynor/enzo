@@ -64,6 +64,42 @@ Starts an action.
 - The label is a verb with its object. A button never holds a value, a date or a count.
 - To go somewhere, use a link. A button does something.
 
+### Card
+
+Groups a screen's content under a heading.
+
+- **`title`** is a short name in sentence case, such as "Tasks". Leave it out only when the page title already names the content.
+- **`caption`** is a count or a date, such as "2 of 6 done". It is never an action.
+- **Text and other loose content go in a `CardBody`,** which has the card's padding.
+- **A list goes straight into the card,** so that its lines run the full width.
+- Never put a card in a card.
+- Its shadow is `shadow-raised`, never `shadow-overlay`.
+
+### EmptyState
+
+Says that a card or a screen has nothing to show.
+
+- **One plain sentence** saying what there is none of, with a full stop: "No tasks planned for today." No praise and no nudge.
+- **At most one `action`,** the next useful step. When it goes somewhere, such as "Open goals", it is a link styled with `buttonVariants()`.
+- It goes straight into a `Card`, not in a `CardBody`, since it has padding of its own.
+
+### PageHeader
+
+The top of every screen.
+
+- **One per screen,** since its title is the page's one `h1`.
+- **`title`** is the name of the screen, or of the goal it shows.
+- **`eyebrow`** is the small line above the title: a date, a period or the way back, such as "Thu 14 Jan". Leave it out when there is nothing to say.
+- **`actions`** are buttons, or links where they go somewhere, with at most one `primary`. They wrap below the title when they don't fit beside it.
+
+### Columns
+
+Splits a screen into what it is for, in the main column, and secondary facts at the side.
+
+- **The phone drops the side column,** below 768px, so nothing may be only there. Whatever is in it must also be reachable elsewhere.
+- On a wider window the side column sits to the right of the main one, or below it where both don't fit.
+- A screen with nothing for the side doesn't use it.
+
 ### Status label
 
 Says what state something is in, by an icon and its word. The caller says which status it is.

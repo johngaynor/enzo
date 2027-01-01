@@ -1,3 +1,7 @@
 export { Button, type ButtonProps, buttonVariants } from "./components/button/Button.tsx";
+export { Card, CardBody, type CardBodyProps, type CardProps } from "./components/card/Card.tsx";
+export { Columns, type ColumnsProps } from "./components/columns/Columns.tsx";
+export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
+export { PageHeader, type PageHeaderProps } from "./components/page-header/PageHeader.tsx";
 export { StatusLabel, type StatusLabelProps } from "./components/status-label/StatusLabel.tsx";
 export { cn } from "./lib/cn.ts";
