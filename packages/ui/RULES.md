@@ -33,7 +33,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
 - **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
-- **Data is ink.** One series is `mark` on `mark-muted`. `baseline-band` is your own usual range, `tick` draws scales, and `needle` is the one position mark on a chart. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
+- **Data is ink.** One series is `mark` on `mark-muted`. `baseline-band` is your own usual range, `tick` draws scales and the target mark on a progress bar, and `needle` is the one position mark on a chart. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
 - **`border` is a decorative hairline.** `input` is the edge of a control, and the underline of a link in a detail list or a card's caption.
 
 ## Type
@@ -217,12 +217,16 @@ Shows one setting: its name and caption on the left, and its control on the righ
 
 ### Progress bar
 
-Shows how many of a set are finished, such as the deliverables of a goal.
+Shows how many of a set are finished, such as the deliverables of a goal, or an amount against a target, such as the hours worked in a week.
 
-- **It always shows its count,** "2 of 5", and never a percentage.
+- **It always shows its count,** "2 of 5", and never a percentage. The one exception is a bar with a `target`, which shows no count: the screen puts the words as text above it.
 - **`label`** says what is counted, such as "Deliverables finished". Only a screen reader hears it.
 - **It is data, so it is ink,** and takes no state colour. A status beside it says whether the goal is on pace.
 - Over the total the bar stays full, and the count still gives the real numbers: "7 of 5".
+- **`target`** is for an amount that may go over what was aimed for, not for a set to finish. It is a thin `tick` mark on the bar, which the ink can run past.
+- **`valueText`** comes with every `target`. It is what a screen reader hears, in the same words as the text above the bar, such as "41h 10m of 40h".
+- **With a `target`, `total` is where the bar ends.** It is above 0 and no smaller than the target. Leave room past the mark, such as 50 hours for a target of 40 or 45.
+- **The colours are the same under, at and over the target,** since neither is good or bad.
 
 ### Frozen record
 
