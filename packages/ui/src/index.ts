@@ -84,6 +84,8 @@ export {
   type ListProps,
   ListRow,
   type ListRowProps,
+  ListRowValue,
+  type ListRowValueProps,
 } from "./components/list-row/ListRow.tsx";
 export { Loader, type LoaderProps } from "./components/loader/Loader.tsx";
 export { Menu, type MenuItem, type MenuProps } from "./components/menu/Menu.tsx";

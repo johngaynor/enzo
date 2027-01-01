@@ -52,6 +52,30 @@ function clock() {
   };
 }
 
+/** What the card of today's sessions says: its caption, and its rows or the sentence in their place. */
+function sessionsCard() {
+  const heading = screen.getByRole("heading", { level: 2, name: "Today's sessions" });
+  const card = heading.closest("section") ?? heading;
+  const textIn = (part: Element, slot: string) =>
+    part.querySelector(`[data-slot="${slot}"]`)?.textContent ?? null;
+  return {
+    caption: textIn(card, "card-caption"),
+    empty: textIn(card, "empty-state"),
+    rows: [...card.querySelectorAll('[data-slot="list-row"]')].map((row) => {
+      const after = row.querySelectorAll('[data-slot="list-row-after"] > *');
+      return {
+        title: textIn(row, "list-row-title"),
+        detail: textIn(row, "list-row-detail"),
+        // In their order, since the status comes before the length.
+        after: [...after].map((part) => [part.getAttribute("data-slot"), part.textContent]),
+      };
+    }),
+  };
+}
+
+const runningLabel = ["status-label", "Running"];
+const lengthOf = (text: string) => ["list-row-value", text];
+
 const button = () => within(clockCard()).getByRole<HTMLButtonElement>("button");
 
 afterEach(() => {
@@ -71,6 +95,14 @@ describe("the Work screen", () => {
         label: "this session · 5h 12m today",
         buttons: ["Clock out"],
       },
+      lists: {
+        caption: "2 sessions",
+        empty: null,
+        rows: [
+          { title: "08:02 to 11:37", detail: null, after: [lengthOf("3h 35m")] },
+          { title: "13:05 to now", detail: null, after: [runningLabel, lengthOf("1h 37m")] },
+        ],
+      },
     },
     {
       state: "a session that runs since an earlier day",
@@ -82,6 +114,40 @@ describe("the Work screen", () => {
         value: "16h 32m",
         label: "this session · 14h 42m today",
         buttons: ["Clock out"],
+      },
+      lists: {
+        caption: "1 session",
+        empty: null,
+        rows: [
+          {
+            title: "Wed 13 Jan, 22:10 to now",
+            detail: "14h 42m of it today",
+            after: [runningLabel, lengthOf("16h 32m")],
+          },
+        ],
+      },
+    },
+    {
+      state: "a finished session that began on an earlier day",
+      sessions: [session(1, at(22, 10, 0, 13), at(1, 30))],
+      now: at(14, 42),
+      shows: {
+        status: "Clocked out at 01:30",
+        hasLabel: false,
+        value: "1h 30m",
+        label: "worked today, in 1 session",
+        buttons: ["Clock in"],
+      },
+      lists: {
+        caption: "1 session",
+        empty: null,
+        rows: [
+          {
+            title: "Wed 13 Jan, 22:10 to 01:30",
+            detail: "1h 30m of it today",
+            after: [lengthOf("3h 20m")],
+          },
+        ],
       },
     },
     {
@@ -95,6 +161,15 @@ describe("the Work screen", () => {
         label: "worked today, in 2 sessions",
         buttons: ["Clock in"],
       },
+      // The order is the server's, which gives them by start.
+      lists: {
+        caption: "2 sessions",
+        empty: null,
+        rows: [
+          { title: "13:05 to 17:50", detail: null, after: [lengthOf("4h 45m")] },
+          { title: "08:02 to 11:37", detail: null, after: [lengthOf("3h 35m")] },
+        ],
+      },
     },
     {
       state: "one finished session",
@@ -106,6 +181,11 @@ describe("the Work screen", () => {
         value: "3h 35m",
         label: "worked today, in 1 session",
         buttons: ["Clock in"],
+      },
+      lists: {
+        caption: "1 session",
+        empty: null,
+        rows: [{ title: "08:02 to 11:37", detail: null, after: [lengthOf("3h 35m")] }],
       },
     },
     {
@@ -119,11 +199,13 @@ describe("the Work screen", () => {
         label: "no sessions today",
         buttons: ["Clock in"],
       },
+      lists: { caption: null, empty: "No sessions today.", rows: [] },
     },
-  ])("shows $state", async ({ sessions, now, shows }) => {
+  ])("shows $state", async ({ sessions, now, shows, lists }) => {
     const { server } = await openWork(sessions, now);
 
     expect(clock()).toEqual(shows);
+    expect(sessionsCard()).toEqual(lists);
     expect(screen.getByText("Thu 14 Jan")).toBeTruthy();
     expect(server.requests.map(({ path, search }) => path + search)).toEqual([
       `${path}?day=2027-01-14`,
@@ -149,11 +231,13 @@ describe("the Work screen", () => {
     let now = at(14, 41, 59);
     await openWork([running], () => now);
     expect(clock().value).toBe("1h 36m");
+    expect(sessionsCard().rows[0]?.after).toEqual([runningLabel, lengthOf("1h 36m")]);
 
     now = at(14, 42);
     await act(() => vi.advanceTimersByTimeAsync(1_000));
 
     expect(clock().value).toBe("1h 37m");
+    expect(sessionsCard().rows[0]?.after).toEqual([runningLabel, lengthOf("1h 37m")]);
   });
 
   const clockIn = {

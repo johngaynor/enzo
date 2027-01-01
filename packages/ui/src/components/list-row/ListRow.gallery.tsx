@@ -5,7 +5,7 @@ import { Button } from "../button/Button.tsx";
 import { Checkbox } from "../checkbox/Checkbox.tsx";
 import { ProgressBar } from "../progress-bar/ProgressBar.tsx";
 import { StatusLabel } from "../status-label/StatusLabel.tsx";
-import { List, ListRow } from "./ListRow.tsx";
+import { List, ListRow, ListRowValue } from "./ListRow.tsx";
 
 /** A task's row with its controls, which the caller of `ListRow` brings. */
 function TaskRow({ title, detail, finished }: { title: string; detail: string; finished?: true }) {
@@ -60,6 +60,25 @@ export const listRowGallery: GalleryEntry = {
               title={<a href="#kitchen">Repaint the kitchen</a>}
               detail="by 28 Feb · 5 of 5"
               after={<StatusLabel status="achieved" />}
+            />
+          </List>
+        </div>
+      ),
+    },
+    {
+      label: "With a length",
+      render: () => (
+        <div className="w-full">
+          <List>
+            <ListRow title="08:02 to 11:37" after={<ListRowValue>3h 35m</ListRowValue>} />
+            <ListRow
+              title="13:05 to now"
+              after={
+                <>
+                  <StatusLabel status="running" />
+                  <ListRowValue>1h 37m</ListRowValue>
+                </>
+              }
             />
           </List>
         </div>

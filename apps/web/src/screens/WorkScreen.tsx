@@ -1,8 +1,12 @@
-import { dayOf, type WorkSession } from "@enzo/shared";
+import { type Day, dayOf, type WorkSession } from "@enzo/shared";
 import {
   Button,
   Card,
+  EmptyState,
   ErrorMessage,
+  List,
+  ListRow,
+  ListRowValue,
   PageHeader,
   Play,
   Square,
@@ -32,22 +36,27 @@ const LOOK_EVERY_MS = 1_000;
  */
 const REST_MS = 500;
 
+/** When a session began, such as "13:05", with its day when that isn't today. */
+const startText = (start: Date, today: Day) =>
+  dayOf(start) === today ? timeOf(start) : dayAndTime(start, today);
+
+const sessionCount = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
+
 /** What the clock says of today's sessions, of which `running` is the one with no end. */
 function readClock(
   sessions: WorkSession[],
   running: WorkSession | undefined,
   now: Date,
 ): Pick<TimeClockProps, "status" | "value" | "label"> {
-  const today = dayOf(now);
   const workedToday = lengthText(
     sessions.reduce((sum, session) => sum + minutesToday(session, now), 0),
   );
 
   if (running) {
     const start = new Date(running.startedAt);
-    const since = dayOf(start) === today ? timeOf(start) : dayAndTime(start, today);
+    const since = `since ${startText(start, dayOf(now))}`;
     return {
-      status: <StatusLabel status="clocked-in" detail={`since ${since}`} />,
+      status: <StatusLabel status="clocked-in" detail={since} />,
       value: lengthText(minutesBetween(start, now)),
       label: `this session · ${workedToday} today`,
     };
@@ -59,11 +68,32 @@ function readClock(
   return {
     status: `Clocked out at ${timeOf(new Date(Math.max(...ends)))}`,
     value: workedToday,
-    label: `worked today, in ${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`,
+    label: `worked today, in ${sessionCount(sessions.length)}`,
   };
 }
 
-/** The timeclock: whether John is clocked in, how long he has worked today, and the button for it. */
+/** One of today's sessions: when it ran and how long it was, all of it and not only today's part. */
+function SessionRow({ session, now }: { session: WorkSession; now: Date }) {
+  const today = dayOf(now);
+  const start = new Date(session.startedAt);
+  const end = session.endedAt === null ? null : new Date(session.endedAt);
+  return (
+    <ListRow
+      title={`${startText(start, today)} to ${end ? timeOf(end) : "now"}`}
+      detail={
+        dayOf(start) === today ? undefined : `${lengthText(minutesToday(session, now))} of it today`
+      }
+      after={
+        <>
+          {end ? null : <StatusLabel status="running" />}
+          <ListRowValue>{lengthText(minutesBetween(start, end ?? now))}</ListRowValue>
+        </>
+      }
+    />
+  );
+}
+
+/** The timeclock, with the button that clocks in or out, and the sessions that today's total is made of. */
 export function WorkScreen() {
   const { now } = useNow(LOOK_EVERY_MS);
   const today = dayOf(now);
@@ -150,6 +180,20 @@ export function WorkScreen() {
             )
           }
         />
+      </Card>
+      <Card
+        title="Today's sessions"
+        caption={sessions.length === 0 ? undefined : sessionCount(sessions.length)}
+      >
+        {sessions.length === 0 ? (
+          <EmptyState>No sessions today.</EmptyState>
+        ) : (
+          <List>
+            {sessions.map((session) => (
+              <SessionRow key={session.id} session={session} now={now} />
+            ))}
+          </List>
+        )}
       </Card>
     </>
   );
