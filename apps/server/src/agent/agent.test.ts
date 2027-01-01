@@ -2,13 +2,21 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { type InstallOptions, installAgent, type LaunchctlResult, removeAgent } from "./agent.ts";
+import {
+  type AgentOptions,
+  type InstallOptions,
+  installAgent,
+  type LaunchctlResult,
+  removeAgent,
+} from "./agent.ts";
 import { agentFile, agentPaths } from "./agentFile.ts";
 
 const OK: LaunchctlResult = { code: 0, output: "" };
 const NOT_FOUND: LaunchctlResult = { code: 113, output: "Could not find service\n" };
 const FAILED: LaunchctlResult = { code: 5, output: "It failed: 5: Made-up error\nTry again.\n" };
 const SILENT: LaunchctlResult = { code: 5, output: "" };
+/** What a bootout ends with when the agent is still on its way out. */
+const STOPPING: LaunchctlResult = { code: 36, output: "Operation now in progress\n" };
 const FAILED_SAID = "It failed: 5: Made-up error Try again.";
 
 const nodePath = join("/", "made-up", "bin", "node");
@@ -67,7 +75,7 @@ function fakeLaunchd(setup: LaunchdSetup, calls: string[]) {
     }
     if (args[0] === "bootout") {
       const result = setup.bootout ?? OK;
-      if (result.code === 0) lingers = setup.lingers ?? 0;
+      if (result === OK || result === STOPPING) lingers = setup.lingers ?? 0;
       return result;
     }
     const result = setup.bootstrap ?? OK;
@@ -76,22 +84,29 @@ function fakeLaunchd(setup: LaunchdSetup, calls: string[]) {
   };
 }
 
-/** Everything install takes, all made up. `sleep` moves the clock on and waits for nothing. */
-function installOptions(setup: LaunchdSetup, calls: string[]): InstallOptions {
+/** Everything remove takes, all made up. `sleep` moves the clock on and waits for nothing. */
+function agentOptions(setup: LaunchdSetup, calls: string[]): AgentOptions {
   let time = Date.UTC(2027, 2, 10, 9);
   return {
     home,
-    repoDir,
-    nodePath,
     uid: 501,
     platform: "darwin",
     launchctl: fakeLaunchd(setup, calls),
-    isPortTaken: async () => false,
-    fetch: async () => ({ status: 200 }),
     now: () => new Date(time),
     sleep: async (ms) => {
       time += ms;
     },
+  };
+}
+
+/** The same for install. */
+function installOptions(setup: LaunchdSetup, calls: string[]): InstallOptions {
+  return {
+    ...agentOptions(setup, calls),
+    repoDir,
+    nodePath,
+    isPortTaken: async () => false,
+    fetch: async () => ({ status: 200 }),
   };
 }
 
@@ -276,6 +291,22 @@ describe("removeAgent", () => {
         fileStays: true,
       },
       {
+        name: "the agent takes a while to stop",
+        launchd: { loaded: true, bootout: STOPPING, lingers: 2 },
+        file: true,
+        code: 0,
+        calls: [PRINT, BOOTOUT, ...Array(3).fill(PRINT)],
+      },
+      {
+        name: "the agent is never done stopping",
+        launchd: { loaded: true, bootout: STOPPING, lingers: 1_000 },
+        file: true,
+        code: 1,
+        message: `${cantStop} Operation now in progress`,
+        calls: [PRINT, BOOTOUT, ...Array(61).fill(PRINT)],
+        fileStays: true,
+      },
+      {
         name: "not macOS",
         launchd: { loaded: true },
         file: true,
@@ -294,12 +325,7 @@ describe("removeAgent", () => {
       writeFileSync(data, "made-up data");
       const calls: string[] = [];
 
-      const result = await removeAgent({
-        home,
-        uid: 501,
-        platform,
-        launchctl: fakeLaunchd(launchd, calls),
-      });
+      const result = await removeAgent({ ...agentOptions(launchd, calls), platform });
 
       const removed = `Enzo is removed. Its data is still in ${join(home, ".enzo")}.`;
       expect(result, name).toEqual({ code, message: message ?? removed });

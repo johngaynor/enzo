@@ -10,6 +10,9 @@ const ASK_EVERY_MS = 500;
 const GIVE_UP_AFTER_MS = 30_000;
 const ONE_REQUEST_MS = 2_000;
 
+/** What a bootout ends with when the agent needs a while to stop: "Operation now in progress". */
+const STILL_STOPPING = 36;
+
 /** What `launchctl` ended with, and all that it printed. */
 export type LaunchctlResult = { code: number; output: string };
 
@@ -19,6 +22,8 @@ export type AgentOptions = {
   platform: string;
   /** Runs `launchctl`. A code other than 0 is a result, not an error. */
   launchctl: (args: string[]) => Promise<LaunchctlResult>;
+  now: () => Date;
+  sleep: (ms: number) => Promise<void>;
 };
 
 export type InstallOptions = AgentOptions & {
@@ -28,8 +33,6 @@ export type InstallOptions = AgentOptions & {
   nodePath: string;
   isPortTaken: (port: number) => Promise<boolean>;
   fetch: (url: string, init: { signal: AbortSignal }) => Promise<{ status: number }>;
-  now: () => Date;
-  sleep: (ms: number) => Promise<void>;
 };
 
 /** One line for John, and the code that the command ends with. */
@@ -47,7 +50,7 @@ export async function installAgent(options: InstallOptions): Promise<AgentResult
     // Starting the new one before the old one is gone can fail. A bootout that
     // failed shows here too, as an agent that is still loaded.
     await launchctl(["bootout", target(uid)]);
-    if (!(await waitUntil(async () => !(await isLoaded(options)), options))) {
+    if (!(await waitUntilGone(options))) {
       return failed(
         "The old agent is still running after 30 seconds, so nothing was replaced. Run just agent-install again.",
       );
@@ -89,7 +92,9 @@ export async function removeAgent(options: AgentOptions): Promise<AgentResult> {
   }
   if (loaded) {
     const stopped = await launchctl(["bootout", target(uid)]);
-    if (stopped.code !== 0) {
+    const gone =
+      stopped.code === 0 || (stopped.code === STILL_STOPPING && (await waitUntilGone(options)));
+    if (!gone) {
       return failed(
         `launchctl couldn't stop Enzo, so its agent file is still there. It said: ${inOneLine(stopped)}`,
       );
@@ -115,6 +120,10 @@ async function isLoaded({ uid, launchctl }: AgentOptions): Promise<boolean> {
   return (await launchctl(["print", target(uid)])).code === 0;
 }
 
+function waitUntilGone(options: AgentOptions): Promise<boolean> {
+  return waitUntil(async () => !(await isLoaded(options)), options);
+}
+
 async function answers({ fetch }: InstallOptions): Promise<boolean> {
   try {
     const signal = AbortSignal.timeout(ONE_REQUEST_MS);
@@ -128,7 +137,7 @@ async function answers({ fetch }: InstallOptions): Promise<boolean> {
 /** Asks again and again until the answer is yes. False when it took too long. */
 async function waitUntil(
   check: () => Promise<boolean>,
-  { now, sleep }: InstallOptions,
+  { now, sleep }: AgentOptions,
 ): Promise<boolean> {
   const giveUpAt = now().getTime() + GIVE_UP_AFTER_MS;
   while (!(await check())) {

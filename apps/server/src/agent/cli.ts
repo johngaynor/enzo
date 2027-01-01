@@ -43,6 +43,8 @@ async function run([command, nodePath = ""]: string[]): Promise<AgentResult> {
     uid: process.getuid?.() ?? -1,
     platform: process.platform,
     launchctl,
+    now: () => new Date(),
+    sleep: (ms: number) => sleep(ms),
   };
   if (command === "remove") return removeAgent(options);
   // Passed in, since process.execPath can be a folder that an upgrade of node deletes.
@@ -55,8 +57,6 @@ async function run([command, nodePath = ""]: string[]): Promise<AgentResult> {
     nodePath,
     isPortTaken,
     fetch,
-    now: () => new Date(),
-    sleep: (ms) => sleep(ms),
   });
 }
 
