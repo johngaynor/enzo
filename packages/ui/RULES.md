@@ -57,7 +57,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 
 Starts an action.
 
-- **One `primary` per screen,** for the thing the screen is for, such as "Add task". A screen may have none.
+- **One `primary` per screen,** for the thing the screen is for, such as "Add task". A screen may have none. An open dialog has one of its own.
 - **`secondary` is the default,** for every other action.
 - **`outline`** sits beside a `secondary` button when the two need telling apart. **`ghost`** is for quiet actions inside a row or a toolbar, and for "Cancel".
 - **`destructive`** is for deleting. It shows its label in the `destructive` colour and has no fill. It opens a confirmation and never deletes at once.
@@ -214,3 +214,14 @@ Switches between two to four views or looks that all show at once, such as Dark 
 - **`onValueChange`** gets the new value. A screen that keeps its view in the address changes it there.
 - It shows no panel of its own. The screen shows what the picked choice stands for.
 - To start an action, use a button. To go to another screen, use the navigation.
+
+### Dialog
+
+Asks for what a screen needs to add or edit something, without leaving the page. Below 768px it is a sheet along the bottom edge, and from there a centred box.
+
+- **`title`** is a verb with its object, such as "Add goal".
+- **`actions`** are a `ghost` "Cancel", then one `primary` button with `type="submit"`. That one repeats the title, or says "Save" and the object when editing, such as "Save task".
+- **`onSubmit`** makes the body and the actions one form. Without a submit button, Enter does nothing in a form of several fields.
+- **The screen closes it:** when `onOpenChange` gives `false`, on "Cancel", and after a submit that worked. A submit that fails leaves it open, with the `error` on its field.
+- **A press outside doesn't close it,** so that typed text isn't lost. Escape does.
+- **The body is one column** of fields. It scrolls when it is taller than the window, and the title and actions stay in view.
