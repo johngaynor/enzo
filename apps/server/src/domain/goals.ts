@@ -2,14 +2,17 @@ import {
   type Day,
   type Deliverable,
   type DeliverableWithState,
+  dayAfter,
   dayOf,
   type EditGoal,
+  freezesAt,
   type Goal,
   type GoalDateChange,
   type GoalPace,
   type GoalProgress,
   type GoalStatus,
 } from "@enzo/shared";
+import { dateAtStartOf } from "./dateChanges.ts";
 
 /** How a goal stands on the local day of `now`. It can still be achieved on its target date. */
 export function goalStatus(
@@ -24,6 +27,32 @@ export function goalStatus(
   }
   // Days written as YYYY-MM-DD sort as text.
   return dayOf(now) > goal.targetDate ? "missed" : "active";
+}
+
+/**
+ * How a goal stood as a day ended, at midnight, or stands at `now` when that is earlier.
+ * `dateChanges` has every change of its target date, oldest first. What was done after
+ * the day counts for nothing. `endedOn` is the day it was achieved or dropped, the
+ * target date of a missed goal, and `null` for an active one.
+ */
+export function goalAtEndOf(
+  goal: Pick<Goal, "targetDate" | "droppedAt" | "achievedOn">,
+  dateChanges: readonly GoalDateChange[],
+  day: Day,
+  now: Date,
+): { targetDate: Day; status: GoalStatus; endedOn: Day | null } {
+  const targetDate = dateAtStartOf(dayAfter(day), dateChanges, goal.targetDate);
+  const droppedOn = goal.droppedAt === null ? null : dayOf(new Date(goal.droppedAt));
+  // Days written as YYYY-MM-DD sort as text.
+  const droppedAt = droppedOn !== null && droppedOn <= day ? goal.droppedAt : null;
+  const achievedOn = goal.achievedOn !== null && goal.achievedOn <= day ? goal.achievedOn : null;
+
+  // A day freezes on the day after it, when a goal that was due on it is missed.
+  const frozen = freezesAt(day);
+  const judgedAt = now.getTime() < frozen.getTime() ? now : frozen;
+  const status = goalStatus({ targetDate, droppedAt, achievedOn }, judgedAt);
+  const endedOn = { active: null, achieved: achievedOn, missed: targetDate, dropped: droppedOn };
+  return { targetDate, status, endedOn: endedOn[status] };
 }
 
 /** What an edit made at `now` adds to a goal's history, or nothing when its target date stays the same. */
