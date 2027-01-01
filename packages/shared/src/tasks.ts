@@ -48,3 +48,16 @@ export type NewTask = z.infer<typeof NewTaskSchema>;
 /** What is sent to edit a task. A field that is left out stays as it is, and `null` empties one. */
 export const EditTaskSchema = NewTaskSchema.partial();
 export type EditTask = z.infer<typeof EditTaskSchema>;
+
+/**
+ * What is sent to put a day's tasks in order: the ids of all of them, done ones
+ * too, first to last. The server checks them against the saved ones, and answers
+ * 409 with the code `day_tasks_changed` if they aren't the same tasks.
+ */
+export const ReorderTasksSchema = z.object({
+  day: DaySchema,
+  taskIds: z
+    .array(IdSchema)
+    .refine((ids) => new Set(ids).size === ids.length, "A task can be in the list only once"),
+});
+export type ReorderTasks = z.infer<typeof ReorderTasksSchema>;
