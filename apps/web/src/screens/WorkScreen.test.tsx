@@ -1,10 +1,11 @@
-import type { ApiError, WorkSession } from "@enzo/shared";
+import type { ApiError, WorkSession, WorkWeek } from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderApp } from "../test/renderApp.tsx";
+import { type Answer, renderApp } from "../test/renderApp.tsx";
 
 const path = "/api/work-sessions";
+const weekPath = `${path}/week/2027-01-11`;
 
 /** A time on Thu 14 Jan, or on another day of that month. */
 const at = (hours: number, minutes: number, seconds = 0, date = 14) =>
@@ -21,10 +22,56 @@ const morning = session(1, at(8, 2), at(11, 37));
 const afternoon = session(2, at(13, 5), at(17, 50));
 const running = session(2, at(13, 5));
 
-async function openWork(sessions: WorkSession[], now: Date | (() => Date) = at(14, 42)) {
-  const app = renderApp({ path: "/work", now, answers: { [path]: sessions } });
+/** The week of 11 Jan with these minutes worked from Monday on, and none on the days after them. */
+function weekOf(minutes: number[], hoursTarget: number | null = null): WorkWeek {
+  const days = Array.from({ length: 7 }, (_, index) => ({
+    day: `2027-01-${11 + index}`,
+    workedMs: (minutes[index] ?? 0) * 60_000,
+  }));
+  return {
+    firstDay: "2027-01-11",
+    lastDay: "2027-01-17",
+    days,
+    workedMs: days.reduce((sum, { workedMs }) => sum + workedMs, 0),
+    hoursTarget,
+  };
+}
+
+async function openWork(
+  sessions: WorkSession[],
+  now: Date | (() => Date) = at(14, 42),
+  week: Answer = weekOf([]),
+) {
+  const app = renderApp({ path: "/work", now, answers: { [path]: sessions, [weekPath]: week } });
   await screen.findByRole("heading", { level: 1, name: "Work" });
   return app;
+}
+
+/** The elements of this `data-slot` in a part of the page. */
+const all = (part: ParentNode, slot: string) => [
+  ...part.querySelectorAll<HTMLElement>(`[data-slot="${slot}"]`),
+];
+
+const weekHeading = () => screen.queryByRole("heading", { level: 2, name: "This week" });
+
+/** The card of the week, once it has its answer. */
+async function findWeekCard(): Promise<HTMLElement> {
+  const card = (await screen.findByRole("heading", { level: 2, name: "This week" })).closest(
+    "section",
+  );
+  if (!card) {
+    throw new Error("no card around the heading");
+  }
+  return card;
+}
+
+/** What the card of the week says: its large figure, and what shows under each day's bar. */
+async function week() {
+  const card = await findWeekCard();
+  return {
+    value: card.querySelector('[data-slot="figure"] > span')?.textContent,
+    days: all(card, "day-bars-count").map(({ textContent }) => textContent),
+  };
 }
 
 function clockCard(): HTMLElement {
@@ -235,6 +282,7 @@ describe("the Work screen", () => {
     expect(sessionsCard()).toEqual(lists);
     expect(screen.getByText("Thu 14 Jan")).toBeTruthy();
     expect(server.requests.map(({ path, search }) => path + search)).toEqual([
+      weekPath,
       `${path}?day=2027-01-14`,
     ]);
   });
@@ -243,10 +291,17 @@ describe("the Work screen", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { server } = await openWork([]);
     expect(clock().status).toBe("Not clocked in");
+    expect(await week()).toEqual({ value: "–", days: ["–", "–", "–", "–", "–", "–", "–"] });
 
     server.answers[path] = [running];
+    // The other device added a session on Monday too.
+    server.answers[weekPath] = weekOf([60, 0, 0, 97]);
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(clock()).toMatchObject({ status: "Clocked in since 13:05", value: "1h 37m" });
+    expect(await week()).toEqual({
+      value: "2h 37m",
+      days: ["1h 00", "–", "–", "1h 37", "–", "–", "–"],
+    });
 
     server.answers[path] = [session(2, at(13, 5), at(14, 41))];
     await act(() => vi.advanceTimersByTimeAsync(10_000));
@@ -256,16 +311,129 @@ describe("the Work screen", () => {
   it("counts a new minute within a second, so that two devices show the same", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let now = at(14, 41, 59);
-    await openWork([running], () => now);
-    expect(clock().value).toBe("1h 36m");
+    // The server's own figure for today is from another moment, and isn't the one that shows.
+    await openWork([running], () => now, weekOf([485, 0, 0, 90]));
+    expect(clock()).toMatchObject({ value: "1h 36m", label: "this session · 1h 36m today" });
     const menu = menuOf("13:05 to now");
     expect(sessionsCard().rows[0]?.after).toEqual([runningLabel, lengthOf("1h 36m"), menu]);
+    expect(await week()).toEqual({
+      value: "9h 41m",
+      days: ["8h 05", "–", "–", "1h 36", "–", "–", "–"],
+    });
 
     now = at(14, 42);
     await act(() => vi.advanceTimersByTimeAsync(1_000));
 
-    expect(clock().value).toBe("1h 37m");
+    expect(clock()).toMatchObject({ value: "1h 37m", label: "this session · 1h 37m today" });
     expect(sessionsCard().rows[0]?.after).toEqual([runningLabel, lengthOf("1h 37m"), menu]);
+    expect(await week()).toEqual({
+      value: "9h 42m",
+      days: ["8h 05", "–", "–", "1h 37", "–", "–", "–"],
+    });
+  });
+
+  const under = {
+    sessions: [morning, running],
+    worked: [485, 460, 518, 312],
+    days: ["8h 05", "7h 40", "8h 38", "5h 12", "–", "–", "–"],
+  };
+  const over = {
+    sessions: [morning, running],
+    worked: [720, 720, 718, 312],
+    days: ["12h 00", "12h 00", "11h 58", "5h 12", "–", "–", "–"],
+  };
+  const none = { sessions: [], worked: [], days: ["–", "–", "–", "–", "–", "–", "–"] };
+  const against = "worked against the weekly target";
+
+  it.each([
+    { ...under, name: "under its target", target: 40, value: "29h 35m of 40h", label: against },
+    { ...over, name: "over its target", target: 40, value: "41h 10m of 40h", label: against },
+    {
+      ...none,
+      name: "with a target and nothing worked",
+      target: 40,
+      value: "0h 00m of 40h",
+      label: against,
+    },
+    {
+      ...under,
+      name: "with no target",
+      target: null,
+      value: "29h 35m",
+      label: "worked this week",
+    },
+    {
+      ...none,
+      name: "with no target and nothing worked",
+      target: null,
+      value: "–",
+      label: "worked this week",
+    },
+  ])("shows a week $name after the sessions, also on the phone", async (row) => {
+    await openWork(row.sessions, undefined, weekOf(row.worked, row.target));
+    const card = await findWeekCard();
+
+    const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const bars = row.days.flatMap((text, index) => [text, weekdays[index]]);
+    // All the text of the card, so that there are no other words. Base UI's progress holds
+    // an "x" that nobody sees, which makes a screen reader read its label.
+    const shown = card.cloneNode(true) as HTMLElement;
+    shown.querySelector('[data-slot="progress-bar"] > [role="presentation"]')?.remove();
+    expect(shown.textContent).toBe(
+      ["This week", "11 to 17 Jan", row.value, row.label, ...bars].join(""),
+    );
+    const marked = all(card, "day-bars-today").map((mark) =>
+      mark.closest('[data-slot="day-bars-day"]'),
+    );
+    expect(marked.map((day) => day?.textContent)).toEqual([`${row.days[3]}Thu`]);
+
+    const progress = within(card).queryByRole("progressbar");
+    expect(progress?.getAttribute("aria-valuetext")).toBe(row.target ? row.value : undefined);
+    expect(all(card, "progress-bar-target").map(({ style }) => style.left)).toEqual(
+      row.target ? ["80%"] : [],
+    );
+
+    const side = card.closest("aside");
+    expect(side?.previousElementSibling?.contains(clockCard())).toBe(true);
+    expect(side?.previousElementSibling?.textContent).toContain("Today's sessions");
+    expect(side?.classList.contains("flex")).toBe(true);
+    expect(side?.classList.contains("hidden")).toBe(false);
+  });
+
+  it("looks the same under the target and over it", async () => {
+    const looks = [];
+    for (const { sessions, worked } of [under, over]) {
+      const { unmount } = await openWork(sessions, undefined, weekOf(worked, 40));
+      const card = await findWeekCard();
+      looks.push(
+        [...all(card, "figure"), ...all(card, "progress-bar")]
+          .flatMap((part) => [part, ...part.querySelectorAll("*")])
+          .map((part) => part.getAttribute("class")),
+      );
+      unmount();
+    }
+    expect(looks[0]?.length).toBeGreaterThan(0);
+    expect(looks[1]).toEqual(looks[0]);
+  });
+
+  it("shows the clock and the sessions without the week while that loads", async () => {
+    await openWork([morning], undefined, () => new Promise(() => {}));
+
+    expect(clock().value).toBe("3h 35m");
+    expect(sessionsCard().rows).toHaveLength(1);
+    expect(weekHeading()).toBeNull();
+  });
+
+  it("drops the week when it can't be read again, and keeps the clock and the sessions", async () => {
+    const { server, queryClient } = await openWork([morning]);
+    await findWeekCard();
+
+    server.answers[weekPath] = 500;
+    await act(() => queryClient.invalidateQueries());
+
+    await waitFor(() => expect(weekHeading()).toBeNull());
+    expect(clock().value).toBe("3h 35m");
+    expect(sessionsCard().rows).toHaveLength(1);
   });
 
   const clockIn = {
