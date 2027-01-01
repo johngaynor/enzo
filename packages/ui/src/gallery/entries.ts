@@ -1,5 +1,9 @@
 import { buttonGallery } from "../components/button/Button.gallery.tsx";
 import { cardGallery } from "../components/card/Card.gallery.tsx";
+import { chatAnswerGallery } from "../components/chat-answer/ChatAnswer.gallery.tsx";
+import { chatBoxGallery } from "../components/chat-box/ChatBox.gallery.tsx";
+import { chatQuestionGallery } from "../components/chat-question/ChatQuestion.gallery.tsx";
+import { chatStatusGallery } from "../components/chat-status/ChatStatus.gallery.tsx";
 import { checkboxGallery } from "../components/checkbox/Checkbox.gallery.tsx";
 import { columnsGallery } from "../components/columns/Columns.gallery.tsx";
 import { confirmationGallery } from "../components/confirmation/Confirmation.gallery.tsx";
@@ -8,6 +12,7 @@ import { dateChangeRowGallery } from "../components/date-change-row/DateChangeRo
 import { datePickerGallery } from "../components/date-picker/DatePicker.gallery.tsx";
 import { dayBarsGallery } from "../components/day-bars/DayBars.gallery.tsx";
 import { detailListGallery } from "../components/detail-list/DetailList.gallery.tsx";
+import { dialGallery } from "../components/dial/Dial.gallery.tsx";
 import { dialogGallery } from "../components/dialog/Dialog.gallery.tsx";
 import { emptyStateGallery } from "../components/empty-state/EmptyState.gallery.tsx";
 import { errorMessageGallery } from "../components/error-message/ErrorMessage.gallery.tsx";
@@ -45,6 +50,7 @@ export const entries: GalleryEntry[] = [
   buttonGallery,
   checkboxGallery,
   pageLayoutGallery,
+  dialGallery,
   cardGallery,
   emptyStateGallery,
   loaderGallery,
@@ -82,4 +88,8 @@ export const entries: GalleryEntry[] = [
   dialogGallery,
   confirmationGallery,
   toastGallery,
+  chatQuestionGallery,
+  chatAnswerGallery,
+  chatStatusGallery,
+  chatBoxGallery,
 ];

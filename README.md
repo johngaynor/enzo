@@ -13,6 +13,7 @@ Enzo needs Node 22 or later and [`just`](https://github.com/casey/just).
 | `just lint`          | Checks formatting, lint rules and the import rules between packages                                                        |
 | `just format`        | Fixes what the linter can fix by itself                                                                                    |
 | `just dev`           | Runs the server and the web app for development                                                                            |
+| `just seed`          | Fills the development database with made-up data, in place of what is there                                                |
 | `just build`         | Builds the web app                                                                                                         |
 | `just start`         | Runs the server, which also serves the built web app                                                                       |
 | `just agent-install` | Has macOS run Enzo whenever you are logged in. See [Running Enzo for real](#running-enzo-for-real)                         |
@@ -24,7 +25,7 @@ The server listens on `127.0.0.1:4317`. Set `ENZO_HOST` and `ENZO_PORT` to chang
 
 `just dev` runs its server on `127.0.0.1:4318`, whatever `ENZO_HOST` and `ENZO_PORT` are, so it can run beside the real one. Open the address that Vite prints, which passes `/api` to that server.
 
-Enzo's data is one file, `~/.enzo/enzo.db`. Set `ENZO_DATA_DIR` to keep it somewhere else. `just dev` always uses `~/.enzo-dev`, whatever `ENZO_DATA_DIR` is, so development never touches real data. All the settings are listed in [`apps/server/CLAUDE.md`](apps/server/CLAUDE.md).
+Enzo's data is one file, `~/.enzo/enzo.db`. Set `ENZO_DATA_DIR` to keep it somewhere else. `just dev` always uses `~/.enzo-dev`, whatever `ENZO_DATA_DIR` is, so development never touches real data. `just seed` fills that database with made-up goals, deliverables and tasks, and replaces everything that is in it. All the settings are listed in [`apps/server/CLAUDE.md`](apps/server/CLAUDE.md).
 
 ## Running Enzo for real
 
