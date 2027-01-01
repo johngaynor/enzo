@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readConfig } from "./config.ts";
@@ -40,6 +42,22 @@ describe("readConfig", () => {
       expect(config.backupDir, `ENZO_DATA_DIR=${dataDir}`).toBe(copies);
       expect(config.databasePath, `ENZO_DATA_DIR=${dataDir}`).toBe(databasePath);
     }
+  });
+
+  it("keeps development copies in the development data folder, whatever the shell has set", () => {
+    const { scripts } = JSON.parse(
+      readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+    ) as { scripts: { dev: string } };
+    // Runs the real script, with a `tsx` that only prints the settings it was given.
+    const fakeTsx = `tsx() { printf '%s\\n%s' "$ENZO_DATA_DIR" "$ENZO_BACKUP_DIR"; }`;
+    const printed = execFileSync("/bin/sh", ["-c", `${fakeTsx}\n${scripts.dev}`], {
+      encoding: "utf8",
+      env: { HOME: home, ENZO_BACKUP_DIR: join("/", "made-up", "other-drive", "copies") },
+    });
+    const [ENZO_DATA_DIR, ENZO_BACKUP_DIR] = printed.split("\n");
+    const config = readConfig({ ENZO_DATA_DIR, ENZO_BACKUP_DIR }, home);
+
+    expect(config.backupDir).toBe(join(home, ".enzo-dev", "backups"));
   });
 
   it("adds the listening address and the extra names to the allowed hosts", () => {
