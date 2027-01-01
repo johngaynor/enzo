@@ -329,10 +329,12 @@ Asks for one line of text, such as the title of a task.
 
 ### Quick add
 
-Adds one thing to the list below it by its title alone, such as a task on Today. It is a text field and its button, on one line at every width.
+Adds one thing to the list below it by its title alone, such as a task on Today. It is a text field and its button, on one line at every width unless it has `controls`.
 
-- **Use it where the title is all that is needed.** To ask for more, such as a goal's target date, use a dialog.
-- **It goes under the `PageHeader`,** above the cards. Its button is the screen's one `primary`.
+- **Use it where the title is all that is needed,** or the title and one choice that has a good first pick, such as the day of a deliverable's task. To ask for more, such as a goal's target date, use a dialog.
+- **It goes under the `PageHeader`,** above the cards, or in a `CardBody` at the top of the card that it adds to.
+- **Its button is the screen's one `primary`.** Where the screen has another, such as "Finish deliverable", set `submitVariant` to `secondary`.
+- **`controls`** is that one choice: a `Select`, with a `DatePicker` after it while "Pick a day" is picked. Each has `hideLabel`. They stand between the field and the button. On the phone, below 768px, the field has a line of its own and they go under it. On a wider window, the field and the controls share the line equally, and what doesn't fit wraps. They need no `className`.
 - **`label`** says what the field adds, such as "New task for today". Only a screen reader hears it, so **`placeholder`** says the same as an invitation: "Add a task for today".
 - **`submitLabel`** is a verb with its object, such as "Add task". The button brings its own plus icon.
 - **The screen holds the `value`,** and empties it in `onSubmit`, which Enter and the button both call.
@@ -353,7 +355,7 @@ Picks one from a short list, such as the goal that a deliverable belongs to.
 
 - **Use it** for a list that can grow, has long labels or is seldom changed, such as a deliverable's goal or the day the week starts on.
 - **Use a row of tabs instead** for two to four short choices that John switches between often, such as daily, weekly, monthly or quarterly.
-- **`label`** is a short noun in sentence case, such as "Goal", and is always given. **`hideLabel`** keeps it for a screen reader only. Use it only where the name shows beside the select, as in a setting row.
+- **`label`** is a short noun in sentence case, such as "Goal", and is always given. **`hideLabel`** keeps it for a screen reader only. Use it only where the name shows beside the select, as in a setting row, or in the `controls` of a quick add.
 - **`placeholder`** says what to pick while nothing is picked, such as "Pick a goal". It never stands in for the label.
 - **A choice that may stay empty** has an option that says so, such as "None", since a pick can't be cleared.
 - It fills a form, and at the end of a row it is as wide as its content, so it needs no `className` for either. A `className` goes around the label and the control together.
@@ -362,7 +364,7 @@ Picks one from a short list, such as the goal that a deliverable belongs to.
 
 Asks for one day, such as the target date of a goal. It shows the day, and opens a month to pick another from.
 
-- **`label`** is a short noun in sentence case, such as "Target date", and is always given.
+- **`label`** is a short noun in sentence case, such as "Target date", and is always given. **`hideLabel`** keeps it for a screen reader only. Use it only in the `controls` of a quick add.
 - **`today`** comes from the screen, since the picker never asks what the time is. It is always a real day.
 - **Days are text** in the form `2027-03-10`, both in `value` and in what `onValueChange` gives. With an empty `value` it shows "Pick a day".
 - **The year shows only when it isn't this one:** "Thu 14 Jan", and "Fri 14 Jan 2028".

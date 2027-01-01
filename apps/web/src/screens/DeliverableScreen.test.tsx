@@ -121,6 +121,282 @@ const groups = () =>
       ),
     ]);
 
+const taskField = () =>
+  screen.getByRole<HTMLInputElement>("textbox", { name: "New task for this deliverable" });
+const addButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Add task" });
+const dayChoice = () => screen.getByRole("combobox", { name: "Day" });
+/** The button that shows the day of the date picker, or nothing while there is no picker. */
+const datePicker = () => screen.queryByRole("button", { name: /^Date, / });
+const errors = () => texts("field-error", document);
+
+/** Picks a day from the select by keyboard. Gives all that it listed. */
+async function chooseDay(user: User, option: string) {
+  const isFocused = (title: string) =>
+    waitFor(() => expect(document.activeElement).toBe(screen.getByRole("option", { name: title })));
+  const picked = dayChoice().textContent ?? "";
+  act(() => dayChoice().focus());
+  await user.keyboard("{Enter}");
+  await screen.findByRole("listbox");
+  await isFocused(picked);
+  const listed = screen.getAllByRole("option").map(({ textContent }) => textContent ?? "");
+  for (const next of listed.slice(listed.indexOf(picked) + 1, listed.indexOf(option) + 1)) {
+    await user.keyboard("{ArrowDown}");
+    await isFocused(next);
+  }
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+  expect(dayChoice().textContent).toBe(option);
+  return listed;
+}
+
+/** An answer that the server holds back until the test releases it. */
+function held() {
+  let release: (answer: unknown) => void = () => {};
+  const promise = new Promise<unknown>((resolve) => {
+    release = resolve;
+  });
+  return { answer: () => promise, release };
+}
+
+/** Opens the deliverable with these tasks. The answer to a new task waits for `saving.release`. */
+async function openToAdd(tasks: TaskWithHistory[], now?: Date | (() => Date)) {
+  const app = await openDeliverable(deliverable(), tasks, now);
+  const saving = held();
+  app.server.answers["POST /api/tasks"] = saving.answer;
+  return {
+    ...app,
+    saving,
+    user: userEvent.setup(),
+    posts: () =>
+      app.server.requests.filter(({ method }) => method === "POST").map(({ body }) => body),
+  };
+}
+
+const noDeliverable: ApiError = {
+  error: "There is no deliverable with that number.",
+  code: "not_found",
+};
+const refuseTask = () => Response.json(noDeliverable, { status: 404 });
+
+describe("adding a task to a deliverable", () => {
+  const sixMiles = task({ id: 4, title: "Run 6 miles", day: "2027-01-14", doneOn: "2027-01-14" });
+  const eightMiles = task({ id: 3, title: "Run 8 miles", day: "2027-01-16" });
+  const nineMiles = task({ id: 8, title: "Run 9 miles", day: "2027-01-18" });
+  const massage = task({ id: 2, title: "Book a massage", day: null });
+  const [six, eight, nine] = [
+    "Run 6 miles, Thu 14 Jan",
+    "Run 8 miles, Sat 16 Jan",
+    "Run 9 miles, Mon 18 Jan",
+  ];
+
+  it("offers a title and a day, and a date picker at today for another one", async () => {
+    const { user } = await openToAdd([]);
+
+    expect(cardOf("Tasks").contains(taskField())).toBe(true);
+    expect(taskField().placeholder).toBe("Add a task to this deliverable");
+    expect(addButton().disabled).toBe(false);
+    expect(dayChoice().textContent).toBe("No day");
+    expect(datePicker()).toBeNull();
+
+    const listed = await chooseDay(user, "Pick a day");
+    expect(listed).toEqual(["No day", "Today", "Tomorrow", "Pick a day"]);
+    expect(datePicker()?.getAttribute("aria-label")).toBe("Date, Thu 14 Jan");
+  });
+
+  it.each([
+    {
+      choice: "No day",
+      day: null,
+      planned: [six, eight, nine],
+      unplanned: ["Book a massage, No day", "Buy gels, No day"],
+    },
+    {
+      choice: "Today",
+      day: "2027-01-14",
+      planned: [six, "Buy gels, Thu 14 Jan", eight, nine],
+      unplanned: ["Book a massage, No day"],
+    },
+    {
+      choice: "Tomorrow",
+      day: "2027-01-15",
+      planned: [six, "Buy gels, Fri 15 Jan", eight, nine],
+      unplanned: ["Book a massage, No day"],
+    },
+    {
+      choice: "Pick a day",
+      day: "2027-01-16",
+      planned: [six, eight, "Buy gels, Sat 16 Jan", nine],
+      unplanned: ["Book a massage, No day"],
+    },
+  ])("shows one for $choice in its place while it is saved, and once after", async (row) => {
+    const { choice, day, planned, unplanned } = row;
+    const before = [sixMiles, eightMiles, nineMiles, massage];
+    const { server, user, saving, posts } = await openToAdd(before);
+    const shown = [
+      ["Planned", planned],
+      ["Unplanned", unplanned],
+    ];
+    const caption = () => texts("card-caption", cardOf("Tasks"));
+    expect(caption()).toEqual(["1 of 4 done"]);
+
+    if (choice !== "No day") {
+      await chooseDay(user, choice);
+    }
+    const pickedDate = choice === "Pick a day" ? "Date, Sat 16 Jan" : undefined;
+    if (pickedDate) {
+      await user.click(datePicker() as HTMLElement);
+      await user.click(await screen.findByRole("button", { name: "Sat 16 Jan" }));
+      await screen.findByRole("button", { name: pickedDate });
+    }
+    await user.type(taskField(), "  Buy gels ");
+    await user.click(addButton());
+
+    await waitFor(() => expect(groups()).toEqual(shown));
+    expect(posts()).toEqual([{ title: "Buy gels", day, deliverableId: 34 }]);
+    expect(caption()).toEqual(["1 of 5 done"]);
+    expect(screen.getByRole("checkbox", { name: "Buy gels", checked: false })).toBeTruthy();
+    expect(taskField().value).toBe("");
+    expect(addButton().disabled).toBe(true);
+
+    // Saved, and not yet in the list that the screen has. It waits for that list alone.
+    const reading = held();
+    server.answers["/api/tasks"] = reading.answer;
+    server.answers["/api/deliverables/34"] = never;
+    server.answers["/api/goals"] = never;
+    const asked = server.requests.length;
+    const added = task({ id: 12, title: "Buy gels", day });
+    saving.release(Response.json(added, { status: 201 }));
+    await waitFor(() =>
+      expect(server.requests.slice(asked).map(({ path, search }) => path + search)).toContain(
+        "/api/tasks?deliverableId=34",
+      ),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(groups()).toEqual(shown);
+    expect(addButton().disabled).toBe(true);
+
+    // In the order the API gives: by day, then those with none, and the new one last of its own.
+    const key = (each: TaskWithHistory) => each.day ?? "none";
+    reading.release([...before, added].sort((a, b) => key(a).localeCompare(key(b))));
+    await waitFor(() => expect(addButton().disabled).toBe(false));
+    expect(groups()).toEqual(shown);
+    expect(caption()).toEqual(["1 of 5 done"]);
+    expect(taskField().value).toBe("");
+    expect(dayChoice().textContent).toBe(choice);
+    expect(datePicker()?.getAttribute("aria-label")).toBe(pickedDate);
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("shows the first one in place of the empty state, and keeps the focus in the field", async () => {
+    const { user } = await openToAdd([]);
+
+    await user.type(taskField(), "Buy gels{Enter}");
+
+    await waitFor(() => expect(groups()).toEqual([["Unplanned", ["Buy gels, No day"]]]));
+    expect(texts("card-caption", cardOf("Tasks"))).toEqual(["0 of 1 done"]);
+    expect(all("empty-state", cardOf("Tasks"))).toEqual([]);
+    expect(document.activeElement).toBe(taskField());
+  });
+
+  it("counts tomorrow from the new day just after midnight, before the screen has looked", async () => {
+    let clock = new Date(2027, 0, 14, 23, 59);
+    const { user, posts } = await openToAdd([], () => clock);
+    await chooseDay(user, "Tomorrow");
+    clock = new Date(2027, 0, 15, 0, 0);
+
+    await user.type(taskField(), "Buy gels{Enter}");
+
+    await waitFor(() => expect(groups()).toEqual([["Planned", ["Buy gels, Sat 16 Jan"]]]));
+    expect(posts()).toEqual([{ title: "Buy gels", day: "2027-01-16", deliverableId: 34 }]);
+  });
+
+  it("takes away why the deliverable couldn't be finished, since adding is the next write", async () => {
+    const { user, server } = await openToAdd([]);
+    server.answers["POST /api/deliverables/34/finish"] = Response.json(refusal, { status: 500 });
+    await user.click(button("Finish deliverable"));
+    expect((await screen.findByRole("alert")).textContent).toBe(refusal.error);
+
+    await user.type(taskField(), "Buy gels{Enter}");
+
+    await screen.findByRole("checkbox", { name: "Buy gels" });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("takes away why a task couldn't be checked off, since adding is the next write", async () => {
+    const { user, server } = await openToAdd([massage]);
+    server.answers["POST /api/tasks/2/complete"] = Response.json(refusal, { status: 500 });
+    await user.click(screen.getByRole("checkbox", { name: "Book a massage" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      `Book a massage couldn't be checked off. ${refusal.error}`,
+    );
+
+    await user.type(taskField(), "Buy gels{Enter}");
+
+    await screen.findByRole("checkbox", { name: "Buy gels" });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("asks for a title and sends nothing when it is blank", async () => {
+    const { user, posts } = await openToAdd([massage]);
+
+    await user.type(taskField(), "   {Enter}");
+
+    expect(errors()).toEqual(["Enter a title."]);
+    expect(posts()).toEqual([]);
+    expect(groups()).toEqual([["Unplanned", ["Book a massage, No day"]]]);
+  });
+
+  it.each([
+    { name: "gives the title back", since: "", left: "Buy gels" },
+    { name: "keeps what was typed since", since: "Pick a route", left: "Pick a route" },
+  ])("takes a refused task away, says why, and $name", async ({ since, left }) => {
+    const { user, saving } = await openToAdd([massage]);
+    await user.type(taskField(), "Buy gels{Enter}");
+    await waitFor(() =>
+      expect(groups()).toEqual([["Unplanned", ["Book a massage, No day", "Buy gels, No day"]]]),
+    );
+    if (since) {
+      await user.type(taskField(), since);
+    }
+
+    saving.release(refuseTask());
+
+    await waitFor(() => expect(errors()).toEqual([noDeliverable.error]));
+    expect(groups()).toEqual([["Unplanned", ["Book a massage, No day"]]]);
+    expect(texts("card-caption", cardOf("Tasks"))).toEqual(["0 of 1 done"]);
+    expect(taskField().value).toBe(left);
+  });
+
+  it.each([
+    { name: "goes there once it is saved", isSaved: true, to: "/goals", shown: [] },
+    {
+      name: "stays to show why it was refused",
+      isSaved: false,
+      to: "/deliverables/34",
+      shown: [noDeliverable.error],
+    },
+  ])("holds a tap on Goals while a task is saved, and $name", async (row) => {
+    const { server, router, user, saving } = await openToAdd([]);
+    server.answers["/api/deliverables"] = [];
+    await user.type(taskField(), "Buy gels{Enter}");
+    await screen.findByRole("checkbox", { name: "Buy gels" });
+
+    await user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(router.state.location.pathname).toBe("/deliverables/34");
+
+    const saved = task({ id: 12, title: "Buy gels", day: null });
+    saving.release(row.isSaved ? Response.json(saved, { status: 201 }) : refuseTask());
+    await waitFor(() => expect(errors()).toEqual(row.shown));
+    await waitFor(() => expect(router.state.location.pathname).toBe(row.to));
+    if (!row.isSaved) {
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(router.state.location.pathname).toBe(row.to);
+      expect(taskField().value).toBe("Buy gels");
+    }
+  });
+});
+
 const never = () => new Promise<never>(() => {});
 
 describe("the Deliverable screen", () => {
@@ -340,15 +616,6 @@ describe("the Deliverable screen", () => {
     expect(all("list", card)).toEqual([]);
   });
 });
-
-/** An answer that the server holds back until the test releases it. */
-function held() {
-  let release: (answer: unknown) => void = () => {};
-  const promise = new Promise<unknown>((resolve) => {
-    release = resolve;
-  });
-  return { answer: () => promise, release };
-}
 
 const refusedWith = (error: string, code: string, status: number) =>
   Response.json({ error, code } satisfies ApiError, { status });

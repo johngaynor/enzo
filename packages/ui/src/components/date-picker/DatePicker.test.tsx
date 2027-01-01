@@ -54,6 +54,13 @@ describe("DatePicker", () => {
     expect(attr(html, "field-label", "for")).toBe(attr(html, "date-picker", "id"));
   });
 
+  it("can keep its label for a screen reader only", () => {
+    const html = render({ hideLabel: true });
+    expect(classesOf(html, "field-label")).toContain("sr-only");
+    expect(attr(html, "date-picker", "aria-label")).toBe("Target date, Thu 14 Jan");
+    expect(classesOf(render(), "field-label")).not.toContain("sr-only");
+  });
+
   it.each([
     { error: "Pick a target date.", shown: "Pick a target date.", invalid: "true" },
     { error: undefined, shown: undefined, invalid: undefined },
@@ -103,6 +110,7 @@ describe("DatePicker", () => {
       ["A day in another year", "Fri 14 Jan 2028", false, undefined],
       ["No day picked", "Pick a day", false, undefined],
       ["With an error", "Pick a day", false, "Pick a target date."],
+      ["Hidden label", "Thu 14 Jan", false, undefined],
       ["Disabled", "Thu 14 Jan", true, undefined],
     ]);
   });

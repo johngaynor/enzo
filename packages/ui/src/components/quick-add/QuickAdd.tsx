@@ -1,4 +1,6 @@
 import { Plus } from "lucide-react";
+import type { ReactNode } from "react";
+import { cn } from "../../lib/cn.ts";
 import { Button } from "../button/Button.tsx";
 import { ignoreHeldEnter } from "../date-picker/Month.tsx";
 import { TextField } from "../text-field/TextField.tsx";
@@ -17,9 +19,16 @@ export type QuickAddProps = {
   error?: string;
   /** Whether the last one is still being saved. The field can be typed in, but not submitted. */
   pending?: boolean;
+  /**
+   * What else to ask, such as a `Select` for the day, between the field and the button.
+   * Each control hides its label. They wrap under the field on the phone.
+   */
+  controls?: ReactNode;
+  /** `secondary` on a screen whose one primary button is another. */
+  submitVariant?: "primary" | "secondary";
 };
 
-/** A field and its button on one line, to add one thing to a list by its title alone. */
+/** A field and its button on one line, to add one thing to a list by its title, and by `controls` if it has any. */
 export function QuickAdd({
   label,
   placeholder,
@@ -29,6 +38,8 @@ export function QuickAdd({
   onSubmit,
   error,
   pending = false,
+  controls,
+  submitVariant = "primary",
 }: QuickAddProps) {
   return (
     <form
@@ -36,7 +47,7 @@ export function QuickAdd({
       // The screen says what is wrong with the value, not the browser.
       noValidate
       // From the top, so that the button stays beside the field when an error shows under it.
-      className="flex items-start gap-2"
+      className={cn("flex items-start gap-2", controls && "flex-wrap")}
       onSubmit={(event) => {
         event.preventDefault();
         if (!pending) {
@@ -53,9 +64,16 @@ export function QuickAdd({
         value={value}
         onValueChange={(next) => onValueChange(next)}
         error={error}
-        className="flex-1"
+        className={controls ? "grow basis-full md:basis-44" : "flex-1"}
       />
-      <Button variant="primary" type="submit" disabled={pending}>
+      {controls ? (
+        // Its children are items of the form's own row, sized here whatever width they take elsewhere.
+        // From `md` they share the line equally with the field, each with room for a day and its year.
+        <div data-slot="quick-add-controls" className="contents *:w-auto *:grow md:*:basis-44">
+          {controls}
+        </div>
+      ) : null}
+      <Button variant={submitVariant} type="submit" disabled={pending}>
         <Plus aria-hidden="true" />
         {submitLabel}
       </Button>
