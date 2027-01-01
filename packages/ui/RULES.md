@@ -83,6 +83,23 @@ Says that a card or a screen has nothing to show.
 - **At most one `action`,** the next useful step. When it goes somewhere, such as "Open goals", it is a link styled with `buttonVariants()`.
 - It goes straight into a `Card`, not in a `CardBody`, since it has padding of its own.
 
+### PageHeader
+
+The top of every screen.
+
+- **One per screen,** since its title is the page's one `h1`.
+- **`title`** is the name of the screen, or of the goal it shows.
+- **`eyebrow`** is the small line above the title: a date, a period or the way back, such as "Thu 14 Jan". Leave it out when there is nothing to say.
+- **`actions`** are buttons, or links where they go somewhere, with at most one `primary`. They wrap below the title when they don't fit beside it.
+
+### Columns
+
+Splits a screen into what it is for, in the main column, and secondary facts at the side.
+
+- **The phone drops the side column,** below 768px, so nothing may be only there. Whatever is in it must also be reachable elsewhere.
+- On a wider window the side column sits to the right of the main one, or below it where both don't fit.
+- A screen with nothing for the side doesn't use it.
+
 ### Status label
 
 Says what state something is in, by an icon and its word. The caller says which status it is.
