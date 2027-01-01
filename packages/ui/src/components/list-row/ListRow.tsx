@@ -5,9 +5,19 @@ import { oneLineTitle, titleLink } from "../../lib/titleLink.ts";
 
 export type ListProps = ComponentProps<"ul">;
 
-/** Holds `ListRow`s, `DateChangeRow`s or `AmountRow`s, with a hairline above the first and between them. */
+/**
+ * Holds `ListRow`s, `DateChangeRow`s or `AmountRow`s, with a hairline above the first and
+ * between them. As the first thing in a `Card` it has none above, since the card's own edge
+ * is there.
+ */
 export function List({ className, ...props }: ListProps) {
-  return <ul data-slot="list" className={cn("divide-y border-t", className)} {...props} />;
+  return (
+    <ul
+      data-slot="list"
+      className={cn("divide-y border-t [[data-slot=card]>&:first-child]:border-t-0", className)}
+      {...props}
+    />
+  );
 }
 
 /**

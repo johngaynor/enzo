@@ -21,14 +21,13 @@ import {
   Square,
   StatusLabel,
   TimeClock,
-  type TimeClockProps,
 } from "@enzo/ui";
 import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { HttpError } from "../api/http.ts";
 import { useClockIn, useClockOut, workSessionQueries } from "../api/workSessions.ts";
-import { dayRange, timeOf, weekdayDay } from "../days.ts";
+import { dayRange, weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
 import {
   dayLengthText,
@@ -36,10 +35,12 @@ import {
   minutesBetween,
   minutesToday,
   pastWeeks,
+  readClock,
+  sessionCount,
   sessionTitle,
-  startText,
   targetBarEnd,
   weekMinutes,
+  workedMinutes,
   workedText,
 } from "../workTime.ts";
 import { AddSession } from "./AddSession.tsx";
@@ -58,40 +59,6 @@ const LOOK_EVERY_MS = 1_000;
  * count taps, so the click's own count can't tell.
  */
 const REST_MS = 500;
-
-const sessionCount = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
-
-/**
- * What the clock says of today's sessions, of which `running` is the one with no end.
- * `workedMinutes` is how much of them all is on today.
- */
-function readClock(
-  sessions: WorkSession[],
-  running: WorkSession | undefined,
-  workedMinutes: number,
-  now: Date,
-): Pick<TimeClockProps, "status" | "value" | "label"> {
-  const workedToday = lengthText(workedMinutes);
-
-  if (running) {
-    const start = new Date(running.startedAt);
-    const since = `since ${startText(start, dayOf(now))}`;
-    return {
-      status: <StatusLabel status="clocked-in" detail={since} />,
-      value: lengthText(minutesBetween(start, now)),
-      label: `this session · ${workedToday} today`,
-    };
-  }
-  if (sessions.length === 0) {
-    return { status: "Not clocked in", value: "–", label: "no sessions today" };
-  }
-  const ends = sessions.map(({ endedAt }) => (endedAt === null ? 0 : Date.parse(endedAt)));
-  return {
-    status: `Clocked out at ${timeOf(new Date(Math.max(...ends)))}`,
-    value: workedToday,
-    label: `worked today, in ${sessionCount(sessions.length)}`,
-  };
-}
 
 type SessionRowProps = {
   session: WorkSession;
@@ -230,7 +197,7 @@ export function WorkScreen() {
     refetchInterval: ASK_EVERY_MS,
   });
   const week = useQuery({ ...workSessionQueries.week(today), refetchInterval: ASK_EVERY_MS });
-  const workedToday = sessions.reduce((sum, session) => sum + minutesToday(session, now), 0);
+  const workedToday = workedMinutes(sessions, now);
   const pastReads = useQueries({
     queries: pastWeeks(today).map(({ firstDay }) => ({
       ...workSessionQueries.week(firstDay),
@@ -313,6 +280,8 @@ export function WorkScreen() {
     );
   };
 
+  const clock = readClock(sessions, now);
+
   return (
     <>
       <PageHeader title="Work" eyebrow={weekdayDay(today, today)} />
@@ -340,7 +309,15 @@ export function WorkScreen() {
       >
         <Card>
           <TimeClock
-            {...readClock(sessions, running, workedToday, now)}
+            status={
+              clock.since === null ? (
+                clock.status
+              ) : (
+                <StatusLabel status="clocked-in" detail={clock.since} />
+              )
+            }
+            value={clock.value ?? "–"}
+            label={clock.label}
             action={
               running ? (
                 <Button
