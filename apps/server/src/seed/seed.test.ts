@@ -17,13 +17,41 @@ import { addConversation, addQuestion } from "../db/conversations.ts";
 import { readEveryTable } from "../db/export.ts";
 import { addGoal } from "../db/goals.ts";
 import { setMeta } from "../db/meta.ts";
+import type { Db } from "../db/open.ts";
 import { addSnapshot, readDailyContent } from "../db/snapshots.ts";
 import { addTokenUse } from "../db/tokenUses.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
-import { buildTestApp, openTestDatabase, TEST_NOW } from "../testApp.ts";
+import { buildTestApp, listTables, openTestDatabase, TEST_NOW } from "../testApp.ts";
 import { seed } from "./seed.ts";
 
 const TODAY = dayOf(TEST_NOW);
+
+/** The one table that the seed leaves empty. Remove this once a job writes there. */
+const LEFT_EMPTY = "app_meta";
+
+/**
+ * What the seed left empty: a table with no row, or a column, as
+ * `table.column`, that is null in every row. It asks the database itself, so a
+ * new table or column is missing here until the seed fills it.
+ */
+function missingFromSeed(db: Db): string[] {
+  return listTables(db)
+    .filter((table) => table !== LEFT_EMPTY)
+    .flatMap((table) => {
+      const rows = db.$client.prepare(`select * from "${table}"`).all() as Record<
+        string,
+        unknown
+      >[];
+      if (rows.length === 0) {
+        return [`${table} has no row`];
+      }
+      const columns = db.$client.pragma(`table_info("${table}")`) as { name: string }[];
+      return columns
+        .filter(({ name }) => rows.every((row) => row[name] === null))
+        .map(({ name }) => `${table}.${name}`);
+    })
+    .sort();
+}
 
 describe("seed", () => {
   it("leaves a goal, a deliverable and a task in every state, which the API can give", async () => {
@@ -125,6 +153,56 @@ describe("seed", () => {
 
     runCatchUp(db, now);
     expect(readEveryTable(db)).toEqual(seeded);
+  });
+
+  it("fills every table and every column", () => {
+    const db = openTestDatabase();
+    seed(db, TEST_NOW);
+
+    // A change that fails here adds what is named to the data in seed.ts.
+    expect(missingFromSeed(db)).toEqual([]);
+  });
+
+  it("is caught when it leaves a new table or a new column empty", () => {
+    const db = openTestDatabase();
+    seed(db, TEST_NOW);
+    db.$client.exec("create table made_up_things (id integer primary key)");
+    db.$client.exec("alter table goals add column made_up_column text");
+
+    expect(missingFromSeed(db)).toEqual(["goals.made_up_column", "made_up_things has no row"]);
+  });
+
+  it("works each past weekday, rates its stress, and changes the hours target once", () => {
+    const db = openTestDatabase();
+    // A Thursday. The day 30 days before it is a Tuesday.
+    seed(db, new Date(2027, 3, 1, 9, 0));
+    const { workSessions, stressRatings, hoursTargets } = readEveryTable(db);
+
+    const sessions: { startedAt: string; endedAt: string }[] = [];
+    const ratedAt: string[] = [];
+    for (let offset = 0; offset < 120; offset += 1) {
+      const at = (hour: number, minute: number) =>
+        new Date(2026, 11, 2 + offset, hour, minute).toISOString();
+      const weekday = new Date(2026, 11, 2 + offset).getDay();
+      if (weekday !== 0 && weekday !== 6) {
+        sessions.push({ startedAt: at(9, 0), endedAt: at(12, 30) });
+        sessions.push({ startedAt: at(13, 15), endedAt: at(17, 0) });
+        ratedAt.push(at(17, 0));
+      }
+    }
+    expect(workSessions.map(({ startedAt, endedAt }) => ({ startedAt, endedAt }))).toEqual(
+      sessions,
+    );
+    expect(stressRatings.map((rating) => rating.ratedAt)).toEqual(ratedAt);
+    expect(new Set(stressRatings.map(({ level }) => level))).toEqual(new Set([1, 2, 3, 4, 5]));
+    expect(stressRatings.some(({ note }) => note !== null)).toBe(true);
+    expect(stressRatings.some(({ note }) => note === null)).toBe(true);
+    expect(
+      hoursTargets.map(({ hoursPerWeek, appliesFrom }) => ({ hoursPerWeek, appliesFrom })),
+    ).toEqual([
+      { hoursPerWeek: 40, appliesFrom: "2026-12-02" },
+      { hoursPerWeek: 36, appliesFrom: "2027-03-01" },
+    ]);
   });
 
   it("replaces what is there, so that a second run leaves the same rows and ids as one", () => {

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runMigrations } from "../db/migrate.ts";
 import { type Db, openDatabase } from "../db/open.ts";
-import { buildTestApp, TEST_NOW } from "../testApp.ts";
+import { buildTestApp, listTables, TEST_NOW } from "../testApp.ts";
 
 const MOMENT = "2027-03-10T09:00:00.123Z";
 
@@ -72,13 +72,7 @@ function camelCase(name: string): string {
  * the database itself. A new table needs a row in `addRowsToEveryTable`.
  */
 function missingFromExport(db: Db, body: Record<string, Record<string, unknown>[]>): string[] {
-  const tables = db.$client
-    .prepare("select name from sqlite_master where type = 'table'")
-    .pluck()
-    .all() as string[];
-
-  return tables
-    .filter((table) => !table.startsWith("sqlite_") && table !== "__drizzle_migrations")
+  return listTables(db)
     .flatMap((table) => {
       const list = camelCase(table);
       const rows = body[list];

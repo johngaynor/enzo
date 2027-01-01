@@ -13,6 +13,7 @@ export {
   ChevronRight,
   Download,
   ListChecks,
+  MessageSquare,
   Pencil,
   Plus,
   Settings2,

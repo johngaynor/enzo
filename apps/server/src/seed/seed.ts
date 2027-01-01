@@ -1,4 +1,13 @@
-import { type Day, dayOf, type Task } from "@enzo/shared";
+import {
+  type Day,
+  dayOf,
+  type NewStressRating,
+  periodOf,
+  type SavedMessage,
+  type Task,
+  type TokenUse,
+} from "@enzo/shared";
+import { addAnswer, addConversation, addQuestion } from "../db/conversations.ts";
 import {
   addDeliverable,
   addDeliverableDateChange,
@@ -16,12 +25,17 @@ import {
   saveGoalDroppedAt,
   updateGoal,
 } from "../db/goals.ts";
+import { addHoursTarget } from "../db/hoursTargets.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import { setSetting } from "../db/settings.ts";
+import { addStressRating } from "../db/stressRatings.ts";
 import { addTask, addTaskMove, nextPosition, saveTaskDoneOn, updateTask } from "../db/tasks.ts";
+import { addTokenUse } from "../db/tokenUses.ts";
+import { addWorkSession, saveWorkSessionEndedAt } from "../db/workSessions.ts";
 import { dayFinished, deliverableState, dueDateChange } from "../domain/deliverables.ts";
 import { dayAchieved, momentDropped, targetDateChange } from "../domain/goals.ts";
 import { dayCompleted, moveByHand } from "../domain/tasks.ts";
+import { momentEnded } from "../domain/workSessions.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 
 /** How many rows the database holds after a seed. */
@@ -219,13 +233,75 @@ const TASKS: SeedTask[] = [
   { title: "Plan a 16 km route", day: null, deliverable: "Run 16 km" },
 ];
 
+/** When work starts and ends on each past weekday, as an hour and a minute. */
+const WORK_HOURS: { from: [hour: number, minute: number]; to: [hour: number, minute: number] }[] = [
+  { from: [9, 0], to: [12, 30] },
+  { from: [13, 15], to: [17, 0] },
+];
+
+/**
+ * How stressful work felt at the end of each past weekday, over and over from
+ * the first one on. There are seven, so that a level isn't always on the same
+ * day of the week.
+ */
+const STRESS: NewStressRating[] = [
+  { level: 2, note: null },
+  { level: 3, note: null },
+  { level: 4, note: "Three calls in a row" },
+  { level: 1, note: "A quiet day" },
+  { level: 5, note: "Two deadlines on one day" },
+  { level: 3, note: null },
+  { level: 2, note: null },
+];
+
+/** A question, how its answer ended, and what its call to the model used. */
+type SeedTurn = {
+  question: string;
+  answer: Pick<SavedMessage, "text" | "source"> & { state: NonNullable<SavedMessage["state"]> };
+  used: Pick<TokenUse, "tokensIn" | "tokensOut">;
+};
+
+/** The saved conversations, each of one evening, with an answer in every state. */
+const CONVERSATIONS: { on: number; turns: SeedTurn[] }[] = [
+  {
+    on: -2,
+    turns: [
+      {
+        question: "What are my active goals?",
+        answer: {
+          text: "Run a half marathon and Cook ten new dinners are among them.",
+          source: "From: your goals",
+          state: "finished",
+        },
+        used: { tokensIn: 1850, tokensOut: 64 },
+      },
+      {
+        question: "How close am I to the half marathon?",
+        answer: { text: "One of its three deliverables", source: null, state: "stopped" },
+        used: { tokensIn: null, tokensOut: null },
+      },
+    ],
+  },
+  {
+    on: -1,
+    turns: [
+      {
+        question: "What is on the list for today?",
+        answer: { text: "", source: null, state: "failed" },
+        used: { tokensIn: null, tokensOut: null },
+      },
+    ],
+  },
+];
+
 /** The ids of the goals and the deliverables made so far, by title. */
 type SeedIds = { goals: Map<string, number>; deliverables: Map<string, number> };
 
 /**
- * Replaces everything in the database with made-up goals, deliverables and
- * tasks, and says how many rows it then holds. It lives through the days before
- * `now`, morning and evening, and writes as the routes do, with the same
+ * Replaces everything in the database with made-up goals, deliverables, tasks,
+ * work sessions, hours targets, stress ratings and conversations, and says how
+ * many rows of the main tables it then holds. It lives through the days before `now`, morning
+ * and evening, and writes as the routes do, with the same
  * functions in the same order, so that the carry-overs and the snapshots are
  * those that the server saves by itself.
  *
@@ -240,6 +316,12 @@ export function seed(db: Db, now: Date): SeedCounts {
     const ids: SeedIds = { goals: new Map(), deliverables: new Map() };
     /** The ids of the tasks to check off on each day. Those for today or later stay open. */
     const toCheckOff = new Map<number, number[]>();
+    /** The second one starts on a Monday, since a target is for a whole week. */
+    const hoursTargets = [
+      { hoursPerWeek: 40, appliesFrom: dayAt(now, FIRST_DAY) },
+      { hoursPerWeek: 36, appliesFrom: periodOf("weekly", dayAt(now, -30)).firstDay },
+    ];
+    let daysWorked = 0;
 
     for (let offset = FIRST_DAY; offset < 0; offset += 1) {
       const morning = momentAt(now, offset, 8);
@@ -260,6 +342,15 @@ export function seed(db: Db, now: Date): SeedCounts {
         toCheckOff.set(doneOn, [...(toCheckOff.get(doneOn) ?? []), task.id]);
       }
 
+      const today = dayOf(morning);
+      for (const target of hoursTargets.filter(({ appliesFrom }) => appliesFrom === today)) {
+        addHoursTarget(tx, target);
+      }
+      if (isWeekday(morning)) {
+        workOneDay(tx, now, offset, STRESS[daysWorked % STRESS.length]);
+        daysWorked += 1;
+      }
+
       const evening = momentAt(now, offset, 21);
       runCatchUp(db, evening);
       for (const id of toCheckOff.get(offset) ?? []) {
@@ -278,6 +369,9 @@ export function seed(db: Db, now: Date): SeedCounts {
       seedTask(tx, task, ids, now);
     }
     setSetting(tx, "show-carry-over-count", "on");
+    for (const conversation of CONVERSATIONS) {
+      seedConversation(tx, conversation, now);
+    }
 
     const { goals, deliverables, tasks, snapshots } = readEveryTable(tx);
     return {
@@ -289,9 +383,33 @@ export function seed(db: Db, now: Date): SeedCounts {
   });
 }
 
-/** An hour, in local time, of the day that is a number of days after the day of `now`. */
-function momentAt(now: Date, offset: number, hour: number): Date {
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, hour);
+/** A time, in local time, of the day that is a number of days after the day of `now`. */
+function momentAt(now: Date, offset: number, hour: number, minute = 0): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, hour, minute);
+}
+
+/** Whether a moment is on a Monday to Friday, local time. */
+function isWeekday(moment: Date): boolean {
+  return moment.getDay() !== 0 && moment.getDay() !== 6;
+}
+
+/** Clocks in and out through one day, and rates its stress as the last session ends. */
+function workOneDay(
+  tx: Queryable,
+  now: Date,
+  offset: number,
+  stress: NewStressRating | undefined,
+): void {
+  let end: string | undefined;
+  for (const { from, to } of WORK_HOURS) {
+    const startedAt = momentAt(now, offset, ...from).toISOString();
+    const session = addWorkSession(tx, { startedAt, endedAt: null });
+    end = momentEnded(session, momentAt(now, offset, ...to));
+    saveWorkSessionEndedAt(tx, session.id, end);
+  }
+  if (stress && end !== undefined) {
+    addStressRating(tx, stress, end);
+  }
 }
 
 /** The local day that is a number of days after the day of `now`, or before it when negative. */
@@ -416,6 +534,21 @@ function moveTask(tx: Queryable, task: Task, day: Day, moment: Date): void {
   updateTask(tx, task.id, edit, position);
   if (move) {
     addTaskMove(tx, task.id, move);
+  }
+}
+
+/** Saves a conversation and what its calls used, as the chat's route does. */
+function seedConversation(
+  tx: Queryable,
+  { on, turns }: { on: number; turns: SeedTurn[] },
+  now: Date,
+): void {
+  const moment = momentAt(now, on, 20).toISOString();
+  const { id } = addConversation(tx, moment);
+  for (const [index, { question, answer, used }] of turns.entries()) {
+    addQuestion(tx, id, index + 1, question);
+    addTokenUse(tx, { calledAt: moment, model: "Made-up model", ...used });
+    addAnswer(tx, id, index + 1, answer);
   }
 }
 

@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import {
   type ChatModel,
   ModelError,
@@ -12,6 +13,8 @@ import {
 export type ScriptedStep = {
   /** The pieces of text it streams first. */
   text?: readonly string[];
+  /** How long it waits before each piece, unless the caller leaves. No time when left out. */
+  pauseMs?: number;
   toolRequests?: readonly ToolRequest[];
   /** `wants_tool` when there are tool requests and `finished` otherwise, when left out. */
   stop?: StopReason;
@@ -67,6 +70,9 @@ export function createScriptedModel(
 
 async function* play(step: ScriptedStep, signal: AbortSignal): AsyncGenerator<ModelPart> {
   for (const text of step.text ?? []) {
+    if (step.pauseMs) {
+      await pause(step.pauseMs, signal);
+    }
     yield { type: "text", text };
   }
   if (step.waits) {
@@ -86,6 +92,15 @@ async function* play(step: ScriptedStep, signal: AbortSignal): AsyncGenerator<Mo
     tokensIn: step.tokensIn ?? 0,
     tokensOut: step.tokensOut ?? 0,
   };
+}
+
+/** Waits this long, or throws the signal's reason as soon as it is aborted. */
+async function pause(ms: number, signal: AbortSignal): Promise<void> {
+  try {
+    await setTimeout(ms, undefined, { signal });
+  } catch {
+    throw signal.reason;
+  }
 }
 
 /** Waits until the signal is aborted, then throws its reason. */

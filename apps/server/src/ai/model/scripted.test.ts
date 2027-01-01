@@ -80,4 +80,15 @@ describe("createScriptedModel", () => {
 
     expect(await played).toEqual({ parts: [{ type: "text", text: "So" }], error: reason });
   });
+
+  it("can pause before each piece, until the caller leaves", async () => {
+    const caller = new AbortController();
+    // Longer than the test may take, so that only leaving ends it.
+    const step = { text: ["So", " far"], pauseMs: 60_000 };
+    const played = play(createScriptedModel([step]), caller.signal);
+    const reason = new Error("The caller left");
+    caller.abort(reason);
+
+    expect(await played).toEqual({ parts: [], error: reason });
+  });
 });

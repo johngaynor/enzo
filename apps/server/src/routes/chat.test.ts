@@ -52,13 +52,14 @@ describe("POST /api/chat", () => {
     expect(response.headers["content-type"]).toMatch(/^text\/event-stream/);
     expect(response.headers["cache-control"]).toBe("no-cache");
     const events = eventsIn(response.body);
-    const text =
-      "This is a scripted answer. No model is set up yet, so Enzo can't answer questions.";
     expect(events[0]).toEqual({ type: "conversation", id: 1 });
-    expect(events.at(-1)).toEqual({ type: "done", message: { from: "enzo", text } });
     const pieces = events.slice(1, -1);
     expect(pieces.length).toBeGreaterThan(1);
-    expect(pieces.map((event) => (event.type === "text" ? event.text : "")).join("")).toBe(text);
+    const text = pieces.map((event) => (event.type === "text" ? event.text : "")).join("");
+    expect(text).toMatch(
+      /^This is a scripted answer\. No model is set up yet, so Enzo can't answer questions\.\n\n/,
+    );
+    expect(events.at(-1)).toEqual({ type: "done", message: { from: "enzo", text } });
     await app.close();
   });
 
@@ -306,15 +307,15 @@ describe("POST /api/chat", () => {
   });
 
   it.each([
-    ["unreachable", { error: "unreachable" }, "Enzo can't reach the model."],
+    [
+      "unreachable",
+      { error: "unreachable" },
+      "Can't reach the model. The rest of Enzo works as before.",
+    ],
     ["bad_key", { error: "bad_key" }, "The model didn't accept Enzo's key."],
     ["over_limit", { error: "over_limit" }, "The model's usage limit has been reached."],
-    ["refused", { stop: "refused" }, "The model declined to answer this question."],
-    [
-      "cut_off",
-      { text: ["3 of"], stop: "cut_off" },
-      "The answer was cut off because it got too long.",
-    ],
+    ["refused", { stop: "refused" }, "The model declined to answer that."],
+    ["cut_off", { text: ["3 of"], stop: "cut_off" }, "The answer was cut off."],
     [
       "too_many_rounds",
       { toolRequests: [{ id: "a", tool: "read_goals", input: {} }] },
