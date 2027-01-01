@@ -62,6 +62,10 @@ const daysAfterMonday = (date: Date) => (date.getUTCDay() + 6) % 7;
 /** How many days a month has, by its year and month from 0. */
 const lengthOf = (year: number, month: number) => dateAt(year, month + 1, 0).getUTCDate();
 
+/** A date without its weekday and year, such as "14 Jan". */
+const dayAndMonth = (date: Date) =>
+  `${date.getUTCDate()} ${months[date.getUTCMonth()]?.slice(0, 3)}`;
+
 /** Whether some text is a real day written as YYYY-MM-DD. */
 export function isDay(text: string): boolean {
   return read(text) !== undefined;
@@ -71,11 +75,7 @@ export function isDay(text: string): boolean {
 export function showDay(day: string, today: string): string {
   const date = parse(day);
   const year = date.getUTCFullYear();
-  const shown = [
-    weekdays[daysAfterMonday(date)],
-    date.getUTCDate(),
-    months[date.getUTCMonth()]?.slice(0, 3),
-  ];
+  const shown = [weekdays[daysAfterMonday(date)], dayAndMonth(date)];
   return [...shown, ...(year === parse(today).getUTCFullYear() ? [] : [year])].join(" ");
 }
 
@@ -113,6 +113,27 @@ export function monthsIn(
       name: months[date.getUTCMonth()] ?? "",
       days: lastDay - firstDay + 1,
     };
+  });
+}
+
+/**
+ * Each week, from Monday to Sunday, from one day to another, both included: the
+ * first of its days among them, that day without the year, such as "4 Jan", and
+ * how many of its days are among them.
+ */
+export function weeksIn(from: string, to: string): { start: string; name: string; days: number }[] {
+  const first = parse(from);
+  const [year, month, date] = [first.getUTCFullYear(), first.getUTCMonth(), first.getUTCDate()];
+  const length = daysBetween(from, to) + 1;
+  // The days of the first week that come before `from`.
+  const before = daysAfterMonday(first);
+
+  return Array.from({ length: Math.ceil((before + length) / 7) }, (_, week) => {
+    // Both count days from `from`, and `end` is the day after the week's last.
+    const begin = Math.max(week * 7 - before, 0);
+    const end = Math.min((week + 1) * 7 - before, length);
+    const start = dateAt(year, month, date + begin);
+    return { start: dayOf(start), name: dayAndMonth(start), days: end - begin };
   });
 }
 

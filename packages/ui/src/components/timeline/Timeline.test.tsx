@@ -104,6 +104,69 @@ describe("Timeline", () => {
   });
 
   it.each([
+    {
+      // It starts on a Friday, and three days are enough for a heading.
+      from: "2027-01-01",
+      to: "2027-01-31",
+      columns: [
+        [9.68, "1 Jan"],
+        [22.58, "4 Jan"],
+        [22.58, "11 Jan"],
+        [22.58, "18 Jan"],
+        [22.58, "25 Jan"],
+      ],
+    },
+    {
+      // Two days and one day are too few.
+      from: "2027-05-01",
+      to: "2027-05-31",
+      columns: [
+        [6.45, ""],
+        [22.58, "3 May"],
+        [22.58, "10 May"],
+        [22.58, "17 May"],
+        [22.58, "24 May"],
+        [3.23, ""],
+      ],
+    },
+    {
+      from: "2026-12-30",
+      to: "2027-01-10",
+      columns: [
+        [41.67, "30 Dec"],
+        [58.33, "4 Jan"],
+      ],
+    },
+    {
+      // Inside one week.
+      from: "2027-01-12",
+      to: "2027-01-14",
+      columns: [[100, "12 Jan"]],
+    },
+  ])("draws a column per week from $from to $to, as wide as its days", ({ from, to, columns }) => {
+    const html = render({ from, to, scale: "weeks" });
+    const drawn = partsOf(html, "timeline-week");
+    expect(drawn.map(({ tag, text }) => [percent(tag, "width"), text])).toEqual(columns);
+    const lines = partsOf(html, "timeline-week-line");
+    expect(lines.map(({ tag }) => percent(tag, "width"))).toEqual(columns.map(([width]) => width));
+  });
+
+  it.each(["months", "weeks"] as const)("places a bar and today by their days in %s", (scale) => {
+    const html = render({
+      from: "2027-01-01",
+      to: "2027-01-31",
+      scale,
+      rows: [rowOf(bar({ start: "2027-01-04", end: "2027-01-10" }))],
+    });
+    const [drawn] = partsOf(html, "timeline-bar");
+    expect(percent(drawn?.tag ?? "", "left")).toBe(9.68);
+    expect(percent(drawn?.tag ?? "", "width")).toBe(22.58);
+    for (const slot of ["timeline-today", "timeline-today-day"]) {
+      expect(percent(partsOf(html, slot)[0]?.tag ?? "", "left")).toBe(43.55);
+    }
+  });
+
+  it.each([
     { where: "inside", start: "2027-01-04", end: "2027-02-14", left: 3.33, width: 46.67, cut: [] },
     {
       where: "on one day",
