@@ -4,6 +4,7 @@ import { checkboxGallery } from "../components/checkbox/Checkbox.gallery.tsx";
 import { columnsGallery } from "../components/columns/Columns.gallery.tsx";
 import { datePickerGallery } from "../components/date-picker/DatePicker.gallery.tsx";
 import { emptyStateGallery } from "../components/empty-state/EmptyState.gallery.tsx";
+import { fullPageMessageGallery } from "../components/full-page-message/FullPageMessage.gallery.tsx";
 import { listRowGallery } from "../components/list-row/ListRow.gallery.tsx";
 import { menuGallery } from "../components/menu/Menu.gallery.tsx";
 import { pageHeaderGallery } from "../components/page-header/PageHeader.gallery.tsx";
@@ -24,6 +25,7 @@ export const entries: GalleryEntry[] = [
   pageLayoutGallery,
   cardGallery,
   emptyStateGallery,
+  fullPageMessageGallery,
   pageHeaderGallery,
   columnsGallery,
   statusLabelGallery,

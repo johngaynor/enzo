@@ -2,7 +2,7 @@
 
 Rules for building `apps/web`. They add to the root `CLAUDE.md` and to `packages/ui/RULES.md`. The research behind them, with sources, is in [`docs/tanstack-research.md`](docs/tanstack-research.md).
 
-The web app uses TanStack Router and TanStack Query in the existing Vite app, without TanStack Start. John chose this on January 1, 2027. The foundation is in place: the router, the query cache, the fetch helper and the test helper. `routes/index.tsx`, `api/health.ts` and `screens/TodayScreen.test.tsx` show the pattern to copy. Every address has its route and its screen already. Each screen is a placeholder, built from `@enzo/ui`, until its own card fills it. The unreachable, loading, error and not found screens are still plain HTML. Don't copy those.
+The web app uses TanStack Router and TanStack Query in the existing Vite app, without TanStack Start. John chose this on January 1, 2027. The foundation is in place: the router, the query cache, the fetch helper and the test helper. `routes/index.tsx`, `api/health.ts` and `screens/TodayScreen.test.tsx` show the pattern to copy. Every address has its route and its screen already. Each screen is a placeholder, built from `@enzo/ui`, until its own card fills it.
 
 ## The shape of the app
 
@@ -162,7 +162,7 @@ export function useCreateGoal() {
 
 ## Tests
 
-- **Test a screen with `renderApp({ path, answers, now })` from `src/test/renderApp.tsx`.** It renders the real router at an address, with its own cache, a fixed clock and a stubbed server.
+- **Test a screen with `renderApp({ path, answers, now })` from `src/test/renderApp.tsx`.** It renders the real router at an address, with its own cache, a fixed clock and a stubbed server. To move the clock partway through a test, pass `now` as a function that returns a `Date`.
 - **`answers` maps a request to made-up data** that matches the shared schemas. A key is a path, which answers a GET, or a method and a path such as `"POST /api/goals"`. Anything that isn't listed answers 404. Don't mock route files or Query.
 - **An answer can also be** a number for a status with no body (`204`), a `Response` for an error with a body, an `Error` for no answer at all, or a function of the request.
 - **`renderApp` returns `server`.** Change `server.answers` partway through a test, such as after a POST, and assert on what was sent with `server.requests`.

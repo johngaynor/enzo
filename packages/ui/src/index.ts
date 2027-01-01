@@ -5,6 +5,10 @@ export { Columns, type ColumnsProps } from "./components/columns/Columns.tsx";
 export { DatePicker, type DatePickerProps } from "./components/date-picker/DatePicker.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state/EmptyState.tsx";
 export {
+  FullPageMessage,
+  type FullPageMessageProps,
+} from "./components/full-page-message/FullPageMessage.tsx";
+export {
   List,
   type ListProps,
   ListRow,
@@ -24,5 +28,5 @@ export { StatusLabel, type StatusLabelProps } from "./components/status-label/St
 export { Tabs, type TabsOption, type TabsProps } from "./components/tabs/Tabs.tsx";
 export { TextArea, type TextAreaProps } from "./components/text-area/TextArea.tsx";
 export { TextField, type TextFieldProps } from "./components/text-field/TextField.tsx";
-export { Camera, ChartNoAxesGantt, ListChecks, Settings2, Target } from "./icons.ts";
+export { Camera, ChartNoAxesGantt, ListChecks, Settings2, Target, WifiOff } from "./icons.ts";
 export { cn } from "./lib/cn.ts";
