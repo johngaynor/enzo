@@ -68,7 +68,7 @@ export function QuickAdd({
       />
       {controls ? (
         // Its children are items of the form's own row, sized here whatever width they take elsewhere.
-        <div data-slot="quick-add-controls" className="contents *:w-auto *:flex-1 md:*:flex-none">
+        <div data-slot="quick-add-controls" className="contents *:w-auto *:grow md:*:grow-0">
           {controls}
         </div>
       ) : null}

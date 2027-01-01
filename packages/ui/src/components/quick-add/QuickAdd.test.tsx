@@ -67,12 +67,13 @@ describe("QuickAdd", () => {
       expect.arrayContaining(["grow", "basis-full", "md:basis-60"]),
     );
     expect(classesOf(html, "field")).not.toContain("flex-1");
-    // Each control is an item of the form's own row, whatever width it would take by itself.
+    // Each control is an item of the form's own row. It starts from the width of its content,
+    // so that one that doesn't fit wraps, where a basis of 0 would cut its text off.
     expect(classesOf(html, "quick-add-controls")).toEqual([
       "contents",
       "*:w-auto",
-      "*:flex-1",
-      "md:*:flex-none",
+      "*:grow",
+      "md:*:grow-0",
     ]);
     expect(tagOf(show(), "quick-add-controls")).toBeUndefined();
   });
