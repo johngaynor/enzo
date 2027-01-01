@@ -1,0 +1,60 @@
+import type { GalleryEntry } from "../../gallery/entry.ts";
+import { Card, CardBody } from "./Card.tsx";
+
+export const cardGallery: GalleryEntry = {
+  name: "Card",
+  summary: "The box a screen's content sits in, with an optional title and caption.",
+  examples: [
+    {
+      label: "Title and caption, with lines that reach the edges",
+      render: () => (
+        <div className="w-full">
+          <Card title="Tasks" caption="2 of 6 done">
+            <ul className="divide-y border-t">
+              <li className="px-3 py-2 text-ui md:px-4">Write 800 words of chapter 3</li>
+              <li className="px-3 py-2 text-ui md:px-4">Run 8 km at an easy pace</li>
+              <li className="px-3 py-2 text-ui md:px-4">Book the Spanish exam</li>
+            </ul>
+          </Card>
+        </div>
+      ),
+    },
+    {
+      label: "Title only, with a body",
+      render: () => (
+        <div className="w-full">
+          <Card title="This week">
+            <CardBody>
+              <p>14 of 24 tasks done so far.</p>
+              <p>Not yet frozen.</p>
+            </CardBody>
+          </Card>
+        </div>
+      ),
+    },
+    {
+      label: "No heading row",
+      render: () => (
+        <div className="w-full">
+          <Card>
+            <CardBody>
+              <p>Chapter 3 draft moved from 12 Jan to 19 Jan.</p>
+            </CardBody>
+          </Card>
+        </div>
+      ),
+    },
+    {
+      label: "Caption wrapped below the title",
+      render: () => (
+        <div className="w-full max-w-64">
+          <Card title="Finish the first draft of the book" caption="by 30 Apr">
+            <CardBody>
+              <p>3 of 7 deliverables finished.</p>
+            </CardBody>
+          </Card>
+        </div>
+      ),
+    },
+  ],
+};
