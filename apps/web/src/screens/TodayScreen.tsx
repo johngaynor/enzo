@@ -4,15 +4,20 @@ import {
   dayOf,
   type GoalWithStatus,
   isDayOpen,
+  periodOf,
   type TaskWithHistory,
+  type WeeklySnapshot,
 } from "@enzo/shared";
 import {
   Button,
   buttonVariants,
   Card,
+  CardBody,
+  CardNote,
   Checkbox,
   ChevronLeft,
   Columns,
+  DayBars,
   EmptyState,
   ErrorMessage,
   List,
@@ -28,8 +33,9 @@ import { Link } from "@tanstack/react-router";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { goalQueries } from "../api/goals.ts";
 import { isSettingOn, settingQueries } from "../api/settings.ts";
+import { snapshotQueries } from "../api/snapshots.ts";
 import { taskQueries, useCompleteTask, useReopenTask, useReorderTasks } from "../api/tasks.ts";
-import { weekdayDay } from "../days.ts";
+import { dayRange, weekdayDay } from "../days.ts";
 import { useNewDay } from "../useNewDay.ts";
 import { useNow } from "../useNow.ts";
 import { CardFailures, useCardFailures } from "./cardFailures.tsx";
@@ -61,6 +67,35 @@ type CardName = "tasks" | "unplanned";
 
 /** The card of a day's list, or of the unplanned tasks for `null`. */
 const cardOf = (day: Day | null): CardName => (day === null ? "unplanned" : "tasks");
+
+/**
+ * How the week that holds today stands so far, with the way to it. That week
+ * freezes only at noon on the next Monday, so it is never frozen here.
+ */
+function WeekCard({ snapshot, today }: { snapshot: WeeklySnapshot; today: Day }) {
+  const { counts, days } = snapshot.content;
+  const { firstDay, lastDay } = periodOf("weekly", today);
+  const soFar =
+    counts.planned === 0
+      ? "No tasks planned this week."
+      : `${counts.done} of ${counts.planned} tasks done so far.`;
+
+  return (
+    <Card
+      title="This week"
+      caption={
+        <Link to="/snapshots" search={{ kind: "weekly" }}>
+          {dayRange(firstDay, lastDay, today)}
+        </Link>
+      }
+    >
+      <CardBody>
+        <DayBars size="small" label="Tasks done out of tasks planned" days={days} today={today} />
+        <CardNote>{`${soFar} Not yet frozen.`}</CardNote>
+      </CardBody>
+    </Card>
+  );
+}
 
 /** How each active goal stands, of all the goals, with the way to it and to the Goals screen. */
 function GoalsCard({ goals }: { goals: GoalWithStatus[] }) {
@@ -98,8 +133,8 @@ function GoalsCard({ goals }: { goals: GoalWithStatus[] }) {
 
 /**
  * Today's tasks in John's order, to add to, check off, reorder, edit or move, then
- * the ones with no day, to plan, and until noon the way to yesterday's. The active
- * goals stand at the side.
+ * the ones with no day, to plan, and until noon the way to yesterday's. This week
+ * so far and the active goals stand at the side.
  */
 export function TodayScreen() {
   const { now, look } = useNow();
@@ -110,8 +145,17 @@ export function TodayScreen() {
   const { data: deliverables } = useSuspenseQuery(deliverableQueries.list());
   const { data: settings } = useSuspenseQuery(settingQueries.list());
   const goals = useQuery(goalQueries.list());
-  // The server works out each pace for the day it is asked on.
-  useNewDay(now, () => void goals.refetch());
+  const week = useQuery(snapshotQueries.period(periodOf("weekly", today)));
+  // The server works out each pace for the day it is asked on, and carries tasks over at midnight.
+  useNewDay(now, () => {
+    void goals.refetch();
+    void week.refetch();
+  });
+  // After a failed read a query still holds its old answer, so go by its status.
+  const weekCard = week.isSuccess && week.data?.kind === "weekly" && (
+    <WeekCard snapshot={week.data} today={today} />
+  );
+  const goalsCard = goals.isSuccess && <GoalsCard goals={goals.data} />;
   const deliverableTitles = new Map(deliverables.map(({ id, title }) => [id, title]));
   const done = tasks.filter((task) => task.doneOn !== null).length;
   const unplanned = everUnplanned.filter(({ doneOn }) => doneOn === null || doneOn === today);
@@ -199,8 +243,16 @@ export function TodayScreen() {
         <ErrorMessage key={`${card} ${line}`}>{line}</ErrorMessage>
       ))}
       {dialogs}
-      {/* After a failed read the query still holds the old goals, so go by its status. */}
-      <Columns side={goals.isSuccess && <GoalsCard goals={goals.data} />}>
+      <Columns
+        side={
+          (weekCard || goalsCard) && (
+            <>
+              {weekCard}
+              {goalsCard}
+            </>
+          )
+        }
+      >
         <QuickAdd
           label="New task for today"
           placeholder="Add a task for today"
