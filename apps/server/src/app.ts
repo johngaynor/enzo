@@ -10,6 +10,7 @@ import Fastify, {
 import { closeDatabase, type Db } from "./db/open.ts";
 import { badUrlError, notFoundError, setErrorHandling } from "./errorHandler.ts";
 import { addHostCheck, LOCAL_HOSTS } from "./hostCheck.ts";
+import { backupRoutes } from "./routes/backups.ts";
 import { healthRoutes } from "./routes/health.ts";
 import { settingRoutes } from "./routes/settings.ts";
 
@@ -18,6 +19,8 @@ export type AppOptions = {
   db: Db;
   /** The clock. Tests pass their own, so they never depend on the real time. */
   now: () => Date;
+  /** The folder that holds the nightly copies of the database. It need not exist yet. */
+  backupDir: string;
   /** The host names a request may be addressed to. This computer's names when left out. */
   allowedHosts?: readonly string[];
   /** The folder of the built web app. Left out in tests, and ignored if it has no index.html. */
@@ -31,7 +34,7 @@ const A_YEAR = "public, max-age=31536000, immutable";
 
 /** Builds the whole server and returns it without listening. */
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
-  const { db, now } = options;
+  const { db, now, backupDir } = options;
   const app = Fastify({
     logger: options.logger ?? false,
     // A connection left idle closes soon, so that stopping never waits long for one.
@@ -60,6 +63,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   // The API. Add each new route file to this list.
   await app.register(healthRoutes, { prefix: "/api/health", db, now });
   await app.register(settingRoutes, { prefix: "/api/settings", db });
+  await app.register(backupRoutes, { prefix: "/api/backups", backupDir });
 
   // The built web app, when there is one.
   const webRoot =
