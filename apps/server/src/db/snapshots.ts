@@ -1,5 +1,5 @@
 import { type DailySnapshotContent, DailySnapshotContentSchema, type Day } from "@enzo/shared";
-import { and, eq, max, min } from "drizzle-orm";
+import { and, desc, eq, max, min } from "drizzle-orm";
 import { dailyContent } from "../domain/snapshots.ts";
 import { listDeliverablesFinishedOn, listDeliverableTitles } from "./deliverables.ts";
 import type { Queryable } from "./open.ts";
@@ -14,6 +14,20 @@ export function newestDailySnapshotDay(db: Queryable): Day | undefined {
     .where(eq(snapshots.kind, "daily"))
     .get();
   return newest?.day ?? undefined;
+}
+
+/** Every day that has a saved snapshot, newest first. */
+export function listDailySnapshotDays(db: Queryable): Day[] {
+  return (
+    db
+      .select({ day: snapshots.periodStart })
+      .from(snapshots)
+      .where(eq(snapshots.kind, "daily"))
+      // Days written as YYYY-MM-DD sort as text.
+      .orderBy(desc(snapshots.periodStart))
+      .all()
+      .map(({ day }) => day)
+  );
 }
 
 /**
