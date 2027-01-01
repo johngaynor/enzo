@@ -16,4 +16,5 @@ export {
 } from "./components/page-layout/PageLayout.tsx";
 export { ProgressBar, type ProgressBarProps } from "./components/progress-bar/ProgressBar.tsx";
 export { StatusLabel, type StatusLabelProps } from "./components/status-label/StatusLabel.tsx";
+export { TextField, type TextFieldProps } from "./components/text-field/TextField.tsx";
 export { cn } from "./lib/cn.ts";
