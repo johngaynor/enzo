@@ -11,6 +11,7 @@ import { z } from "zod";
 import { deliverableQueries } from "./deliverables.ts";
 import { goalQueries } from "./goals.ts";
 import { getJson, sendJson } from "./http.ts";
+import { refreshSnapshots } from "./snapshots.ts";
 
 export const taskQueries = {
   all: () => ["tasks"] as const,
@@ -42,7 +43,7 @@ function readAfterLastWrite(queryClient: QueryClient) {
   const [tasks, ...others] = [taskQueries, deliverableQueries, goalQueries].map((queries) =>
     queryClient.invalidateQueries({ queryKey: queries.all() }),
   );
-  return { tasks, everything: Promise.all([tasks, ...others]) };
+  return { tasks, everything: Promise.all([tasks, ...others, refreshSnapshots(queryClient)]) };
 }
 
 /**

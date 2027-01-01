@@ -1,8 +1,16 @@
-import type { ApiError, DeliverableWithState, TaskWithHistory } from "@enzo/shared";
+import {
+  type ApiError,
+  type DailySnapshot,
+  type Day,
+  type DeliverableWithState,
+  freezesAt,
+  type TaskWithHistory,
+} from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { goalQueries } from "../api/goals.ts";
+import { snapshotQueries } from "../api/snapshots.ts";
 import { type RenderAppOptions, renderApp, type StubRequest } from "../test/renderApp.tsx";
 
 type Own = Partial<TaskWithHistory> & Pick<TaskWithHistory, "id" | "title">;
@@ -452,7 +460,52 @@ describe("adding a task for today", () => {
     expect(addButton().disabled).toBe(false);
     expect(posts()).toHaveLength(2);
   });
+
+  it("counts in the day's snapshot that was open just before, and leaves a frozen one", async () => {
+    const path = "/api/snapshots/daily/2027-03-10";
+    const { server, router, queryClient } = renderApp({
+      path: "/snapshots",
+      answers: {
+        "/api/tasks": taskLists([lesson], []),
+        "/api/deliverables": [],
+        "POST /api/tasks": Response.json(added, { status: 201 }),
+        [path]: dailySnapshot("2027-03-10", 1),
+      },
+    });
+    await screen.findByText("0 of 1");
+    const frozenDay = snapshotQueries.daily("2027-01-12").queryKey;
+    queryClient.setQueryData(frozenDay, { ...dailySnapshot("2027-01-12", 1), isFrozen: true });
+
+    await act(() => router.navigate({ to: "/" }));
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    server.answers["/api/tasks"] = taskLists([lesson, added], []);
+    server.answers[path] = dailySnapshot("2027-03-10", 2);
+    await userEvent.setup().type(field(), "Call the dentist{Enter}");
+    await waitFor(() => {
+      const box = screen.getByRole("checkbox", { name: "Call the dentist" });
+      expect(box.hasAttribute("data-disabled")).toBe(false);
+    });
+
+    await act(() => router.navigate({ to: "/snapshots" }));
+    await screen.findByText("0 of 2");
+    expect(queryClient.getQueryState(frozenDay)?.isInvalidated).toBe(false);
+  });
 });
+
+/** A made-up snapshot of a day so far, with this many tasks planned and none done. */
+function dailySnapshot(day: Day, planned: number): DailySnapshot {
+  return {
+    kind: "daily",
+    periodStart: day,
+    isFrozen: false,
+    freezesAt: freezesAt(day).toISOString(),
+    content: {
+      counts: { planned, done: 0, carriedOver: 0, movedByHand: 0, deliverablesFinished: 0 },
+      tasks: [],
+      deliverablesFinished: [],
+    },
+  };
+}
 
 const never = () => new Promise<never>(() => {});
 
