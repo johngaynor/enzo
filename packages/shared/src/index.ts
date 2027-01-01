@@ -123,3 +123,13 @@ export {
   type TaskWithHistory,
   TaskWithHistorySchema,
 } from "./tasks.ts";
+export {
+  type HoursTarget,
+  HoursTargetSchema,
+  type SessionPart,
+  type StressRating,
+  StressRatingSchema,
+  splitSession,
+  type WorkSession,
+  WorkSessionSchema,
+} from "./work.ts";

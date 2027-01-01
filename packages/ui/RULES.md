@@ -28,12 +28,12 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 
 - **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot.
 - **Text has two levels:** `foreground` for names, values and headings, and `muted-foreground` for labels, dates, context and finished work. Nothing lighter.
-- **`primary` is ink, not the accent.** It fills the one primary button on a screen, a checked box and the picked day in a date picker.
+- **`primary` is ink, not the accent.** It fills the one primary button on a screen, a checked box, the picked day in a date picker and the pressed rating in a rating row.
 - **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status.
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
 - **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
-- **Data is ink.** One series is `mark` on `mark-muted`. `baseline-band` is your own usual range, `tick` draws scales and the target mark on a progress bar, and `needle` is the one position mark on a chart. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
+- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales and the target mark on a progress bar, and `needle` is the one position mark on a chart. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
 - **`border` is a decorative hairline.** `input` is the edge of a control, and the underline of a link in a detail list or a card's caption.
 
 ## Type
@@ -228,6 +228,16 @@ Shows how many of a set are finished, such as the deliverables of a goal, or an 
 - **With a `target`, `total` is where the bar ends.** It is above 0 and no smaller than the target. Leave room past the mark, such as 50 hours for a target of 40 or 45.
 - **The colours are the same under, at and over the target,** since neither is good or bad.
 
+### Level meter
+
+Shows a rating of 1 to 5 at a glance in a row, as five small marks with the first ones filled. For how many of a set are finished, use a progress bar.
+
+- **The number always shows as text beside it,** which the screen brings, since the marks alone are hard to count.
+- **`label`** says what is rated, such as "Stress". Only a screen reader hears it, followed by "3 of 5".
+- **`level`** is a whole number from 1 to 5. Something that isn't rated has no meter.
+- **It is data, so it is ink,** the same at every level. No level has a good or bad colour.
+- It only shows a rating. It is not a control.
+
 ### Frozen record
 
 Shows a record that freezes, such as a snapshot, and says whether it can still change. Once it is frozen it sits on `surface-frozen`, and until then on `card`.
@@ -265,13 +275,14 @@ Shows what runs when over a month or a few, such as a quarter, and where today f
 
 ### Day bars
 
-Compares the days of a week, each as a bar of what was done out of what was planned. For one set, such as the deliverables of a goal, use a progress bar.
+Compares the days of a week, each as a bar of what was done out of what was planned, or of one amount, such as hours worked. For one set, such as the deliverables of a goal, use a progress bar.
 
-- **`label`** says what is counted, such as "Tasks done out of tasks planned". Only a screen reader hears it, followed by every day's numbers.
+- **Use one amount per day** where nothing was planned to compare it with. Each day then has an `amount`, in any unit, and a `text` from the caller that says how it reads, such as "8h 05". The tallest day fills the height. Never mix the two kinds of day.
+- **`label`** says what is counted, such as "Tasks done out of tasks planned" or "Hours worked". Only a screen reader hears it, followed by every day's numbers.
 - **Days are text** in the form `2027-01-04`, in the order they are shown.
 - **`today`** comes from the screen, and is left out for a week that is over.
-- **`size="small"`** is for a side column, such as "This week" on Today. It shows no counts, so the week's total stands in words beside it.
-- **A day with nothing planned or done has no bar,** and its count is an en dash. When more was done than planned the bar is full, and the count gives the real numbers: "7/5".
+- **`size="small"`** is for a side column, such as "This week" on Today. Done out of planned shows no counts there, so the week's total stands in words beside it. One amount per day does show its text there.
+- **A day with nothing planned or done has no bar,** and its count is an en dash. So is the text of an amount of 0, which a screen reader hears as "none". When more was done than planned the bar is full, and the count gives the real numbers: "7/5".
 - **It is data, so it is ink.** Only today's mark is red, a `needle` line under its bar.
 
 ### Figure
@@ -391,6 +402,17 @@ Asks for one day, such as the target date of a goal. It shows the day, and opens
 - A pick takes effect at once and closes the month.
 - **`error`** works as it does on a text field: "Pick a target date."
 - It fills the width of what it sits in. A `className` goes around the label, field and error together.
+
+### Rating row
+
+Asks for a rating from 1 to 5, such as stress at clock-out. Five buttons, with at most one pressed.
+
+- **`label`** always shows. It says what is rated and which end is which: "Stress right now, from 1 (lowest) to 5 (highest)".
+- **`name`** is what is rated, in a word, such as "Stress". A screen reader hears it in each button: "Stress 4 of 5".
+- **`value`** is `null` until a number is pressed. A rating can be changed, but not cleared.
+- **The pressed button is `primary`,** whichever number it is. No rating is good or bad.
+- **A press saves nothing.** It gives `onValueChange` the number, and the screen saves it with a button of its own.
+- Below 768px the five share the full width.
 
 ### Error message
 
