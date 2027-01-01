@@ -31,7 +31,7 @@ import {
   refuseSessionEdit,
   runningOrRefuse,
   touchesDay,
-  workedInWeek,
+  workedInPeriod,
 } from "../domain/workSessions.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 import { WeekParams } from "./weekParams.ts";
@@ -58,7 +58,7 @@ function sessionOrRefuse(db: Queryable, id: number): WorkSession {
  * delete one, both finished or running. A session can be added, edited or deleted
  * also on a day that is frozen. Every route that changes one first catches up on
  * what is due, outside its own transaction, so that a change can't get into the
- * snapshot of a week that is frozen, which holds the hours.
+ * snapshot of a week or a month that is frozen, which holds the hours.
  *
  * GET /week/:day takes any day of a week, also one to come. It gives the week's
  * Monday and Sunday, the time worked on each of its days, the total, and the
@@ -131,7 +131,7 @@ export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> =
       const moment = now();
       const week = periodOf("weekly", request.params.day);
       const { firstDay, lastDay } = week;
-      const worked = workedInWeek(listWorkSessions(db), week, moment);
+      const worked = workedInPeriod(listWorkSessions(db), week, moment);
       const hoursTarget = targetOfWeek(listHoursTargets(db), week);
       return { firstDay, lastDay, ...worked, hoursTarget };
     },

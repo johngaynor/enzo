@@ -1,4 +1,4 @@
-import { ApiErrorSchema } from "@enzo/shared";
+import { ApiErrorSchema, daysIn, periodOf } from "@enzo/shared";
 import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
 import {
@@ -642,6 +642,16 @@ describe("GET /api/snapshots/monthly", () => {
 });
 
 describe("GET /api/snapshots/monthly/:day", () => {
+  /** The work part of March when there was no work, no target and no rating. */
+  const NO_WORK = {
+    days: daysIn(periodOf("monthly", TODAY)).map((day) => ({ day, workedMs: 0 })),
+    workedMs: 0,
+    hoursTargets: ["2027-03-01", "2027-03-08", "2027-03-15", "2027-03-22", "2027-03-29"].map(
+      (firstDay) => ({ firstDay, hoursPerWeek: null }),
+    ),
+    ratings: [],
+  };
+
   it("gives the month in progress for any of its days, with what is due in it and how each goal stands, by date and then id", async () => {
     const { app, db } = await buildTestApp({ now: () => NINE });
     db.insert(goals)
@@ -710,6 +720,7 @@ describe("GET /api/snapshots/monthly/:day", () => {
           dueDatesMoved: [],
           goals: standing,
         },
+        work: NO_WORK,
       });
     }
 
@@ -784,6 +795,7 @@ describe("GET /api/snapshots/monthly/:day", () => {
           dueDatesMoved: [],
           goals: [],
         },
+        work: NO_WORK,
       });
     }
     await app.close();
@@ -1822,6 +1834,134 @@ describe("a frozen month", () => {
     expect(savedMonths()).toEqual([expect.objectContaining({ periodStart: FIRST_DAY })]);
     await app.close();
   });
+
+  const MAY_1_NOON = new Date(2027, 4, 1, 12, 0);
+
+  /** The ISO string of a local time in 2027. January is month 1. */
+  const on = (month: number, date: number, hour: number, minute = 0) =>
+    new Date(2027, month - 1, date, hour, minute).toISOString();
+
+  /** The work part of the month that `appWithApril` makes. */
+  const APRIL_WORK = {
+    days: daysIn(periodOf("monthly", APRIL_1)).map((day) => {
+      const hours: Record<string, number> = { [APRIL_1]: 1.5, "2027-04-12": 3.5, "2027-04-30": 2 };
+      return { day, workedMs: (hours[day] ?? 0) * HOUR };
+    }),
+    workedMs: 7 * HOUR,
+    hoursTargets: [
+      { firstDay: "2027-03-29", hoursPerWeek: 36 },
+      { firstDay: "2027-04-05", hoursPerWeek: 36 },
+      { firstDay: "2027-04-12", hoursPerWeek: null },
+      { firstDay: "2027-04-19", hoursPerWeek: 40 },
+      { firstDay: "2027-04-26", hoursPerWeek: 40 },
+    ],
+    ratings: [
+      { level: 4, ratedAt: on(4, 12, 14, 20) },
+      { level: 2, ratedAt: on(4, 30, 17) },
+    ],
+  };
+
+  /**
+   * The app in the last minute before April freezes, a month that begins on a Thursday and
+   * ends on a Friday. Its first session began in March, and its last goes on into May. The
+   * months beside it have a rating each.
+   */
+  async function appWithApril() {
+    const { db, ...rest } = await appWithClock(new Date(2027, 4, 1, 11, 59));
+    const day = "2027-04-30";
+    db.insert(tasks).values({ title, day, position: 0, doneOn: day }).run();
+    db.insert(workSessions)
+      .values([
+        { id: 1, startedAt: on(3, 31, 22), endedAt: on(4, 1, 1, 30) },
+        { id: 2, startedAt: on(4, 12, 9), endedAt: on(4, 12, 12, 30) },
+        { id: 3, startedAt: on(4, 30, 22), endedAt: on(5, 1, 1, 30) },
+      ])
+      .run();
+    db.insert(hoursTargets)
+      .values([
+        { hoursPerWeek: 36, appliesFrom: "2027-03-22" },
+        { hoursPerWeek: null, appliesFrom: "2027-04-12" },
+        { hoursPerWeek: 40, appliesFrom: "2027-04-19" },
+      ])
+      .run();
+    db.insert(stressRatings)
+      .values([
+        { id: 1, level: 2, ratedAt: on(4, 30, 17), note: null },
+        { id: 2, level: 4, ratedAt: on(4, 12, 14, 20), note: "Three calls in a row" },
+        { id: 3, level: 1, ratedAt: on(3, 31, 17), note: null },
+        { id: 4, level: 5, ratedAt: on(5, 1, 9), note: null },
+      ])
+      .run();
+    const savedWork = () => db.select().from(workSnapshots).all();
+    return { db, ...rest, savedWork };
+  }
+
+  it.each([
+    ["at noon", MAY_1_NOON],
+    ["a day late", new Date(2027, 4, 2, 9, 0)],
+  ])("has its work as it was saved, though no job ran: %s", async (_what, now) => {
+    const { app, savedMonths, savedWork, setClock } = await appWithApril();
+    const live = await readMonthly(app, APRIL_1);
+    expect(live).toMatchObject({ isFrozen: false });
+    expect(live.work).toEqual(APRIL_WORK);
+    expect(savedWork()).toEqual([]);
+    setClock(now);
+
+    for (const day of [APRIL_1, "2027-04-30"]) {
+      expect(await readMonthly(app, day)).toEqual({ ...live, isFrozen: true });
+    }
+    // The work is in a row of its own, with no note, and the plans have nothing of it.
+    expect(savedWork()).toEqual([
+      {
+        id: 1,
+        kind: "monthly",
+        periodStart: APRIL_1,
+        frozenAt: MAY_1_NOON.toISOString(),
+        content: APRIL_WORK,
+      },
+    ]);
+    expect(savedMonths().map(({ content }) => content)).toEqual([live.content]);
+    await app.close();
+  });
+
+  it("has no work part when its snapshot was saved with none", async () => {
+    const { app, db, setClock } = await appWithApril();
+    setClock(MAY_1_NOON);
+    const frozen = await readMonthly(app, APRIL_1);
+    db.delete(workSnapshots).run();
+
+    expect(await readMonthly(app, APRIL_1)).toEqual({ ...frozen, work: null });
+    await app.close();
+  });
+
+  it.each<[string, "POST" | "PUT" | "PATCH" | "DELETE", string, object?]>([
+    [
+      "adding a session",
+      "POST",
+      "work-sessions",
+      { startedAt: on(4, 9, 9), endedAt: on(4, 9, 10) },
+    ],
+    ["editing a session", "PATCH", "work-sessions/2", { endedAt: on(4, 12, 11) }],
+    ["deleting a session", "DELETE", "work-sessions/2"],
+    ["editing a rating", "PATCH", "stress-ratings/1", { level: 5 }],
+    ["deleting a rating", "DELETE", "stress-ratings/1"],
+    // May 1 is a Saturday, so the target applies from April 26.
+    ["setting the hours target", "PUT", "hours-target", { hoursPerWeek: 20 }],
+  ])(
+    "has its work saved before a change from noon, though no job ran, and keeps it: %s",
+    async (_what, method, path, payload) => {
+      const { app, savedWork, setClock } = await appWithApril();
+      const live = await readMonthly(app, APRIL_1);
+      setClock(MAY_1_NOON);
+
+      const response = await app.inject({ method, url: `/api/${path}`, payload });
+      expect(Math.floor(response.statusCode / 100)).toBe(2);
+
+      expect(savedWork()).toEqual([expect.objectContaining({ content: APRIL_WORK })]);
+      expect(await readMonthly(app, APRIL_1)).toEqual({ ...live, isFrozen: true });
+      await app.close();
+    },
+  );
 });
 
 describe("a frozen quarter", () => {

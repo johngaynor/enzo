@@ -202,6 +202,7 @@ function month(
       goals: [],
       ...lists,
     },
+    work: null,
   };
 }
 

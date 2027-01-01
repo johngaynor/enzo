@@ -115,27 +115,27 @@ export function touchesDay(
 }
 
 /**
- * How long was worked on each day of a week, and in all of it. A session counts
- * for each day by `splitSession`, and only for its part within the week. A
+ * How long was worked on each day of a period, and in all of it. A session counts
+ * for each day by `splitSession`, and only for its part within the period. A
  * running one counts up to `now`.
  */
-export function workedInWeek(
+export function workedInPeriod(
   sessions: readonly Pick<WorkSession, "startedAt" | "endedAt">[],
-  week: Period,
+  period: Period,
   now: Date,
 ): Pick<WorkWeek, "days" | "workedMs"> {
-  const weekStart = dayBounds(week.firstDay).from.getTime();
-  const weekEnd = dayBounds(week.lastDay).until.getTime();
+  const periodStart = dayBounds(period.firstDay).from.getTime();
+  const periodEnd = dayBounds(period.lastDay).until.getTime();
   const workedOn = new Map<Day, number>();
   for (const session of sessions) {
-    // Cut to the week before it is split: a mistyped year can make a session thousands of years
+    // Cut to the period before it is split: a mistyped year can make a session thousands of years
     // long, or start it before the year 0, whose days splitSession can't read.
-    const start = Math.max(weekStart, Date.parse(session.startedAt));
+    const start = Math.max(periodStart, Date.parse(session.startedAt));
     const end = Math.min(
-      weekEnd,
+      periodEnd,
       session.endedAt === null ? now.getTime() : Date.parse(session.endedAt),
     );
-    // Outside the week, with no length, or a running one that the clock has gone back past.
+    // Outside the period, with no length, or a running one that the clock has gone back past.
     if (start >= end) {
       continue;
     }
@@ -148,6 +148,6 @@ export function workedInWeek(
       workedOn.set(part.day, (workedOn.get(part.day) ?? 0) + length);
     }
   }
-  const days = daysIn(week).map((day) => ({ day, workedMs: workedOn.get(day) ?? 0 }));
+  const days = daysIn(period).map((day) => ({ day, workedMs: workedOn.get(day) ?? 0 }));
   return { days, workedMs: days.reduce((total, { workedMs }) => total + workedMs, 0) };
 }
