@@ -39,6 +39,8 @@ describe("Loader", () => {
     expect(html).not.toContain("<polygon");
 
     const root = html.match(/^<svg[^>]*>/)?.[0];
+    // styles.css finds the ticks by this, to colour and move them.
+    expect(root).toContain('data-slot="loader"');
     expect(root).toContain('viewBox="0 0 48 48"');
     expect(root).toContain('role="progressbar"');
     expect(root).toContain('aria-label="Loading today"');

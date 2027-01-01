@@ -10,9 +10,12 @@ describe("EmptyState", () => {
     expect(html).toContain("text-center");
   });
 
-  it("shows the mark above the sentence when one is given", () => {
+  it("shows the mark above the sentence when one is given, with more space around them", () => {
     const html = renderToStaticMarkup(<EmptyState mark={<svg />}>Loading…</EmptyState>);
-    expect(html).toContain("flex-col");
+    const classes = html.match(/^<div[^>]* class="([^"]*)"/)?.[1]?.split(" ") ?? [];
+    expect(classes).toEqual(expect.arrayContaining(["flex-col", "gap-3", "py-16"]));
+    expect(classes).not.toContain("gap-2");
+    expect(classes).not.toContain("py-12");
     expect(html).toMatch(/^<div[^>]*><svg><\/svg><p>Loading…<\/p><\/div>$/);
   });
 

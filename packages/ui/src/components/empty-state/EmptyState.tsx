@@ -14,7 +14,8 @@ export function EmptyState({ mark, action, className, children, ...props }: Empt
     <div
       data-slot="empty-state"
       className={cn(
-        "flex flex-col items-center gap-2 px-6 py-12 text-center text-muted-foreground",
+        "flex flex-col items-center px-6 text-center text-muted-foreground",
+        mark ? "gap-3 py-16" : "gap-2 py-12",
         className,
       )}
       {...props}
