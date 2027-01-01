@@ -73,14 +73,15 @@ const rows = () =>
     };
   });
 
-/** One note, above the one card. */
+/** One note, right above the one card, in the same column. */
 function expectNote() {
   expect(texts("note")).toEqual([
     "Yesterday stays open until 12:00 today, then it is frozen. A task checked off here counts for Tue 9 Mar and leaves today's list.",
   ]);
   const [note] = all("note");
   const [card] = all("card");
-  expect(card && note?.compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(card && note?.nextElementSibling).toBe(card);
+  expect(note?.closest('[data-slot="columns"]')).not.toBeNull();
 }
 
 /** The way back to Today over the one title, and the link to Today beside it. */
@@ -379,5 +380,27 @@ describe("checking a task off on Yesterday", () => {
     reread.release(list([ran, dentist, moved], false));
     await screen.findByText(frozenText);
     expectFrozen(line);
+  });
+
+  it.each([
+    { title: "Call the dentist", sent: "/api/tasks/1/complete", did: "checked off" },
+    { title: "Run 5 miles", sent: "/api/tasks/8/reopen", did: "reopened" },
+  ])("says where to look when $title may have been $did, by what shows then", async (row) => {
+    const { server } = await openYesterday(list([ran, dentist, moved]));
+    server.answers[`POST ${row.sent}`] = new TypeError("Failed to fetch");
+    const noAnswer = `The server didn't answer when you ${row.did} ${row.title}.`;
+
+    await press(row.title);
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      `${noAnswer} The list shows whether it was saved.`,
+    );
+
+    // The frozen card has no list, and links to the snapshot.
+    server.answers[path] = list([ran, dentist, moved], false);
+    await press(row.title);
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await screen.findByText(frozenText);
+    expectFrozen(`${noAnswer} The daily snapshot shows whether it was saved.`);
   });
 });

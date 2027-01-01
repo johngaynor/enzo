@@ -4,6 +4,7 @@ import {
   Card,
   Checkbox,
   ChevronRight,
+  Columns,
   EmptyState,
   List,
   ListRow,
@@ -34,6 +35,9 @@ function whereNow({ state, day }: DayTask, yesterday: Day, today: Day): string |
   return day === today ? "Also on today's list" : `Also on the list for ${weekdayDay(day, today)}`;
 }
 
+/** A check-off or a reopening that failed, and the title of its task. */
+type Failure = { error: Error; title: string; done: "checked off" | "reopened" };
+
 /** Yesterday's tasks as that day sees them, to check off, until the server says that the day is frozen. */
 export function YesterdayScreen() {
   const { now } = useNow();
@@ -54,19 +58,22 @@ export function YesterdayScreen() {
   }, [isOpen, yesterday, now, refetch]);
 
   // Why each write since the last press failed. Several can wait, and each may be refused.
-  const [failures, setFailures] = useState<string[]>([]);
-  const addFailure = (line: string) =>
-    setFailures((others) => (others.includes(line) ? others : [...others, line]));
+  const [failures, setFailures] = useState<Failure[]>([]);
+  const addFailure = (failure: Failure) => setFailures((others) => [...others, failure]);
   const complete = useCompleteTask({
-    onFailed: (error, { task }) => addFailure(writeFailed(error, task.title, "checked off")),
+    onFailed: (error, { task }) => addFailure({ error, title: task.title, done: "checked off" }),
   });
   const reopen = useReopenTask({
-    onFailed: (error, { task }) => addFailure(writeFailed(error, task.title, "reopened")),
+    onFailed: (error, { task }) => addFailure({ error, title: task.title, done: "reopened" }),
   });
+  // Worded for what shows now, since the day can freeze after a write failed. Each line is there once.
+  const place = isOpen ? "list" : "daily snapshot";
+  const lines = failures.map(({ error, title, done }) => writeFailed(error, title, done, place));
+  const cardFailures = <CardFailures lines={[...new Set(lines)]} />;
 
   let content = (
     <Card title="Tasks" caption={`${done} of ${tasks.length} done`}>
-      <CardFailures lines={failures} />
+      {cardFailures}
       <List>
         {tasks.map((task) => (
           <ListRow
@@ -98,7 +105,7 @@ export function YesterdayScreen() {
   if (!isOpen) {
     content = (
       <Card>
-        <CardFailures lines={failures} />
+        {cardFailures}
         <EmptyState
           action={
             <Link
@@ -117,7 +124,7 @@ export function YesterdayScreen() {
   } else if (tasks.length === 0) {
     content = (
       <Card>
-        <CardFailures lines={failures} />
+        {cardFailures}
         <EmptyState>No tasks planned for yesterday.</EmptyState>
       </Card>
     );
@@ -141,12 +148,14 @@ export function YesterdayScreen() {
           </Link>
         }
       />
-      {isOpen && tasks.length > 0 ? (
-        <Note>
-          {`Yesterday stays open until 12:00 today, then it is frozen. A task checked off here counts for ${weekdayDay(yesterday, today)} and leaves today's list.`}
-        </Note>
-      ) : null}
-      {content}
+      <Columns>
+        {isOpen && tasks.length > 0 ? (
+          <Note>
+            {`Yesterday stays open until 12:00 today, then it is frozen. A task checked off here counts for ${weekdayDay(yesterday, today)} and leaves today's list.`}
+          </Note>
+        ) : null}
+        {content}
+      </Columns>
     </>
   );
 }

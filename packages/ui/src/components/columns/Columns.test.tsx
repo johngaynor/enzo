@@ -29,4 +29,10 @@ describe("Columns", () => {
     expect(main).toContain("min-w-0");
     expect(main).not.toContain("hidden");
   });
+
+  it("has the main column alone when there is nothing for the side", () => {
+    const html = renderToStaticMarkup(<Columns>Tasks</Columns>);
+    const [, main] = html.match(/^<div[^>]*><div class="([^"]*)">Tasks<\/div><\/div>$/) ?? [];
+    expect(main?.split(" ")).toEqual(expect.arrayContaining(["flex-col", "gap-4"]));
+  });
 });

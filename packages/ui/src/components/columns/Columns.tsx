@@ -2,8 +2,11 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../../lib/cn.ts";
 
 export type ColumnsProps = ComponentProps<"div"> & {
-  /** Secondary facts. The phone drops this column, so nothing may be only here. */
-  side: ReactNode;
+  /**
+   * Secondary facts. The phone drops this column, so nothing may be only here.
+   * Without any, the main column stands alone.
+   */
+  side?: ReactNode;
 };
 
 /**
@@ -18,7 +21,9 @@ export function Columns({ side, children, className, ...props }: ColumnsProps) {
       {...props}
     >
       <div className="flex min-w-0 grow-999 basis-130 flex-col gap-4">{children}</div>
-      <aside className="hidden min-w-0 grow basis-75 flex-col gap-4 md:flex">{side}</aside>
+      {side ? (
+        <aside className="hidden min-w-0 grow basis-75 flex-col gap-4 md:flex">{side}</aside>
+      ) : null}
     </div>
   );
 }

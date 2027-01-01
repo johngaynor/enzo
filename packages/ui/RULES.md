@@ -121,7 +121,7 @@ Says that a card or a screen has nothing to show.
 Says how a screen works right now, where John would otherwise not know, such as until when yesterday can be changed.
 
 - **One or two plain sentences** of text, each with a full stop: "Yesterday stays open until 12:00 today, then it is frozen."
-- **It goes under the `PageHeader`,** above the cards, and never in one. A screen has one at most.
+- **It goes under the `PageHeader`,** above the cards and never in one, first in the main column of a `Columns`. A screen has one at most.
 - **Leave it out once it is no longer true,** such as when the day is frozen.
 - **For what went wrong** use an `ErrorMessage`, and for what the app just did a toast.
 
@@ -153,7 +153,7 @@ Splits a screen into what it is for, in the main column, and secondary facts at 
 
 - **The phone drops the side column,** below 768px, so nothing may be only there. Whatever is in it must also be reachable elsewhere.
 - On a wider window the side column sits to the right of the main one, or below it where both don't fit.
-- A screen with nothing for the side doesn't use it.
+- **Leave out `side` when there is nothing for it.** The main column then stands alone, which sets a `Note` close above the card it is about. A screen that needs neither doesn't use it.
 
 ### Status label
 
