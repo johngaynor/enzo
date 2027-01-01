@@ -10,6 +10,7 @@ import Fastify, {
 import { closeDatabase, type Db } from "./db/open.ts";
 import { badUrlError, notFoundError, setErrorHandling } from "./errorHandler.ts";
 import { addHostCheck, LOCAL_HOSTS } from "./hostCheck.ts";
+import { exportRoutes } from "./routes/export.ts";
 import { healthRoutes } from "./routes/health.ts";
 
 export type AppOptions = {
@@ -58,6 +59,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   // The API. Add each new route file to this list.
   await app.register(healthRoutes, { prefix: "/api/health", db, now });
+  await app.register(exportRoutes, { prefix: "/api/export", db, now });
 
   // The built web app, when there is one.
   const webRoot =
