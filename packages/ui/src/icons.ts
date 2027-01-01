@@ -16,5 +16,6 @@ export {
   Plus,
   Settings2,
   Target,
+  Trash2,
   WifiOff,
 } from "lucide-react";
