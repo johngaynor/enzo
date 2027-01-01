@@ -1,6 +1,7 @@
 import {
   type Day,
   DaySchema,
+  EditTaskSchema,
   IdSchema,
   NewTaskSchema,
   ReorderTasksSchema,
@@ -13,16 +14,25 @@ import { findDeliverable } from "../db/deliverables.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import {
   addTask,
+  addTaskMove,
   deleteTask,
   findTask,
   listDeliverableTasks,
   listTasks,
+  nextPosition,
   saveTaskDoneOn,
   saveTaskPosition,
   type TaskAndMoves,
+  updateTask,
 } from "../db/tasks.ts";
 import { NotFoundError } from "../domain/errors.ts";
-import { dayCompleted, refuseChangedDay, withHistory } from "../domain/tasks.ts";
+import {
+  changesDay,
+  dayCompleted,
+  moveByHand,
+  refuseChangedDay,
+  withHistory,
+} from "../domain/tasks.ts";
 
 export type TaskRouteOptions = {
   db: Db;
@@ -84,9 +94,10 @@ function readTasks(db: Queryable, day: Day | null): TaskWithHistory[] {
 
 /**
  * /api/tasks: create a task, list those of one day, those of one deliverable or
- * the unplanned ones, put a day's tasks in order, complete a task, reopen it and
- * delete it. A task is always given with how many times it was carried over and
- * the day it was last moved from by hand.
+ * the unplanned ones, put a day's tasks in order, edit a task, which also moves
+ * it to another day or to unplanned, complete it, reopen it and delete it. A task
+ * is always given with how many times it was carried over and the day it was last
+ * moved from by hand.
  */
 export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, options) => {
   const { db, now } = options;
@@ -131,6 +142,34 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
           saveTaskPosition(tx, id, position);
         }
         return readTasks(tx, day);
+      });
+    },
+  );
+
+  app.patch(
+    "/:id",
+    {
+      schema: {
+        params: TaskParams,
+        body: EditTaskSchema,
+        response: { 200: TaskWithHistorySchema },
+      },
+    },
+    async (request) => {
+      const moment = now();
+      const edit = request.body;
+      return inTransaction(db, (tx) => {
+        const { task } = taskOrRefuse(tx, request.params.id);
+        if (edit.deliverableId != null) {
+          refuseMissingDeliverable(tx, edit.deliverableId);
+        }
+        const position = changesDay(task, edit) ? nextPosition(tx, edit.day) : undefined;
+        const move = moveByHand(task, edit, moment);
+        updateTask(tx, task.id, edit, position);
+        if (move) {
+          addTaskMove(tx, task.id, move);
+        }
+        return readTask(tx, task.id);
       });
     },
   );

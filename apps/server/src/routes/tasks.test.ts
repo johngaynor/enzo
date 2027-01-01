@@ -1,8 +1,8 @@
-import { ApiErrorSchema, type NewTask } from "@enzo/shared";
+import { ApiErrorSchema, type EditTask, type NewTask } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
 import type { Db } from "../db/open.ts";
 import { deliverables, goals, taskMoves, tasks } from "../db/schema.ts";
-import { buildTestApp } from "../testApp.ts";
+import { buildTestApp, TEST_NOW } from "../testApp.ts";
 
 const DAY = "2027-03-10";
 const OTHER_DAY = "2027-03-11";
@@ -159,6 +159,108 @@ describe("GET /api/tasks", () => {
     expect(unplanned.json()).toEqual([
       expect.objectContaining({ id: 3, carryOverCount: 1, movedFrom: "2027-03-06" }),
     ]);
+    await app.close();
+  });
+});
+
+describe("PATCH /api/tasks/:id", () => {
+  const TASK = {
+    title: "Run 5 km",
+    day: DAY,
+    deliverableId: 1,
+    doneOn: "2027-03-09",
+    position: 3,
+  };
+  const movedTo = (toDay: string | null) => [
+    {
+      id: 1,
+      taskId: 1,
+      fromDay: DAY,
+      toDay,
+      reason: "by_hand",
+      movedAt: TEST_NOW.toISOString(),
+    },
+  ];
+
+  it.each<
+    [string, string | null, EditTask, number, string | null, ReturnType<typeof movedTo> | []]
+  >([
+    ["a title", DAY, { title: "Run 6 km" }, 3, null, []],
+    ["another deliverable", DAY, { deliverableId: 2 }, 3, null, []],
+    ["null, which takes it off its deliverable", DAY, { deliverableId: null }, 3, null, []],
+    ["another day", DAY, { day: OTHER_DAY }, 8, DAY, movedTo(OTHER_DAY)],
+    ["a day with no tasks", DAY, { day: EMPTY_DAY }, 0, DAY, movedTo(EMPTY_DAY)],
+    ["null, which makes it unplanned", DAY, { day: null }, 10, DAY, movedTo(null)],
+    ["the day it already has", DAY, { day: DAY }, 3, null, []],
+    ["a title and a day", DAY, { title: "Run 6 km", day: OTHER_DAY }, 8, DAY, movedTo(OTHER_DAY)],
+    ["nothing", DAY, {}, 3, null, []],
+    ["a day for an unplanned task", null, { day: DAY }, 6, null, []],
+    ["null for an unplanned task", null, { day: null }, 3, null, []],
+  ])("changes only what is sent: %s", async (_what, day, payload, position, movedFrom, moves) => {
+    const { app, db } = await buildTestApp();
+    addRace(db);
+    addRace(db);
+    db.insert(tasks)
+      .values([
+        { ...TASK, day },
+        { title: "Stretch", day: DAY, position: 5 },
+        { title: "Call the dentist", day: OTHER_DAY, position: 7 },
+        { title: "Read a book", position: 9 },
+      ])
+      .run();
+    const [before, ...others] = db.select().from(tasks).all();
+    const edited = await app.inject({ method: "PATCH", url: "/api/tasks/1", payload });
+    const after = { ...before, ...payload, position };
+
+    expect(edited.statusCode).toBe(200);
+    expect(edited.json()).toEqual({ ...after, carryOverCount: 0, movedFrom });
+    expect(db.select().from(tasks).all()).toEqual([after, ...others]);
+    expect(db.select().from(taskMoves).all()).toEqual(moves);
+    await app.close();
+  });
+
+  const title = "Run 6 km";
+  const day = OTHER_DAY;
+  const NOT_VALID = [400, "invalid_input", "Some of what was sent isn't valid."] as const;
+
+  it.each([
+    ["a blank title", "1", { title: "   ", day }, ...NOT_VALID],
+    ["a day that isn't real", "1", { title, day: "2027-02-31" }, ...NOT_VALID],
+    ["id 0", "0", { title, day }, ...NOT_VALID],
+    ["a negative id", "-1", { title, day }, ...NOT_VALID],
+    ["an id that isn't whole", "1.5", { title, day }, ...NOT_VALID],
+    ["an id that isn't a number", "seven", { title, day }, ...NOT_VALID],
+    ["deliverable 0", "1", { title, day, deliverableId: 0 }, ...NOT_VALID],
+    ["a negative deliverable id", "1", { title, day, deliverableId: -1 }, ...NOT_VALID],
+    ["a deliverable id that isn't whole", "1", { title, day, deliverableId: 1.5 }, ...NOT_VALID],
+    ["a deliverable id sent as text", "1", { title, day, deliverableId: "1" }, ...NOT_VALID],
+    [
+      "a task that doesn't exist",
+      "2",
+      { title, day },
+      404,
+      "not_found",
+      "There is no task with that number.",
+    ],
+    [
+      "a deliverable that doesn't exist",
+      "1",
+      { title, day, deliverableId: 2 },
+      404,
+      "not_found",
+      "There is no deliverable with that number.",
+    ],
+  ] as const)("refuses %s and saves nothing", async (_what, id, payload, status, code, error) => {
+    const { app, db } = await buildTestApp();
+    addRace(db);
+    db.insert(tasks).values(TASK).run();
+    const before = db.select().from(tasks).all();
+    const response = await app.inject({ method: "PATCH", url: `/api/tasks/${id}`, payload });
+
+    expect(response.statusCode).toBe(status);
+    expect(ApiErrorSchema.parse(response.json())).toEqual(expect.objectContaining({ code, error }));
+    expect(db.select().from(tasks).all()).toEqual(before);
+    expect(db.select().from(taskMoves).all()).toEqual([]);
     await app.close();
   });
 });
