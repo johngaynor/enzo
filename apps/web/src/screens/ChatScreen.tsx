@@ -23,10 +23,10 @@ import { type ChatTurn, EMPTY, useChat } from "../api/chat.ts";
 import { useReachable } from "../api/connection.ts";
 import {
   conversationQueries,
-  hasMoreAnswers,
   isAnswered,
   savedConversation,
   useDeleteConversation,
+  withFinishedAnswers,
 } from "../api/conversations.ts";
 import { HttpError } from "../api/http.ts";
 import { useNow } from "../useNow.ts";
@@ -65,21 +65,23 @@ function Turn({ turn, onAskAgain }: { turn: ChatTurn; onAskAgain?: () => void })
 
 /**
  * The conversation at the address. The live one shows while its answer is written, and until
- * the server has more: a later turn, such as one asked on the other device, or the whole of an
- * answer that was cut off here. Otherwise it is the server's copy, which the loader has read. With
- * no id in the address it is an empty one, or the one begun there that is about to get its address.
+ * the server has a later turn, such as one asked on the other device. An answer that was cut off
+ * in it gives way to the whole one once the server has that. Otherwise it is the server's copy,
+ * which the loader has read. With no id in the address it is an empty one, or the one begun there
+ * that is about to get its address.
  */
 function useConversation(conversationId: number | undefined) {
   const { chat, live } = useChat();
-  const last = live.id === conversationId ? live.turns.at(-1) : undefined;
-  // The server may still be writing the answer that was cut off here.
-  const cutOff = last?.state === "failed" ? last.number : undefined;
+  // The server may still be writing the answers that were cut off here.
+  const cutOff = live.turns.flatMap(({ state, number }) =>
+    live.id === conversationId && state === "failed" && number !== undefined ? [number] : [],
+  );
   const { data: saved, error } = useQuery({
     ...conversationQueries.detail(conversationId ?? 0),
     enabled: conversationId !== undefined,
     select: savedConversation,
     refetchInterval: ({ state }) =>
-      cutOff === undefined || state.error instanceof HttpError || isAnswered(state.data, cutOff)
+      state.error instanceof HttpError || cutOff.every((turn) => isAnswered(state.data, turn))
         ? false
         : READ_AGAIN_MS,
   });
@@ -87,11 +89,11 @@ function useConversation(conversationId: number | undefined) {
     conversationId === undefined
       ? live.isNew
       : live.id === conversationId &&
-        (last?.state === "answering" ||
+        (live.turns.at(-1)?.state === "answering" ||
           saved === undefined ||
-          (saved.lastTurn <= live.lastTurn && !hasMoreAnswers(saved, live)));
+          saved.lastTurn <= live.lastTurn);
   // With an address there is neither only for a moment, on the way to a new conversation.
-  const conversation = showsLive ? live : (saved ?? EMPTY);
+  const conversation = showsLive ? withFinishedAnswers(live, saved) : (saved ?? EMPTY);
   return { chat, conversation, gone: error instanceof HttpError && error.status === 404 };
 }
 

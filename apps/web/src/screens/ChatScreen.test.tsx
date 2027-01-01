@@ -738,7 +738,7 @@ describe("a question that fails", () => {
   });
 
   it("gives way to the whole answer also when John has asked something else since", async () => {
-    const { stream, server, queryClient } = await openChat(twoSaved, "/chat/5");
+    const { stream, server } = await openChat(twoSaved, "/chat/5");
     await ask("What is left?");
     await stream().send({ type: "conversation", id: 5, turn: 2 });
     await stream().breakOff();
@@ -752,9 +752,32 @@ describe("a question that fails", () => {
       ["What is left?", finished("Two deliverables are left.")],
       ["Why?", finished("You planned it so.")],
     ]);
-    await queryClient.invalidateQueries();
-    expect(await screen.findByText("Two deliverables are left.")).toBeTruthy();
+    expect(
+      await screen.findByText("Two deliverables are left.", {}, { timeout: 4000 }),
+    ).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("gives way to the whole answer also when the server never finished an earlier one", async () => {
+    const { stream, server } = await openChat(twoSaved, "/chat/5");
+    await ask("What is left?");
+    await stream().send({ type: "conversation", id: 5, turn: 2 });
+    await stream().send(text("Two"));
+    await stream().breakOff();
+    await ask("Why?");
+    await stream().send({ type: "conversation", id: 5, turn: 3 });
+    await stream().breakOff();
+    expect(screen.getAllByRole("alert")).toHaveLength(2);
+
+    server.answers["/api/conversations/5"] = saved(5, [
+      ["How close am I?", finished("3 of 5 are finished.")],
+      ["What is left?", { text: "Two", state: "stopped", source: null }],
+      ["Why?", finished("You planned it so.")],
+    ]);
+    expect(await screen.findByText("You planned it so.", {}, { timeout: 4000 })).toBeTruthy();
+    // The other one is still cut off.
+    expect(screen.getByRole("alert").textContent).toBe(cutOff);
+    expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull();
   });
 
   it("stays when the server never saved the question, whatever it has of the earlier ones", async () => {

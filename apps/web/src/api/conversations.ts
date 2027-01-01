@@ -66,25 +66,24 @@ export function isAnswered(detail: ConversationDetail | undefined, turn: number)
 }
 
 /**
- * Whether the server's copy of the live conversation has a finished answer that the live one
- * lacks, and has all else that the live one shows. The server goes on with an answer when it
- * doesn't see that the connection is lost, as when a phone sleeps. A last question that was
- * never saved is only in the live one, which then stays.
+ * The live conversation, with the server's answer in place of each that failed here and that the
+ * server has finished. The server goes on with an answer when it doesn't see that the connection
+ * is lost, as when a phone sleeps.
  */
-export function hasMoreAnswers(saved: ChatConversation, live: ChatConversation): boolean {
-  const stateIn = ({ turns }: ChatConversation, number: number | undefined) =>
-    number === undefined ? undefined : turns.find((turn) => turn.number === number)?.state;
-
-  const hasMore = saved.turns.some(
-    ({ state, number }) => state === "finished" && stateIn(live, number) !== "finished",
-  );
-  const last = live.turns.at(-1);
-  const hasTheRest = live.turns.every((turn) => {
-    const state = stateIn(saved, turn.number);
-    const neverSaved = turn.number === undefined && turn !== last;
-    return neverSaved || state === "finished" || state === turn.state;
+export function withFinishedAnswers(
+  live: ChatConversation,
+  saved: ChatConversation | undefined,
+): ChatConversation {
+  const turns = live.turns.map((turn) => {
+    if (turn.state !== "failed" || turn.number === undefined) {
+      return turn;
+    }
+    const whole = saved?.turns.find(
+      ({ number, state }) => number === turn.number && state === "finished",
+    );
+    return whole ? { ...whole, id: turn.id } : turn;
   });
-  return hasMore && hasTheRest;
+  return { ...live, turns };
 }
 
 /**
