@@ -173,6 +173,7 @@ The top of every screen.
 - **`eyebrow`** is the small line above the title: a date, a period or the way back, such as "Thu 14 Jan". Leave it out when there is nothing to say.
 - **The way back in an `eyebrow`** is a plain link element with no class, then a `ChevronRight`, then where John is now: "Today", the icon and "Wed 13 Jan". Where the way back has two steps, as from a deliverable to its goal and to Goals, each is a link with the icon after it. The header gives the link the focus ring and the `foreground` colour on hover, with no underline, and the icon its size.
 - **`actions`** are buttons, or links where they go somewhere, with at most one `primary`. They wrap below the title when they don't fit beside it.
+- **A `PageHeaderButton`** is a `secondary` button that is only its icon on the phone, below 768px, with the look of a `ghost` one. Use it where the icon says enough there, such as a plus for "New conversation". A screen reader still hears its `label`.
 - **`caption`** is a few small, muted words after the actions that say something about them, such as "Open until 12:00". It is never an action.
 
 ### Columns

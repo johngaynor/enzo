@@ -50,6 +50,34 @@ function toResponse(answer: unknown): Response {
 }
 
 /**
+ * Like the real fetch, makes reading the rest of a body fail once the request's
+ * signal gives up, also when the answer has begun already.
+ */
+function failOnAbort(response: Response, signal: AbortSignal): Response {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    return response;
+  }
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      signal.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+    },
+    pull: async (controller) => {
+      const { done, value } = await reader.read();
+      if (signal.aborted) {
+        return;
+      }
+      if (done) {
+        controller.close();
+      } else {
+        controller.enqueue(value);
+      }
+    },
+  });
+  return new Response(body, response);
+}
+
+/**
  * Replaces `fetch` with a server that gives made-up answers. Returns the
  * answers, which a test may change as it goes, and every request made.
  */
@@ -87,7 +115,7 @@ export function stubServer(answers: Answers = {}) {
       }
       signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     });
-    return toResponse(await Promise.race([pending, aborted]));
+    return failOnAbort(toResponse(await Promise.race([pending, aborted])), signal);
   });
 
   vi.stubGlobal("fetch", fetchStub);

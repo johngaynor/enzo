@@ -35,8 +35,15 @@ describe("ChatLayout", () => {
     );
     // It covers the text that scrolls under it, down to the edge of the screen.
     expect(box).toEqual(
-      expect.arrayContaining(["bg-background", "-mb-6", "pb-6", "md:-mb-8", "md:pb-8"]),
+      expect.arrayContaining(["bg-background", "-mb-6", "pb-3", "md:-mb-8", "md:pb-8"]),
     );
+  });
+
+  it("sets the box 16px below the conversation on the phone, and 20px from 768px wide", () => {
+    const { layout, box } = renderClasses();
+    expect(layout).toEqual(expect.arrayContaining(["gap-4", "md:gap-5"]));
+    // The ground above the box takes no room of its own.
+    expect(box).toEqual(expect.arrayContaining(["-mt-3", "pt-3"]));
   });
 
   it("has an example in the gallery", () => {

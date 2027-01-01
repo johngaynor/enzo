@@ -58,15 +58,16 @@ export function ChatLayout({ label, turns, box, children }: ChatLayoutProps) {
     <section
       data-slot="chat-layout"
       aria-label={label}
-      className="flex w-full max-w-180 flex-1 flex-col gap-5"
+      className="flex w-full max-w-180 flex-1 flex-col gap-4 md:gap-5"
     >
       <div className="flex flex-1 flex-col gap-5">{children}</div>
       <div
         data-slot="chat-layout-box"
         className={cn(
           "sticky bottom-(--tabbar-height) bg-background md:bottom-0",
-          // It fills the page layout's padding below it, so that no text shows there as it scrolls.
-          "-mb-6 pb-6 md:-mb-8 md:pb-8",
+          // It reaches over the page layout's padding below it, so that no text shows there as it
+          // scrolls. On the phone it stands closer to the tab bar than that padding.
+          "-mb-6 pb-3 md:-mb-8 md:pb-8",
           // And a little above it, so that no text touches the box.
           "-mt-3 pt-3",
         )}

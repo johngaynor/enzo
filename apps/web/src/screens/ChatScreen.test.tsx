@@ -109,6 +109,12 @@ describe("an answer", () => {
     expect(screen.getByText("From: your goals")).toBeTruthy();
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("button", { name: "Send question" })).toBeTruthy();
+
+    // The server then closes the stream, which is no failure.
+    await stream().end();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Two deliverables are left.")).toBeTruthy();
+    expect(screen.getByText("From: your goals")).toBeTruthy();
   });
 
   it("has a paragraph for each line, and a list for lines that begin with a dash", async () => {
@@ -194,6 +200,9 @@ describe("the conversation", () => {
 
     await ask("hello");
     expect(sent().at(-1)).toEqual({ conversation: [], question: "hello" });
+    // What was given up says nothing about the new question.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("Working on an answer");
   });
 
   it("is kept while John is on another screen, and goes on, until the page is reloaded", async () => {
@@ -229,20 +238,26 @@ describe("a question that fails", () => {
   const noModel = "Can't reach the model. The rest of Enzo works as before.";
   const declined = "The model declined to answer that.";
 
+  /** Fails the answer as the server does: with an event, after which it closes the stream. */
+  const failWith = (event: ChatEvent) => async (stream: EventStream) => {
+    await stream.send(event);
+    await stream.end();
+  };
+
   it.each<{ how: string; fail: (stream: EventStream) => Promise<void>; says: string }>([
     {
       how: "the model can't be reached",
-      fail: (stream) => stream.send({ type: "error", kind: "unreachable", message: noModel }),
+      fail: failWith({ type: "error", kind: "unreachable", message: noModel }),
       says: noModel,
     },
     {
       how: "the model declines",
-      fail: (stream) => stream.send({ type: "error", kind: "refused", message: declined }),
+      fail: failWith({ type: "error", kind: "refused", message: declined }),
       says: declined,
     },
     {
       how: "the answer is cut off",
-      fail: (stream) => stream.send({ type: "error", kind: "cut_off", message: cutOff }),
+      fail: failWith({ type: "error", kind: "cut_off", message: cutOff }),
       says: cutOff,
     },
     { how: "the connection is lost", fail: (stream) => stream.breakOff(), says: cutOff },

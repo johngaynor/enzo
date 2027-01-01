@@ -1,6 +1,30 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { PageHeader } from "./PageHeader.tsx";
+import { PageHeader, PageHeaderButton } from "./PageHeader.tsx";
+
+describe("PageHeaderButton", () => {
+  const html = renderToStaticMarkup(
+    <PageHeaderButton icon={<svg />} label="New conversation" onClick={() => {}} />,
+  );
+  const button = html.match(/^<button[^>]*class="([^"]*)"/)?.[1]?.split(" ");
+
+  it("is a secondary button with its words from 768px wide", () => {
+    expect(button).toEqual(expect.arrayContaining(["bg-secondary", "h-(--control-h)"]));
+    expect(html).toMatch(/<svg><\/svg><span[^>]*>New conversation<\/span><\/button>$/);
+  });
+
+  it("is a quiet 44px icon on the phone, which a screen reader still hears by name", () => {
+    expect(button).toEqual(
+      expect.arrayContaining([
+        "max-md:size-11",
+        "max-md:px-0",
+        "max-md:bg-transparent",
+        "max-md:hover:bg-accent",
+      ]),
+    );
+    expect(html).toContain('<span class="max-md:sr-only">New conversation</span>');
+  });
+});
 
 describe("PageHeader", () => {
   it("shows the title as its one h1, a small muted line above it and the actions after it", () => {

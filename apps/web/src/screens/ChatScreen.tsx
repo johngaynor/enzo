@@ -8,6 +8,7 @@ import {
   EmptyState,
   ErrorMessage,
   PageHeader,
+  PageHeaderButton,
   Plus,
 } from "@enzo/ui";
 import { useState } from "react";
@@ -47,15 +48,14 @@ export function ChatScreen() {
       <PageHeader
         title="Chat"
         actions={
-          <Button
+          <PageHeaderButton
+            icon={<Plus />}
+            label="New conversation"
             onClick={() => {
               chat.clear();
               setDraft("");
             }}
-          >
-            <Plus />
-            New conversation
-          </Button>
+          />
         }
       />
       <ChatLayout
