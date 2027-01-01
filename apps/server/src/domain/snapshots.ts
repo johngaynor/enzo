@@ -3,7 +3,6 @@ import {
   type Day,
   dayOf,
   type Period,
-  periodBefore,
   periodFreezesAt,
   periodOf,
   type Task,
@@ -32,21 +31,17 @@ export function noSuchWeeklySnapshot(): NotFoundError {
 }
 
 /**
- * The week that a day is in, when it is open at `now`: this week, or last week
- * until it freezes. Refuses a day of any other.
+ * The week that a day is in, and whether it is frozen at `now`. Refuses a day of a
+ * week that hasn't come yet.
  */
-export function openWeekOf(day: Day, now: Date): Period {
-  const thisWeek = periodOf("weekly", dayOf(now));
-  const lastWeek = periodBefore(thisWeek);
-  const isLastWeekOpen = now.getTime() < periodFreezesAt(lastWeek).getTime();
-  const open = isLastWeekOpen ? [thisWeek, lastWeek] : [thisWeek];
-  // The week of a day that is refused isn't worked out, since that of the first or
-  // the last day there is has days that can't be written as YYYY-MM-DD.
-  const week = open.find(({ firstDay, lastDay }) => firstDay <= day && day <= lastDay);
-  if (!week) {
+export function weekAsOf(day: Day, now: Date): { week: Period; isFrozen: boolean } {
+  // Days written as YYYY-MM-DD sort as text. The week of a day that is refused isn't
+  // worked out, since the last one there is has days that can't be written like that.
+  if (day > periodOf("weekly", dayOf(now)).lastDay) {
     throw noSuchWeeklySnapshot();
   }
-  return week;
+  const week = periodOf("weekly", day);
+  return { week, isFrozen: now.getTime() >= periodFreezesAt(week).getTime() };
 }
 
 /**
