@@ -156,9 +156,12 @@ describe("dailyContent", () => {
 });
 
 describe("weeklyContent", () => {
-  it("gives the planned and done counts of each day and their sums, with 0 for a day with no content", () => {
+  it("gives the planned and done counts of each day and their sums, with 0 for a day with no content, and what slipped", () => {
     const open = { task: TASK, moves: [] };
     const done = { task: { ...TASK, id: 2, doneOn: DAY }, moves: [] };
+    const slipped = [
+      { id: 1, title: "A 10 km run", dueDateMoved: null, becameOverdueOn: NEXT_DAY },
+    ];
 
     expect(
       weeklyContent(
@@ -176,6 +179,7 @@ describe("weeklyContent", () => {
           },
         ],
         [],
+        slipped,
       ),
     ).toEqual({
       counts: { planned: 3, done: 2, deliverablesFinished: 0 },
@@ -186,6 +190,7 @@ describe("weeklyContent", () => {
       ],
       deliverablesFinished: [],
       deliverablesMovedForward: [],
+      deliverablesSlipped: slipped,
     });
   });
 
@@ -249,7 +254,7 @@ describe("weeklyContent", () => {
       dayWith(NEXT_DAY, [["moved_by_hand", half]], [course]),
     ];
 
-    const content = weeklyContent(week, [run, shoes, course, half, plan]);
+    const content = weeklyContent(week, [run, shoes, course, half, plan], []);
     expect(content.counts).toEqual({ planned: 7, done: 4, deliverablesFinished: 4 });
     expect(content.deliverablesFinished).toEqual([
       { ...course, finishedOn: DAY_BEFORE },
@@ -271,7 +276,7 @@ describe("weeklyContent", () => {
       dayWith(DAY, [["open", { id: 1, title: "A 12 km run" }]], [{ id: 2, title: "New shoes" }]),
     ];
 
-    const content = weeklyContent(week, []);
+    const content = weeklyContent(week, [], []);
     expect(content.deliverablesFinished).toEqual([
       { id: 2, title: "New shoes", finishedOn: DAY_BEFORE },
       { id: 2, title: "New shoes", finishedOn: DAY },
