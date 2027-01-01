@@ -270,6 +270,29 @@ describe("a deliverable's tasks", () => {
   });
 });
 
+describe("a deliverable's unfinished task from a past day", () => {
+  it.each([
+    ["reading", "GET", "", undefined],
+    ["editing", "PATCH", "", { title: "Finish a 5 km race" }],
+    ["finishing", "POST", "/finish", undefined],
+    ["reopening", "POST", "/reopen", undefined],
+  ] as const)("is given carried over by %s it", async (_what, method, rest, payload) => {
+    const { app, db } = await buildTestApp({ now: () => new Date(2027, 2, 13, 9, 0) });
+    db.insert(goals).values(GOAL).run();
+    db.insert(deliverables).values(RACE).run();
+    db.insert(tasks)
+      .values({ title: "Run 5 km", day: "2027-03-10", position: 0, deliverableId: 1 })
+      .run();
+    const response = await app.inject({ method, url: `/api/deliverables/1${rest}`, payload });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().tasks).toEqual([
+      expect.objectContaining({ id: 1, day: "2027-03-13", carryOverCount: 3 }),
+    ]);
+    await app.close();
+  });
+});
+
 describe("GET /api/deliverables", () => {
   it("gives every deliverable by start date and then id, those of dropped goals too", async () => {
     const { app, db } = await buildTestApp();

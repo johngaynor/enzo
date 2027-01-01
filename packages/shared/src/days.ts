@@ -33,6 +33,15 @@ export function dayOf(moment: Date): Day {
   return `${year}-${month}-${date}`;
 }
 
+/** The day after a day. */
+export function dayAfter(day: Day): Day {
+  const [year, month, date] = parts(day);
+  // `new Date(year, …)` takes a year below 100 for one in the 1900s.
+  const moment = new Date(2000, 0, 1);
+  moment.setFullYear(year, month - 1, date + 1);
+  return dayOf(moment);
+}
+
 /** The moment a day freezes: noon, local time, on the day after it. */
 export function freezesAt(day: Day): Date {
   const [year, month, date] = parts(day);
