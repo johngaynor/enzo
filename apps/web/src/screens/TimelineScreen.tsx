@@ -52,7 +52,15 @@ function deliverableRow({ id, title, startDate, dueDate, state }: DeliverableWit
     ),
     status: <StatusLabel status={states[state]} />,
     level: "item",
-    bars: [{ label: title, state: states[state], start: startDate, end: dueDate }],
+    bars: [
+      {
+        label: title,
+        state: states[state],
+        start: startDate,
+        end: dueDate,
+        link: <Link to="/deliverables/$deliverableId" params={{ deliverableId: id }} />,
+      },
+    ],
   };
 }
 

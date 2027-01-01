@@ -1,5 +1,5 @@
 import type { DeliverableWithState, GoalWithStatus } from "@enzo/shared";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "../test/renderApp.tsx";
@@ -40,6 +40,8 @@ const longRun = deliverable({
   dueDate: "2027-02-14",
   state: "in_progress",
 });
+/** What a screen reader hears for the bar of `longRun`. */
+const longRunBar = "Complete a 10-mile run, in progress, Mon 4 Jan to Sun 14 Feb";
 const passport = goal({
   id: 3,
   title: "Renew the passport",
@@ -305,14 +307,35 @@ describe("the Timeline screen", () => {
   });
 
   it.each([
-    { what: "goal", name: marathon.title, path: "/goals/5" },
-    { what: "deliverable", name: longRun.title, path: "/deliverables/34" },
-  ])("opens a $what from its name", async ({ name, path }) => {
+    { what: "goal", part: "name", name: marathon.title, path: "/goals/5" },
+    { what: "deliverable", part: "name", name: longRun.title, path: "/deliverables/34" },
+    { what: "deliverable", part: "bar", name: longRunBar, path: "/deliverables/34" },
+  ])("opens a $what from its $part", async ({ name, path }) => {
     const { router } = await openTimeline([marathon], [longRun]);
 
     await userEvent.click(screen.getByRole("link", { name }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(path));
+  });
+
+  it("opens a deliverable from its bar by keyboard, after its name", async () => {
+    const { router } = await openTimeline([marathon], [longRun]);
+
+    act(() => screen.getByRole("link", { name: longRun.title }).focus());
+    await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: longRunBar }));
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/deliverables/34"));
+  });
+
+  it("has no link in a goal's row but its name", async () => {
+    await openTimeline([marathon], [longRun]);
+
+    const [goalRow] = all("timeline-row");
+    expect(labels("timeline-bar", goalRow as HTMLElement)).toHaveLength(1);
+    const links = within(goalRow as HTMLElement).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([marathon.title]);
   });
 
   it.each([
