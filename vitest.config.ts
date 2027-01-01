@@ -1,11 +1,18 @@
 import { defineConfig } from "vitest/config";
 
-// One project per package. The project names are the test areas that
-// `just test <area>` and `just changed` use, so keep the three in step.
+// One project per package, and one for the browser tests. The project names are
+// the test areas that `just test <area>` and `just changed` use, so keep the
+// three in step.
 const area = (
   name: string,
   root: string,
-  more: { environment?: string; setupFiles?: string[] } = {},
+  more: {
+    include?: string[];
+    environment?: string;
+    setupFiles?: string[];
+    globalSetup?: string[];
+    testTimeout?: number;
+  } = {},
 ) => ({
   test: {
     name,
@@ -24,6 +31,13 @@ export default defineConfig({
       area("server", "apps/server"),
       area("ui", "packages/ui"),
       area("shared", "packages/shared"),
+      // They need Chromium, so plain `just test` leaves this one out.
+      area("browser", "browser", {
+        include: ["**/*.test.ts"],
+        globalSetup: ["./globalSetup.ts"],
+        // Well past Playwright's own timeout, whose error says what it waited for.
+        testTimeout: 60_000,
+      }),
     ],
   },
 });
