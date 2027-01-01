@@ -21,6 +21,8 @@ export {
   ChatMessageSchema,
   type ChatQuestion,
   ChatQuestionSchema,
+  type ChatStatus,
+  ChatStatusSchema,
 } from "./chat.ts";
 export { type Day, dayAfter, dayBefore, dayOf, freezesAt, isDay, isDayOpen } from "./days.ts";
 export {

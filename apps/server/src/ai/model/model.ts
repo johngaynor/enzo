@@ -10,7 +10,9 @@ export type ChatModel = {
   readonly sendsDataOut: boolean;
   /**
    * Streams one answer: its text in pieces, then one `end`. A failure is a
-   * ModelError. It stops when `signal` is aborted.
+   * ModelError, or a plain Error when it fits none of the kinds, such as a
+   * request that the provider rejects as invalid. It stops when `signal` is
+   * aborted.
    *
    * It calls the provider once and never tries again by itself, so turn off the
    * retries of the provider's SDK too. Only John asking again sends a question
@@ -72,7 +74,11 @@ export type ModelPart = { readonly type: "text"; readonly text: string } | Model
 
 export type ModelErrorKind = "unreachable" | "bad_key" | "over_limit";
 
-/** The model gave no answer. An adapter turns each of its provider's errors into one of these. */
+/**
+ * The model gave no answer. An adapter turns each of its provider's errors that
+ * fits a kind into one of these. Any other, such as a request that the provider
+ * rejects as invalid, becomes a plain Error that quotes nothing of the request.
+ */
 export class ModelError extends Error {
   readonly kind: ModelErrorKind;
 
