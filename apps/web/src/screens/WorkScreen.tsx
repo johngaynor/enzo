@@ -22,9 +22,8 @@ import {
   TimeClock,
 } from "@enzo/ui";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { HttpError } from "../api/http.ts";
-import { useClockIn, useClockOut, workSessionQueries } from "../api/workSessions.ts";
+import { useState } from "react";
+import { workSessionQueries } from "../api/workSessions.ts";
 import { dayRange, weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
 import {
@@ -41,21 +40,14 @@ import {
   workedMinutes,
 } from "../workTime.ts";
 import { AddSession } from "./AddSession.tsx";
+import { useClock } from "./useClock.ts";
 import { useSessionActions } from "./useSessionActions.tsx";
-import { useWriteFailures } from "./useWriteFailures.ts";
 
 /** How often the screen asks for the sessions again, for a press on another device. */
 const ASK_EVERY_MS = 5_000;
 
 /** How often it looks at the clock, so that two devices turn to a new minute together. */
 const LOOK_EVERY_MS = 1_000;
-
-/**
- * How long the button stays off once a press is saved. The opposite button takes its
- * place, so the second half of a double press would undo the first. A phone doesn't
- * count taps, so the click's own count can't tell.
- */
-const REST_MS = 500;
 
 type SessionRowProps = {
   session: WorkSession;
@@ -151,73 +143,20 @@ export function WorkScreen() {
   });
   const week = useQuery({ ...workSessionQueries.week(today), refetchInterval: ASK_EVERY_MS });
   const workedToday = workedMinutes(sessions, now);
-  const { failures, clearFailures, showFailure } = useWriteFailures();
   // `opening` counts the times the dialog was opened, so that each starts afresh.
   const [adding, setAdding] = useState({ open: false, opening: 0 });
-  const clockIn = useClockIn();
-  const clockOut = useClockOut();
-  const saving = clockIn.isPending || clockOut.isPending;
   const running = sessions.find(({ endedAt }) => endedAt === null);
-  const runningId = running?.id ?? null;
-
-  const [resting, setResting] = useState(false);
-  useEffect(() => {
-    if (!resting || saving) {
-      return;
-    }
-    const timer = setTimeout(() => setResting(false), REST_MS);
-    return () => clearTimeout(timer);
-  }, [resting, saving]);
-
-  /**
-   * The last press of the clock, if it failed: the server's code, and what ran at the first
-   * read after it. It is `null` once a delete was sent since, whose line doesn't go by the clock.
-   */
-  const lastPress = useRef<{ code?: string; runningId?: number | null } | null>(null);
+  const { failures, clearFailures, showFailure, clockOff, clockIn, clockOut } = useClock({
+    runningId: running?.id ?? null,
+    isStale,
+  });
   const { edit, askToDelete, deleting, dialogs } = useSessionActions({
     today,
     clearFailures,
-    showFailure: (write, unanswered) => {
-      lastPress.current = null;
-      showFailure(write, unanswered);
-    },
+    showFailure,
   });
-
-  // The line of a failed press goes once the clock has changed since, or when it says what isn't so.
-  useEffect(() => {
-    const pressed = lastPress.current;
-    // While the sessions are stale, they may be from before the press.
-    if (pressed === null || failures.length === 0 || isStale) {
-      return;
-    }
-    const { code } = pressed;
-    if (pressed.runningId === undefined) {
-      pressed.runningId = runningId;
-    }
-    const isUntrue =
-      (code === "already_clocked_in" && runningId === null) ||
-      (code === "not_clocked_in" && runningId !== null);
-    if (isUntrue || pressed.runningId !== runningId) {
-      clearFailures();
-    }
-  }, [failures, isStale, runningId, clearFailures]);
-
   // A clock out must not end a session that is being deleted.
-  const clockOff = saving || resting || deleting;
-
-  const press = (write: Promise<unknown>, did: string) => {
-    setResting(true);
-    const pressed: { code?: string } = {};
-    lastPress.current = pressed;
-    write.catch((error: Error) => {
-      // Not set on the ref, since a delete may have been sent meanwhile.
-      pressed.code = error instanceof HttpError ? error.code : undefined;
-    });
-    showFailure(
-      write,
-      `The server didn't answer when you ${did}. The clock shows whether it was saved.`,
-    );
-  };
+  const buttonOff = clockOff || deleting;
 
   const clock = readClock(sessions, now);
 
@@ -255,20 +194,12 @@ export function WorkScreen() {
             label={clock.label}
             action={
               running ? (
-                <Button
-                  variant="primary"
-                  disabled={clockOff}
-                  onClick={() => press(clockOut.mutateAsync(), "clocked out")}
-                >
+                <Button variant="primary" disabled={buttonOff} onClick={clockOut}>
                   <Square />
                   Clock out
                 </Button>
               ) : (
-                <Button
-                  variant="primary"
-                  disabled={clockOff}
-                  onClick={() => press(clockIn.mutateAsync(), "clocked in")}
-                >
+                <Button variant="primary" disabled={buttonOff} onClick={clockIn}>
                   <Play />
                   Clock in
                 </Button>
