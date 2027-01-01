@@ -7,6 +7,7 @@ import {
   MonthlySnapshotSchema,
   periodFreezesAt,
   periodOf,
+  QuarterlySnapshotSchema,
   WeeklySnapshotSchema,
   WeeklySnapshotWeeksSchema,
 } from "@enzo/shared";
@@ -19,14 +20,17 @@ import {
   listSnapshotStarts,
   readDailyContent,
   readMonthlyContent,
+  readQuarterlyContent,
   readWeeklyContent,
 } from "../db/snapshots.ts";
 import {
   isPeriodFrozen,
   monthAsOf,
   noSuchMonthlySnapshot,
+  noSuchQuarterlySnapshot,
   noSuchSnapshot,
   noSuchWeeklySnapshot,
+  quarterAsOf,
   refuseDayToCome,
   weekAsOf,
 } from "../domain/snapshots.ts";
@@ -64,6 +68,12 @@ const DayParams = z.object({ day: DaySchema });
  * month until it freezes at noon on the 1st: the deliverables due in it and the due dates
  * moved in it, judged as its last day ended, from live data, which leaves out a deleted
  * one. A month that is frozen has none, since months aren't saved yet.
+ *
+ * GET /quarterly/:day takes any day of a quarter. It gives how each goal stands in this
+ * quarter so far, and how each stood as last quarter ended until that freezes at noon on
+ * the first day of this one, both worked out from live data. Goals have their titles as
+ * they are now, and a deleted one is left out. No quarter is saved yet, so one that is
+ * frozen has none.
  */
 export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async (app, options) => {
   const { db, now } = options;
@@ -145,6 +155,26 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
         isFrozen,
         freezesAt: periodFreezesAt(month).toISOString(),
         content: readMonthlyContent(db, month),
+      };
+    },
+  );
+
+  app.get(
+    "/quarterly/:day",
+    { schema: { params: DayParams, response: { 200: QuarterlySnapshotSchema } } },
+    async (request) => {
+      const moment = now();
+      runCatchUp(db, moment);
+      const { quarter, isFrozen } = quarterAsOf(request.params.day, moment);
+      if (isFrozen) {
+        throw noSuchQuarterlySnapshot();
+      }
+      return {
+        kind: "quarterly" as const,
+        periodStart: quarter.firstDay,
+        isFrozen,
+        freezesAt: periodFreezesAt(quarter).toISOString(),
+        content: readQuarterlyContent(db, quarter, moment),
       };
     },
   );

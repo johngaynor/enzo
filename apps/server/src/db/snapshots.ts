@@ -7,6 +7,7 @@ import {
   isDayOpen,
   type MonthlySnapshotContent,
   type Period,
+  type QuarterlySnapshotContent,
   type WeeklySnapshotContent,
   WeeklySnapshotContentSchema,
 } from "@enzo/shared";
@@ -16,6 +17,7 @@ import {
   dailyContent,
   deliverablesNamedIn,
   monthlyContent,
+  quarterlyContent,
   weeklyContent,
 } from "../domain/snapshots.ts";
 import {
@@ -23,6 +25,7 @@ import {
   listDeliverablesFinishedOn,
   listDeliverableTitles,
 } from "./deliverables.ts";
+import { listGoalsWithDateChanges } from "./goals.ts";
 import type { Queryable } from "./open.ts";
 import { deliverables, snapshots, taskMoves, tasks } from "./schema.ts";
 import { listTasksLinkedTo } from "./tasks.ts";
@@ -133,6 +136,18 @@ export function readWeeklyContent(db: Queryable, week: Period, now: Date): Weekl
     ({ deliverable, dateChanges }) => slipOf(deliverable, dateChanges, week, today) ?? [],
   );
   return weeklyContent(found, listDeliverableTitles(db, [...ids]), slipped);
+}
+
+/**
+ * What the quarterly snapshot of a quarter shows at `now`, worked out from the goals as
+ * they are now and the changes of their target dates.
+ */
+export function readQuarterlyContent(
+  db: Queryable,
+  quarter: Period,
+  now: Date,
+): QuarterlySnapshotContent {
+  return quarterlyContent(quarter, listGoalsWithDateChanges(db), now);
 }
 
 /**

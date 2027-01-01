@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DaySchema, IdSchema, MomentSchema } from "./api.ts";
+import { GoalStatusSchema } from "./goals.ts";
 
 /** A frozen day, week, month or quarter, with its own copy of all it shows. */
 export const SnapshotSchema = z.object({
@@ -104,6 +105,51 @@ export const WeeklySnapshotSchema = z.object({
   content: WeeklySnapshotContentSchema,
 });
 export type WeeklySnapshot = z.infer<typeof WeeklySnapshotSchema>;
+
+/**
+ * What a quarterly snapshot shows: what became of each goal. One that had ended before
+ * the quarter began is there only when its status or target date changed in it.
+ */
+export const QuarterlySnapshotContentSchema = z.object({
+  counts: z.object({
+    achieved: CountSchema,
+    missed: CountSchema,
+    dropped: CountSchema,
+    /** In a quarter that has ended, the goals that go on into the next. */
+    active: CountSchema,
+    /** How many had their target date changed. Each is also counted under its status. */
+    changed: CountSchema,
+  }),
+  /** Each once, by target date and then id. */
+  goals: z.array(
+    TitledSchema.extend({
+      /** As the quarter ended, or now in the quarter in progress. So is the status. */
+      targetDate: DaySchema,
+      status: GoalStatusSchema,
+      /** The day it was achieved or dropped, or the target date of a missed one. */
+      endedOn: DaySchema.nullable(),
+      /**
+       * The target date as the quarter began, and as it ended, or now in the quarter in
+       * progress. `null` when they are the same.
+       */
+      targetDateChanged: z.object({ from: DaySchema, to: DaySchema }).nullable(),
+    }),
+  ),
+});
+export type QuarterlySnapshotContent = z.infer<typeof QuarterlySnapshotContentSchema>;
+
+/** What GET /api/snapshots/quarterly/:day answers. */
+export const QuarterlySnapshotSchema = z.object({
+  kind: z.literal("quarterly"),
+  /** The first day of the quarter. */
+  periodStart: DaySchema,
+  /** Whether it can't change any more. */
+  isFrozen: z.boolean(),
+  /** Noon, local time, on the first day of the next quarter. */
+  freezesAt: MomentSchema,
+  content: QuarterlySnapshotContentSchema,
+});
+export type QuarterlySnapshot = z.infer<typeof QuarterlySnapshotSchema>;
 
 /**
  * What a monthly snapshot shows: what was due in the month, how much of it was delivered,
