@@ -61,6 +61,7 @@ async function openGoals(goals: GoalWithStatus[], deliverables: DeliverableWithS
       "/api/goals": goals,
       "/api/deliverables": deliverables,
       // One test goes on to Settings.
+      "/api/settings": [],
       "/api/backups": { lastBackupAt: null },
     },
   });
