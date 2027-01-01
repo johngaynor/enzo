@@ -1,4 +1,4 @@
-import { DaySchema, IdSchema, WorkSessionSchema } from "@enzo/shared";
+import { DaySchema, IdSchema, NewWorkSessionSchema, WorkSessionSchema } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { type Db, inTransaction } from "../db/open.ts";
@@ -13,6 +13,8 @@ import {
 import { NotFoundError } from "../domain/errors.ts";
 import {
   momentEnded,
+  refuseInFuture,
+  refuseOverlap,
   refuseSecondClockIn,
   runningOrRefuse,
   touchesDay,
@@ -25,10 +27,11 @@ export type WorkSessionRouteOptions = {
 
 /**
  * /api/work-sessions: clock in, which starts a session, clock out, which ends
- * the running one, list the sessions that touch a day, each with its real start
- * and end, and delete one, finished or running, also on a day that is frozen. No
- * route catches up on what is due first, since sessions are part of neither
- * carry-over nor any snapshot.
+ * the running one, add a finished session by hand, list the sessions that touch a
+ * day, each with its real start and end, and delete one, finished or running. A
+ * session can be added or deleted also on a day that is frozen. No route catches
+ * up on what is due first, since sessions are part of neither carry-over nor any
+ * snapshot.
  */
 export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> = async (
   app,
@@ -44,7 +47,21 @@ export const workSessionRoutes: FastifyPluginAsyncZod<WorkSessionRouteOptions> =
       reply.code(201);
       return inTransaction(db, (tx) => {
         refuseSecondClockIn(findRunningWorkSession(tx));
-        return addWorkSession(tx, moment.toISOString());
+        return addWorkSession(tx, { startedAt: moment.toISOString(), endedAt: null });
+      });
+    },
+  );
+
+  app.post(
+    "/",
+    { schema: { body: NewWorkSessionSchema, response: { 201: WorkSessionSchema } } },
+    async (request, reply) => {
+      const moment = now();
+      refuseInFuture(request.body, moment);
+      reply.code(201);
+      return inTransaction(db, (tx) => {
+        refuseOverlap(request.body, listWorkSessions(tx), moment);
+        return addWorkSession(tx, request.body);
       });
     },
   );
