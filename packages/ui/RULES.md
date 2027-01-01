@@ -123,3 +123,21 @@ Says what state something is in, by an icon and its word. The caller says which 
 - Off pace and Overdue are amber, never `destructive`. The ring of In progress is `brand`, and its word is not.
 - **`detail`** is a short fact after the word, most often a date: "Finished 2 Jan". Leave it out when the row shows the date already.
 - It is not a control. For an action, use a button.
+
+### List row
+
+Shows one task, deliverable or goal in a list. A `ListRow` always sits inside a `List`, which draws the hairlines.
+
+- **`title`** is the thing's name, as text or a link. A long one wraps.
+- **`detail`** is one line of context, such as "Carried over 1 time", or a `ProgressBar`.
+- **`before`** is for a drag handle and a checkbox. **`after`** is for a button or a status. The caller brings these controls, and each works by keyboard and is named after its row: "Move Run 6 miles".
+- **`finished`** mutes the title. It is never the only sign, so the row's box is checked too, or its status says so.
+
+### Progress bar
+
+Shows how many of a set are finished, such as the deliverables of a goal.
+
+- **It always shows its count,** "2 of 5", and never a percentage.
+- **`label`** says what is counted, such as "Deliverables finished". Only a screen reader hears it.
+- **It is data, so it is ink,** and takes no state colour. A status beside it says whether the goal is on pace.
+- Over the total the bar stays full, and the count still gives the real numbers: "7 of 5".

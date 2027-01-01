@@ -28,7 +28,10 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/db/migrate.ts`     | `runMigrations`, which applies the migrations safely at start.                                                                      |
 | `src/db/schema.ts`      | Every table, and the `moment` column type. After a change, run `npm run db:generate --workspace @enzo/server` and commit the files. |
 | `src/db/meta.ts`        | `getMeta` and `setMeta` on the `app_meta` table. See "Jobs" for when to use it.                                                     |
-| `src/jobs/index.ts`     | The list of jobs, empty for now. Add each new job to it.                                                                            |
+| `src/db/backup.ts`      | `backupDatabase`, which makes one copy, and `listBackups`, the whole copies in the folder, newest first.                            |
+| `src/domain/backups.ts` | Which night a backup is for, when a night begins, how many copies are kept, and the names of the files.                             |
+| `src/jobs/index.ts`     | `createJobs`, which takes the backup folder and returns the list of jobs. Add each new job to it.                                   |
+| `src/jobs/backup.ts`    | `runBackup`, the nightly copy of the database. Copy its shape for a job that must be `async`.                                       |
 | `src/jobs/scheduler.ts` | The `Job` type, `runJobs` and `startScheduler`.                                                                                     |
 | `src/routes/health.ts`  | The smallest real route. Copy its shape for a new route file.                                                                       |
 | `src/testApp.ts`        | `buildTestApp`, `openTestDatabase` and `TEST_NOW`, for tests. It sits in `src` so that tests beside the code can import it.         |
@@ -43,7 +46,7 @@ The error shape, its codes and the health shape are in `packages/shared/src/api.
 | -------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ENZO_HOST`          | `127.0.0.1` | The one address to listen on. `0.0.0.0` is refused.                                                                                                                          |
 | `ENZO_PORT`          | `4317`      | The port.                                                                                                                                                                    |
-| `ENZO_DATA_DIR`      | `~/.enzo`   | The folder that holds `enzo.db`, as a full path. `npm run dev` uses `~/.enzo-dev`, so development never touches real data.                                                   |
+| `ENZO_DATA_DIR`      | `~/.enzo`   | The folder that holds `enzo.db` and the nightly copies in `backups`, as a full path. `npm run dev` uses `~/.enzo-dev`, so development never touches real data.               |
 | `ENZO_ALLOWED_HOSTS` | none        | More host names the server answers to, with commas between and no ports, such as the Mac Studio's private network name. Without it, a phone that opens that name gets a 403. |
 | `ENZO_LOG_LEVEL`     | `info`      | How much the server logs.                                                                                                                                                    |
 
