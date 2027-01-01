@@ -22,6 +22,36 @@ describe("PageHeader", () => {
     expect(header).toContain("justify-between");
   });
 
+  it("gives a link above the title the focus ring and a finger's target, with no underline", () => {
+    const html = renderToStaticMarkup(
+      <PageHeader
+        title="Yesterday"
+        eyebrow={
+          <>
+            <a href="#today">Today</a>
+            <svg />
+            Wed 13 Jan
+          </>
+        }
+      />,
+    );
+    const line = html.match(/<div class="([^"]*)"><a href="#today">Today<\/a><svg/)?.[1];
+    // React escapes the & of the class names.
+    const classes = line?.replaceAll("&amp;", "&").split(" ");
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        "[&_a]:hover:text-foreground",
+        "[&_a]:focus-visible:ring-2",
+        "[&_a]:focus-visible:ring-ring",
+        "pointer-coarse:[&_a]:inline-flex",
+        "pointer-coarse:[&_a]:min-h-11",
+        "[&_svg]:size-4",
+        "[&_svg]:shrink-0",
+      ]),
+    );
+    expect(line).not.toContain("underline");
+  });
+
   it.each([
     { given: "after the actions", actions: <a href="#yesterday">Open</a> },
     { given: "without actions", actions: undefined },

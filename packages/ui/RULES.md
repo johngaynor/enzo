@@ -48,7 +48,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs, menus, toasts, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-lg` for buttons, inputs, menus, toasts, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title or an eyebrow, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
 - `rounded-md` is for a choice inside Tabs or a select's list, and an item in a menu. `shadow-ring` is the thin edge of the picked one in Tabs.
 - Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`, and a lifted row has `shadow-raised`.
 
@@ -113,6 +113,7 @@ Says that a card or a screen has nothing to show.
 - **One plain sentence** saying what there is none of, with a full stop: "No tasks planned for today." No praise and no nudge.
 - **At most one `action`,** the next useful step. When it goes somewhere, such as "Open goals", it is a link styled with `buttonVariants()`.
 - It goes straight into a `Card`, not in a `CardBody`, since it has padding of its own.
+- **A card whose content can't be shown any more uses it too,** such as for a day that is frozen: "Yesterday is frozen. Nothing here can be changed." Its action is a link to where the content is now, such as "Open daily snapshot".
 - **A screen that is loading or has failed uses it too.** Loading says "Loading…" and has no `PageHeader`. A failed screen says the error's own message, with "Try again" as its action.
 
 ### FullPageMessage
@@ -133,6 +134,7 @@ The top of every screen.
 - **One per screen,** since its title is the page's one `h1`.
 - **`title`** is the name of the screen, or of the goal it shows.
 - **`eyebrow`** is the small line above the title: a date, a period or the way back, such as "Thu 14 Jan". Leave it out when there is nothing to say.
+- **The way back in an `eyebrow`** is a plain link element with no class, then a `ChevronRight`, then where John is now: "Today", the icon and "Wed 13 Jan". The header gives the link the focus ring and the `foreground` colour on hover, with no underline, and the icon its size.
 - **`actions`** are buttons, or links where they go somewhere, with at most one `primary`. They wrap below the title when they don't fit beside it.
 - **`caption`** is a few small, muted words after the actions that say something about them, such as "Open until 12:00". It is never an action.
 
@@ -228,6 +230,7 @@ Shows what runs when over a month or a few, such as a quarter, and where today f
 - **A bar's `label`** is the name of what runs. Only a screen reader hears it, with the bar's state and days.
 - **A bar's `state`** gives its colour: `in-progress` is `brand`, `overdue` is amber and never red, `finished` is `mark-muted`, and `upcoming` is an empty box. The legend is always there, since it gives each colour its word.
 - **A bar with no `state`** is a thin `tick` line. Use it for the span of a group. Neither the line nor what a screen reader hears says how the group is doing, and the phone hides its `status`, so the screen must say that somewhere else too, such as on the page that the name links to.
+- **A bar's `link`** is a link element with an address and no content or class of its own, as in the stepper. It goes where the row's `name` goes. Keep the name a link too, since a short bar is a narrow target. A bar with no `link` can't be pressed, and a thin line takes none.
 - **A row's `target`** is the one day that it is meant to be reached, such as a goal's target date. It is an ink diamond at the end of that day, and isn't drawn when the day is outside the range. The legend names it when a row has one.
 - **`level`** is for a list in two levels, such as goals over their deliverables: `group` for a row that heads the ones under it, and `item` for each of those. Leave it out where no row heads another. It is only a look, so a screen reader hears one flat list.
 - **A bar's `movedFrom`** is the day it was due before its due date moved. It is an ink tick at the end of that day, heard after the bar's days and named in the legend. Leave it out when the date never moved.
