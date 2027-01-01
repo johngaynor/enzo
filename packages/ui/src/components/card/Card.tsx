@@ -9,6 +9,8 @@ export type CardProps = Omit<ComponentProps<"section">, "title"> & {
   caption?: ReactNode;
   /** A `StatusLabel`, after the caption. */
   status?: ReactNode;
+  /** A `Menu` for the thing that the card shows, at the end of the heading row. */
+  actions?: ReactNode;
 };
 
 /** Whether React would show anything for it. A count of 0 is shown. */
@@ -20,12 +22,39 @@ function isGiven(node: ReactNode): boolean {
  * The box a screen's content sits in, from shadcn/ui's card, with Enzo's look.
  * Content put straight into it reaches its edges. `CardBody` gives it padding.
  */
-export function Card({ title, caption, status, className, children, ...props }: CardProps) {
+export function Card({
+  title,
+  caption,
+  status,
+  actions,
+  className,
+  children,
+  ...props
+}: CardProps) {
   const shownCaption = isGiven(caption) ? (
     <div data-slot="card-caption" className="text-xs text-muted-foreground only:ml-auto">
       {caption}
     </div>
   ) : null;
+
+  const hasHeading = isGiven(title) || isGiven(caption) || isGiven(status);
+  const heading = (
+    <>
+      {isGiven(title) ? (
+        <h2 className={`text-lg font-semibold wrap-anywhere ${titleLink}`}>{title}</h2>
+      ) : null}
+      {isGiven(status) ? (
+        <div className="flex flex-wrap items-center gap-2 only:ml-auto">
+          {shownCaption}
+          {status}
+        </div>
+      ) : (
+        shownCaption
+      )}
+    </>
+  );
+  const wraps = "flex flex-wrap items-center justify-between gap-3";
+  const padding = "px-3 py-3 md:px-4";
 
   return (
     <section
@@ -37,22 +66,24 @@ export function Card({ title, caption, status, className, children, ...props }: 
       )}
       {...props}
     >
-      {isGiven(title) || isGiven(caption) || isGiven(status) ? (
-        <div
-          data-slot="card-header"
-          className="flex flex-wrap items-center justify-between gap-3 px-3 py-3 md:px-4"
-        >
-          {isGiven(title) ? (
-            <h2 className={`text-lg font-semibold wrap-anywhere ${titleLink}`}>{title}</h2>
-          ) : null}
-          {isGiven(status) ? (
-            <div className="flex flex-wrap items-center gap-2 only:ml-auto">
-              {shownCaption}
-              {status}
+      {isGiven(actions) ? (
+        // The actions keep the top right corner, and the rest wraps beside them.
+        <div data-slot="card-header" className={cn("flex items-start gap-3", padding)}>
+          {hasHeading ? (
+            // As tall as a button, so that one line of text is level with it.
+            <div
+              className={cn(wraps, "min-h-(--control-h) min-w-0 flex-1 pointer-coarse:min-h-11")}
+            >
+              {heading}
             </div>
-          ) : (
-            shownCaption
-          )}
+          ) : null}
+          <div data-slot="card-actions" className="ml-auto flex shrink-0 items-center">
+            {actions}
+          </div>
+        </div>
+      ) : hasHeading ? (
+        <div data-slot="card-header" className={cn(wraps, padding)}>
+          {heading}
         </div>
       ) : null}
       {children}

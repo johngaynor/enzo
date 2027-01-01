@@ -63,6 +63,32 @@ describe("Card", () => {
     expect(html).toContain("<i>On pace</i>");
   });
 
+  it("keeps its actions at the end of the heading row, beside what wraps", () => {
+    const html = renderToStaticMarkup(
+      <Card
+        title="Run a half marathon"
+        caption="by 28 Mar"
+        status={<i>On pace</i>}
+        actions={<button type="button">Open</button>}
+      >
+        <p>To run far.</p>
+      </Card>,
+    );
+    // The wrapping part closes before the actions, which end the row.
+    expect(html).toMatch(
+      /<i>On pace<\/i><\/div><\/div><div data-slot="card-actions"[^>]*><button type="button">Open<\/button><\/div><\/div><p>/,
+    );
+    const row = html.match(/data-slot="card-header" class="([^"]*)"/)?.[1]?.split(" ");
+    expect(row).not.toContain("flex-wrap");
+  });
+
+  it("has a heading row for actions alone", () => {
+    const html = renderToStaticMarkup(<Card actions={<button type="button">Open</button>} />);
+    expect(html).toMatch(
+      /data-slot="card-header"[^>]*><div data-slot="card-actions"[^>]*><button type="button">Open/,
+    );
+  });
+
   it("breaks a word in its title that is wider than the card", () => {
     const html = renderToStaticMarkup(<Card title="Read example.com/a-long-list-of-books" />);
     expect(html.match(/<h2 class="([^"]*)"/)?.[1]?.split(" ")).toContain("wrap-anywhere");

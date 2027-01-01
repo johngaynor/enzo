@@ -1,5 +1,5 @@
 import type { ApiError, GoalDetail, GoalWithStatus } from "@enzo/shared";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { renderApp } from "../test/renderApp.tsx";
@@ -349,5 +349,274 @@ describe("adding a goal", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     void router.navigate({ to: "/settings" });
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings"));
+  });
+});
+
+const marathon = goal({
+  id: 5,
+  title: "Run a half marathon",
+  why: "To see if I can train for months.",
+});
+const spanish = goal({ id: 9, title: "Pass the Spanish B1 exam" });
+
+const detailOf = (own: GoalWithStatus): GoalDetail => ({
+  ...own,
+  deliverables: [],
+  dateChanges: [],
+});
+const dropped = (own: GoalWithStatus): GoalWithStatus => ({
+  ...own,
+  status: "dropped",
+  droppedAt: "2027-03-10T09:00:00.000Z",
+});
+const refusal: ApiError = { error: "Something went wrong on the server.", code: "internal" };
+
+/** The card with this title. */
+function cardOf(title: string): HTMLElement {
+  const card = all("card").find((card) => within(card).queryByRole("heading", { name: title }));
+  if (!card) {
+    throw new Error(`no card with the title ${title}`);
+  }
+  return card;
+}
+
+const menuOf = (title: string) => `Open the menu for ${title}`;
+
+/** Opens the Goals screen, with a way to pick from a goal's menu and to see what was written. */
+async function openWithMenus(goals: GoalWithStatus[]) {
+  const app = await openGoals(goals);
+  const user = userEvent.setup();
+  const pick = async (title: string, item: string) => {
+    await user.click(await screen.findByRole("button", { name: menuOf(title) }));
+    await user.click(await screen.findByRole("menuitem", { name: item }));
+  };
+  return {
+    ...app,
+    user,
+    edit: async (title: string) => {
+      await pick(title, "Edit goal");
+      return screen.findByRole("dialog", { name: "Edit goal" });
+    },
+    askToDrop: async (title: string) => {
+      await pick(title, "Drop goal");
+      return screen.findByRole("alertdialog", { name: "Drop this goal?" });
+    },
+    writes: () =>
+      app.server.requests
+        .filter(({ method }) => method !== "GET")
+        .map(({ method, path, body }) => [`${method} ${path}`, body]),
+  };
+}
+
+describe("a goal's menu", () => {
+  it("is on an active goal's card only, with Edit goal and Drop goal", async () => {
+    const { user } = await openWithMenus([marathon, passport]);
+
+    expect(all("menu")).toHaveLength(1);
+    await user.click(
+      within(cardOf(marathon.title)).getByRole("button", {
+        name: "Open the menu for Run a half marathon",
+      }),
+    );
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => [item.textContent, item.querySelectorAll("svg").length])).toEqual([
+      ["Edit goal", 1],
+      ["Drop goal", 1],
+    ]);
+  });
+});
+
+describe("editing a goal", () => {
+  type User = ReturnType<typeof userEvent.setup>;
+  const pickDay = (day: string) => async (user: User) => {
+    await user.click(button(march28));
+    await user.click(await screen.findByRole("button", { name: day }));
+    await screen.findByRole("button", { name: `Target date, ${day}` });
+  };
+
+  it.each([
+    {
+      name: "a new target date",
+      change: pickDay("Wed 31 Mar"),
+      sent: { targetDate: "2027-03-31" },
+      answer: {},
+      shown: ["by 31 Mar", "To see if I can train for months."],
+    },
+    {
+      name: "an emptied why",
+      change: (user: User) => user.clear(field("Why (optional)")),
+      sent: { why: null },
+      answer: {},
+      shown: ["by 28 Mar"],
+    },
+    {
+      name: "a date before today",
+      change: pickDay("Mon 1 Mar"),
+      sent: { targetDate: "2027-03-01" },
+      answer: { status: "missed" as const },
+      shown: undefined,
+    },
+  ])("starts from the goal, saves and shows the change, with $name", async (row) => {
+    const { user, server, edit, writes } = await openWithMenus([marathon, book]);
+    const edited = { ...marathon, ...row.sent, ...row.answer };
+    server.answers["PATCH /api/goals/5"] = () => {
+      server.answers["/api/goals"] = [edited, book];
+      return detailOf(edited);
+    };
+
+    await edit(marathon.title);
+    expect(field("Title")).toHaveProperty("value", marathon.title);
+    expect(field("Why (optional)")).toHaveProperty("value", marathon.why);
+    await row.change(user);
+    await user.click(button("Save goal"));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const { title, why, targetDate } = marathon;
+    expect(writes()).toEqual([["PATCH /api/goals/5", { title, why, targetDate, ...row.sent }]]);
+    if (row.shown) {
+      const card = cardOf(title);
+      expect([...texts("card-caption", card), ...texts("card-note", card)]).toEqual(row.shown);
+    } else {
+      expect(links(grid())).toEqual([[book.title, "/goals/7"]]);
+      expect(links(cardOf("Missed"))).toEqual([[title, "/goals/5"]]);
+    }
+  });
+
+  it("checks the fields, and keeps what was typed when the server refuses", async () => {
+    const { user, server, edit, writes } = await openWithMenus([marathon]);
+    server.answers["PATCH /api/goals/5"] = Response.json(refusal, { status: 400 });
+    const dialog = await edit(marathon.title);
+
+    await user.clear(field("Title"));
+    await user.click(button("Save goal"));
+    await waitFor(() => expect(texts("field-error", dialog)).toEqual(["Enter a title."]));
+    expect(writes()).toEqual([]);
+
+    await user.type(field("Title"), "Run a marathon");
+    await user.click(button("Save goal"));
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(refusal.error);
+    expect(writes()).toHaveLength(1);
+    expect(field("Title")).toHaveProperty("value", "Run a marathon");
+  });
+});
+
+describe("dropping a goal", () => {
+  it("asks first, and moves the goal to Dropped only once that is confirmed", async () => {
+    const { user, server, askToDrop, writes } = await openWithMenus([book, spanish]);
+    server.answers["POST /api/goals/9/drop"] = () => {
+      server.answers["/api/goals"] = [book, dropped(spanish)];
+      return detailOf(dropped(spanish));
+    };
+
+    const question = await askToDrop(spanish.title);
+    expect(texts("confirmation-text", question)).toEqual([
+      "Pass the Spanish B1 exam leaves the active list and stays in the records as dropped.",
+    ]);
+    await user.click(button("Cancel"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(links(grid())).toEqual([
+      [book.title, "/goals/7"],
+      [spanish.title, "/goals/9"],
+    ]);
+
+    await askToDrop(spanish.title);
+    expect(writes()).toEqual([]);
+    await user.click(button("Drop goal"));
+
+    await waitFor(() => expect(links(grid())).toEqual([[book.title, "/goals/7"]]));
+    expect(links(cardOf("Dropped"))).toEqual([[spanish.title, "/goals/9"]]);
+    expect(writes()).toEqual([["POST /api/goals/9/drop", undefined]]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    { name: "still in the list", status: 500, body: refusal, left: [book, spanish] },
+    {
+      name: "gone from the list",
+      status: 404,
+      body: { error: "There is no goal with that number.", code: "not_found" },
+      left: [book],
+    },
+  ])("says above the goals why the server refused, with the goal $name", async (row) => {
+    const { user, server, askToDrop, edit } = await openWithMenus([book, spanish]);
+    server.answers["POST /api/goals/9/drop"] = () => {
+      server.answers["/api/goals"] = row.left;
+      return Response.json(row.body, { status: row.status });
+    };
+    await askToDrop(spanish.title);
+    await user.click(button("Drop goal"));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(row.body.error);
+    expect(alert.compareDocumentPosition(grid()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(all("card", grid())).toHaveLength(row.left.length);
+
+    server.answers["PATCH /api/goals/7"] = detailOf(book);
+    await edit(book.title);
+    await user.click(button("Save goal"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says that a drop was refused when another was confirmed meanwhile", async () => {
+    const { user, server, askToDrop } = await openWithMenus([book, spanish]);
+    let refuse = () => {};
+    server.answers["POST /api/goals/9/drop"] = () =>
+      new Promise((resolve) => {
+        refuse = () => resolve(Response.json(refusal, { status: 500 }));
+      });
+    server.answers["POST /api/goals/7/drop"] = () => {
+      server.answers["/api/goals"] = [dropped(book), spanish];
+      return detailOf(dropped(book));
+    };
+
+    await askToDrop(spanish.title);
+    await user.click(button("Drop goal"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await askToDrop(book.title);
+    await user.click(button("Drop goal"));
+    await waitFor(() => expect(links(grid())).toEqual([[spanish.title, "/goals/9"]]));
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    refuse();
+    expect((await screen.findByRole("alert")).textContent).toBe(refusal.error);
+  });
+
+  it("makes way for the unreachable screen while it asks", async () => {
+    const { user, connection, askToDrop } = await openWithMenus([spanish]);
+    await askToDrop(spanish.title);
+
+    act(() => connection.set(false));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+    await user.click(button("Try again"));
+    await screen.findByRole("alertdialog", { name: "Drop this goal?" });
+  });
+});
+
+describe("a change to a goal that got no answer", () => {
+  it.each([
+    {
+      item: "Edit goal",
+      send: "Save goal",
+      request: "PATCH /api/goals/5",
+      says: "The server didn't answer, so this change may already be saved. You can save it again.",
+    },
+    {
+      item: "Drop goal",
+      send: "Drop goal",
+      request: "POST /api/goals/5/drop",
+      says: "The server didn't answer, so the goal may already be dropped. Check the list before you drop it again.",
+    },
+  ])("says so once the server is back, after $item", async ({ item, send, request, says }) => {
+    const { user, server, edit, askToDrop } = await openWithMenus([marathon]);
+    server.answers[request] = new TypeError("Failed to fetch");
+    await (item === "Edit goal" ? edit : askToDrop)(marathon.title);
+    await user.click(button(send));
+
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(button("Try again"));
+    expect((await screen.findByRole("alert")).textContent).toBe(says);
   });
 });
