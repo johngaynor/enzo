@@ -26,14 +26,14 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 
 ## Colour
 
-- **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot.
+- **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot. `muted` is the ground of a question in a chat.
 - **Text has two levels:** `foreground` for names, values and headings, and `muted-foreground` for labels, dates, context and finished work. Nothing lighter.
 - **`primary` is ink, not the accent.** It fills the one primary button on a screen, a checked box, the picked day in a date picker and the pressed rating in a rating row.
 - **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status. The one other meaning of red is on the `Dial`, where `needle` is effort near the limit.
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
 - **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
-- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales, and `needle` is the one position mark on a chart, and is used nowhere else but on the `Dial`. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
+- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales and the target mark on a progress bar, and `needle` is the one position mark on a chart, and is used nowhere else but on the `Dial`. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
 - **`border` is a decorative hairline.** `input` is the edge of a control, and the underline of a link in a detail list or a card's caption.
 
 ## Type
@@ -41,6 +41,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - One family, Inter. `font-mono` is for timestamps and identifiers only.
 - Numbers are tabular everywhere, which the base styles set.
 - `text-ui` is the working size: 13px in compact and 14px in comfortable. `text-xs` (12px) is the floor.
+- `text-sm` (14px) is for what is read and typed in a chat, in both densities. Only the chat components use it.
 - `text-display` (56px) is the one headline figure of a record, and `text-display-sm` (44px) is the same below 768px. `text-figure` (26px) is one of several figures. All three are semibold, and only `Figure` uses them.
 - One page title per screen (`text-2xl font-semibold`), with card headings at `text-lg font-semibold`. The one exception is the `h1` of a `FullPageMessage`, which is `text-lg font-semibold` too.
 - Weights are 400, 500 and 600 only.
@@ -48,7 +49,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs, menus, toasts, notes, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow, a detail list or a card's caption, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-lg` for buttons, inputs, menus, toasts, notes, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow, a detail list or a card's caption, and `rounded-xl` for cards, popovers, dialogs, and the question and the box of a chat. `rounded-full` is for state dots and rings only.
 - `rounded-md` is for a choice inside Tabs or a select's list, and an item in a menu. `shadow-ring` is the thin edge of the picked one in Tabs.
 - Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`, and a lifted row has `shadow-raised`.
 
@@ -242,12 +243,16 @@ Shows one setting: its name and caption on the left, and its control on the righ
 
 ### Progress bar
 
-Shows how many of a set are finished, such as the deliverables of a goal.
+Shows how many of a set are finished, such as the deliverables of a goal, or an amount against a target, such as the hours worked in a week.
 
-- **It always shows its count,** "2 of 5", and never a percentage.
+- **It always shows its count,** "2 of 5", and never a percentage. The one exception is a bar with a `target`, which shows no count: the screen puts the words as text above it.
 - **`label`** says what is counted, such as "Deliverables finished". Only a screen reader hears it.
 - **It is data, so it is ink,** and takes no state colour. A status beside it says whether the goal is on pace.
 - Over the total the bar stays full, and the count still gives the real numbers: "7 of 5".
+- **`target`** is for an amount that may go over what was aimed for, not for a set to finish. It is a thin `tick` mark on the bar, which the ink can run past.
+- **`valueText`** comes with every `target`. It is what a screen reader hears, in the same words as the text above the bar, such as "41h 10m of 40h".
+- **With a `target`, `total` is where the bar ends.** It is above 0 and no smaller than the target. Leave room past the mark, such as 50 hours for a target of 40 or 45.
+- **The colours are the same under, at and over the target,** since neither is good or bad.
 
 ### Level meter
 
@@ -523,3 +528,40 @@ Reports what the app just did, at the bottom of the window, and then goes by its
 - **One shows at a time.** A new one takes the place of the one before.
 - **A failure isn't a toast.** It shows where it happened, such as the `error` of a text field or an `ErrorMessage` in a dialog.
 - **One `ToastProvider`** goes around the whole app. `useToast()` inside it gives the function that shows a toast.
+
+### Chat question
+
+Shows what John asked in a chat, at the right of the column.
+
+- **`children`** is the text as he typed it, with its lines.
+- **Its place and its ground say who spoke,** so it has no avatar, name or time. It is never wider than 80 percent of the column.
+
+### Chat answer
+
+Shows Enzo's answer to a chat question, as plain text on the page with no bubble.
+
+- **`children`** are plain `<p>`s and `<ul>`s with no class, which the answer styles itself.
+- **An `<li>` is a short text,** or two `<span>`s: a name, and its detail at the right, such as "Run the race" and "Due 1 June · no tasks yet".
+- **`source`** is one small line under the answer that says what it was made from: "From: your goals, and the deliverables of Run a half marathon". Leave it out when the answer was made from nothing of John's.
+- While an answer is in progress, a chat status says what is being done.
+
+### Chat status
+
+Says in one line what is being done while an answer is in progress, such as "Reading Run a half marathon".
+
+- **`children`** starts with a verb and names the thing, with no full stop and no dots.
+- **It stands where the answer will be,** and goes once there is something to read. There is no spinner beside it.
+- **A screen reader announces it** each time that it changes.
+- For the state that a goal or a deliverable is in, use a status label.
+
+### Chat box
+
+Asks for a question in a chat. It is a text area with one button, which sends the question, or stops the answer while one is in progress.
+
+- **Return sends, and Shift and Return adds a line.** A box with nothing but spaces can't be sent.
+- **Send is the screen's one `primary`.** Stop is `secondary`.
+- **`label`** says what the box is for, such as "Ask Enzo". Only a screen reader hears it, so **`placeholder`** invites: "Ask about your goals and tasks". Keep that short enough for one line on a phone.
+- **The screen holds the `value`,** and empties it in `onSend`, which gets the text as it was typed.
+- **`busy`** is for while an answer is in progress. The next question can be typed already, but Return does nothing, and only the button calls `onStop`.
+- **`note`** is one or two small, plain sentences under the box on what John should know before he asks, such as "Enzo can read your data and can't change it." Leave it out when there is nothing to say.
+- **It starts at one line,** grows with the text to six, and then scrolls. For a few sentences in a form, use a text area.
