@@ -54,6 +54,33 @@ export const DailySnapshotSchema = z.object({
 });
 export type DailySnapshot = z.infer<typeof DailySnapshotSchema>;
 
+const WeeklyCountsSchema = DailySnapshotContentSchema.shape.counts.pick({
+  planned: true,
+  done: true,
+});
+
+/** What a weekly snapshot shows: how each of its seven days stood. */
+export const WeeklySnapshotContentSchema = z.object({
+  /** The sums of the seven days, so a task carried over counts on each day it was planned for. */
+  counts: WeeklyCountsSchema,
+  /** Monday first. */
+  days: z.array(WeeklyCountsSchema.extend({ day: DaySchema })).length(7),
+});
+export type WeeklySnapshotContent = z.infer<typeof WeeklySnapshotContentSchema>;
+
+/** What GET /api/snapshots/weekly/:day answers. */
+export const WeeklySnapshotSchema = z.object({
+  kind: z.literal("weekly"),
+  /** The Monday of the week. */
+  periodStart: DaySchema,
+  /** Whether it can't change any more. */
+  isFrozen: z.boolean(),
+  /** Noon, local time, on the next Monday. */
+  freezesAt: MomentSchema,
+  content: WeeklySnapshotContentSchema,
+});
+export type WeeklySnapshot = z.infer<typeof WeeklySnapshotSchema>;
+
 /** What GET /api/snapshots/daily answers. */
 export const DailySnapshotDaysSchema = z.object({
   /** Every day that has a frozen snapshot, newest first. */

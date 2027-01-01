@@ -29,7 +29,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/db/schema.ts`      | Every table, and the `moment` column type. After a change, run `npm run db:generate --workspace @enzo/server` and commit the files. |
 | `src/db/meta.ts`        | `getMeta` and `setMeta` on the `app_meta` table. See "Jobs" for when to use it.                                                     |
 | `src/db/backup.ts`      | `backupDatabase`, which makes a copy, `listBackups`, the whole copies, newest first, and `lastBackupAt`, when the newest was made.  |
-| `src/db/snapshots.ts`   | `readDailyContent`, a day in live data, `findDailySnapshot`, as it was saved, `listDailySnapshotDays`, and what `runCatchUp` needs. |
+| `src/db/snapshots.ts`   | `readDailyContent` (live), `findDailySnapshot` (saved), `listDailySnapshotDays`, `readWeeklyContent`, and what `runCatchUp` needs.  |
 | `src/domain/backups.ts` | Which night a backup is for, when a night begins, how many copies are kept, and the names of the files.                             |
 | `src/jobs/index.ts`     | `createJobs`, which takes the backup folder and returns the list of jobs. Add each new job to it.                                   |
 | `src/jobs/backup.ts`    | `runBackup`, the nightly copy of the database. Copy its shape for a job that must be `async`.                                       |
@@ -40,7 +40,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/agent/agent.ts`    | `installAgent`, `removeAgent`, `checkAgent`, given `launchctl`, `plutil`, `fetch` and the clock. `agentFile.ts` fills `enzo.plist`. |
 | `src/testApp.ts`        | `buildTestApp`, `openTestDatabase` and `TEST_NOW`, for tests. It sits in `src` so that tests beside the code can import it.         |
 
-The error shape, its codes and the health shape are in `packages/shared/src/api.ts`.
+The error shape, its codes and the health shape are in `packages/shared/src/api.ts`. The rules for weeks, months and quarters, such as `periodOf` and `periodFreezesAt`, are in `packages/shared/src/periods.ts`.
 
 ## Settings
 
