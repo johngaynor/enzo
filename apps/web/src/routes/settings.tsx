@@ -1,12 +1,18 @@
+import { dayOf } from "@enzo/shared";
+import { noop } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { backupQueries } from "../api/backups.ts";
 import { settingQueries } from "../api/settings.ts";
+import { workSessionQueries } from "../api/workSessions.ts";
 import { SettingsScreen } from "../screens/SettingsScreen.tsx";
 
 export const Route = createFileRoute("/settings")({
   staticData: { navigationItem: "settings" },
   loader: async ({ context }) => {
-    const { queryClient } = context;
+    const { queryClient, now } = context;
+    const week = workSessionQueries.week(dayOf(now()));
+    // The screen shows without the week, so nothing waits for it.
+    void queryClient.query({ ...week, staleTime: "static" }).catch(noop);
     await Promise.all([
       queryClient.query({ ...settingQueries.list(), staleTime: "static" }),
       queryClient.query({ ...backupQueries.last(), staleTime: "static" }),

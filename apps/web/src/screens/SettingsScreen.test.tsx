@@ -1,4 +1,13 @@
-import type { ApiError, Export, OnOff, Setting, TaskWithHistory } from "@enzo/shared";
+import type {
+  ApiError,
+  Export,
+  HoursTarget,
+  OnOff,
+  SetHoursTarget,
+  Setting,
+  TaskWithHistory,
+  WorkWeek,
+} from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,6 +43,21 @@ const PUT_COUNT = "PUT /api/settings/show-carry-over-count";
 const count = (value: OnOff): Setting => ({ name: "show-carry-over-count", value });
 const settings = (value: OnOff) => [count(value)];
 
+const WEEK = "/api/work-sessions/week/2027-03-08";
+const PUT_TARGET = "PUT /api/hours-target";
+
+/** What the server answers about a week of March 2027 with no work, by the date of its Monday. */
+function weekWith(hoursTarget: number | null, monday = 8): WorkWeek {
+  const day = (date: number) => `2027-03-${String(date).padStart(2, "0")}`;
+  return {
+    firstDay: day(monday),
+    lastDay: day(monday + 6),
+    days: Array.from({ length: 7 }, (_, index) => ({ day: day(monday + index), workedMs: 0 })),
+    workedMs: 0,
+    hoursTarget,
+  };
+}
+
 /** When a backup was made at 02:00 on a day, in local time as the screen shows it. */
 const madeAt = (year: number, month: number, day: number) =>
   new Date(year, month, day, 2, 0).toISOString();
@@ -45,15 +69,20 @@ async function openSettings({
   answers = {},
 }: {
   lastBackupAt?: string | null;
-  now?: Date;
+  now?: Date | (() => Date);
   value?: OnOff;
-  /** What the server answers besides the last backup and the setting, or in place of them. */
+  /** What the server answers besides the last backup, the setting and the week, or in place of them. */
   answers?: Answers;
 } = {}) {
   const app = renderApp({
     path: "/settings",
     now,
-    answers: { "/api/backups": { lastBackupAt }, [SETTINGS]: settings(value), ...answers },
+    answers: {
+      "/api/backups": { lastBackupAt },
+      [SETTINGS]: settings(value),
+      [WEEK]: weekWith(null),
+      ...answers,
+    },
   });
   await screen.findByRole("heading", { level: 1, name: "Settings" });
   return app;
@@ -203,10 +232,11 @@ describe("the look", () => {
         page,
       );
       expect(values.get(key)).toBe(value);
-      // The screen reads the settings and the last backup as it opens. The look isn't sent.
+      // The screen reads the settings, the last backup and the week as it opens. The look isn't sent.
       expect(server.requests.map(({ method, path }) => `${method} ${path}`).sort()).toEqual([
         "GET /api/backups",
         "GET /api/settings",
+        `GET ${WEEK}`,
       ]);
     },
   );
@@ -271,10 +301,11 @@ describe("days and weeks", () => {
     { value: "off", checked: false },
   ])("shows the count as $value, as the server has it, over two facts", async (row) => {
     await openSettings({ value: row.value });
+    await screen.findByRole("heading", { level: 2, name: "Work" });
 
     expect(
       screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(["Look", "Days and weeks", "Data"]);
+    ).toEqual(["Work", "Look", "Days and weeks", "Data"]);
     const card = daysCard();
     expect(card.closest('[data-slot="card-stack"]')).not.toBeNull();
     const rows = [...card.querySelectorAll('[data-slot="setting-row"]')];
@@ -441,6 +472,268 @@ describe("days and weeks", () => {
   });
 });
 
+describe("the weekly target", () => {
+  const TARGET = "Weekly hours target";
+  const WRONG = "Enter a number of hours above 0, up to 168, or leave it empty.";
+
+  const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: TARGET });
+  const workAlerts = () =>
+    within(cardOf("Work") as HTMLElement)
+      .queryAllByRole("alert")
+      .map((alert) => alert.textContent);
+
+  /** What a screen reader hears after the field's name and value. */
+  const description = () =>
+    (field().getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent);
+
+  const savedAs = (hoursPerWeek: number | null): HoursTarget => ({
+    id: 1,
+    hoursPerWeek,
+    appliesFrom: "2027-03-08",
+  });
+
+  async function openTarget(hoursTarget: number | null, answers?: Answers, now?: () => Date) {
+    const app = await openSettings({
+      now,
+      answers: { [WEEK]: weekWith(hoursTarget), ...answers },
+    });
+    await screen.findByRole("textbox", { name: TARGET });
+    return {
+      ...app,
+      user: userEvent.setup(),
+      /** What was sent to be saved, in order. */
+      sent: () =>
+        app.server.requests
+          .filter(({ method, path }) => `${method} ${path}` === PUT_TARGET)
+          .map(({ body }) => (body as SetHoursTarget).hoursPerWeek),
+    };
+  }
+
+  type User = ReturnType<typeof userEvent.setup>;
+
+  /** Puts a text in the field in place of what it has. */
+  async function type(user: User, text: string) {
+    await user.clear(field());
+    if (text !== "") {
+      await user.type(field(), text);
+    }
+  }
+
+  it.each([
+    { target: 40, value: "40" },
+    { target: 37.5, value: "37.5" },
+    { target: null, value: "" },
+  ])("shows a target of $target in the first card", async ({ target, value }) => {
+    await openTarget(target);
+
+    const rows = rowsOf(cardOf("Work"));
+    expect(
+      rows.map((row) => [textOf(row, "setting-row-name"), textOf(row, "setting-row-caption")]),
+    ).toEqual([[TARGET, "Shown beside the hours worked each week. Leave it empty for no target."]]);
+    expect(rows[0]?.contains(field())).toBe(true);
+    expect(field().value).toBe(value);
+    expect(description()).toEqual(["hours a week"]);
+    expect(workAlerts()).toEqual([]);
+  });
+
+  it.each<{ by: string; typed: string; sends: number | null; shows: string; readAgain: boolean }>([
+    { by: "{Enter}", typed: "30", sends: 30, shows: "30", readAgain: true },
+    { by: "{Tab}", typed: " 37.50 ", sends: 37.5, shows: "37.5", readAgain: true },
+    { by: "{Enter}", typed: "", sends: null, shows: "", readAgain: true },
+    { by: "{Tab}", typed: "", sends: null, shows: "", readAgain: true },
+    { by: "{Enter}", typed: "168", sends: 168, shows: "168", readAgain: false },
+  ])(
+    "saves '$typed' once by $by, and read again after: $readAgain",
+    async ({ by, typed, sends, shows, readAgain }) => {
+      const { server, user, sent } = await openTarget(40);
+      const answer = held();
+      server.answers[PUT_TARGET] = answer.answer;
+
+      await type(user, typed);
+      expect(sent()).toEqual([]);
+      await user.keyboard(by);
+      await waitFor(() => expect(sent()).toEqual([sends]));
+      // Leaves the field, if it hasn't already, while the answer is on its way.
+      await user.click(document.body);
+      expect(field().value).toBe(typed);
+
+      server.answers[WEEK] = readAgain ? weekWith(sends) : 500;
+      answer.release(savedAs(sends));
+      const reads = () => server.requests.filter(({ path }) => path === WEEK).length;
+      await waitFor(() => expect(reads()).toBe(2));
+      await waitFor(() => expect(field().value).toBe(shows));
+      await user.click(field());
+      await user.tab();
+
+      expect(field().value).toBe(shows);
+      expect(sent()).toEqual([sends]);
+      expect(workAlerts()).toEqual([]);
+    },
+  );
+
+  it("keeps what is typed while a save is on its way, and saves it after that one", async () => {
+    const { server, user, sent } = await openTarget(40);
+    const answers = [held(), held()];
+    let asked = 0;
+    server.answers[PUT_TARGET] = () => answers[asked++]?.answer();
+
+    await type(user, "30");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(sent()).toEqual([30]));
+    // The target that is still the saved one, which the first save is about to change.
+    await type(user, "40");
+    await user.keyboard("{Enter}");
+    expect(sent()).toEqual([30]);
+
+    server.answers[WEEK] = weekWith(30);
+    answers[0]?.release(savedAs(30));
+    await waitFor(() => expect(sent()).toEqual([30, 40]));
+    expect(field().value).toBe("40");
+
+    server.answers[WEEK] = weekWith(40);
+    answers[1]?.release(savedAs(40));
+    const reads = () => server.requests.filter(({ path }) => path === WEEK).length;
+    await waitFor(() => expect(reads()).toBe(3));
+    await user.tab();
+    expect(field().value).toBe("40");
+    expect(sent()).toEqual([30, 40]);
+  });
+
+  it.each(["40", " 40.0 "])("sends nothing for '%s' when the target is 40", async (typed) => {
+    const { user, sent } = await openTarget(40);
+
+    await type(user, typed);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(field().value).toBe("40"));
+    await type(user, typed);
+    await user.tab();
+    await waitFor(() => expect(field().value).toBe("40"));
+
+    expect(sent()).toEqual([]);
+  });
+
+  it.each(["abc", "0", "-1", "168.5", "37,5"])(
+    "doesn't send '%s', and says what to enter",
+    async (typed) => {
+      const { user, sent } = await openTarget(40);
+
+      await type(user, typed);
+      expect(description()).toEqual(["hours a week"]);
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(description()).toEqual(["hours a week", WRONG]));
+      await user.tab();
+
+      expect(description()).toEqual(["hours a week", WRONG]);
+      expect(field().value).toBe(typed);
+      expect(sent()).toEqual([]);
+
+      await user.type(field(), "1");
+      expect(description()).toEqual(["hours a week"]);
+    },
+  );
+
+  it.each([
+    {
+      how: "the server refuses",
+      answer: refusal("The disk is full."),
+      unreachable: false,
+      says: "The target couldn't be saved. The disk is full.",
+    },
+    {
+      how: "no answer comes",
+      answer: new TypeError("Failed to fetch"),
+      unreachable: true,
+      says: "The server didn't answer when you changed the target. Work shows whether it was saved.",
+    },
+  ])("says why and keeps what was typed when $how", async ({ answer, unreachable, says }) => {
+    const { server, user, sent } = await openTarget(40, {
+      "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+      [PUT_TARGET]: answer,
+    });
+
+    await type(user, "30");
+    await user.keyboard("{Enter}");
+    if (unreachable) {
+      await user.click(await screen.findByRole("button", { name: "Try again" }));
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+    }
+
+    await waitFor(() => expect(workAlerts()).toEqual([says]));
+    const [heading, body, row] = [...(cardOf("Work")?.children ?? [])];
+    expect(heading?.textContent).toBe("Work");
+    expect(body?.getAttribute("data-slot")).toBe("card-body");
+    expect(body?.textContent).toBe(says);
+    expect(row?.contains(field())).toBe(true);
+
+    await user.click(field());
+    await user.tab();
+    expect(field().value).toBe("30");
+    expect(workAlerts()).toEqual([says]);
+    expect(sent()).toEqual([30]);
+
+    server.answers[PUT_TARGET] = never;
+    await user.click(field());
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(sent()).toEqual([30, 30]));
+    await waitFor(() => expect(workAlerts()).toEqual([]));
+    expect(field().value).toBe("30");
+  });
+
+  it("has no card until the week is there", async () => {
+    const answer = held();
+    await openSettings({ answers: { [WEEK]: answer.answer } });
+    expect(cardOf("Look")).not.toBeNull();
+    expect(screen.queryByRole("heading", { level: 2, name: "Work" })).toBeNull();
+
+    answer.release(weekWith(40));
+    await screen.findByRole("heading", { level: 2, name: "Work" });
+  });
+
+  it.each([
+    { what: "the same week", next: new Date(2027, 2, 10, 9, 5), path: WEEK },
+    {
+      what: "a new week",
+      next: new Date(2027, 2, 15, 0, 1),
+      path: "/api/work-sessions/week/2027-03-15",
+    },
+  ])("keeps the card, the draft and the line when $what can't be read", async ({ next, path }) => {
+    let now = new Date(2027, 2, 10, 9, 0);
+    const { server, queryClient, user } = await openTarget(
+      40,
+      { [PUT_TARGET]: refusal("The disk is full.") },
+      () => now,
+    );
+    await type(user, "30");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(workAlerts()).toHaveLength(1));
+    const failed = () =>
+      queryClient
+        .getQueryCache()
+        .findAll({ queryKey: ["work-sessions"] })
+        .some(({ state }) => state.status === "error");
+    expect(failed()).toBe(false);
+
+    server.answers[path] = 500;
+    now = next;
+    // The screen looks at the clock as the page comes back into view.
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(() => queryClient.invalidateQueries());
+
+    await waitFor(() => expect(failed()).toBe(true));
+    expect(field().value).toBe("30");
+    expect(workAlerts()).toEqual(["The target couldn't be saved. The disk is full."]);
+    // Without the draft, it shows the last target that was read.
+    await type(user, "40");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(workAlerts()).toEqual([]));
+    expect(field().value).toBe("40");
+  });
+});
+
 describe("the export", () => {
   const SAVED_URL = "blob:enzo-export";
   const MOMENT = "2027-03-09T09:00:00.000Z";
@@ -580,11 +873,12 @@ describe("the export", () => {
     giveAnswer(answer);
     await waitFor(() => expect(exportButton().disabled).toBe(false));
 
-    // The screen reads the settings and the last backup as it opens.
+    // The screen reads the settings, the last backup and the week as it opens.
     expect(server.requests.map(({ method, path }) => `${method} ${path}`).sort()).toEqual([
       "GET /api/backups",
       "GET /api/export",
       "GET /api/settings",
+      `GET ${WEEK}`,
     ]);
     expect(saved).toEqual([{ name: "enzo-export-2027-03-12.json", url: SAVED_URL }]);
     expect(createObjectURL).toHaveBeenCalledTimes(1);

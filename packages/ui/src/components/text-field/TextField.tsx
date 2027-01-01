@@ -4,7 +4,13 @@ import { cn } from "../../lib/cn.ts";
 import { Field, type FieldProps, fieldEdge } from "../field/Field.tsx";
 
 export type TextFieldProps = Omit<ComponentProps<typeof Input>, keyof FieldProps> &
-  Omit<FieldProps, "children">;
+  Omit<FieldProps, "children"> & {
+    /**
+     * What the value is counted in, such as "hours a week". It stands after the
+     * input, which is then only as wide as a short number.
+     */
+    unit?: string;
+  };
 
 /**
  * One line of text with its label, from shadcn/ui's Base UI input. `className`
@@ -16,6 +22,7 @@ export function TextField({
   hideLabel,
   hint,
   error,
+  unit,
   className,
   "aria-describedby": describedBy,
   "aria-invalid": invalid,
@@ -30,18 +37,39 @@ export function TextField({
       error={error}
       className={className}
     >
-      {(control) => (
-        <Input
-          data-slot="text-field"
-          className={cn(fieldEdge, "h-(--control-h)")}
-          {...props}
-          id={control.id}
-          aria-describedby={
-            [control["aria-describedby"], describedBy].filter(Boolean).join(" ") || undefined
-          }
-          aria-invalid={control["aria-invalid"] ?? invalid}
-        />
-      )}
+      {(control) => {
+        const unitId = unit ? `${control.id}-unit` : undefined;
+        const input = (
+          <Input
+            data-slot="text-field"
+            className={cn(fieldEdge, "h-(--control-h)", unit && "w-18 shrink-0 text-right")}
+            {...props}
+            id={control.id}
+            aria-describedby={
+              [unitId, control["aria-describedby"], describedBy].filter(Boolean).join(" ") ||
+              undefined
+            }
+            aria-invalid={control["aria-invalid"] ?? invalid}
+          />
+        );
+        if (!unit) {
+          return input;
+        }
+        return (
+          // At the right where a setting row has its control there, so that the input
+          // stays where it is when an error that is wider shows under it.
+          <div data-slot="text-field-row" className="flex items-center gap-2 md:justify-end">
+            {input}
+            <span
+              data-slot="text-field-unit"
+              id={unitId}
+              className="text-ui font-normal whitespace-nowrap text-muted-foreground"
+            >
+              {unit}
+            </span>
+          </div>
+        );
+      }}
     </Field>
   );
 }

@@ -248,6 +248,7 @@ Shows one setting: its name and caption on the left, and its control on the righ
 - **`children`** is the one control, or a `StatusLabel` or plain text where there is nothing to change.
 - **A moment that the row states goes in a `SettingTime`,** such as "Last backup Thu 14 Jan, 02:00". Where there is none yet, the row has an en dash and the reason in plain text: "– No backup made yet".
 - **The caller names the control for a screen reader,** since the row doesn't. A button's own label does, such as "Export data". Any other control takes the setting's name as its label.
+- **A `TextField` in a row saves on Enter and on leaving it,** with no button, and only when its value has changed. What is wrong with the value is the field's `error`. Why the server refused it goes in an `ErrorMessage` above the rows, and the field keeps what was typed.
 - For a task, deliverable or goal, use a list row.
 
 ### Progress bar
@@ -398,9 +399,10 @@ Shows a few counts to read, one under the other, such as how yesterday stands so
 Asks for one line of text, such as the title of a task.
 
 - **`label`** is a short noun in sentence case, such as "Title", and is always given. Add "(optional)" where the field may stay empty.
-- **`hideLabel`** keeps the label for a screen reader only. Use it only where the field's place makes its purpose plain, such as adding a task on Today. A placeholder never stands in for the label.
+- **`hideLabel`** keeps the label for a screen reader only. Use it only where the field's place makes its purpose plain, such as adding a task on Today, or where the name shows beside it, as in a setting row. A placeholder never stands in for the label.
 - **`hint`** says what John needs to know before he types.
 - **`error`** says what is wrong and how to put it right, in one plain sentence with a full stop: "Enter a title." It shows under the hint and doesn't replace it. The screen decides when there is one.
+- **`unit`** is what a short number in a setting row is counted in, such as "hours a week". It stands muted after the input, which is then narrow with its text at the right, and a screen reader hears it with the field. The hint and the error keep the whole width.
 - It fills the width of what it sits in. A `className` goes around the label, field, hint and error together.
 
 ### Quick add

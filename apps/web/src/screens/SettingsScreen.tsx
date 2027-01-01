@@ -1,4 +1,4 @@
-import { dayOf, type SettingName } from "@enzo/shared";
+import { dayOf, SetHoursTargetSchema, type SettingName } from "@enzo/shared";
 import {
   Button,
   Card,
@@ -13,13 +13,16 @@ import {
   StatusLabel,
   Tabs,
   type TabsOption,
+  TextField,
 } from "@enzo/ui";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import { backupQueries } from "../api/backups.ts";
 import { useExportData } from "../api/export.ts";
+import { useSetHoursTarget } from "../api/hoursTarget.ts";
 import { HttpError, UnreachableError } from "../api/http.ts";
 import { isSettingOn, settingQueries, useSetSetting } from "../api/settings.ts";
+import { workSessionQueries } from "../api/workSessions.ts";
 import { dayAndTime } from "../days.ts";
 import { currentLook, type Density, type Mode, saveDensity, saveMode } from "../look.ts";
 import { useNow } from "../useNow.ts";
@@ -35,6 +38,121 @@ const densities: TabsOption<Density>[] = [
   { value: "compact", label: "Compact" },
   { value: "comfortable", label: "Comfortable" },
 ];
+
+const hoursTargetLabel = "Weekly hours target";
+
+/** Why the target wasn't saved, or may not have been. */
+function targetFailed(error: Error): string {
+  if (error instanceof UnreachableError) {
+    return "The server didn't answer when you changed the target. Work shows whether it was saved.";
+  }
+  const failed = "The target couldn't be saved.";
+  // Only the server's own message is a sentence for John.
+  return error instanceof HttpError ? `${failed} ${error.message}` : failed;
+}
+
+/** Checks the hours as they were typed. Nothing typed is no target. */
+function readHours(typed: string) {
+  const text = typed.trim();
+  return SetHoursTargetSchema.safeParse({ hoursPerWeek: text === "" ? null : Number(text) });
+}
+
+/** The hours to work each week, which the server keeps. It is there once this week has been read. */
+function WorkCard() {
+  const { now } = useNow();
+  const { data: week } = useQuery(workSessionQueries.week(dayOf(now)));
+  // The last target that the server gave, for when a new week begins and can't be read. Without
+  // it the card would go, and what was typed with it. It is undefined before the first answer.
+  const [lastTarget, setLastTarget] = useState(week?.hoursTarget);
+  if (week && week.hoursTarget !== lastTarget) {
+    setLastTarget(week.hoursTarget);
+  }
+  const setHoursTarget = useSetHoursTarget();
+  // What was typed and isn't saved yet.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [isWrong, setIsWrong] = useState(false);
+  // The last hours that were sent, until they are saved. Not read from the mutation, since the
+  // field can be left before the screen has rendered that it is pending.
+  const lastSent = useRef<{ hoursPerWeek: number | null; hasFailed: boolean } | null>(null);
+
+  const target = week ? week.hoursTarget : lastTarget;
+  if (target === undefined) {
+    return null;
+  }
+  const text = draft ?? String(target ?? "");
+
+  const save = (by: "enter" | "leaving") => {
+    const hours = readHours(text);
+    if (!hours.success) {
+      setIsWrong(true);
+      return;
+    }
+    const { hoursPerWeek } = hours.data;
+    const isPending = lastSent.current?.hasFailed === false;
+    const isLastSent = lastSent.current?.hoursPerWeek === hoursPerWeek;
+    if (isPending && isLastSent) {
+      return;
+    }
+    if (!isPending && hoursPerWeek === target) {
+      lastSent.current = null;
+      setDraft(null);
+      setHoursTarget.reset();
+      return;
+    }
+    // Enter tries again. The field is also left when the unreachable screen hides it.
+    if (by === "leaving" && isLastSent) {
+      return;
+    }
+    lastSent.current = { hoursPerWeek, hasFailed: false };
+    // Only the callbacks of the last write are called.
+    setHoursTarget.mutate(hours.data, {
+      onSuccess: (saved) => {
+        lastSent.current = null;
+        setLastTarget(saved.hoursPerWeek);
+        setDraft((typed) => (typed === text ? null : typed));
+      },
+      onError: () => {
+        lastSent.current = { hoursPerWeek, hasFailed: true };
+      },
+    });
+  };
+
+  return (
+    <Card title="Work">
+      {setHoursTarget.error ? (
+        <CardBody>
+          <ErrorMessage>{targetFailed(setHoursTarget.error)}</ErrorMessage>
+        </CardBody>
+      ) : null}
+      <SettingRow
+        name={hoursTargetLabel}
+        caption="Shown beside the hours worked each week. Leave it empty for no target."
+      >
+        <TextField
+          label={hoursTargetLabel}
+          hideLabel
+          unit="hours a week"
+          inputMode="decimal"
+          autoComplete="off"
+          value={text}
+          onValueChange={(typed) => {
+            setDraft(typed);
+            setIsWrong(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.repeat) {
+              save("enter");
+            }
+          }}
+          onBlur={() => save("leaving")}
+          error={
+            isWrong ? "Enter a number of hours above 0, up to 168, or leave it empty." : undefined
+          }
+        />
+      </SettingRow>
+    </Card>
+  );
+}
 
 const carryOverCount: SettingName = "show-carry-over-count";
 const carryOverCountLabel = "Show how many times a task has carried over";
@@ -106,6 +224,7 @@ export function SettingsScreen() {
     <>
       <PageHeader eyebrow="Enzo version 1" title="Settings" />
       <CardStack>
+        <WorkCard />
         <Card title="Look">
           <SettingRow name="Mode" caption="Dark, light, or whatever this device is set to.">
             <Tabs
