@@ -48,7 +48,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs, menus, toasts, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title or an eyebrow, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
+- `rounded-lg` for buttons, inputs, menus, toasts, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow or a detail list, and `rounded-xl` for cards, popovers and dialogs. `rounded-full` is for state dots and rings only.
 - `rounded-md` is for a choice inside Tabs or a select's list, and an item in a menu. `shadow-ring` is the thin edge of the picked one in Tabs.
 - Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`, and a lifted row has `shadow-raised`.
 
@@ -95,10 +95,10 @@ Groups a screen's content under a heading.
 - **`title`** is a short name in sentence case, such as "Tasks". Leave it out only when the page title already names the content.
 - **A `title` that is a link** is a plain link element with no class. The card gives it an underline on hover and the focus ring.
 - **`caption`** is a count, a date or a `FrozenMark`, such as "2 of 6 done". It is never an action.
-- **`status`** is a `StatusLabel`, which stands after the caption. Leave it out when the thing has no status.
+- **`status`** is a `StatusLabel`, which stands after the caption, or two of them, such as a goal's status and its pace. Leave it out when the thing has no status.
 - **`actions`** is a `Menu` for the thing that the card shows, such as a goal. It keeps the top right corner at every width, and the title, caption and status wrap beside it.
 - **Text and other loose content go in a `CardBody`,** which has the card's padding.
-- **A `CardNote`** is a muted paragraph in a `CardBody`, for the thing's context in John's own words, such as a goal's why.
+- **A `CardNote`** is a muted paragraph in a `CardBody`, for the thing's context in John's own words, such as a goal's why in its card on Goals. Where it needs a label, use a labelled text.
 - **Several cards of one kind go in a `CardGrid`,** such as the active goals. It sets them side by side where each has at least 480px, and in one column otherwise. Cards of different kinds go one under the other, without it.
 - **The cards of a screen of settings go in a `CardStack`.** It sets them one under the other, 720px wide at most, and as wide as the screen on a phone.
 - **A list goes straight into the card,** so that its lines run the full width.
@@ -143,6 +143,7 @@ The top of every screen.
 Splits a screen into what it is for, in the main column, and secondary facts at the side.
 
 - **The phone drops the side column,** below 768px, so nothing may be only there. Whatever is in it must also be reachable elsewhere.
+- **`keepSide`** keeps it on the phone, below the main column. Use it where the side column holds what is nowhere else, such as the About card of a goal.
 - On a wider window the side column sits to the right of the main one, or below it where both don't fit.
 - A screen with nothing for the side doesn't use it.
 
@@ -150,7 +151,7 @@ Splits a screen into what it is for, in the main column, and secondary facts at 
 
 Says what state something is in, by an icon and its word. The caller says which status it is.
 
-- **A goal that is still running** is `on-pace` or `off-pace`, against its dates.
+- **A goal that is still running** is `on-pace` or `off-pace`, against its dates. Where its status shows too, as on its own screen, `active` stands before the pace.
 - **A goal that is over** is `achieved`, `missed` when its date passed without it, or `dropped` when it was given up on purpose.
 - **A deliverable** is `upcoming` before its dates begin, `in-progress` during them, `overdue` when they have passed and it isn't finished, and `finished` once it is done.
 - **`connected`** is for the connection to the Mac Studio, never for a goal or deliverable.
@@ -268,6 +269,23 @@ Shows a few facts to read, such as the tasks done on a day, each a name with a m
 - **A fact's `detail`** is what there is to say of it, such as "Moved to Thu 14 Jan" or what it belongs to. Leave it out when there is nothing to say.
 - **`empty`** stands in place of the list when there are no facts. It is an en dash and what there is none of, with no full stop: "– No tasks done".
 - **Several lists of one record go in a `FactColumns`.** It sets them side by side where each has at least 280px, and in one column otherwise, as on the phone.
+
+### Detail list
+
+Shows labelled facts about the one thing that a card is about, such as a goal's target date, each a muted label with its value at the right.
+
+- **It goes in a `CardBody`.** For a list of things, such as the tasks done on a day, use a fact list.
+- **`label`** is a short noun in sentence case, such as "Target date". No two in one list are the same.
+- **`value`** is short text, such as "Sun 28 Mar", or a link. A link is a plain link element with no class, and the list gives it an underline on hover and the focus ring.
+- For a sentence or more, use a labelled text.
+
+### Labelled text
+
+Shows a paragraph to read under a small label, such as a goal's why.
+
+- **Use it among other facts,** as in the About card of a goal, where the text needs its label to say what it is. Where the place makes that plain, use a `CardNote`.
+- **`label`** is a word or two in sentence case, such as "Why".
+- **`children`** is the text in John's own words. Leave the whole part out when there is none.
 
 ### Text field
 

@@ -10,6 +10,7 @@ export const statusLabelGallery: GalleryEntry = {
       label: "Goal",
       render: () => (
         <>
+          <StatusLabel status="active" />
           <StatusLabel status="on-pace" />
           <StatusLabel status="off-pace" />
           <StatusLabel status="achieved" />

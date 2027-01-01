@@ -6,6 +6,19 @@ import { renderApp } from "../test/renderApp.tsx";
 const answers = {
   "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
   "/api/goals": [],
+  "/api/goals/12": {
+    id: 12,
+    title: "Run a half marathon",
+    why: null,
+    targetDate: "2027-03-28",
+    droppedAt: null,
+    achievedOn: null,
+    status: "active",
+    progress: { finished: 0, total: 0 },
+    pace: null,
+    deliverables: [],
+    dateChanges: [],
+  },
   "/api/tasks": [],
   "/api/deliverables": [],
   "/api/days/2027-03-09": { day: "2027-03-09", isOpen: true, tasks: [] },
@@ -40,14 +53,11 @@ const marked = (name: Part) =>
 const titles = () => [...document.querySelectorAll("h1")].map((title) => title.textContent);
 
 describe("the placeholder screens", () => {
-  it.each([
-    { path: "/goals/12", title: "Goal" },
-    { path: "/deliverables/34", title: "Deliverable" },
-  ])("shows $title and an empty state at $path", async ({ path, title }) => {
-    const { server } = renderApp({ path, answers });
+  it("shows Deliverable and an empty state at /deliverables/34", async () => {
+    const { server } = renderApp({ path: "/deliverables/34", answers });
 
-    await screen.findByRole("heading", { level: 1, name: title });
-    expect(titles()).toEqual([title]);
+    await screen.findByRole("heading", { level: 1, name: "Deliverable" });
+    expect(titles()).toEqual(["Deliverable"]);
     expect(screen.getByText(nothingYet).closest('[data-slot="empty-state"]')).not.toBeNull();
     expect(screen.getAllByRole("main")).toHaveLength(1);
     expect(server.requests).toEqual([]);
@@ -107,7 +117,7 @@ describe("the navigation", () => {
     { path: "/", title: "Today", expected: mainItem("Today") },
     { path: "/yesterday", title: "Yesterday", expected: mainItem("Today") },
     { path: "/goals", title: "Goals", expected: mainItem("Goals") },
-    { path: "/goals/12", title: "Goal", expected: mainItem("Goals") },
+    { path: "/goals/12", title: "Run a half marathon", expected: mainItem("Goals") },
     { path: "/goals/abc", title: "Not found", expected: mainItem("Goals") },
     { path: "/deliverables/34", title: "Deliverable", expected: mainItem("Goals") },
     { path: "/deliverables/abc", title: "Not found", expected: mainItem("Goals") },

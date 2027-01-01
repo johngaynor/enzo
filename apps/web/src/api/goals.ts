@@ -13,6 +13,12 @@ export const goalQueries = {
       queryKey: [...goalQueries.all(), "list"],
       queryFn: ({ signal }) => getJson("/api/goals", z.array(GoalWithStatusSchema), signal),
     }),
+  /** One goal, with its deliverables by start date and the changes to its target date. */
+  detail: (goalId: number) =>
+    queryOptions({
+      queryKey: [...goalQueries.all(), "detail", goalId],
+      queryFn: ({ signal }) => getJson(`/api/goals/${goalId}`, GoalDetailSchema, signal),
+    }),
 };
 
 /** Adds a goal. It stays pending until the goals on the screen are up to date. */
