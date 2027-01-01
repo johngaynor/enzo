@@ -2,7 +2,7 @@
 
 Rules for building `apps/web`. They add to the root `CLAUDE.md` and to `packages/ui/RULES.md`. The research behind them, with sources, is in [`docs/tanstack-research.md`](docs/tanstack-research.md).
 
-The web app uses TanStack Router and TanStack Query in the existing Vite app, without TanStack Start. John chose this on January 1, 2027. The foundation is in place: the router, the query cache, the fetch helper and the test helper. `routes/index.tsx`, `api/health.ts` and `screens/TodayScreen.test.tsx` show the pattern to copy. The screens there are placeholders in plain HTML, from before the design system had components. Don't copy that part.
+The web app uses TanStack Router and TanStack Query in the existing Vite app, without TanStack Start. John chose this on January 1, 2027. The foundation is in place: the router, the query cache, the fetch helper and the test helper. `routes/index.tsx`, `api/health.ts` and `screens/TodayScreen.test.tsx` show the pattern to copy. Every address has its route and its screen already. Each screen is a placeholder, built from `@enzo/ui`, until its own card fills it. The unreachable, loading, error and not found screens are still plain HTML. Don't copy those.
 
 ## The shape of the app
 
@@ -22,7 +22,7 @@ apps/web/src/
   router.tsx         createAppRouter(context, history?), which tests call too
   routeTree.gen.ts   generated. Commit it, never edit it
   routes/            one file per URL, kept thin
-    __root.tsx       renders screens/RootLayout.tsx, which wraps every screen
+    __root.tsx       renders screens/RootLayout.tsx, the navigation around every screen
   screens/           what each route renders, built from @enzo/ui
   api/               the fetch helper, the query client, and one file per resource
   test/              renderApp and stubServer, for tests
@@ -32,13 +32,14 @@ apps/web/src/
 - **Files that sit in `routes/` but aren't routes start with `-`,** such as `-helpers.ts`. The router skips them.
 - **`routeTree.gen.ts` is committed,** because `just test` checks types before anything runs Vite. Exclude it from Biome. When you add, rename or remove a route file, run `npm run build --workspace @enzo/web` to regenerate it, and commit the result. Until you do, tests show the not found screen for the new address and the type check rejects its path. The pull request check fails if the committed file is out of date.
 - **A test may sit beside a route file.** The router skips any file with `.test.` in its name.
-- **Name route files flat with dots for one-off nesting** (`goals.$goalId.tsx`) and use a folder once a section has several routes. Dynamic parts use `$name`.
+- **Name route files flat with dots for one-off nesting** (`deliverables.$deliverableId.tsx`) and use a folder once a section has several routes (`goals/index.tsx` and `goals/$goalId.tsx`). Dynamic parts use `$name`.
 
 ## Routes
 
 - **Write route options in this order:** `validateSearch`, `loaderDeps`, `beforeLoad`, `loader`, then the components. Types flow from earlier options into later ones.
 - **Never cast or annotate what the router infers.** If a type is wrong, the route definition is wrong.
 - **Inside a route file, use `Route.useParams()`, `Route.useSearch()` and `Route.useLoaderData()`.** In `screens/`, use `getRouteApi("/goals/$goalId")` to get the same typed hooks. Don't import `Route` into another file.
+- **A route names the navigation item that its screen belongs to,** with `staticData: { navigationItem: "goals" }`. `RootLayout` marks that item. The names are typed in `router.tsx`.
 - **The router is registered once,** in `router.tsx`, with `declare module "@tanstack/react-router"`.
 - **Router settings:** `defaultPreload: "intent"`, `defaultPreloadStaleTime: 0` (so Query decides what is fresh), and `scrollRestoration: true`.
 - **Set `defaultPendingComponent`, `defaultErrorComponent` and `defaultNotFoundComponent` on the router,** each built from `@enzo/ui`. A route overrides one only when it needs something different.
@@ -84,7 +85,7 @@ export const goalQueries = {
 ```
 
 ```tsx
-// routes/goals.$goalId.tsx
+// routes/goals/$goalId.tsx
 export const Route = createFileRoute("/goals/$goalId")({
   params: {
     parse: ({ goalId }) => {
@@ -96,6 +97,7 @@ export const Route = createFileRoute("/goals/$goalId")({
     },
     stringify: ({ goalId }) => ({ goalId: String(goalId) }),
   },
+  staticData: { navigationItem: "goals" },
   loader: async ({ context, params }) => {
     await orNotFound(
       context.queryClient.query({
@@ -126,7 +128,7 @@ export const Route = createFileRoute("/goals/$goalId")({
 
 The fetch helper throws one of two errors, and the foundation already handles both. A screen doesn't catch either.
 
-- **`UnreachableError`: no answer came,** or none within 8 seconds. A read is retried once. Then `RootLayout` hides the screen and shows the unreachable screen in its place, so nothing stale is visible. It looks for the server every 5 seconds. When the server is back it refreshes everything the screen holds, then shows it again. The screen stays mounted the whole time, so a draft and a failed write's state survive.
+- **`UnreachableError`: no answer came,** or none within 8 seconds. A read is retried once. Then `RootLayout` hides the screen and its navigation, and shows the unreachable screen in its place, so nothing stale is visible. It looks for the server every 5 seconds. When the server is back it refreshes everything the screen holds, then shows it again. The screen stays mounted the whole time, so a draft and a failed write's state survive.
 - **`HttpError`: the server answered with an error.** It carries `status`, and from the error shape in `@enzo/shared`: `message` (the server's sentence for a person), `code` (what to branch on) and `issues` (what was wrong with the input, by field). A loader's failure shows the error screen.
 - **A write's failure is the screen's to show,** beside what the user was doing, from the mutation's `error`. That includes a write that got no answer: once the server is back, the screen is there again with the failed write, and the user sends it again.
 - **A wrong shape or a bug in a screen shows the error screen** and is never retried.

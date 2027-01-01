@@ -82,6 +82,7 @@ Puts the navigation around a screen: a rail on the left from 768px wide, and a t
 - **`items` are the places John goes every day,** such as Today and Goals. Four at most, so that the tabs fit a phone.
 - **`footItems` are for the rest,** such as Settings. They sit at the foot of the rail, and on the phone as icons at the top right.
 - **A label is one word** in sentence case, and its icon is from Lucide.
+- **An app imports its icons from `@enzo/ui`,** never from `lucide-react`. Add one that is missing to `src/icons.ts` and `src/index.ts`.
 - **`link` is a link element with an address** and no content, class or `aria-current` of its own. The layout adds those.
 - **`current` is the id of the item that the screen belongs to.** Leave it out when the screen belongs to none, such as a page that isn't found.
 - **A screen brings no outer padding or width,** since the layout gives both, with the gap between the screen's parts.
@@ -172,6 +173,14 @@ Asks for one line of text, such as the title of a task.
 - **`hint`** says what John needs to know before he types.
 - **`error`** says what is wrong and how to put it right, in one plain sentence with a full stop: "Enter a title." It shows under the hint and doesn't replace it. The screen decides when there is one.
 - It fills the width of what it sits in. A `className` goes around the label, field, hint and error together.
+
+### Text area
+
+Asks for a few sentences, such as a goal's why or a deliverable's notes.
+
+- **Use it where the answer may run past one line.** For a name or a title that fits on one, use a text field.
+- **`label`, `hideLabel`, `hint`, `error` and `className`** work as they do on a text field.
+- **It is 3 rows tall.** Set `rows` to suit the answer you expect. John can drag it taller but not wider, and it doesn't grow as he types.
 
 ### Tabs
 

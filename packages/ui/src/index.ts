@@ -19,5 +19,7 @@ export { ProgressBar, type ProgressBarProps } from "./components/progress-bar/Pr
 export { SettingRow, type SettingRowProps } from "./components/setting-row/SettingRow.tsx";
 export { StatusLabel, type StatusLabelProps } from "./components/status-label/StatusLabel.tsx";
 export { Tabs, type TabsOption, type TabsProps } from "./components/tabs/Tabs.tsx";
+export { TextArea, type TextAreaProps } from "./components/text-area/TextArea.tsx";
 export { TextField, type TextFieldProps } from "./components/text-field/TextField.tsx";
+export { Camera, ChartNoAxesGantt, ListChecks, Settings2, Target } from "./icons.ts";
 export { cn } from "./lib/cn.ts";
