@@ -122,6 +122,7 @@ export {
   Plus,
   Settings2,
   Target,
+  Trash2,
   WifiOff,
 } from "./icons.ts";
 export { cn } from "./lib/cn.ts";

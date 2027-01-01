@@ -85,6 +85,8 @@ export {
   type MonthlySnapshot,
   type MonthlySnapshotContent,
   MonthlySnapshotContentSchema,
+  type MonthlySnapshotMonths,
+  MonthlySnapshotMonthsSchema,
   MonthlySnapshotSchema,
   type QuarterlySnapshot,
   type QuarterlySnapshotContent,

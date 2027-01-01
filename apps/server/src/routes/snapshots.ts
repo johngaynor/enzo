@@ -4,6 +4,7 @@ import {
   DaySchema,
   freezesAt,
   isDayOpen,
+  MonthlySnapshotMonthsSchema,
   MonthlySnapshotSchema,
   periodFreezesAt,
   periodOf,
@@ -64,6 +65,9 @@ const DayParams = z.object({ day: DaySchema });
  * one. From then on it gives the week as it was saved, whatever was changed or
  * deleted since. A week before the first one saved has none.
  *
+ * GET /monthly lists the 1st of each month that is frozen and has a snapshot, newest
+ * first. A month that is open is left out even if it was saved, as a day is.
+ *
  * GET /monthly/:day takes any day of a month. It gives this month so far, and last
  * month until it freezes at noon on the 1st: the deliverables due in it, the due dates
  * moved in it, and how each goal stands that hadn't ended before it, judged as its last
@@ -75,8 +79,9 @@ const DayParams = z.object({ day: DaySchema });
  * quarter so far, and how each stood as last quarter ended until that freezes at noon on
  * the first day of this one, both worked out from live data. Each goal has its progress as
  * the quarter began and as it ended, or now, out of the deliverables it has now. Goals have
- * their titles as they are now, and a deleted one is left out. No quarter is saved yet, so
- * one that is frozen has none.
+ * their titles as they are now, and a deleted one is left out. From then on it gives the
+ * quarter as it was saved, whatever was changed or deleted since. A quarter before the
+ * first one saved has none.
  */
 export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async (app, options) => {
   const { db, now } = options;
@@ -142,6 +147,15 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
     },
   );
 
+  app.get("/monthly", { schema: { response: { 200: MonthlySnapshotMonthsSchema } } }, async () => {
+    const moment = now();
+    runCatchUp(db, moment);
+    const firsts = listSnapshotStarts(db, "monthly");
+    return {
+      months: firsts.filter((first) => isPeriodFrozen(periodOf("monthly", first), moment)),
+    };
+  });
+
   app.get(
     "/monthly/:day",
     { schema: { params: DayParams, response: { 200: MonthlySnapshotSchema } } },
@@ -172,7 +186,10 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
       const moment = now();
       runCatchUp(db, moment);
       const { quarter, isFrozen } = quarterAsOf(request.params.day, moment);
-      if (isFrozen) {
+      const content = isFrozen
+        ? findPeriodSnapshot(db, "quarterly", quarter.firstDay)
+        : readQuarterlyContent(db, quarter, moment);
+      if (!content) {
         throw noSuchQuarterlySnapshot();
       }
       return {
@@ -180,7 +197,7 @@ export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async
         periodStart: quarter.firstDay,
         isFrozen,
         freezesAt: periodFreezesAt(quarter).toISOString(),
-        content: readQuarterlyContent(db, quarter, moment),
+        content,
       };
     },
   );
