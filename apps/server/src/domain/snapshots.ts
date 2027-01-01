@@ -126,18 +126,66 @@ export function dailyContent(
 }
 
 /**
+ * Every deliverable that a daily snapshot names, on a task or as finished, with its
+ * title there. One that it names more than once is there as often.
+ */
+export function deliverablesNamedIn(
+  content: DailySnapshotContent,
+): { id: number; title: string }[] {
+  return [
+    ...content.tasks.flatMap(({ deliverable }) => deliverable ?? []),
+    ...content.deliverablesFinished,
+  ];
+}
+
+/**
  * What the weekly snapshot of a week shows, from what the daily snapshot of each
- * of its days does, Monday first. A day that has none counts 0.
+ * of its days does, Monday first. A day that has none counts 0. `deliverables` has
+ * those that the days name, with their titles now. One that isn't among them was
+ * deleted, and has its title from the latest day that names it.
  */
 export function weeklyContent(
   found: { day: Day; content: DailySnapshotContent | undefined }[],
+  deliverables: { id: number; title: string }[],
 ): WeeklySnapshotContent {
-  const counts = { planned: 0, done: 0 };
-  const days = found.map(({ day, content }) => {
+  const named = found.flatMap(({ content }) => (content ? deliverablesNamedIn(content) : []));
+  // Of two titles for one id, the map keeps the last.
+  const titles = new Map([...named, ...deliverables].map(({ id, title }) => [id, title]));
+  const titled = ({ id, title }: { id: number; title: string }) => ({
+    id,
+    title: titles.get(id) ?? title,
+  });
+
+  const counts = { planned: 0, done: 0, deliverablesFinished: 0 };
+  const days: WeeklySnapshotContent["days"] = [];
+  const deliverablesFinished: WeeklySnapshotContent["deliverablesFinished"] = [];
+  // A map keeps the order in which its keys were first set.
+  const movedForward = new Map<number, WeeklySnapshotContent["deliverablesMovedForward"][number]>();
+  const moveForward = (deliverable: { id: number; title: string }, tasksDone: number) => {
+    const soFar = movedForward.get(deliverable.id)?.tasksDone ?? 0;
+    movedForward.set(deliverable.id, { ...titled(deliverable), tasksDone: soFar + tasksDone });
+  };
+
+  for (const { day, content } of found) {
     const { planned, done } = content?.counts ?? { planned: 0, done: 0 };
+    days.push({ day, planned, done });
     counts.planned += planned;
     counts.done += done;
-    return { day, planned, done };
-  });
-  return { counts, days };
+    counts.deliverablesFinished += content?.counts.deliverablesFinished ?? 0;
+    for (const { state, deliverable } of content?.tasks ?? []) {
+      if (state === "done" && deliverable) {
+        moveForward(deliverable, 1);
+      }
+    }
+    for (const deliverable of content?.deliverablesFinished ?? []) {
+      deliverablesFinished.push({ ...titled(deliverable), finishedOn: day });
+      moveForward(deliverable, 0);
+    }
+  }
+  return {
+    counts,
+    days,
+    deliverablesFinished,
+    deliverablesMovedForward: [...movedForward.values()],
+  };
 }

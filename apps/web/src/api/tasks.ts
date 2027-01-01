@@ -1,4 +1,9 @@
-import { type Day, type TaskWithHistory, TaskWithHistorySchema } from "@enzo/shared";
+import {
+  type Day,
+  type ReorderTasks,
+  type TaskWithHistory,
+  TaskWithHistorySchema,
+} from "@enzo/shared";
 import {
   hashKey,
   type QueryClient,
@@ -30,17 +35,17 @@ export const taskQueries = {
     }),
 };
 
-export type TaskWriteOptions<Input> = {
+export type TaskWriteOptions<Input, Saved = TaskWithHistory> = {
   /**
    * Told of each write that failed, once the screen is back as it was. The
    * mutation's own `error` is only that of the last write, and several can wait.
    */
   onFailed?: (error: Error, input: Input) => void;
   /**
-   * Told of each write that the server saved, with the task as it then is, before
-   * the lists are read again. It is told after John has left the screen too.
+   * Told of each write that the server saved, with what it answered, before the
+   * lists are read again. It is told after John has left the screen too.
    */
-  onSaved?: (saved: TaskWithHistory, input: Input) => void;
+  onSaved?: (saved: Saved, input: Input) => void;
 };
 
 /** One list that a write shows in, and that list with the write in it. */
@@ -49,8 +54,8 @@ type ListChange = {
   change: (tasks: TaskWithHistory[]) => TaskWithHistory[];
 };
 
-type TaskWrite<Input> = TaskWriteOptions<Input> & {
-  send: (input: Input) => Promise<TaskWithHistory>;
+type TaskWrite<Input, Saved> = TaskWriteOptions<Input, Saved> & {
+  send: (input: Input) => Promise<Saved>;
   /** Each list that the write shows in, once. */
   changes: (input: Input) => ListChange[];
 };
@@ -84,7 +89,12 @@ function withoutWrite(failed: WaitingChange, later: Waiting[]): TaskWithHistory[
  * A write that one or more lists of tasks show at once, and take back if it
  * fails. The server gets such writes one at a time, in the order they were made.
  */
-function useTaskWrite<Input>({ send, changes, onFailed, onSaved }: TaskWrite<Input>) {
+function useTaskWrite<Input, Saved = TaskWithHistory>({
+  send,
+  changes,
+  onFailed,
+  onSaved,
+}: TaskWrite<Input, Saved>) {
   const queryClient = useQueryClient();
   const waiting = waitingIn.get(queryClient) ?? [];
   waitingIn.set(queryClient, waiting);
@@ -177,6 +187,29 @@ export function useCompleteTask(options: TaskWriteOptions<TaskCheckOff> = {}) {
 /** Opens a task that was checked off. Its list shows it at once. */
 export function useReopenTask(options: TaskWriteOptions<TaskCheckOff> = {}) {
   return useCheckOff("reopen", () => null, options);
+}
+
+/** Puts a day's tasks in a new order. The day's list shows it at once. */
+export function useReorderTasks(options: TaskWriteOptions<ReorderTasks, TaskWithHistory[]> = {}) {
+  return useTaskWrite<ReorderTasks, TaskWithHistory[]>({
+    ...options,
+    send: (input) =>
+      sendJson("/api/tasks/reorder", z.array(TaskWithHistorySchema), {
+        method: "POST",
+        body: input,
+      }),
+    changes: ({ day, taskIds }) => {
+      // The list may have changed since the order was made. A task that isn't in it goes last.
+      const place = ({ id }: TaskWithHistory) =>
+        taskIds.includes(id) ? taskIds.indexOf(id) : taskIds.length;
+      return [
+        {
+          queryKey: taskQueries.day(day).queryKey,
+          change: (tasks) => tasks.toSorted((a, b) => place(a) - place(b)),
+        },
+      ];
+    },
+  });
 }
 
 /** A task, and the day to put it on, or `null` to leave it unplanned. */

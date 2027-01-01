@@ -24,11 +24,12 @@ import {
   Menu,
   type MenuItem,
   PageHeader,
+  SortableList,
   useToast,
 } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
 import {
   type TaskToMove,
@@ -36,11 +37,12 @@ import {
   useCompleteTask,
   useMoveTask,
   useReopenTask,
+  useReorderTasks,
 } from "../api/tasks.ts";
 import { weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
 import { MoveTaskDialog } from "./MoveTaskDialog.tsx";
-import { writeFailed } from "./writeFailed.ts";
+import { failureLine, writeFailed } from "./writeFailed.ts";
 
 /** What a task belongs to and how it got to its day, or nothing when there is none of it to say. */
 function detailOf(task: TaskWithHistory, deliverable: string | undefined, today: Day) {
@@ -74,33 +76,9 @@ function CardFailures({ failures }: { failures: Failure[] }) {
   ) : null;
 }
 
-type TaskRowProps = {
-  task: TaskWithHistory;
-  detail: string;
-  onCheckedChange: (checked: boolean) => void;
-  menuItems: MenuItem[];
-  /** A button before the menu, for something that the menu has too. The phone drops it. */
-  button?: ReactNode;
-};
-
-/** One task with its box and its menu, in either card. */
-function TaskRow({ task, detail, onCheckedChange, menuItems, button }: TaskRowProps) {
-  const isDone = task.doneOn !== null;
-  return (
-    <ListRow
-      title={task.title}
-      detail={detail}
-      finished={isDone}
-      before={<Checkbox label={task.title} checked={isDone} onCheckedChange={onCheckedChange} />}
-      afterWide={button}
-      after={<Menu label={`Open the menu for ${task.title}`} items={menuItems} />}
-    />
-  );
-}
-
 /**
- * Today's tasks in John's order, to check off or move, then the ones with no day,
- * to plan, and until noon the way to yesterday's.
+ * Today's tasks in John's order, to check off, reorder or move, then the ones
+ * with no day, to plan, and until noon the way to yesterday's.
  */
 export function TodayScreen() {
   const now = useNow();
@@ -192,20 +170,34 @@ export function TodayScreen() {
           { label: "Move to unplanned", icon: <CalendarOff />, onSelect: () => moveTo(task, null) },
         ]),
   ];
+  const reorder = useReorderTasks({
+    onFailed: (error) =>
+      addFailure(
+        "tasks",
+        failureLine(error, "changed the order", "The new order couldn't be saved"),
+      ),
+  });
 
-  /** What a task's row needs in the list of a day, or in the unplanned one for `null`. */
+  /** What a task's row shows in the list of a day, or in the unplanned one for `null`. */
   const rowOf = (task: TaskWithHistory, day: Day | null) => ({
-    task,
+    title: task.title,
     detail: detailOf(
       task,
       task.deliverableId === null ? undefined : deliverableTitles.get(task.deliverableId),
       today,
     ),
-    onCheckedChange: (checked: boolean) => {
-      setFailures([]);
-      (checked ? complete : reopen).mutate({ task, day, today });
-    },
-    menuItems: menuItemsOf(task, day),
+    finished: task.doneOn !== null,
+    before: (
+      <Checkbox
+        label={task.title}
+        checked={task.doneOn !== null}
+        onCheckedChange={(checked) => {
+          setFailures([]);
+          (checked ? complete : reopen).mutate({ task, day, today });
+        }}
+      />
+    ),
+    after: <Menu label={`Open the menu for ${task.title}`} items={menuItemsOf(task, day)} />,
   });
 
   return (
@@ -240,11 +232,17 @@ export function TodayScreen() {
       {tasks.length > 0 ? (
         <Card title="Tasks" caption={`${done} of ${tasks.length} done`}>
           <CardFailures failures={failuresIn("tasks")} />
-          <List>
-            {tasks.map((task) => (
-              <TaskRow key={task.id} {...rowOf(task, today)} />
-            ))}
-          </List>
+          <SortableList
+            items={tasks.map((task) => ({
+              id: task.id,
+              name: task.title,
+              row: rowOf(task, today),
+            }))}
+            onReorder={(taskIds) => {
+              setFailures([]);
+              reorder.mutate({ day: today, taskIds });
+            }}
+          />
         </Card>
       ) : (
         <Card>
@@ -268,10 +266,10 @@ export function TodayScreen() {
           <CardFailures failures={failuresIn("unplanned")} />
           <List>
             {unplanned.map((task) => (
-              <TaskRow
+              <ListRow
                 key={task.id}
                 {...rowOf(task, null)}
-                button={
+                afterWide={
                   task.doneOn === null ? (
                     <Button
                       variant="ghost"
