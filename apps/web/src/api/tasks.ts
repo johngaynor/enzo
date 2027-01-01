@@ -16,17 +16,19 @@ export const taskQueries = {
     }),
 };
 
-/** Reads again what a task write changes, at the end of the last write that waits. */
-async function readAfterLastWrite(queryClient: QueryClient) {
+/**
+ * Reads again what a task write changes, at the end of the last write that
+ * waits. It gives back the read of the tasks, and that of everything.
+ */
+function readAfterLastWrite(queryClient: QueryClient) {
   // A list read while another write waits would take that one off the screen. The last one reads it.
   if (queryClient.isMutating({ mutationKey: taskQueries.all() }) > 1) {
-    return;
+    return { tasks: undefined, everything: undefined };
   }
-  await Promise.all(
-    [taskQueries, deliverableQueries, goalQueries].map((queries) =>
-      queryClient.invalidateQueries({ queryKey: queries.all() }),
-    ),
+  const [tasks, ...others] = [taskQueries, deliverableQueries, goalQueries].map((queries) =>
+    queryClient.invalidateQueries({ queryKey: queries.all() }),
   );
+  return { tasks, everything: Promise.all([tasks, ...others]) };
 }
 
 /**
@@ -40,7 +42,8 @@ export function useCreateTask() {
     scope: { id: "tasks" },
     mutationFn: (input: NewTask) =>
       sendJson("/api/tasks", TaskWithHistorySchema, { method: "POST", body: input }),
-    onSettled: () => readAfterLastWrite(queryClient),
+    // Once the list has the task, a row for the pending one would show it twice.
+    onSettled: () => readAfterLastWrite(queryClient).tasks,
   });
 }
 
@@ -117,7 +120,7 @@ function useTaskWrite<Input extends { day: Day }>({ send, change, onFailed }: Ta
       if (write) {
         waiting.splice(waiting.indexOf(write), 1);
       }
-      await readAfterLastWrite(queryClient);
+      await readAfterLastWrite(queryClient).everything;
     },
   });
 }

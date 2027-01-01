@@ -270,8 +270,14 @@ describe("adding a task for today", () => {
     expect(field().value).toBe("Order a desk lamp");
 
     server.answers["/api/tasks"] = [...row.tasks, added];
+    // The list is enough. What else is read again may take its time.
+    server.answers["/api/deliverables"] = never;
     answer(Response.json(added, { status: 201 }));
-    await waitFor(() => expect(addButton().disabled).toBe(false));
+    await waitFor(() => {
+      const boxes = screen.getAllByRole("checkbox", { name: "Call the dentist" });
+      expect(boxes.map((own) => own.hasAttribute("data-disabled"))).toEqual([false]);
+    });
+    expect(addButton().disabled).toBe(false);
     expect(texts("list-row-title")).toEqual(titles);
     expect(texts("card-caption")).toEqual([caption]);
     expect(field().value).toBe("Order a desk lamp");
@@ -393,7 +399,10 @@ describe("adding a task for today", () => {
     ]);
   });
 
-  it("keeps the added task on the list while a check-off made meanwhile waits", async () => {
+  it.each([
+    { name: "nothing typed", typed: "" },
+    { name: "a next title typed", typed: "Order a desk lamp" },
+  ])("keeps the added task while a check-off waits, on Enter with $name", async ({ typed }) => {
     const { server, user, answer, posts } = await openToAdd([lesson]);
     const checkOff = held();
     server.answers["POST /api/tasks/11/complete"] = checkOff.answer;
@@ -405,9 +414,16 @@ describe("adding a task for today", () => {
     expect(posts()).toHaveLength(1);
     answer(Response.json(added, { status: 201 }));
     await waitFor(() => expect(posts()).toHaveLength(2));
-    await waitFor(() => expect(addButton().disabled).toBe(false));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    // Saved, and not in the list that the screen has. Another add would take its row away.
+    await user.click(field());
+    await user.keyboard(`${typed}{Enter}`);
     expect(texts("list-row-title")).toEqual(["Spanish lesson 14", "Call the dentist"]);
     expect(texts("card-caption")).toEqual(["1 of 2 done"]);
+    expect(addButton().disabled).toBe(true);
+    expect(errors()).toEqual([]);
+    expect(field().value).toBe(typed);
 
     const done = { ...lesson, doneOn: "2027-03-10" };
     server.answers["/api/tasks"] = [done, added];
@@ -418,6 +434,8 @@ describe("adding a task for today", () => {
     });
     expect(texts("list-row-title")).toEqual(["Spanish lesson 14", "Call the dentist"]);
     expect(texts("card-caption")).toEqual(["1 of 2 done"]);
+    expect(addButton().disabled).toBe(false);
+    expect(posts()).toHaveLength(2);
   });
 });
 

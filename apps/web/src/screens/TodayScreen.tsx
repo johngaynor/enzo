@@ -142,7 +142,8 @@ export function TodayScreen() {
         onValueChange={setDraft}
         onSubmit={add}
         error={addError}
-        pending={create.isPending}
+        // Another add, or a blank one, would take away the row of a task that isn't read yet.
+        pending={create.isPending || adding !== undefined}
       />
       {total > 0 ? (
         <Card title="Tasks" caption={`${done} of ${total} done`}>
