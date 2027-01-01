@@ -25,6 +25,29 @@
   },
   "overrides": [
     {
+      "includes": ["**", "!apps/server/src/ai/model/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@anthropic-ai/sdk": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
+                },
+                "patterns": [
+                  {
+                    "group": ["@anthropic-ai/sdk/**"],
+                    "message": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/web/**"],
       "linter": {
         "rules": {
@@ -33,8 +56,15 @@
               "level": "error",
               "options": {
                 "paths": {
-                  "@enzo/server": "web and server never import each other. They talk over HTTP, with shapes from @enzo/shared."
-                }
+                  "@enzo/server": "web and server never import each other. They talk over HTTP, with shapes from @enzo/shared.",
+                  "@anthropic-ai/sdk": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
+                },
+                "patterns": [
+                  {
+                    "group": ["@anthropic-ai/sdk/**"],
+                    "message": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
+                  }
+                ]
               }
             }
           }
@@ -42,7 +72,7 @@
       }
     },
     {
-      "includes": ["apps/server/**"],
+      "includes": ["apps/server/**", "!apps/server/src/ai/model/**"],
       "linter": {
         "rules": {
           "style": {
@@ -51,8 +81,15 @@
               "options": {
                 "paths": {
                   "@enzo/web": "web and server never import each other. They talk over HTTP, with shapes from @enzo/shared.",
-                  "@enzo/ui": "The server has no screens, so it doesn't use the design system."
-                }
+                  "@enzo/ui": "The server has no screens, so it doesn't use the design system.",
+                  "@anthropic-ai/sdk": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
+                },
+                "patterns": [
+                  {
+                    "group": ["@anthropic-ai/sdk/**"],
+                    "message": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
+                  }
+                ]
               }
             }
           }
@@ -60,7 +97,7 @@
       }
     },
     {
-      "includes": ["apps/server/src/**", "!apps/server/src/db/**"],
+      "includes": ["apps/server/src/**", "!apps/server/src/db/**", "!apps/server/src/ai/model/**"],
       "linter": {
         "rules": {
           "style": {
@@ -71,12 +108,17 @@
                   "@enzo/web": "web and server never import each other. They talk over HTTP, with shapes from @enzo/shared.",
                   "@enzo/ui": "The server has no screens, so it doesn't use the design system.",
                   "drizzle-orm": "Only files in apps/server/src/db import Drizzle or the SQLite driver. Call a query function from db/ instead.",
-                  "better-sqlite3": "Only files in apps/server/src/db import Drizzle or the SQLite driver. Call a query function from db/ instead."
+                  "better-sqlite3": "Only files in apps/server/src/db import Drizzle or the SQLite driver. Call a query function from db/ instead.",
+                  "@anthropic-ai/sdk": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
                 },
                 "patterns": [
                   {
                     "group": ["drizzle-orm/**"],
                     "message": "Only files in apps/server/src/db import Drizzle or the SQLite driver. Call a query function from db/ instead."
+                  },
+                  {
+                    "group": ["@anthropic-ai/sdk/**"],
+                    "message": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
                   }
                 ]
               }
@@ -97,7 +139,8 @@
                   "@enzo/web": "web and server never import each other. They talk over HTTP, with shapes from @enzo/shared.",
                   "@enzo/ui": "The server has no screens, so it doesn't use the design system.",
                   "drizzle-orm": "Only files in apps/server/src/db import Drizzle or the SQLite driver. Call a query function from db/ instead.",
-                  "better-sqlite3": "Only files in apps/server/src/db import Drizzle or the SQLite driver. Call a query function from db/ instead."
+                  "better-sqlite3": "Only files in apps/server/src/db import Drizzle or the SQLite driver. Call a query function from db/ instead.",
+                  "@anthropic-ai/sdk": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
                 },
                 "patterns": [
                   {
@@ -114,6 +157,10 @@
                       "@fastify/**"
                     ],
                     "message": "domain holds rules as plain functions. It knows nothing about the database, the routes or Fastify."
+                  },
+                  {
+                    "group": ["@anthropic-ai/sdk/**"],
+                    "message": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
                   }
                 ]
               }
@@ -132,12 +179,43 @@
               "options": {
                 "paths": {
                   "@enzo/web": "web and server never import each other. They talk over HTTP, with shapes from @enzo/shared.",
-                  "@enzo/ui": "The server has no screens, so it doesn't use the design system."
+                  "@enzo/ui": "The server has no screens, so it doesn't use the design system.",
+                  "@anthropic-ai/sdk": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
                 },
                 "patterns": [
                   {
                     "group": ["**/routes/**"],
                     "message": "db never imports from routes."
+                  },
+                  {
+                    "group": ["@anthropic-ai/sdk/**"],
+                    "message": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/ai/model/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@enzo/web": "web and server never import each other. They talk over HTTP, with shapes from @enzo/shared.",
+                  "@enzo/ui": "The server has no screens, so it doesn't use the design system.",
+                  "drizzle-orm": "Only files in apps/server/src/db import Drizzle or the SQLite driver. Call a query function from db/ instead.",
+                  "better-sqlite3": "Only files in apps/server/src/db import Drizzle or the SQLite driver. Call a query function from db/ instead."
+                },
+                "patterns": [
+                  {
+                    "group": ["drizzle-orm/**"],
+                    "message": "Only files in apps/server/src/db import Drizzle or the SQLite driver. Call a query function from db/ instead."
                   }
                 ]
               }
@@ -157,8 +235,15 @@
                 "paths": {
                   "@enzo/web": "Packages never import apps.",
                   "@enzo/server": "Packages never import apps.",
-                  "@enzo/shared": "Components take plain values and know nothing about Enzo's data."
-                }
+                  "@enzo/shared": "Components take plain values and know nothing about Enzo's data.",
+                  "@anthropic-ai/sdk": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
+                },
+                "patterns": [
+                  {
+                    "group": ["@anthropic-ai/sdk/**"],
+                    "message": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
+                  }
+                ]
               }
             }
           }
@@ -177,8 +262,15 @@
                   "@enzo/web": "Packages never import apps.",
                   "@enzo/server": "Packages never import apps.",
                   "@enzo/ui": "shared holds no screens.",
-                  "react": "shared runs in the browser and on the server, so it uses neither React nor Node-only features."
-                }
+                  "react": "shared runs in the browser and on the server, so it uses neither React nor Node-only features.",
+                  "@anthropic-ai/sdk": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
+                },
+                "patterns": [
+                  {
+                    "group": ["@anthropic-ai/sdk/**"],
+                    "message": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
+                  }
+                ]
               }
             }
           }
