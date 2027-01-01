@@ -24,6 +24,25 @@ describe("POST /api/stress-ratings", () => {
     expect(db.select().from(stressRatings).all()).toEqual([saved]);
     await app.close();
   });
+
+  it("answers 500 when the database takes the row but can't commit it", async () => {
+    const { app, db } = await buildTestApp();
+    // A deferred reference to a missing row is refused only at the commit, as a full disk can be.
+    db.$client.exec(`
+      create table made_up_parents (id integer primary key);
+      create table made_up_children (
+        parent_id integer references made_up_parents (id) deferrable initially deferred
+      );
+      create trigger made_up_refusal after insert on stress_ratings
+      begin insert into made_up_children values (1); end;
+    `);
+    const response = await app.inject({ method: "POST", url: ROUTE, payload: { level: 4 } });
+
+    expect(response.statusCode).toBe(500);
+    expect(ApiErrorSchema.parse(response.json()).code).toBe("internal");
+    expect(db.select().from(stressRatings).all()).toEqual([]);
+    await app.close();
+  });
 });
 
 describe("GET /api/stress-ratings", () => {

@@ -1,7 +1,7 @@
 import { DaySchema, NewStressRatingSchema, StressRatingSchema } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
-import type { Db } from "../db/open.ts";
+import { type Db, inTransaction } from "../db/open.ts";
 import { addStressRating, listStressRatings } from "../db/stressRatings.ts";
 import { dayBounds } from "../domain/days.ts";
 
@@ -24,8 +24,11 @@ export const stressRatingRoutes: FastifyPluginAsyncZod<StressRatingRouteOptions>
     "/",
     { schema: { body: NewStressRatingSchema, response: { 201: StressRatingSchema } } },
     async (request, reply) => {
+      const ratedAt = now().toISOString();
       reply.code(201);
-      return addStressRating(db, request.body, now().toISOString());
+      // One row, and still a transaction: an insert that gives back its row hides
+      // a commit that fails, such as on a full disk. A commit of its own throws.
+      return inTransaction(db, (tx) => addStressRating(tx, request.body, ratedAt));
     },
   );
 
