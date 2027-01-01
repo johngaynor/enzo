@@ -6,6 +6,7 @@ import { confirmationGallery } from "../components/confirmation/Confirmation.gal
 import { datePickerGallery } from "../components/date-picker/DatePicker.gallery.tsx";
 import { dialogGallery } from "../components/dialog/Dialog.gallery.tsx";
 import { emptyStateGallery } from "../components/empty-state/EmptyState.gallery.tsx";
+import { figureGallery } from "../components/figure/Figure.gallery.tsx";
 import { frozenRecordGallery } from "../components/frozen-record/FrozenRecord.gallery.tsx";
 import { fullPageMessageGallery } from "../components/full-page-message/FullPageMessage.gallery.tsx";
 import { listRowGallery } from "../components/list-row/ListRow.gallery.tsx";
@@ -37,6 +38,7 @@ export const entries: GalleryEntry[] = [
   settingRowGallery,
   progressBarGallery,
   frozenRecordGallery,
+  figureGallery,
   textFieldGallery,
   textAreaGallery,
   selectGallery,
