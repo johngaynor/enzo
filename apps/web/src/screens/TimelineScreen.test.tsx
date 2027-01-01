@@ -1,8 +1,12 @@
 import type { DeliverableWithState, GoalWithStatus } from "@enzo/shared";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "../test/renderApp.tsx";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 type OwnGoal = Partial<GoalWithStatus> & Pick<GoalWithStatus, "id" | "title" | "targetDate">;
 
@@ -55,7 +59,7 @@ const photos = deliverable({
 async function openTimeline(
   goals: GoalWithStatus[],
   deliverables: DeliverableWithState[] = [],
-  now = new Date(2027, 0, 14, 9, 0),
+  now: Date | (() => Date) = new Date(2027, 0, 14, 9, 0),
 ) {
   const app = renderApp({
     path: "/timeline",
@@ -249,6 +253,20 @@ describe("the Timeline screen", () => {
   it("shows the quarter that the clock is in", async () => {
     await openTimeline([marathon], [], new Date(2027, 4, 5, 9, 0));
 
+    expect(screen.getByText("Quarter 2, 2027")).toBeDefined();
+    expect(texts("timeline-month")).toEqual(["April", "May", "June"]);
+  });
+
+  it("moves on to the new day and its quarter within a minute of midnight", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let clock = new Date(2027, 2, 31, 23, 59);
+    await openTimeline([marathon], [], () => clock);
+    expect(texts("timeline-today-day")).toEqual(["Today, Wed 31 Mar"]);
+
+    clock = new Date(2027, 3, 1, 0, 0);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+    expect(texts("timeline-today-day")).toEqual(["Today, Thu 1 Apr"]);
     expect(screen.getByText("Quarter 2, 2027")).toBeDefined();
     expect(texts("timeline-month")).toEqual(["April", "May", "June"]);
   });

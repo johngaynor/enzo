@@ -7,13 +7,12 @@ import {
 } from "@enzo/shared";
 import { Card, EmptyState, PageHeader, StatusLabel, Timeline, type TimelineProps } from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { goalQueries } from "../api/goals.ts";
 import { quarterOf } from "../days.ts";
+import { useNow } from "../useNow.ts";
 import { paces, states } from "./statuses.ts";
-
-const route = getRouteApi("/timeline");
 
 type Row = TimelineProps["rows"][number];
 
@@ -60,7 +59,7 @@ function deliverableRow({ id, title, startDate, dueDate, state }: DeliverableWit
 export function TimelineScreen() {
   const { data: goals } = useSuspenseQuery(goalQueries.list());
   const { data: deliverables } = useSuspenseQuery(deliverableQueries.list());
-  const now = route.useRouteContext({ select: (context) => context.now })();
+  const { now } = useNow();
   const today = dayOf(now);
   const { firstDay, lastDay } = periodOf("quarterly", today);
   const rows = goals
