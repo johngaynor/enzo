@@ -14,6 +14,8 @@ type TimelineBar = {
   /** Its last day, which the bar covers too. It is never before `start`. */
   end: string;
   state: TimelineState;
+  /** The day it was due before its due date moved, such as "2027-02-07". */
+  movedFrom?: string;
 };
 
 type TimelineRow = {
@@ -75,10 +77,11 @@ function columnsIn(
 const nameColumn = "flex w-44 shrink-0 items-center gap-2 pr-3 pl-3 md:w-70 md:pl-4";
 
 /** What a screen reader hears for a bar, with its real days even where the bar is cut. */
-function describeBar({ label, state, start, end }: TimelineBar, today: string): string {
+function describeBar({ label, state, start, end, movedFrom }: TimelineBar, today: string): string {
   const days =
     start === end ? showDay(start, today) : `${showDay(start, today)} to ${showDay(end, today)}`;
-  return `${label}, ${looks[state].word.toLowerCase()}, ${days}`;
+  const moved = movedFrom && movedFrom !== end ? `, moved from ${showDay(movedFrom, today)}` : "";
+  return `${label}, ${looks[state].word.toLowerCase()}, ${days}${moved}`;
 }
 
 /**
@@ -107,8 +110,32 @@ export function Timeline({
   // In the last fifth, today's day would be cut at the edge if it stood on the right.
   const isLate = todayAt / length > 0.8;
 
+  const isInRange = (bar: TimelineBar) => bar.end >= from && bar.start <= to;
+  const keyOf = (bar: TimelineBar) => `${bar.label} ${bar.state} ${bar.start} ${bar.end}`;
+
+  /** The day to mark as the one a bar moved from, when there is one to mark. */
+  const movedDayOf = (bar: TimelineBar) => {
+    const day = bar.movedFrom;
+    return day && day !== bar.end && day >= from && day <= to && isInRange(bar) ? day : undefined;
+  };
+  const showsMoved = rows.some(({ bars }) => bars.some(movedDayOf));
+
+  const drawMovedDay = (bar: TimelineBar) => {
+    const day = movedDayOf(bar);
+    return day ? (
+      <span
+        key={keyOf(bar)}
+        data-slot="timeline-moved-from"
+        aria-hidden="true"
+        // It ends where the day ends, so that one on the last day makes nothing scroll.
+        className="absolute top-1/2 -ml-0.5 h-5 w-0.5 -translate-y-1/2 bg-foreground"
+        style={{ left: percent(daysBetween(from, day) + 1) }}
+      />
+    ) : null;
+  };
+
   const drawBar = (bar: TimelineBar) => {
-    if (bar.end < from || bar.start > to) {
+    if (!isInRange(bar)) {
       return null;
     }
     const cutStart = bar.start < from;
@@ -117,7 +144,7 @@ export function Timeline({
     const right = cutEnd ? length : daysBetween(from, bar.end) + 1;
     return (
       <span
-        key={`${bar.label} ${bar.state} ${bar.start} ${bar.end}`}
+        key={keyOf(bar)}
         data-slot="timeline-bar"
         role="img"
         aria-label={describeBar(bar, today)}
@@ -226,7 +253,11 @@ export function Timeline({
                       </div>
                     ) : null}
                   </div>
-                  <div className="relative min-w-0 flex-1 self-stretch">{bars.map(drawBar)}</div>
+                  <div className="relative min-w-0 flex-1 self-stretch">
+                    {bars.map(drawBar)}
+                    {/* After every bar, so that none covers a mark. */}
+                    {bars.map(drawMovedDay)}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -248,6 +279,12 @@ export function Timeline({
           <span aria-hidden="true" className="h-3.5 w-0.5 bg-needle" />
           Today
         </li>
+        {showsMoved ? (
+          <li data-slot="timeline-legend-item" className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="h-3.5 w-0.5 bg-foreground" />
+            Due date before it moved
+          </li>
+        ) : null}
       </ul>
     </div>
   );
