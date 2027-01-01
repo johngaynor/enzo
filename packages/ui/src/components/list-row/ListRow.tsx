@@ -64,7 +64,11 @@ export function ListRow({
       data-slot="list-row"
       className={cn(
         "flex min-h-(--row-h) items-center gap-2 px-3 py-1 md:gap-3 md:px-4 md:py-1.5",
-        current && "bg-sidebar-accent",
+        // The ground lies under the row by itself, since rounding the row would bend its hairline.
+        current && [
+          "relative isolate before:absolute before:inset-0 before:-z-10",
+          "before:rounded-lg before:bg-sidebar-accent",
+        ],
         className,
       )}
       {...props}

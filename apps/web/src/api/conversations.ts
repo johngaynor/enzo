@@ -51,12 +51,40 @@ function savedTurn(turn: number, question: string, answer: SavedMessage | undefi
   const state = answer?.state ?? "stopped";
   return {
     id: `saved ${turn}`,
+    number: turn,
     question,
     answer: answer?.text ?? "",
     source: answer?.source ?? undefined,
     state,
     failure: state === "failed" ? NOT_FINISHED : undefined,
   };
+}
+
+/** Whether the server has saved what became of the answer to this turn. */
+export function isAnswered(detail: ConversationDetail | undefined, turn: number): boolean {
+  return detail?.messages.some((saved) => saved.turn === turn && saved.from === "enzo") ?? false;
+}
+
+/**
+ * Whether the server's copy of the live conversation has a finished answer that the live one
+ * lacks, and has all else that the live one shows. The server goes on with an answer when it
+ * doesn't see that the connection is lost, as when a phone sleeps. A last question that was
+ * never saved is only in the live one, which then stays.
+ */
+export function hasMoreAnswers(saved: ChatConversation, live: ChatConversation): boolean {
+  const stateIn = ({ turns }: ChatConversation, number: number | undefined) =>
+    number === undefined ? undefined : turns.find((turn) => turn.number === number)?.state;
+
+  const hasMore = saved.turns.some(
+    ({ state, number }) => state === "finished" && stateIn(live, number) !== "finished",
+  );
+  const last = live.turns.at(-1);
+  const hasTheRest = live.turns.every((turn) => {
+    const state = stateIn(saved, turn.number);
+    const neverSaved = turn.number === undefined && turn !== last;
+    return neverSaved || state === "finished" || state === turn.state;
+  });
+  return hasMore && hasTheRest;
 }
 
 /**

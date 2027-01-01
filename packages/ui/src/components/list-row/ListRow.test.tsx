@@ -64,9 +64,13 @@ describe("ListRow", () => {
   it.each([
     { current: true, marked: true },
     { current: undefined, marked: false },
-  ])("has a ground of its own when current is $current: $marked", ({ current, marked }) => {
+  ])("has a rounded ground when current is $current: $marked", ({ current, marked }) => {
     const html = renderToStaticMarkup(<ListRow title="What is left?" current={current} />);
-    expect(classOf(html, "list-row")?.split(" ").includes("bg-sidebar-accent")).toBe(marked);
+    const classes = classOf(html, "list-row")?.split(" ");
+    expect(classes?.includes("before:bg-sidebar-accent")).toBe(marked);
+    expect(classes?.includes("before:rounded-lg")).toBe(marked);
+    // The row itself has the hairline, which would bend with it.
+    expect(classes).not.toContain("rounded-lg");
   });
 
   it("cuts a long title on one line, also in a link, whose focus ring stays whole", () => {

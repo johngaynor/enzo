@@ -23,6 +23,8 @@ import { type ChatTurn, EMPTY, useChat } from "../api/chat.ts";
 import { useReachable } from "../api/connection.ts";
 import {
   conversationQueries,
+  hasMoreAnswers,
+  isAnswered,
   savedConversation,
   useDeleteConversation,
 } from "../api/conversations.ts";
@@ -35,6 +37,9 @@ import { useWriteFailures } from "./useWriteFailures.ts";
 const route = getRouteApi("/chat/{-$conversationId}");
 
 const PAST = "Past conversations";
+
+/** How often the server is asked what became of an answer that was cut off here. */
+const READ_AGAIN_MS = 2_000;
 
 /** A question, and what has come of it so far. `onAskAgain` is given where it can be asked again. */
 function Turn({ turn, onAskAgain }: { turn: ChatTurn; onAskAgain?: () => void }) {
@@ -60,24 +65,31 @@ function Turn({ turn, onAskAgain }: { turn: ChatTurn; onAskAgain?: () => void })
 
 /**
  * The conversation at the address. The live one shows while its answer is written, and until
- * the server has a later turn, such as one asked on the other device. Otherwise it is the
- * server's copy, which the loader has read. With no id in the address it is an empty one, or the
- * one begun there that is about to get its address.
+ * the server has more: a later turn, such as one asked on the other device, or the whole of an
+ * answer that was cut off here. Otherwise it is the server's copy, which the loader has read. With
+ * no id in the address it is an empty one, or the one begun there that is about to get its address.
  */
 function useConversation(conversationId: number | undefined) {
   const { chat, live } = useChat();
+  const last = live.id === conversationId ? live.turns.at(-1) : undefined;
+  // The server may still be writing the answer that was cut off here.
+  const cutOff = last?.state === "failed" ? last.number : undefined;
   const { data: saved, error } = useQuery({
     ...conversationQueries.detail(conversationId ?? 0),
     enabled: conversationId !== undefined,
     select: savedConversation,
+    refetchInterval: ({ state }) =>
+      cutOff === undefined || state.error instanceof HttpError || isAnswered(state.data, cutOff)
+        ? false
+        : READ_AGAIN_MS,
   });
   const showsLive =
     conversationId === undefined
       ? live.isNew
       : live.id === conversationId &&
-        (live.turns.at(-1)?.state === "answering" ||
+        (last?.state === "answering" ||
           saved === undefined ||
-          saved.lastTurn <= live.lastTurn);
+          (saved.lastTurn <= live.lastTurn && !hasMoreAnswers(saved, live)));
   // With an address there is neither only for a moment, on the way to a new conversation.
   const conversation = showsLive ? live : (saved ?? EMPTY);
   return { chat, conversation, gone: error instanceof HttpError && error.status === 404 };
@@ -149,7 +161,6 @@ export function ChatScreen() {
 
   const startNew = () => {
     chat.clear();
-    setDraft("");
     clearFailures();
     void navigate({ to: "/chat/{-$conversationId}", params: { conversationId: undefined } });
   };
@@ -185,7 +196,14 @@ export function ChatScreen() {
               onClick={() => setListOpen(true)}
               narrowOnly
             />
-            <PageHeaderButton icon={<Plus />} label="New conversation" onClick={startNew} />
+            <PageHeaderButton
+              icon={<Plus />}
+              label="New conversation"
+              onClick={() => {
+                setDraft("");
+                startNew();
+              }}
+            />
           </>
         }
       />
@@ -235,6 +253,7 @@ export function ChatScreen() {
               {`This conversation has reached its limit of ${MAX_TURNS} questions. Start a new one to go on.`}
             </Note>
             <div>
+              {/* What John typed while the last answer was written goes along to the new one. */}
               <Button onClick={startNew}>New conversation</Button>
             </div>
           </>

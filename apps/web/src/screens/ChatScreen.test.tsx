@@ -640,7 +640,7 @@ describe("a full conversation", () => {
     expect(screen.queryByText(full)).toBeNull();
   });
 
-  it("is full once the answer to the 40th question has ended", async () => {
+  it("is full once the 40th answer has ended, and what was typed goes to the new one", async () => {
     const { stream } = await openChat(
       { "/api/conversations/5": saved(5, asked(MAX_TURNS - 1)) },
       "/chat/5",
@@ -650,10 +650,15 @@ describe("a full conversation", () => {
     await stream().send(text("Answer"));
     expect(screen.queryByText(full)).toBeNull();
     expect(screen.getByRole("button", { name: "Stop the answer" })).toBeTruthy();
+    await userEvent.type(box(), "And by when?");
 
     await stream().send(done("Answer 40"));
     expect(screen.getByText(full)).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Ask Enzo" })).toBeNull();
+
+    await userEvent.click(within(conversation()).getByRole("button", { name: "New conversation" }));
+    expect(await screen.findByText(/^Nothing asked yet\./)).toBeTruthy();
+    expect(box().value).toBe("And by when?");
   });
 });
 
@@ -708,6 +713,66 @@ describe("a question that fails", () => {
 
     await stream().send(done("Two are left."));
     expect(screen.getByText("Two are left.")).toBeTruthy();
+  });
+
+  it("gives way to the whole answer once the server has saved it after all", async () => {
+    const { stream, server } = await openChat(twoSaved, "/chat/5");
+    const first: SavedTurn = ["How close am I?", finished("3 of 5 are finished.")];
+    await ask("What is left?");
+    await stream().send({ type: "conversation", id: 5, turn: 2 });
+    await stream().send(text("Two"));
+    // The server hasn't seen that the connection is lost, and is still writing.
+    server.answers["/api/conversations/5"] = saved(5, [first, ["What is left?"]]);
+    await stream().breakOff();
+    expect(screen.getByRole("alert").textContent).toBe(cutOff);
+    expect(screen.getByText("Two")).toBeTruthy();
+
+    server.answers["/api/conversations/5"] = saved(5, [
+      first,
+      ["What is left?", finished("Two deliverables are left.")],
+    ]);
+    const whole = await screen.findByText("Two deliverables are left.", {}, { timeout: 4000 });
+    expect(conversation().contains(whole)).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull();
+  });
+
+  it("gives way to the whole answer also when John has asked something else since", async () => {
+    const { stream, server, queryClient } = await openChat(twoSaved, "/chat/5");
+    await ask("What is left?");
+    await stream().send({ type: "conversation", id: 5, turn: 2 });
+    await stream().breakOff();
+    await ask("Why?");
+    await stream().send({ type: "conversation", id: 5, turn: 3 });
+    await stream().send(done("You planned it so."));
+    expect(screen.getByRole("alert").textContent).toBe(cutOff);
+
+    server.answers["/api/conversations/5"] = saved(5, [
+      ["How close am I?", finished("3 of 5 are finished.")],
+      ["What is left?", finished("Two deliverables are left.")],
+      ["Why?", finished("You planned it so.")],
+    ]);
+    await queryClient.invalidateQueries();
+    expect(await screen.findByText("Two deliverables are left.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("stays when the server never saved the question, whatever it has of the earlier ones", async () => {
+    const error = "Something went wrong on the server.";
+    const { queryClient } = await openChat(
+      {
+        ...twoSaved,
+        "POST /api/chat": Response.json({ error, code: "internal" }, { status: 500 }),
+      },
+      "/chat/5",
+    );
+    await ask("What is left?");
+    await screen.findByRole("alert");
+
+    await queryClient.invalidateQueries();
+    expect(screen.getByRole("alert").textContent).toBe(error);
+    expect(within(conversation()).getByText("What is left?")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ask again" })).toBeTruthy();
   });
 
   it("offers to ask again on the last one only", async () => {

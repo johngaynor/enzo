@@ -15,6 +15,8 @@ const CUT_OFF = "The answer was cut off.";
 /** One question, and what came of it. */
 export type ChatTurn = {
   id: string;
+  /** Its number on the server. Unknown until the server has saved the question. */
+  number?: number;
   /** As John typed it. */
   question: string;
   /** What was written so far. Empty until there is something to read. */
@@ -166,6 +168,7 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
       case "conversation": {
         const missedSome = event.turn > live.lastTurn + 1;
         show({ ...live, id: event.id, lastTurn: event.turn });
+        change({ number: event.turn });
         refresh();
         if (missedSome) {
           void catchUp(event.id, event.turn);

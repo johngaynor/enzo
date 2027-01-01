@@ -49,7 +49,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs, menus, toasts, notes, navigation items and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow, a detail list or a card's caption, and `rounded-xl` for cards, popovers, dialogs, and the question and the box of a chat. `rounded-full` is for state dots and rings only.
+- `rounded-lg` for buttons, inputs, menus, toasts, notes, navigation items, the ground of a `current` row and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow, a detail list or a card's caption, and `rounded-xl` for cards, popovers, dialogs, and the question and the box of a chat. `rounded-full` is for state dots and rings only.
 - `rounded-md` is for a choice inside Tabs or a select's list, and an item in a menu. `shadow-ring` is the thin edge of the picked one in Tabs.
 - Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`, and a lifted row has `shadow-raised`.
 
@@ -150,7 +150,7 @@ Says how a screen works right now, where John would otherwise not know, such as 
 
 - **One or two plain sentences** of text, each with a full stop: "Yesterday stays open until 12:00 today, then it is frozen."
 - **It goes under the `PageHeader`,** above the cards and never in one, first in the main column of a `Columns`. A screen has one at most.
-- **In a `ChatLayout` whose conversation is full,** it stands after the last answer instead, in the place of the box, with a `secondary` button "New conversation" below it.
+- **In a `ChatLayout` whose conversation is full,** it stands after the last answer instead, in the place of the box, with a `secondary` button "New conversation" below it, which keeps what was typed in the box.
 - **Leave it out once it is no longer true,** such as when the day is frozen.
 - **For what went wrong** use an `ErrorMessage`, and for what the app just did a toast.
 
@@ -209,7 +209,7 @@ Shows one task, deliverable, goal or conversation in a list. A `ListRow` always 
 - **`afterWide`** is for a button before those in `after`, such as "Plan for today". The phone drops it, below 768px, so what it does must also be in the row's menu.
 - **A drag handle** comes from a `SortableList`, never from the caller.
 - **`finished`** mutes the title. It is never the only sign, so the row's box is checked too, or its status says so.
-- **`current`** gives the row the ground of `sidebar-accent`, for the thing that is open beside the list. Its link then has `aria-current` too, which a router link sets itself.
+- **`current`** gives the row a `rounded-lg` ground of `sidebar-accent` between its hairlines, which stay straight, for the thing that is open beside the list. Its link then has `aria-current` too, which a router link sets itself.
 - **`oneLine`** cuts a long title with an ellipsis. Use it only where the whole text shows once the row is chosen, such as the first question of a conversation.
 
 ### Date change row
