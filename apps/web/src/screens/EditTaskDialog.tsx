@@ -76,6 +76,10 @@ export function EditTaskDialog({
   };
 
   const submit = () => {
+    // The button stays while the dialog fades out, when a press must not send anything.
+    if (!open) {
+      return;
+    }
     setSubmitted(true);
     if (saving || !form.title) {
       return;
