@@ -3,6 +3,7 @@ import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { saveHoursTarget } from "../db/hoursTargets.ts";
 import { type Db, inTransaction } from "../db/open.ts";
 import { targetAppliesFrom } from "../domain/hoursTargets.ts";
+import { runCatchUp } from "../jobs/catchUp.ts";
 
 export type HoursTargetRouteOptions = {
   db: Db;
@@ -12,10 +13,10 @@ export type HoursTargetRouteOptions = {
 /**
  * /api/hours-target: set how many hours to work each week, or clear it with
  * `null`. It applies from the Monday of the current week on. A second change in
- * a week replaces the first, and earlier weeks keep the target they had. The
- * snapshot of a week holds its target, and still nothing catches up first, since
- * a change never applies to a week before the current one, and only those are
- * frozen.
+ * a week replaces the first, and earlier weeks keep the target they had. It first
+ * catches up on what is due, outside its own transaction: on the 1st or later, the
+ * Monday can be in the month before, whose snapshot holds the target of each of its
+ * weeks, and a change can't get into that once it is frozen.
  *
  * GET /api/work-sessions/week/:day gives the target that applied to a week.
  */
@@ -30,7 +31,9 @@ export const hoursTargetRoutes: FastifyPluginAsyncZod<HoursTargetRouteOptions> =
     { schema: { body: SetHoursTargetSchema, response: { 200: HoursTargetSchema } } },
     async (request) => {
       const { hoursPerWeek } = request.body;
-      const appliesFrom = targetAppliesFrom(now());
+      const moment = now();
+      runCatchUp(db, moment);
+      const appliesFrom = targetAppliesFrom(moment);
       // One row, and still a transaction: an insert that gives back its row hides
       // a commit that fails, such as on a full disk. A commit of its own throws.
       return inTransaction(db, (tx) => saveHoursTarget(tx, { hoursPerWeek, appliesFrom }));

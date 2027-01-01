@@ -207,8 +207,9 @@ export const snapshots = sqliteTable(
 );
 
 /**
- * The work part of a frozen week or month: its hours, its target and its stress
- * ratings. It has a table of its own, so that no query of `snapshots` can give it.
+ * The work part of a frozen week or month: its hours, the target of the week or of
+ * each week of the month, and its stress ratings. It has a table of its own, so that
+ * no query of `snapshots` can give it.
  */
 export const workSnapshots = sqliteTable(
   "work_snapshots",
