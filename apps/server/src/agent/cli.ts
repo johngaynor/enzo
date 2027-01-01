@@ -5,31 +5,41 @@ import { isAbsolute } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
-  type AgentCommand,
   type AgentResult,
   type CommandResult,
+  checkAgent,
   installAgent,
   removeAgent,
 } from "./agent.ts";
 
-// What `just agent-install` and `just agent-remove` run. Beside index.ts, this is
-// the only file that reads the real computer and prints. No test runs it.
-
-const PROGRAMS: Record<AgentCommand, string> = {
-  launchctl: "/bin/launchctl",
-  plutil: "/usr/bin/plutil",
-};
+// What `just agent-install`, `just agent-remove` and `just agent-check` run. Beside
+// index.ts, this is the only file that reads the real computer and prints. No test
+// runs it.
 
 const PORT_ANSWERS_WITHIN_MS = 2_000;
 
-function runCommand(command: AgentCommand, args: string[]): Promise<CommandResult> {
+function runCommand(
+  file: string,
+  args: string[],
+): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    execFile(PROGRAMS[command], args, (error, stdout, stderr) => {
+    execFile(file, args, (error, stdout, stderr) => {
       // A code that isn't a number means that the command itself didn't run to its end.
       if (error && typeof error.code !== "number") reject(error);
-      else resolve({ code: Number(error?.code ?? 0), output: stderr + stdout });
+      else resolve({ code: Number(error?.code ?? 0), stdout, stderr });
     });
   });
+}
+
+async function launchctl(args: string[]): Promise<CommandResult> {
+  const { code, stdout, stderr } = await runCommand("/bin/launchctl", args);
+  return { code, output: stderr + stdout };
+}
+
+/** Gives standard output alone, so that nothing else gets into the JSON. */
+async function plutil(args: string[]): Promise<CommandResult> {
+  const { code, stdout } = await runCommand("/usr/bin/plutil", args);
+  return { code, output: stdout };
 }
 
 /**
@@ -51,32 +61,34 @@ function isPortTaken(host: string, port: number): Promise<boolean> {
   });
 }
 
-async function main([command, nodePath = ""]: string[]): Promise<AgentResult> {
+async function run([command, nodePath = ""]: string[]): Promise<AgentResult> {
   const options = {
     home: homedir(),
     uid: process.getuid?.() ?? -1,
     platform: process.platform,
-    run: runCommand,
+    launchctl,
     now: () => new Date(),
     sleep: (ms: number) => sleep(ms),
   };
   if (command === "remove") return removeAgent(options);
+  if (command === "check") return checkAgent({ ...options, plutil, fetch });
   // Passed in, since process.execPath can be a folder that an upgrade of node deletes.
   if (command !== "install" || !isAbsolute(nodePath)) {
-    return { code: 1, message: "Give install and the full path of node, or remove." };
+    return { code: 1, message: "Give install and the full path of node, or remove, or check." };
   }
   return installAgent({
     ...options,
     repoDir: fileURLToPath(new URL("../../../..", import.meta.url)),
     nodePath,
     env: process.env,
+    plutil,
     isPortTaken,
     fetch,
   });
 }
 
 try {
-  const { code, message } = await main(process.argv.slice(2));
+  const { code, message } = await run(process.argv.slice(2));
   if (code === 0) console.log(message);
   else console.error(message);
   process.exitCode = code;

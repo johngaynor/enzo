@@ -55,3 +55,9 @@ agent-install:
 [no-exit-message]
 agent-remove:
     @cd apps/server && node --import tsx src/agent/cli.ts remove
+
+# Say whether that agent is installed, running and answering, and where to look
+# when it isn't. Changes nothing.
+[no-exit-message]
+agent-check:
+    @cd apps/server && node --import tsx src/agent/cli.ts check
