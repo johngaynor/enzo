@@ -114,9 +114,15 @@ describe("ChatBox, used", () => {
   });
 
   it.each([
-    { by: "the pointer", press: () => fireEvent.pointerDown(button()) },
-    { by: "Space", press: () => fireEvent.keyDown(button(), { key: " " }) },
-  ])("doesn't send when the answer ends during a press on Stop by $by", ({ press }) => {
+    { by: "the pointer", press: () => fireEvent.pointerDown(button()), hold: () => {} },
+    { by: "Space", press: () => fireEvent.keyDown(button(), { key: " " }), hold: () => {} },
+    {
+      by: "a held Space",
+      press: () => fireEvent.keyDown(button(), { key: " " }),
+      // The key repeats, also once the button has turned into Send.
+      hold: () => fireEvent.keyDown(button(), { key: " ", repeat: true }),
+    },
+  ])("doesn't send when the answer ends during a press on Stop by $by", ({ press, hold }) => {
     const onSend = vi.fn();
     const shown = (busy: boolean) => (
       <ChatBox
@@ -131,6 +137,7 @@ describe("ChatBox, used", () => {
     const { rerender } = render(shown(true));
     press();
     rerender(shown(false));
+    hold();
     fireEvent.click(button());
     expect(onSend).not.toHaveBeenCalled();
 

@@ -114,7 +114,8 @@ export function ChatBox({
             onKeyDown={(event) => {
               // A held Enter would press Stop right after Send.
               ignoreHeldEnter(event);
-              if (event.key === "Enter" || event.key === " ") {
+              // A held key repeats, also once Stop has turned into Send. Only the first is a new press.
+              if (!event.repeat && (event.key === "Enter" || event.key === " ")) {
                 pressedWhileBusy.current = busy;
               }
             }}
