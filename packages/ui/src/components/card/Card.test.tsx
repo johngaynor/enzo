@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { titleLink } from "../../lib/titleLink.ts";
-import { Card, CardBody, CardGrid, CardNote } from "./Card.tsx";
+import { Card, CardBody, CardGrid, CardNote, CardStack } from "./Card.tsx";
 
 describe("Card", () => {
   it("shows its title as a heading, then its caption, over its content", () => {
@@ -146,5 +146,15 @@ describe("CardGrid", () => {
   it("has columns of at least 480px, or one as wide as there is room for", () => {
     const html = renderToStaticMarkup(<CardGrid>goals</CardGrid>);
     expect(html).toContain("grid-cols-[repeat(auto-fit,minmax(min(--spacing(120),100%),1fr))]");
+  });
+});
+
+describe("CardStack", () => {
+  it("is a column of cards 16px apart, at most 720px wide", () => {
+    const html = renderToStaticMarkup(<CardStack>settings</CardStack>);
+    const stack = html.match(/^<div data-slot="card-stack" class="([^"]*)">settings<\/div>$/)?.[1];
+    expect(stack?.split(" ")).toEqual(
+      expect.arrayContaining(["flex", "flex-col", "gap-4", "max-w-180"]),
+    );
   });
 });

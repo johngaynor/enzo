@@ -143,3 +143,16 @@ export function CardGrid({ className, ...props }: CardGridProps) {
     />
   );
 }
+
+export type CardStackProps = ComponentProps<"div">;
+
+/** Sets cards one under the other, 720px wide at most, so that a setting stays near its control. */
+export function CardStack({ className, ...props }: CardStackProps) {
+  return (
+    <div
+      data-slot="card-stack"
+      className={cn("flex max-w-180 flex-col gap-4", className)}
+      {...props}
+    />
+  );
+}
