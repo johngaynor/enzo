@@ -20,3 +20,8 @@ jobs:
       # The generated route tree is committed. Fail if the build would change it.
       - run: npm run build --workspace @enzo/web
       - run: git diff --exit-code apps/web/src/routeTree.gen.ts
+      # After `just test`, which shows that it needs no Chromium.
+      - name: Browser tests
+        run: |
+          npx --no-install playwright install --with-deps chromium
+          just browser
