@@ -41,6 +41,11 @@ const EnvSchema = z.object({
       "must be host names with commas between, with no port and no http://",
     ),
   ENZO_LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
+  ENZO_ANTHROPIC_KEY_FILE: z
+    .string()
+    .refine(isAbsolute, "must be a full path, starting from the top folder")
+    .optional(),
+  ENZO_ANTHROPIC_MODEL: z.string().default("claude-sonnet-5-6"),
 });
 
 export type Config = {
@@ -56,6 +61,10 @@ export type Config = {
   /** The ones of them that ENZO_ALLOWED_HOSTS adds, in its order. */
   extraHosts: string[];
   logLevel: string;
+  /** The file that holds Anthropic's key. It need not exist, and this is never the key itself. */
+  anthropicKeyFile: string;
+  /** The model of Anthropic's that answers the chat when there is a key. */
+  anthropicModel: string;
 };
 
 /**
@@ -90,5 +99,7 @@ export function readConfig(env: Record<string, string | undefined>, home: string
     allowedHosts: [...new Set([...LOCAL_HOSTS, checkedName(settings.ENZO_HOST), ...extraHosts])],
     extraHosts,
     logLevel: settings.ENZO_LOG_LEVEL,
+    anthropicKeyFile: settings.ENZO_ANTHROPIC_KEY_FILE ?? join(dataDir, "anthropic-key"),
+    anthropicModel: settings.ENZO_ANTHROPIC_MODEL,
   };
 }
