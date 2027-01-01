@@ -1650,3 +1650,182 @@ describe("a frozen month", () => {
     await app.close();
   });
 });
+
+describe("a frozen quarter", () => {
+  const FIRST_DAY = "2027-01-01";
+  const LAST_DAY = "2027-03-31";
+  const LAST_MINUTE = new Date(2027, 3, 1, 11, 59);
+  const FREEZES_AT = new Date(2027, 3, 1, 12, 0);
+
+  /** The app with a clock that can be set, and what reads the snapshots that are saved. */
+  async function appWithClock(start: Date) {
+    let moment = start;
+    const { app, db } = await buildTestApp({ now: () => moment });
+    const saved = () => db.select().from(snapshots).all();
+    const savedQuarters = () => saved().filter(({ kind }) => kind === "quarterly");
+    const setClock = (to: Date) => {
+      moment = to;
+    };
+    return { app, db, saved, savedQuarters, setClock };
+  }
+
+  /** The app in the last minute before the first quarter freezes, with goals in it. */
+  async function appWithLastQuarter() {
+    const { db, ...rest } = await appWithClock(LAST_MINUTE);
+    db.insert(goals)
+      .values([
+        { id: 1, title: "Run a marathon", targetDate: "2027-09-01" },
+        { id: 2, title: "Speak Spanish", targetDate: "2027-12-01" },
+        {
+          id: 3,
+          title: "Learn the cello",
+          targetDate: "2027-10-01",
+          droppedAt: new Date(2027, 2, 20, 9, 0).toISOString(),
+        },
+        // Active as the quarter ended, and missed a few days later.
+        { id: 4, title: "Swim 1 km", targetDate: "2027-04-02" },
+      ])
+      .run();
+    const common = { goalId: 1, startDate: "2027-03-01", dueDate: "2027-04-20" };
+    db.insert(deliverables)
+      .values([
+        { id: 1, title: "A 10 km run", ...common, finishedOn: LAST_DAY },
+        { id: 2, title: "A half marathon", ...common },
+      ])
+      .run();
+    db.insert(tasks).values({ title, day: LAST_DAY, position: 0, doneOn: LAST_DAY }).run();
+    return rest;
+  }
+
+  it.each([
+    ["at noon", FREEZES_AT],
+    ["days late", new Date(2027, 3, 5, 9, 0)],
+  ])("is given as it was saved, though no job ran: %s", async (_what, now) => {
+    const { app, savedQuarters, setClock } = await appWithLastQuarter();
+    const live = await readQuarterly(app, LAST_DAY);
+    expect(live).toMatchObject({
+      isFrozen: false,
+      content: {
+        counts: { achieved: 0, missed: 0, dropped: 1, active: 3, changed: 0 },
+        goals: [
+          { id: 4, status: "active" },
+          { id: 1, status: "active", progressAtEnd: { finished: 1, total: 2 } },
+          { id: 3, status: "dropped" },
+          { id: 2, status: "active" },
+        ],
+      },
+    });
+    expect(savedQuarters()).toEqual([]);
+    setClock(now);
+
+    for (const day of [FIRST_DAY, LAST_DAY]) {
+      expect(await readQuarterly(app, day)).toEqual({ ...live, isFrozen: true });
+    }
+    expect(savedQuarters()).toEqual([
+      expect.objectContaining({
+        periodStart: FIRST_DAY,
+        frozenAt: FREEZES_AT.toISOString(),
+        content: live.content,
+      }),
+    ]);
+    await app.close();
+  });
+
+  const NEW_DELIVERABLE = {
+    goalId: 1,
+    title: "A 30 km run",
+    startDate: "2027-04-01",
+    dueDate: "2027-05-20",
+  };
+
+  it.each<[string, "POST" | "PATCH" | "DELETE", string, object?]>([
+    ["adding a deliverable", "POST", "deliverables", NEW_DELIVERABLE],
+    ["renaming a deliverable", "PATCH", "deliverables/1", { title: "A 12 km run" }],
+    ["moving a deliverable to another goal", "PATCH", "deliverables/1", { goalId: 2 }],
+    ["moving a deliverable's due date", "PATCH", "deliverables/1", { dueDate: "2027-04-25" }],
+    ["finishing a deliverable", "POST", "deliverables/2/finish"],
+    ["reopening a deliverable", "POST", "deliverables/1/reopen"],
+    ["deleting a deliverable", "DELETE", "deliverables/1"],
+    ["adding a goal", "POST", "goals", { title: "Bake bread", targetDate: "2027-08-01" }],
+    ["renaming a goal", "PATCH", "goals/1", { title: "Run two marathons" }],
+    ["moving a goal's target date", "PATCH", "goals/1", { targetDate: "2027-10-01" }],
+    ["dropping a goal", "POST", "goals/1/drop"],
+    ["restoring a goal", "POST", "goals/3/restore"],
+    ["deleting a goal", "DELETE", "goals/1"],
+  ])(
+    "is saved before a change from noon, though no job ran, and stays as it was: %s",
+    async (_what, method, path, payload) => {
+      const { app, savedQuarters, setClock } = await appWithLastQuarter();
+      const live = await readQuarterly(app, LAST_DAY);
+      setClock(FREEZES_AT);
+
+      const response = await app.inject({ method, url: `/api/${path}`, payload });
+      expect(Math.floor(response.statusCode / 100)).toBe(2);
+
+      expect(savedQuarters()).toEqual([expect.objectContaining({ content: live.content })]);
+      expect(await readQuarterly(app, LAST_DAY)).toEqual({ ...live, isFrozen: true });
+      await app.close();
+    },
+  );
+
+  it.each(["POST", "PUT", "PATCH", "DELETE"] as const)(
+    "has no route that changes or deletes it: %s",
+    async (method) => {
+      const { app, saved, savedQuarters, setClock } = await appWithLastQuarter();
+      setClock(FREEZES_AT);
+      await readQuarterly(app, LAST_DAY);
+      expect(savedQuarters()).toHaveLength(1);
+      const before = saved();
+
+      const url = `/api/snapshots/quarterly/${LAST_DAY}`;
+      const payload = method === "DELETE" ? undefined : { content: {} };
+      const response = await app.inject({ method, url, payload });
+
+      expect(response.statusCode).toBe(404);
+      expect(saved()).toEqual(before);
+      await app.close();
+    },
+  );
+
+  it("is known from the clock: a quarter that is open again is live, though it was saved", async () => {
+    const { app, savedQuarters, setClock } = await appWithLastQuarter();
+    setClock(FREEZES_AT);
+    await readQuarterly(app, LAST_DAY);
+    expect(savedQuarters()).toHaveLength(1);
+
+    setClock(LAST_MINUTE);
+    const renamed = await app.inject({
+      method: "PATCH",
+      url: "/api/goals/4",
+      payload: { title: "Swim 2 km" },
+    });
+    expect(renamed.statusCode).toBe(200);
+    const open = await readQuarterly(app, LAST_DAY);
+    expect(open.isFrozen).toBe(false);
+    expect(open.content.goals[0]).toMatchObject({ id: 4, title: "Swim 2 km" });
+    await app.close();
+  });
+
+  it("has none when it is before the first saved day, also with goals and unfinished deliverables", async () => {
+    const { app, db, savedQuarters, setClock } = await appWithClock(new Date(2027, 0, 1, 11, 59));
+    db.insert(goals).values({ id: 1, title: "Run a marathon", targetDate: "2027-09-01" }).run();
+    db.insert(deliverables)
+      .values({ goalId: 1, title: "A 10 km run", startDate: "2026-12-01", dueDate: "2026-12-20" })
+      .run();
+    db.insert(tasks).values({ title, day: LAST_DAY, position: 0, doneOn: LAST_DAY }).run();
+    const before = { method: "GET", url: "/api/snapshots/quarterly/2026-12-31" } as const;
+    expect(await readQuarterly(app, "2026-12-31")).toMatchObject({
+      isFrozen: false,
+      content: { counts: { active: 1 } },
+    });
+
+    setClock(new Date(2027, 0, 1, 12, 0));
+    expect((await app.inject(before)).statusCode).toBe(404);
+
+    setClock(FREEZES_AT);
+    expect(await readQuarterly(app, LAST_DAY)).toMatchObject({ isFrozen: true });
+    expect((await app.inject(before)).statusCode).toBe(404);
+    expect(savedQuarters()).toEqual([expect.objectContaining({ periodStart: FIRST_DAY })]);
+    await app.close();
+  });
+});

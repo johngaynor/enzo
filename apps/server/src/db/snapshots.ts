@@ -10,6 +10,7 @@ import {
   MonthlySnapshotContentSchema,
   type Period,
   type QuarterlySnapshotContent,
+  QuarterlySnapshotContentSchema,
   type WeeklySnapshotContent,
   WeeklySnapshotContentSchema,
 } from "@enzo/shared";
@@ -32,21 +33,26 @@ import type { Queryable } from "./open.ts";
 import { deliverables, snapshots, taskMoves, tasks } from "./schema.ts";
 import { listTasksLinkedTo } from "./tasks.ts";
 
-/** What the snapshots of each kind show, for the kinds that are saved so far. */
+/** What the snapshots of each kind show. */
 export type SavedContent = {
   daily: DailySnapshotContent;
   weekly: WeeklySnapshotContent;
   monthly: MonthlySnapshotContent;
+  quarterly: QuarterlySnapshotContent;
 };
 
 type SavedKind = keyof SavedContent;
 
-/** The kinds of period longer than a day that are saved so far. */
+/** The kinds of period longer than a day that are saved. */
 export type SavedPeriodKind = Exclude<SavedKind, "daily">;
 
 const PERIOD_CONTENT_SCHEMAS: {
   [Kind in SavedPeriodKind]: { parse(content: unknown): SavedContent[Kind] };
-} = { weekly: WeeklySnapshotContentSchema, monthly: MonthlySnapshotContentSchema };
+} = {
+  weekly: WeeklySnapshotContentSchema,
+  monthly: MonthlySnapshotContentSchema,
+  quarterly: QuarterlySnapshotContentSchema,
+};
 
 /** The first day of the latest period of a kind that has a saved snapshot, or undefined when none has. */
 export function newestSnapshotStart(db: Queryable, kind: SavedKind): Day | undefined {

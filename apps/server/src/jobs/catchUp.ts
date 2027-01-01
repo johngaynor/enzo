@@ -17,6 +17,7 @@ import {
   newestSnapshotStart,
   readDailyContent,
   readMonthlyContent,
+  readQuarterlyContent,
   readWeeklyContent,
   type SavedContent,
   type SavedPeriodKind,
@@ -25,23 +26,23 @@ import { earliestUnfinishedDay } from "../db/tasks.ts";
 import { carryOneDay } from "./carryOver.ts";
 
 /** The kinds of period that are saved, in the order they are when they end on the same day. */
-const PERIOD_KINDS: readonly SavedPeriodKind[] = ["weekly", "monthly"];
+const PERIOD_KINDS: readonly SavedPeriodKind[] = ["weekly", "monthly", "quarterly"];
 
 const READ_CONTENT: {
   [Kind in SavedPeriodKind]: (db: Queryable, period: Period, now: Date) => SavedContent[Kind];
-} = { weekly: readWeeklyContent, monthly: readMonthlyContent };
+} = { weekly: readWeeklyContent, monthly: readMonthlyContent, quarterly: readQuarterlyContent };
 
 /**
  * Does all that the clock has made due, one day at a time: carries the tasks
  * left unfinished on a past day over to the next, and saves the snapshot of a
- * day once it is frozen. A week or a month is saved as soon as its last day is, the
- * week first, before the next day is carried over or saved. What is due comes from the
- * data, so a second run, or one after the clock went back, finds nothing to do.
+ * day once it is frozen. A week, a month or a quarter is saved as soon as its last day
+ * is, in that order, before the next day is carried over or saved. What is due comes from
+ * the data, so a second run, or one after the clock went back, finds nothing to do.
  *
  * Every route that changes a task, a deliverable or a goal calls it first, so that a
- * change made from noon can't get into the day, the week or the month that is frozen by
- * then. So does one whose answer depends on it. Call it outside a transaction, which is
- * why it takes a `Db`: what it saved then stays saved when the route refuses.
+ * change made from noon can't get into the day, the week, the month or the quarter that is
+ * frozen by then. So does one whose answer depends on it. Call it outside a transaction,
+ * which is why it takes a `Db`: what it saved then stays saved when the route refuses.
  */
 export function runCatchUp(db: Db, now: Date): void {
   const today = dayOf(now);
@@ -69,7 +70,7 @@ function nextDayToSave(db: Db, now: Date): Day | undefined {
   return next !== undefined && !isDayOpen(next, now) ? next : undefined;
 }
 
-/** Saves the one week or month that is due next, and says whether there was one. */
+/** Saves the one week, month or quarter that is due next, and says whether there was one. */
 function saveNextPeriod(db: Db, now: Date): boolean {
   for (const kind of PERIOD_KINDS) {
     const period = nextPeriodToSave(db, kind, now);
@@ -106,7 +107,7 @@ function saveOneDay(db: Db, day: Day): void {
 
 /**
  * Each of the period's days is frozen at `now`, so a week has the counts that its days
- * were saved with, and a month is judged as its last day ended.
+ * were saved with, and a month or a quarter is judged as its last day ended.
  */
 function saveOnePeriod<Kind extends SavedPeriodKind>(
   db: Db,
