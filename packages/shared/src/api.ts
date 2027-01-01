@@ -4,6 +4,15 @@ import { isDay } from "./days.ts";
 /** A calendar day as it travels over HTTP: a real day, written as YYYY-MM-DD. */
 export const DaySchema = z.string().refine(isDay, "A day is a real date written as YYYY-MM-DD");
 
+/** The id of a goal, a deliverable, a task or a row of their history: a whole number from 1. */
+export const IdSchema = z.number().int().positive();
+
+/** A moment as it travels over HTTP: an ISO string in UTC, such as 2027-03-10T09:00:00.000Z. */
+export const MomentSchema = z.iso.datetime();
+
+/** A title that someone typed. The spaces around it are dropped, and something must be left. */
+export const TitleInputSchema = z.string().trim().min(1, "A title can't be empty");
+
 /** One thing wrong with what was sent. `path` names the field, such as `/title`. */
 export const ApiIssueSchema = z.object({
   path: z.string(),
