@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
+import { chooseModel } from "./ai/model/choose.ts";
 import { type AppOptions, buildApp } from "./app.ts";
 import { runMigrations } from "./db/migrate.ts";
 import { type Db, openDatabase } from "./db/open.ts";
@@ -17,8 +18,9 @@ export function openTestDatabase(): Db {
 export const TEST_NOW = new Date(2027, 2, 10, 9, 0);
 
 /**
- * The real app on a throwaway database, with an empty temporary backup folder
- * and a clock that stands still at TEST_NOW, unless the test passes its own.
+ * The real app on a throwaway database, with an empty temporary backup folder,
+ * the stand-in for a model that the server uses with no provider set up, and a
+ * clock that stands still at TEST_NOW, unless the test passes its own.
  * For tests. Close the app at the end of the test, which closes the database
  * too.
  */
@@ -27,6 +29,7 @@ export async function buildTestApp(
 ): Promise<{ app: FastifyInstance; db: Db }> {
   const db = options.db ?? openTestDatabase();
   const backupDir = options.backupDir ?? mkdtempSync(join(tmpdir(), "enzo-backups-"));
-  const app = await buildApp({ now: () => TEST_NOW, ...options, db, backupDir });
+  const model = options.model ?? chooseModel();
+  const app = await buildApp({ now: () => TEST_NOW, ...options, db, backupDir, model });
   return { app, db };
 }

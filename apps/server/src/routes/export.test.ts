@@ -38,6 +38,12 @@ function addRowsToEveryTable(db: Db): void {
     "insert into task_moves (task_id, from_day, to_day, reason, moved_at) values (?, ?, ?, ?, ?)",
     ...[1, "2027-03-09", "2027-03-10", "carry_over", at],
   );
+  add("insert into work_sessions (started_at, ended_at) values (?, ?)", at, at + 3_600_000);
+  add("insert into hours_targets (hours_per_week, applies_from) values (?, ?)", 37.5, "2027-03-08");
+  add(
+    "insert into stress_ratings (level, rated_at, note) values (?, ?, ?)",
+    ...[4, at, "Three calls in a row"],
+  );
   add(
     "insert into snapshots (kind, period_start, frozen_at, content) values (?, ?, ?, ?)",
     ...["weekly", "2027-03-08", at, '{"goals":[{"id":1,"title":"Run a marathon"}],"note":null}'],
@@ -174,6 +180,9 @@ describe("GET /api/export", () => {
           movedAt: MOMENT,
         },
       ],
+      workSessions: [{ id: 1, startedAt: MOMENT, endedAt: "2027-03-10T10:00:00.123Z" }],
+      hoursTargets: [{ id: 1, hoursPerWeek: 37.5, appliesFrom: "2027-03-08" }],
+      stressRatings: [{ id: 1, level: 4, ratedAt: MOMENT, note: "Three calls in a row" }],
       snapshots: [
         {
           id: 1,
@@ -218,6 +227,9 @@ describe("GET /api/export", () => {
       deliverableDateChanges: [],
       tasks: [],
       taskMoves: [],
+      workSessions: [],
+      hoursTargets: [],
+      stressRatings: [],
       snapshots: [],
       settings: [],
       appMeta: [],
@@ -229,10 +241,13 @@ describe("GET /api/export", () => {
       "deliverables has no row",
       "goalDateChanges has no row",
       "goals has no row",
+      "hoursTargets has no row",
       "settings has no row",
       "snapshots has no row",
+      "stressRatings has no row",
       "taskMoves has no row",
       "tasks has no row",
+      "workSessions has no row",
     ]);
     await app.close();
   });

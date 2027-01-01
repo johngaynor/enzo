@@ -6,6 +6,7 @@ import {
   check,
   customType,
   integer,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -135,6 +136,52 @@ export const taskMoves = sqliteTable(
   (table) => [
     check("task_moves_has_a_day", sql`${table.fromDay} is not null or ${table.toDay} is not null`),
     check("task_moves_reason", sql`${table.reason} in ('carry_over', 'by_hand')`),
+  ],
+);
+
+/** A stretch of work, as times only. A session with no end is running. */
+export const workSessions = sqliteTable(
+  "work_sessions",
+  {
+    id: id(),
+    startedAt: moment("started_at").notNull(),
+    endedAt: moment("ended_at"),
+  },
+  (table) => [
+    check("work_sessions_end_on_or_after_start", sql`${table.endedAt} >= ${table.startedAt}`),
+  ],
+);
+
+/** The weekly hours target from a day on, one row for each time it changed. No hours means no target. */
+export const hoursTargets = sqliteTable(
+  "hours_targets",
+  {
+    id: id(),
+    hoursPerWeek: real("hours_per_week"),
+    appliesFrom: day("applies_from").notNull(),
+  },
+  (table) => [
+    uniqueIndex("hours_targets_applies_from").on(table.appliesFrom),
+    // HoursTargetSchema in @enzo/shared has these limits too.
+    check("hours_targets_hours", sql`${table.hoursPerWeek} > 0 and ${table.hoursPerWeek} <= 168`),
+  ],
+);
+
+export const stressRatings = sqliteTable(
+  "stress_ratings",
+  {
+    id: id(),
+    level: integer("level").notNull(),
+    ratedAt: moment("rated_at").notNull(),
+    note: text("note"),
+  },
+  (table) => [
+    // StressRatingSchema in @enzo/shared has these limits too. An integer
+    // column keeps 2.5 as it is, so the type is checked as well.
+    check(
+      "stress_ratings_level",
+      sql`${table.level} between 1 and 5 and typeof(${table.level}) = 'integer'`,
+    ),
   ],
 );
 

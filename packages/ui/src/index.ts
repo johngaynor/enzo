@@ -29,7 +29,12 @@ export {
   type DateChangeRowProps,
 } from "./components/date-change-row/DateChangeRow.tsx";
 export { DatePicker, type DatePickerProps } from "./components/date-picker/DatePicker.tsx";
-export { DayBars, type DayBarsDay, type DayBarsProps } from "./components/day-bars/DayBars.tsx";
+export {
+  DayBars,
+  type DayBarsAmount,
+  type DayBarsDay,
+  type DayBarsProps,
+} from "./components/day-bars/DayBars.tsx";
 export {
   type Detail,
   DetailList,
@@ -67,12 +72,14 @@ export {
   LabelledText,
   type LabelledTextProps,
 } from "./components/labelled-text/LabelledText.tsx";
+export { LevelMeter, type LevelMeterProps } from "./components/level-meter/LevelMeter.tsx";
 export {
   List,
   type ListProps,
   ListRow,
   type ListRowProps,
 } from "./components/list-row/ListRow.tsx";
+export { Loader, type LoaderProps } from "./components/loader/Loader.tsx";
 export { Menu, type MenuItem, type MenuProps } from "./components/menu/Menu.tsx";
 export { Note, type NoteProps } from "./components/note/Note.tsx";
 export { PageHeader, type PageHeaderProps } from "./components/page-header/PageHeader.tsx";
@@ -83,6 +90,7 @@ export {
 } from "./components/page-layout/PageLayout.tsx";
 export { ProgressBar, type ProgressBarProps } from "./components/progress-bar/ProgressBar.tsx";
 export { QuickAdd, type QuickAddProps } from "./components/quick-add/QuickAdd.tsx";
+export { RatingRow, type RatingRowProps } from "./components/rating-row/RatingRow.tsx";
 export { Select, type SelectProps } from "./components/select/Select.tsx";
 export {
   SettingRow,

@@ -59,6 +59,8 @@ ENZO_HOST=100.64.0.7 ENZO_ALLOWED_HOSTS=studio.example-net.ts.net just agent-ins
 
 Then open `http://<name>:4317`, here `http://studio.example-net.ts.net:4317`, on the phone and on the Mac.
 
+To open Enzo like an app, open that address in Safari on an iPhone, and choose Share, then Add to Home Screen. Tapping its icon then opens Enzo full screen, with no browser bars.
+
 After you log in to the Mac it can take a moment until Enzo answers. It can't start before the private address is up, and macOS tries again about every 10 seconds.
 
 **Never open the port to the internet,** such as by forwarding it on your router. Enzo has no sign-in, so anyone who reaches it can read and change everything.
