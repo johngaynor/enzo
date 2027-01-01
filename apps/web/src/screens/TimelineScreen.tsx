@@ -3,17 +3,32 @@ import {
   type DeliverableWithState,
   dayOf,
   type GoalWithStatus,
+  type Period,
+  periodAfter,
+  periodBefore,
   periodOf,
 } from "@enzo/shared";
-import { Card, EmptyState, PageHeader, StatusLabel, Timeline, type TimelineProps } from "@enzo/ui";
+import {
+  buttonVariants,
+  Card,
+  EmptyState,
+  PageHeader,
+  StatusLabel,
+  Stepper,
+  Timeline,
+  type TimelineProps,
+  Toolbar,
+} from "@enzo/ui";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { goalQueries } from "../api/goals.ts";
-import { quarterOf } from "../days.ts";
+import { firstTimelineDay, lastTimelineDay, monthRange, quarterOf } from "../days.ts";
 import { useNow } from "../useNow.ts";
 import { paces, states } from "./statuses.ts";
+
+const route = getRouteApi("/timeline");
 
 type Row = TimelineProps["rows"][number];
 
@@ -60,13 +75,40 @@ function deliverableRow(deliverable: DeliverableWithState): Row {
         start: startDate,
         end: dueDate,
         movedFrom: movedFrom ?? undefined,
+        link: <Link to="/deliverables/$deliverableId" params={{ deliverableId: id }} />,
       },
     ],
   };
 }
 
-/** Every goal that isn't dropped, over its deliverables, by date in the quarter it is now. */
+/** The quarter shown, between links to the one before and the one after. None leaves the days it can draw. */
+function QuarterStepper({ quarter }: { quarter: Period }) {
+  const { firstDay, lastDay } = quarter;
+  const linkTo = ({ firstDay: period }: Period) => (
+    <Link from="/timeline" to="/timeline" search={(prev) => ({ ...prev, period })} />
+  );
+
+  return (
+    <Stepper
+      value={monthRange(firstDay, lastDay)}
+      before={{
+        label: "Show the quarter before",
+        link: firstDay > firstTimelineDay ? linkTo(periodBefore(quarter)) : undefined,
+      }}
+      after={{
+        label: "Show the quarter after",
+        link: lastDay < lastTimelineDay ? linkTo(periodAfter(quarter)) : undefined,
+      }}
+    />
+  );
+}
+
+/**
+ * Every goal that isn't dropped, over its deliverables, by date in the quarter
+ * that holds the day in the address, or in the current one.
+ */
 export function TimelineScreen() {
+  const { period } = route.useSearch();
   const { data: goals, refetch: refetchGoals } = useSuspenseQuery(goalQueries.list());
   const { data: deliverables, refetch: refetchDeliverables } = useSuspenseQuery(
     deliverableQueries.list(),
@@ -90,7 +132,8 @@ export function TimelineScreen() {
     }
   }, [now, today, refetchGoals, refetchDeliverables]);
 
-  const { firstDay, lastDay } = periodOf("quarterly", today);
+  const quarter = periodOf("quarterly", period ?? today);
+  const { firstDay, lastDay } = quarter;
   const rows = goals
     .filter(({ status }) => status !== "dropped")
     .flatMap((goal) => [
@@ -100,7 +143,25 @@ export function TimelineScreen() {
 
   return (
     <>
-      <PageHeader title="Timeline" eyebrow={quarterOf(now)} />
+      <PageHeader
+        title="Timeline"
+        eyebrow={quarterOf(firstDay)}
+        actions={
+          <Link
+            from="/timeline"
+            to="/timeline"
+            search={(prev) => ({ ...prev, period: undefined })}
+            // Without `exact`, the router marks it as the current page in every quarter.
+            activeOptions={{ exact: true }}
+            className={buttonVariants()}
+          >
+            Go to today
+          </Link>
+        }
+      />
+      <Toolbar>
+        <QuarterStepper quarter={quarter} />
+      </Toolbar>
       <Card>
         {rows.length > 0 ? (
           <Timeline

@@ -466,7 +466,7 @@ export function GoalsScreen() {
     <>
       <PageHeader
         title="Goals"
-        eyebrow={quarterOf(now)}
+        eyebrow={quarterOf(today)}
         actions={
           <Button
             variant="primary"

@@ -1,6 +1,16 @@
+import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Timeline, type TimelineProps } from "./Timeline.tsx";
+
+/** Stands in for the router's link, which the web app passes. */
+function TestLink({ href, children, ...props }: ComponentProps<"a">) {
+  return (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  );
+}
 
 type Bar = TimelineProps["rows"][number]["bars"][number];
 
@@ -506,5 +516,68 @@ describe("Timeline", () => {
     // The name's own box would cut off the link's ring.
     expect(name?.classes).not.toContain("truncate");
     expect(name?.classes).not.toContain("overflow-hidden");
+  });
+
+  it("makes a bar with a link that link, as tall as the row and named as the bar", () => {
+    const link = <TestLink href="#run" id="run" />;
+    const [plain] = partsOf(render({ rows: [rowOf(bar())] }), "timeline-bar");
+    const html = render({ rows: [rowOf(bar({ link }))] });
+    const [linked] = partsOf(html, "timeline-bar");
+    const nameOf = (tag = "") => tag.match(/aria-label="([^"]*)"/)?.[1];
+
+    expect(html).toMatch(/<a\b[^>]*data-slot="timeline-bar"/);
+    expect(linked?.tag).toContain('href="#run"');
+    expect(linked?.tag).toContain('id="run"');
+    expect(linked?.tag).not.toContain("role=");
+    expect(nameOf(linked?.tag)).toBe(nameOf(plain?.tag));
+    for (const side of ["left", "width"] as const) {
+      expect(percent(linked?.tag ?? "", side)).toBe(percent(plain?.tag ?? "", side));
+    }
+    expect(linked?.classes).toEqual(expect.arrayContaining(["absolute", "inset-y-0"]));
+  });
+
+  it("draws a bar with a link as one without, with the focus ring round what is drawn", () => {
+    const own = { state: "upcoming", start: "2026-12-20", end: "2027-04-10" } as const;
+    const isLook = (name: string) => /^(h-|bg-|border|rounded)/.test(name);
+    const [plain] = partsOf(render({ rows: [rowOf(bar(own))] }), "timeline-bar");
+    const html = render({ rows: [rowOf(bar({ ...own, link: <TestLink href="#run" /> }))] });
+    const [linked] = partsOf(html, "timeline-bar");
+    const [look] = partsOf(html, "timeline-bar-look");
+
+    expect(look?.classes.filter(isLook)).toEqual(plain?.classes.filter(isLook));
+    expect(linked?.classes.filter(isLook)).toEqual([]);
+    // The ring shows only when the link is the group that its look watches.
+    expect(linked?.classes).toContain("group/bar");
+    expect(look?.classes).toEqual(
+      expect.arrayContaining(ring.map((part) => `group-${part.replace(":", "/bar:")}`)),
+    );
+  });
+
+  it("makes a link of no other bar in the row", () => {
+    const html = render({
+      rows: [
+        rowOf(
+          bar({ link: <TestLink href="#run" /> }),
+          bar({ label: "Run a 15 km race" }),
+          bar({ label: "Run a half marathon", state: undefined }),
+        ),
+      ],
+    });
+    const bars = [...html.matchAll(/<(\w+)([^>]*data-slot="timeline-bar"[^>]*)>/g)];
+    expect(bars.map(([, element, tag]) => [element, tag?.includes('role="img"')])).toEqual([
+      ["a", false],
+      ["span", true],
+      ["span", true],
+    ]);
+    expect(html.match(/<a\b/g)).toHaveLength(1);
+  });
+
+  it("lets a press through the marks that lie over a bar", () => {
+    const html = render({
+      rows: [{ ...rowOf(bar({ movedFrom: "2027-02-07" })), target: "2027-02-10" }],
+    });
+    for (const slot of ["timeline-moved-from", "timeline-target"]) {
+      expect(partsOf(html, slot)[0]?.classes).toContain("pointer-events-none");
+    }
   });
 });

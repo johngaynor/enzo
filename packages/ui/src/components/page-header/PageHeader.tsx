@@ -1,10 +1,11 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../../lib/cn.ts";
+import { linkTarget } from "../../lib/titleLink.ts";
 
 export type PageHeaderProps = Omit<ComponentProps<"header">, "title" | "children"> & {
   /** The page's name, shown as its one `h1`. */
   title: string;
-  /** The small line above the title, such as a date. */
+  /** The small line above the title, such as a date, or a link back with an icon after it. */
   eyebrow?: ReactNode;
   /** Buttons, or links that look like one. They wrap below the title when they don't fit. */
   actions?: ReactNode;
@@ -29,7 +30,14 @@ export function PageHeader({
     >
       <div className="min-w-0">
         {eyebrow ? (
-          <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <div
+            className={cn(
+              "flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground",
+              linkTarget,
+              "[&_a]:hover:text-foreground",
+              "[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.75]",
+            )}
+          >
             {eyebrow}
           </div>
         ) : null}
