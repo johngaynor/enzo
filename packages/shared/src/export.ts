@@ -4,7 +4,7 @@ import { ConversationSchema, SavedMessageSchema, TokenUseSchema } from "./chat.t
 import { DeliverableDateChangeSchema, DeliverableSchema } from "./deliverables.ts";
 import { GoalDateChangeSchema, GoalSchema } from "./goals.ts";
 import { SettingSchema } from "./settings.ts";
-import { SnapshotSchema } from "./snapshots.ts";
+import { SnapshotSchema, WorkSnapshotSchema } from "./snapshots.ts";
 import { TaskMoveSchema, TaskSchema } from "./tasks.ts";
 import { HoursTargetSchema, StressRatingSchema, WorkSessionSchema } from "./work.ts";
 
@@ -28,6 +28,7 @@ export const ExportSchema = z.object({
   hoursTargets: z.array(HoursTargetSchema),
   stressRatings: z.array(StressRatingSchema),
   snapshots: z.array(SnapshotSchema),
+  workSnapshots: z.array(WorkSnapshotSchema),
   conversations: z.array(ConversationSchema),
   conversationMessages: z.array(SavedMessageSchema),
   tokenUses: z.array(TokenUseSchema),

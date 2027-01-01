@@ -754,6 +754,7 @@ function weekOf(
       deliverablesMovedForward: [],
       deliverablesSlipped,
     },
+    work: null,
   };
 }
 
