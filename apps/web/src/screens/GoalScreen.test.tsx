@@ -203,6 +203,58 @@ describe("the Goal screen", () => {
     expect(all("card-caption", card)).toEqual([]);
     expect(all("list", card)).toEqual([]);
   });
+
+  it("lists each change of the target date in the order the API gives, under About", async () => {
+    // In no order of time or id, so that a list the screen sorts itself doesn't pass.
+    await openGoal(
+      goal({
+        dateChanges: [
+          {
+            id: 8,
+            goalId: 5,
+            oldDate: "2027-03-14",
+            newDate: "2027-03-28",
+            changedAt: new Date(2026, 11, 6, 19, 42).toISOString(),
+          },
+          {
+            id: 9,
+            goalId: 5,
+            oldDate: "2027-03-28",
+            newDate: "2028-01-14",
+            changedAt: new Date(2027, 0, 9, 8, 14).toISOString(),
+          },
+          {
+            id: 7,
+            goalId: 5,
+            oldDate: "2027-03-21",
+            newDate: "2027-03-14",
+            changedAt: new Date(2026, 10, 2, 9, 5).toISOString(),
+          },
+        ],
+      }),
+    );
+
+    const card = cardOf("Date changes");
+    expect(texts("date-change-row", card)).toEqual([
+      "Target date moved from 14 Mar to 28 Mar. +14 daysChanged 6 Dec 2026, 19:42",
+      "Target date moved from 28 Mar to 14 Jan 2028. +292 daysChanged 9 Jan 2027, 08:14",
+      "Target date moved from 21 Mar to 14 Mar. −7 daysChanged 2 Nov 2026, 09:05",
+    ]);
+    expect(all("empty-state", card)).toEqual([]);
+
+    // In the side column, which the phone keeps.
+    const about = cardOf("About");
+    expect(card.closest("aside")).toBe(about.closest("aside"));
+    expect(about.compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("says so when the target date has not moved", async () => {
+    await openGoal(goal({ dateChanges: [] }));
+
+    const card = cardOf("Date changes");
+    expect(texts("empty-state", card)).toEqual(["The target date has not moved."]);
+    expect(all("list", card)).toEqual([]);
+  });
 });
 
 describe("a goal that doesn't exist", () => {

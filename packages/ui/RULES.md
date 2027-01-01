@@ -179,6 +179,15 @@ Shows one task, deliverable or goal in a list. A `ListRow` always sits inside a 
 - **A drag handle** comes from a `SortableList`, never from the caller.
 - **`finished`** mutes the title. It is never the only sign, so the row's box is checked too, or its status says so.
 
+### Date change row
+
+Shows one time that a date was changed, such as a goal's target date: what moved and how far, over when.
+
+- **It goes in a `List`,** one row for each change. Nothing in it can be pressed. For a task, deliverable or goal, use a list row.
+- **`text`** is one sentence with both dates and a full stop: "Target date moved from 14 Mar to 28 Mar."
+- **`slip`** is how far it moved in days, always signed: "+14 days", "+1 day", or "−7 days" for an earlier date, with a minus sign and not a hyphen. It is a fact in the normal text colour, whichever way the date moved, and never takes a state colour.
+- **`time`** is when it was changed, always with its year: "Changed 6 Dec 2026, 19:42".
+
 ### Sortable list
 
 A list whose rows John puts in his own order, such as today's tasks. It brings its own `List`, `ListRow`s and handles.
