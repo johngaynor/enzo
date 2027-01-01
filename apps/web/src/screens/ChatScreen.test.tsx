@@ -780,6 +780,63 @@ describe("a question that fails", () => {
     expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull();
   });
 
+  it.each<{ how: string; end: (stream: EventStream) => Promise<void>; later: SavedTurn[] }>([
+    { how: "never gets to the server", end: (stream) => stream.breakOff(), later: [] },
+    {
+      how: "is saved and fails as well",
+      end: async (stream) => {
+        await stream.send({ type: "conversation", id: 5, turn: 3 });
+        await stream.send({ type: "error", kind: "unreachable", message: noModel });
+      },
+      later: [["What is left?", { text: "", state: "failed", source: null }]],
+    },
+    { how: "hangs until John stops it", end: () => press("Stop the answer"), later: [] },
+  ])("gives way to the whole answer also when asking again $how", async ({ end, later }) => {
+    const { stream, sent, server } = await openChat(twoSaved, "/chat/5");
+    await ask("What is left?");
+    await stream().send({ type: "conversation", id: 5, turn: 2 });
+    await stream().breakOff();
+    await press("Ask again");
+    expect(sent()).toHaveLength(2);
+    await end(stream());
+
+    server.answers["/api/conversations/5"] = saved(5, [
+      ["How close am I?", finished("3 of 5 are finished.")],
+      ["What is left?", finished("Two deliverables are left.")],
+      ...later,
+    ]);
+    expect(
+      await screen.findByText("Two deliverables are left.", {}, { timeout: 4000 }),
+    ).toBeTruthy();
+    expect(within(conversation()).getAllByText("What is left?")).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull();
+  });
+
+  it("gives way to the whole answer once only, with a turn of the other device between its tries", async () => {
+    const { stream, server } = await openChat(twoSaved, "/chat/5");
+    await ask("What is left?");
+    await stream().send({ type: "conversation", id: 5, turn: 2 });
+    await stream().breakOff();
+    await press("Ask again");
+
+    server.answers["/api/conversations/5"] = saved(5, [
+      ["How close am I?", finished("3 of 5 are finished.")],
+      ["What is left?", finished("Two deliverables are left.")],
+      ["And by when?", finished("By March.")],
+      ["What is left?"],
+    ]);
+    await stream().send({ type: "conversation", id: 5, turn: 4 });
+    expect(await screen.findByText("By March.")).toBeTruthy();
+    await stream().breakOff();
+
+    expect(
+      await screen.findByText("Two deliverables are left.", {}, { timeout: 4000 }),
+    ).toBeTruthy();
+    expect(within(conversation()).getAllByText("What is left?")).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("stays when the server never saved the question, whatever it has of the earlier ones", async () => {
     const error = "Something went wrong on the server.";
     const { queryClient } = await openChat(

@@ -15,8 +15,12 @@ const CUT_OFF = "The answer was cut off.";
 /** One question, and what came of it. */
 export type ChatTurn = {
   id: string;
-  /** Its number on the server. Unknown until the server has saved the question. */
-  number?: number;
+  /**
+   * The numbers that the server gave its tries, each once it had saved the question. Asking again
+   * adds one, and keeps the earlier ones, since the server may still finish one of those. A saved
+   * question with no answer yet has none.
+   */
+  numbers: readonly number[];
   /** As John typed it. */
   question: string;
   /** What was written so far. Empty until there is something to read. */
@@ -158,7 +162,10 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
       .catch(() => undefined);
     const last = live.turns.at(-1);
     if (detail && last && last.id === asked) {
-      const messages = detail.messages.filter((message) => message.turn < turn);
+      // The turn just asked stands for its earlier tries too.
+      const messages = detail.messages.filter(
+        (message) => message.turn < turn && !last.numbers.includes(message.turn),
+      );
       show({ ...live, turns: [...savedConversation({ ...detail, messages }).turns, last] });
     }
   };
@@ -168,7 +175,7 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
       case "conversation": {
         const missedSome = event.turn > live.lastTurn + 1;
         show({ ...live, id: event.id, lastTurn: event.turn });
-        change({ number: event.turn });
+        change({ numbers: [...(live.turns.at(-1)?.numbers ?? []), event.turn] });
         refresh();
         if (missedSome) {
           void catchUp(event.id, event.turn);
@@ -190,13 +197,19 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
     }
   };
 
-  const ask = async (conversation: ChatConversation, question: string) => {
+  /** Asks a question. `numbers` are those of its earlier tries. */
+  const ask = async (
+    conversation: ChatConversation,
+    question: string,
+    numbers: readonly number[] = [],
+  ) => {
     giveUp();
     const request = new AbortController();
     current = request;
     lastId += 1;
     const turn: ChatTurn = {
       id: `asked ${lastId}`,
+      numbers,
       question,
       answer: "",
       status: WORKING,
@@ -248,7 +261,8 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
     askAgain: (conversation) => {
       const last = conversation.turns.at(-1);
       if (last?.state === "failed") {
-        void ask({ ...conversation, turns: conversation.turns.slice(0, -1) }, last.question);
+        const turns = conversation.turns.slice(0, -1);
+        void ask({ ...conversation, turns }, last.question, last.numbers);
       }
     },
     clear: () => {

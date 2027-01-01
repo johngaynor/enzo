@@ -23,6 +23,7 @@ import { type ChatTurn, EMPTY, useChat } from "../api/chat.ts";
 import { useReachable } from "../api/connection.ts";
 import {
   conversationQueries,
+  endedEarly,
   isAnswered,
   savedConversation,
   useDeleteConversation,
@@ -72,10 +73,11 @@ function Turn({ turn, onAskAgain }: { turn: ChatTurn; onAskAgain?: () => void })
  */
 function useConversation(conversationId: number | undefined) {
   const { chat, live } = useChat();
-  // The server may still be writing the answers that were cut off here.
-  const cutOff = live.turns.flatMap(({ state, number }) =>
-    live.id === conversationId && state === "failed" && number !== undefined ? [number] : [],
-  );
+  // The server may still be writing the answers that ended early here.
+  const cutOff =
+    live.id === conversationId
+      ? live.turns.filter(endedEarly).flatMap(({ numbers }) => numbers)
+      : [];
   const { data: saved, error } = useQuery({
     ...conversationQueries.detail(conversationId ?? 0),
     enabled: conversationId !== undefined,

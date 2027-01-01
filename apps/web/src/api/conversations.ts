@@ -51,7 +51,7 @@ function savedTurn(turn: number, question: string, answer: SavedMessage | undefi
   const state = answer?.state ?? "stopped";
   return {
     id: `saved ${turn}`,
-    number: turn,
+    numbers: answer ? [turn] : [],
     question,
     answer: answer?.text ?? "",
     source: answer?.source ?? undefined,
@@ -65,21 +65,27 @@ export function isAnswered(detail: ConversationDetail | undefined, turn: number)
   return detail?.messages.some((saved) => saved.turn === turn && saved.from === "enzo") ?? false;
 }
 
+/** Whether the answer ended here before it was whole. The server may still have all of it. */
+export function endedEarly({ state }: ChatTurn): boolean {
+  return state === "failed" || state === "stopped";
+}
+
 /**
- * The live conversation, with the server's answer in place of each that failed here and that the
- * server has finished. The server goes on with an answer when it doesn't see that the connection
- * is lost, as when a phone sleeps.
+ * The live conversation, with the server's answer in place of each that ended early here and that
+ * the server has finished, in any of its tries. The server goes on with an answer when it doesn't
+ * see that the connection is lost, as when a phone sleeps.
  */
 export function withFinishedAnswers(
   live: ChatConversation,
   saved: ChatConversation | undefined,
 ): ChatConversation {
   const turns = live.turns.map((turn) => {
-    if (turn.state !== "failed" || turn.number === undefined) {
+    if (!endedEarly(turn)) {
       return turn;
     }
     const whole = saved?.turns.find(
-      ({ number, state }) => number === turn.number && state === "finished",
+      ({ numbers, state }) =>
+        state === "finished" && numbers.some((number) => turn.numbers.includes(number)),
     );
     return whole ? { ...whole, id: turn.id } : turn;
   });
