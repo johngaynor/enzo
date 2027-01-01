@@ -170,6 +170,7 @@ export function useCreateGoal() {
 - **`renderApp` returns `server`.** Change `server.answers` partway through a test, such as after a POST, and assert on what was sent with `server.requests`.
 - **Wait for loaders with `findBy...`,** and assert navigation on `router.state.location`.
 - **Test query options and mutations as plain functions** where there's logic worth testing.
+- **Test what only the built app can show, such as its icons, in `src/build.test.ts`.** It builds the app once, into a temporary folder, and runs in the `node` environment.
 
 ## Before writing router or query code
 
