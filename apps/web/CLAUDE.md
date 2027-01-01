@@ -2,7 +2,7 @@
 
 Rules for building `apps/web`. They add to the root `CLAUDE.md` and to `packages/ui/RULES.md`. The research behind them, with sources, is in [`docs/tanstack-research.md`](docs/tanstack-research.md).
 
-The web app uses TanStack Router and TanStack Query in the existing Vite app, without TanStack Start. John chose this on January 1, 2027. Neither is installed yet, so the first routing card adds them.
+The web app uses TanStack Router and TanStack Query in the existing Vite app, without TanStack Start. John chose this on January 1, 2027. The foundation is in place: the router, the query cache, the fetch helper and the test helper. `routes/index.tsx`, `api/health.ts` and `screens/TodayScreen.test.tsx` show the pattern to copy.
 
 ## The shape of the app
 
@@ -23,7 +23,8 @@ apps/web/src/
   routes/            one file per URL, kept thin
     __root.tsx       the page layout and navigation
   screens/           what each route renders, built from @enzo/ui
-  api/               the fetch helper, and one file per resource
+  api/               the fetch helper, the query client, and one file per resource
+  test/              renderApp and stubServer, for tests
 ```
 
 - **A route file exports only `Route`.** Anything else exported from it lands in the main bundle and breaks code splitting. The screen component lives in `screens/`.
@@ -93,7 +94,7 @@ export const Route = createFileRoute("/goals/$goalId")({
 });
 ```
 
-- **Every response is parsed with its Zod schema from `@enzo/shared`** inside the fetch helper. The web app never trusts a shape it hasn't checked, and never declares its own copy of one.
+- **Every response is parsed with its Zod schema from `@enzo/shared`** inside the fetch helper, `getJson` or `sendJson` in `api/http.ts`. A failed answer throws `HttpError`, which carries the status and the server's error body. The web app never trusts a shape it hasn't checked, and never declares its own copy of one.
 - **The loader makes sure the data is there. The component reads it with `useSuspenseQuery`** and the same options. The loader returns nothing, so there is one source of the data.
 - **Use `queryClient.query(...)` in loaders.** `ensureQueryData`, `fetchQuery` and `prefetchQuery` are deprecated in Query 5.
 - **Data a screen can show without is started and not awaited:** `void queryClient.query(options).catch(noop)`, then read with `useQuery`.
@@ -120,8 +121,8 @@ export const Route = createFileRoute("/goals/$goalId")({
 
 ## Tests
 
-- **Test a screen by rendering the real router:** `createAppRouter` with `createMemoryHistory({ initialEntries: ["/goals/g1"] })`, a fresh `QueryClient` with `retry: false`, and a fixed `now`.
-- **Stub the server at `fetch`,** with made-up data that matches the shared schemas. Don't mock route files or Query.
+- **Test a screen with `renderApp({ path, answers, now })` from `src/test/renderApp.tsx`.** It renders the real router at an address, with its own cache, a fixed clock and a stubbed server.
+- **`answers` maps an `/api` path to made-up data** that matches the shared schemas. A path that isn't listed answers 404. Don't mock route files or Query.
 - **Wait for loaders with `findBy...`,** and assert navigation on `router.state.location`.
 - **Test query options and mutations as plain functions** where there's logic worth testing.
 
