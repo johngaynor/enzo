@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { dayFinished, deliverableState, withState } from "./deliverables.ts";
+import {
+  dayFinished,
+  deliverableState,
+  dueDateChange,
+  refuseDueBeforeStart,
+  withState,
+} from "./deliverables.ts";
+import { ConflictError } from "./errors.ts";
 
 const RACE = {
   id: 1,
@@ -50,6 +57,40 @@ describe("dayFinished", () => {
     ["the first day for a finished one", "2027-05-02", "2027-05-02"],
   ])("is %s", (_what, finishedOn, day) => {
     expect(dayFinished({ finishedOn }, new Date(2027, 4, 3, 23, 59, 59))).toBe(day);
+  });
+});
+
+describe("dueDateChange", () => {
+  const now = new Date("2027-03-10T09:00:00.000Z");
+  const moved = { oldDate: "2027-04-30", changedAt: "2027-03-10T09:00:00.000Z" };
+
+  it.each([
+    ["a later date", { dueDate: "2027-05-07" }, { ...moved, newDate: "2027-05-07" }],
+    ["an earlier date", { dueDate: "2027-04-23" }, { ...moved, newDate: "2027-04-23" }],
+    ["no change for the same date", { dueDate: "2027-04-30" }, undefined],
+    ["no change when no due date is sent", { startDate: "2027-03-08" }, undefined],
+  ])("gives %s", (_what, edit, change) => {
+    expect(dueDateChange(RACE, edit, now)).toEqual(change);
+  });
+});
+
+describe("refuseDueBeforeStart", () => {
+  it.each([
+    ["a due date on the start date", { dueDate: "2027-03-01" }],
+    ["a start date on the due date", { startDate: "2027-04-30" }],
+    ["both dates past the old due date", { startDate: "2027-05-01", dueDate: "2027-05-07" }],
+    ["no dates", {}],
+  ])("allows %s", (_what, edit) => {
+    expect(() => refuseDueBeforeStart(RACE, edit)).not.toThrow();
+  });
+
+  it.each([
+    ["a due date the day before the start date", { dueDate: "2027-02-28" }],
+    ["a start date the day after the due date", { startDate: "2027-05-01" }],
+  ])("refuses %s", (_what, edit) => {
+    expect(() => refuseDueBeforeStart(RACE, edit)).toThrow(
+      new ConflictError("The due date can't be before the start date", "due_before_start"),
+    );
   });
 });
 
