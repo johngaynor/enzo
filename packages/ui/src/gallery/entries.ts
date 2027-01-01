@@ -15,6 +15,7 @@ import { statusLabelGallery } from "../components/status-label/StatusLabel.galle
 import { tabsGallery } from "../components/tabs/Tabs.gallery.tsx";
 import { textAreaGallery } from "../components/text-area/TextArea.gallery.tsx";
 import { textFieldGallery } from "../components/text-field/TextField.gallery.tsx";
+import { toastGallery } from "../components/toast/Toast.gallery.tsx";
 import type { GalleryEntry } from "./entry.ts";
 
 /** Every component's gallery entry, in the order the gallery shows them. Add new ones here. */
@@ -36,4 +37,5 @@ export const entries: GalleryEntry[] = [
   selectGallery,
   datePickerGallery,
   tabsGallery,
+  toastGallery,
 ];

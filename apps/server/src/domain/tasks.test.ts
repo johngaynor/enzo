@@ -1,6 +1,7 @@
 import type { EditTask, TaskMove } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
-import { moveByHand, withHistory } from "./tasks.ts";
+import { ConflictError } from "./errors.ts";
+import { moveByHand, refuseChangedDay, withHistory } from "./tasks.ts";
 
 const TASK = {
   id: 1,
@@ -88,5 +89,29 @@ describe("moveByHand", () => {
     ["no move when no day is sent", TASK.day, { title: "Run 6 km" }, undefined],
   ])("gives %s", (_what, day, edit, move) => {
     expect(moveByHand({ day }, edit, now)).toEqual(move);
+  });
+});
+
+describe("refuseChangedDay", () => {
+  const SAVED = [{ id: 1 }, { id: 2 }, { id: 3 }];
+
+  it.each([
+    ["the day's tasks in another order", SAVED, [3, 1, 2]],
+    ["an empty list for a day with no tasks", [], []],
+  ])("allows %s", (_what, tasks, taskIds) => {
+    expect(() => refuseChangedDay(tasks, taskIds)).not.toThrow();
+  });
+
+  it.each([
+    ["one missing", [3, 1]],
+    ["one too many", [3, 1, 2, 4]],
+    ["one swapped for another", [3, 1, 4]],
+  ])("refuses a list with %s", (_what, taskIds) => {
+    expect(() => refuseChangedDay(SAVED, taskIds)).toThrow(
+      new ConflictError(
+        "The tasks of that day have changed. Load them again.",
+        "day_tasks_changed",
+      ),
+    );
   });
 });
