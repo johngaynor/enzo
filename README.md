@@ -35,14 +35,31 @@ just build
 just agent-install
 ```
 
-The last one waits until Enzo answers, and prints its address, <http://127.0.0.1:4317>, and where its log is. From then on macOS starts Enzo when you log in, and starts it again if it stops. After a restart of the Mac, log in first. Enzo isn't there before that.
+The last one waits until Enzo answers, and prints its address and where its log is. The address is <http://127.0.0.1:4317>, unless you set Enzo up for [your phone](#on-your-phone). From then on macOS starts Enzo when you log in, and starts it again if it stops. After a restart of the Mac, log in first. Enzo isn't there before that.
 
 - **When Enzo doesn't open:** run `just agent-check`. It says whether Enzo is installed, running and answering, and where to look when it isn't. It changes nothing.
 - **Update it:** run `git pull`, `just install`, `just build` and `just agent-install`. The last one replaces the Enzo that is running.
 - **Remove it:** run `just agent-remove`. Your data stays in `~/.enzo`.
-- **Data:** `~/.enzo/enzo.db`, with the nightly copies in `~/.enzo/backups`.
+- **Data:** `~/.enzo/enzo.db`, with the nightly copies in `~/.enzo/backups` unless `ENZO_BACKUP_DIR` names another folder.
 - **Log:** `~/.enzo/enzo.log`.
-- **Settings:** it always uses the default ones, and ignores any `ENZO_*` set in the shell. Those count for `just start`.
+- **Settings:** `just agent-install` takes `ENZO_HOST`, `ENZO_PORT`, `ENZO_ALLOWED_HOSTS`, `ENZO_BACKUP_DIR` and `ENZO_LOG_LEVEL` from the shell and saves them for the Enzo that macOS runs. The next install keeps the ones you don't set again. One that you set to empty, as in `ENZO_HOST= just agent-install`, goes back to its default. `ENZO_DATA_DIR` is ignored here: the data is always in `~/.enzo`. `just agent-remove` deletes the saved settings too.
+
+### On your phone
+
+Your phone reaches Enzo over a private network tool such as [Tailscale](https://tailscale.com), set up on both the Mac and the phone. Install Enzo with the Mac's address and name on that network:
+
+```sh
+ENZO_HOST=100.64.0.7 ENZO_ALLOWED_HOSTS=studio.example-net.ts.net just agent-install
+```
+
+- `ENZO_HOST` is the Mac's private network address. Enzo then listens only there, so <http://127.0.0.1:4317> no longer answers.
+- `ENZO_ALLOWED_HOSTS` is the Mac's private network name.
+
+Then open `http://<name>:4317`, here `http://studio.example-net.ts.net:4317`, on the phone and on the Mac.
+
+After you log in to the Mac it can take a moment until Enzo answers. It can't start before the private address is up, and macOS tries again about every 10 seconds.
+
+**Never open the port to the internet,** such as by forwarding it on your router. Enzo has no sign-in, so anyone who reaches it can read and change everything.
 
 ## More
 

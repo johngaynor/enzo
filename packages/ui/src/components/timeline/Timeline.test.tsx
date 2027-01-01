@@ -104,6 +104,69 @@ describe("Timeline", () => {
   });
 
   it.each([
+    {
+      // It starts on a Friday, and three days are enough for a heading.
+      from: "2027-01-01",
+      to: "2027-01-31",
+      columns: [
+        [9.68, "1 Jan"],
+        [22.58, "4 Jan"],
+        [22.58, "11 Jan"],
+        [22.58, "18 Jan"],
+        [22.58, "25 Jan"],
+      ],
+    },
+    {
+      // Two days and one day are too few.
+      from: "2027-05-01",
+      to: "2027-05-31",
+      columns: [
+        [6.45, ""],
+        [22.58, "3 May"],
+        [22.58, "10 May"],
+        [22.58, "17 May"],
+        [22.58, "24 May"],
+        [3.23, ""],
+      ],
+    },
+    {
+      from: "2026-12-30",
+      to: "2027-01-10",
+      columns: [
+        [41.67, "30 Dec"],
+        [58.33, "4 Jan"],
+      ],
+    },
+    {
+      // Inside one week.
+      from: "2027-01-12",
+      to: "2027-01-14",
+      columns: [[100, "12 Jan"]],
+    },
+  ])("draws a column per week from $from to $to, as wide as its days", ({ from, to, columns }) => {
+    const html = render({ from, to, scale: "weeks" });
+    const drawn = partsOf(html, "timeline-week");
+    expect(drawn.map(({ tag, text }) => [percent(tag, "width"), text])).toEqual(columns);
+    const lines = partsOf(html, "timeline-week-line");
+    expect(lines.map(({ tag }) => percent(tag, "width"))).toEqual(columns.map(([width]) => width));
+  });
+
+  it.each(["months", "weeks"] as const)("places a bar and today by their days in %s", (scale) => {
+    const html = render({
+      from: "2027-01-01",
+      to: "2027-01-31",
+      scale,
+      rows: [rowOf(bar({ start: "2027-01-04", end: "2027-01-10" }))],
+    });
+    const [drawn] = partsOf(html, "timeline-bar");
+    expect(percent(drawn?.tag ?? "", "left")).toBe(9.68);
+    expect(percent(drawn?.tag ?? "", "width")).toBe(22.58);
+    for (const slot of ["timeline-today", "timeline-today-day"]) {
+      expect(percent(partsOf(html, slot)[0]?.tag ?? "", "left")).toBe(43.55);
+    }
+  });
+
+  it.each([
     { where: "inside", start: "2027-01-04", end: "2027-02-14", left: 3.33, width: 46.67, cut: [] },
     {
       where: "on one day",
@@ -185,6 +248,126 @@ describe("Timeline", () => {
     expect(drawn?.classes.filter((name) => /^(bg|border)/.test(name))).toEqual(look);
   });
 
+  it("draws a bar with no state as a thin line", () => {
+    const [drawn] = partsOf(render({ rows: [rowOf(bar({ state: undefined }))] }), "timeline-bar");
+    expect(drawn?.classes.filter((name) => /^(h-|bg-|border|rounded)/.test(name))).toEqual([
+      "h-0.5",
+      "bg-tick",
+    ]);
+  });
+
+  it.each([
+    { target: "2027-01-01", at: 1.11, heard: "Target date, Fri 1 Jan" },
+    { target: "2027-03-28", at: 96.67, heard: "Target date, Sun 28 Mar" },
+    { target: "2027-03-31", at: 100, heard: "Target date, Wed 31 Mar" },
+  ])("marks the target $target at the end of its day", ({ target, at, heard }) => {
+    const [drawn] = partsOf(render({ rows: [{ ...rowOf(), target }] }), "timeline-target");
+    expect(drawn?.tag).toContain('role="img"');
+    expect(drawn?.tag).toContain(`aria-label="${heard}"`);
+    // 9px, turned, with its middle on the place.
+    expect(drawn?.classes).toEqual(
+      expect.arrayContaining([
+        "size-2.25",
+        "rotate-45",
+        "-translate-x-1/2",
+        "-translate-y-1/2",
+        "bg-foreground",
+      ]),
+    );
+    // It keeps half its width from the edge, where it would be cut and add scroll.
+    const [, place, most] = drawn?.tag.match(/style="left:min\(([\d.]+)%, ([^"]*)\)"/) ?? [];
+    expect(Number(Number(place).toFixed(2))).toBe(at);
+    expect(most).toBe("100% - var(--spacing) * 1.6");
+  });
+
+  it.each(["2026-12-31", "2027-04-01"])(
+    "doesn't mark the target %s, which is outside the range, and keeps its row",
+    (target) => {
+      const html = render({ rows: [{ ...rowOf(), target }] });
+      expect(partsOf(html, "timeline-target")).toEqual([]);
+      expect(partsOf(html, "timeline-name").map(({ text }) => text)).toEqual([
+        "Complete a 10-mile run",
+      ]);
+    },
+  );
+
+  it.each([
+    { level: "group", above: ["mt-2"], weight: ["font-semibold"], indent: ["pl-3", "md:pl-4"] },
+    { level: "item", above: [], weight: [], indent: ["pl-5", "md:pl-7"] },
+    { level: undefined, above: [], weight: [], indent: ["pl-3", "md:pl-4"] },
+  ] as const)("sets out a row whose level is $level", ({ level, above, weight, indent }) => {
+    const html = render({ rows: [{ ...rowOf(), level }] });
+    const classesOf = (slot: string, pattern: RegExp) =>
+      partsOf(html, slot)[0]?.classes.filter((name) => pattern.test(name));
+    expect(classesOf("timeline-row", /^m[ty]?-/)).toEqual(above);
+    expect(classesOf("timeline-name", /^font-/)).toEqual(weight);
+    expect(classesOf("timeline-name-column", /^(md:)?pl-/)).toEqual(indent);
+  });
+
+  it.each([
+    { where: "before the bar", movedFrom: "2027-01-02", at: 2.22 },
+    { where: "inside the bar", movedFrom: "2027-02-07", at: 42.22 },
+    { where: "after the bar", movedFrom: "2027-02-21", at: 57.78 },
+    { where: "on the range's last day", movedFrom: "2027-03-31", at: 100 },
+  ])("marks the end of the day a bar moved from, $where", ({ movedFrom, at }) => {
+    const ticks = partsOf(render({ rows: [rowOf(bar({ movedFrom }))] }), "timeline-moved-from");
+    expect(ticks.map(({ tag }) => percent(tag, "left"))).toEqual([at]);
+    // 2px wide and 20px tall, and wholly within the day, so that the last one makes nothing scroll.
+    expect(ticks[0]?.classes).toEqual(
+      expect.arrayContaining(["bg-foreground", "w-0.5", "h-5", "-ml-0.5"]),
+    );
+  });
+
+  it("draws the day a bar moved from over every bar of its row", () => {
+    const html = render({
+      rows: [
+        rowOf(
+          bar({ movedFrom: "2027-02-21" }),
+          bar({ label: "Run a 15 km race", start: "2027-02-15", end: "2027-03-07" }),
+        ),
+      ],
+    });
+    const slots = [...html.matchAll(/data-slot="(timeline-bar|timeline-moved-from)"/g)];
+    expect(slots.map(([, slot]) => slot)).toEqual([
+      "timeline-bar",
+      "timeline-bar",
+      "timeline-moved-from",
+    ]);
+  });
+
+  it.each([
+    {
+      why: "the day is before the range",
+      more: { movedFrom: "2026-12-31" },
+      heard: [
+        "Complete a 10-mile run, in progress, Mon 4 Jan to Sun 14 Feb, moved from Thu 31 Dec 2026",
+      ],
+    },
+    {
+      why: "the day is after the range",
+      more: { movedFrom: "2027-04-01" },
+      heard: ["Complete a 10-mile run, in progress, Mon 4 Jan to Sun 14 Feb, moved from Thu 1 Apr"],
+    },
+    {
+      why: "the bar is outside the range",
+      more: { start: "2027-04-01", end: "2027-04-30", movedFrom: "2027-03-20" },
+      heard: [],
+    },
+    {
+      why: "the day is the bar's last",
+      more: { movedFrom: "2027-02-14" },
+      heard: ["Complete a 10-mile run, in progress, Mon 4 Jan to Sun 14 Feb"],
+    },
+  ])("doesn't mark the day a bar moved from when $why", ({ more, heard }) => {
+    const html = render({ rows: [rowOf(bar(more))] });
+    expect(partsOf(html, "timeline-moved-from")).toEqual([]);
+    expect(html).not.toContain("Due date before it moved");
+    const labels = partsOf(html, "timeline-bar").map(
+      ({ tag }) => tag.match(/aria-label="([^"]*)"/)?.[1],
+    );
+    expect(labels).toEqual(heard);
+  });
+
   it.each([
     { today: "2027-01-14", at: 15, day: "Thu 14 Jan", side: "left" },
     { today: "2027-01-01", at: 0.56, day: "Fri 1 Jan", side: "left" },
@@ -223,8 +406,46 @@ describe("Timeline", () => {
     ]);
   });
 
+  it("names the target date in its legend when a row has one", () => {
+    const html = render({ rows: [{ ...rowOf(), target: "2027-03-28" }] });
+    const legend = partsOf(html, "timeline-legend-item");
+    expect(legend.map(({ text }) => text)).toEqual([
+      "Finished",
+      "In progress",
+      "Overdue",
+      "Upcoming",
+      "Target date",
+      "Today",
+    ]);
+  });
+
+  it("names the day a bar moved from last in its legend", () => {
+    const html = render({ rows: [rowOf(bar({ movedFrom: "2027-02-07" }))] });
+    expect(partsOf(html, "timeline-legend-item").map(({ text }) => text)).toEqual([
+      "Finished",
+      "In progress",
+      "Overdue",
+      "Upcoming",
+      "Today",
+      "Due date before it moved",
+    ]);
+  });
+
   it.each([
     { more: {}, heard: "Complete a 10-mile run, in progress, Mon 4 Jan to Sun 14 Feb" },
+    {
+      more: {
+        label: "Run a half marathon",
+        state: undefined,
+        start: "2027-01-01",
+        end: "2027-03-28",
+      },
+      heard: "Run a half marathon, Fri 1 Jan to Sun 28 Mar",
+    },
+    {
+      more: { movedFrom: "2027-02-07" },
+      heard: "Complete a 10-mile run, in progress, Mon 4 Jan to Sun 14 Feb, moved from Sun 7 Feb",
+    },
     {
       more: { label: "Finish lessons 1 to 20", state: "overdue", end: "2027-01-10" },
       heard: "Finish lessons 1 to 20, overdue, Mon 4 Jan to Sun 10 Jan",

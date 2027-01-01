@@ -195,17 +195,22 @@ Shows a record that freezes, such as a snapshot, and says whether it can still c
 
 ### Timeline
 
-Shows what runs when over a few months, such as a quarter, and where today falls in it.
+Shows what runs when over a month or a few, such as a quarter, and where today falls in it.
 
 - **Use it for things with a first and a last day,** such as deliverables. For how many are finished, use a progress bar.
 - **It goes straight into a `Card`,** not in a `CardBody`, since it has padding of its own.
 - **`label`** says what the timeline shows, such as "Deliverables by date". Only a screen reader hears it. **`heading`** is the text over the names, such as "Deliverables".
-- **Days are text** in the form `2027-03-10`. `from`, `to` and a bar's `start` and `end` are all included. The screen makes sure that each is a real day and that none ends before it starts.
+- **Days are text** in the form `2027-03-10`. `from`, `to` and a bar's `start` and `end` are all included. The screen makes sure that each, and a bar's `movedFrom`, is a real day and that none ends before it starts.
+- **`scale`** is what each column is. Leave it out for months, such as for a quarter. Use `"weeks"` to look at one month: each column is a week from Monday to Sunday, headed by its first day in the range, such as "4 Jan". A week with only one or two days in the range has no heading, since it wouldn't fit.
 - **`today`** comes from the screen. It is marked by a `needle` line with its day, and not at all when it is outside the range.
 - **A row's `name`** is text or a link, on one line. A long one is cut, and the whole name must show where the link goes.
 - **`status`** is a `StatusLabel`. The phone hides it, so nothing may be only there.
 - **A bar's `label`** is the name of what runs. Only a screen reader hears it, with the bar's state and days.
 - **A bar's `state`** gives its colour: `in-progress` is `brand`, `overdue` is amber and never red, `finished` is `mark-muted`, and `upcoming` is an empty box. The legend is always there, since it gives each colour its word.
+- **A bar with no `state`** is a thin `tick` line. Use it for the span of a group. Neither the line nor what a screen reader hears says how the group is doing, and the phone hides its `status`, so the screen must say that somewhere else too, such as on the page that the name links to.
+- **A row's `target`** is the one day that it is meant to be reached, such as a goal's target date. It is an ink diamond at the end of that day, and isn't drawn when the day is outside the range. The legend names it when a row has one.
+- **`level`** is for a list in two levels, such as goals over their deliverables: `group` for a row that heads the ones under it, and `item` for each of those. Leave it out where no row heads another. It is only a look, so a screen reader hears one flat list.
+- **A bar's `movedFrom`** is the day it was due before its due date moved. It is an ink tick at the end of that day, heard after the bar's days and named in the legend. Leave it out when the date never moved.
 - **A bar that runs past the range is cut,** with square corners. One outside it isn't drawn, and its row stays.
 - On a narrow window it scrolls sideways inside itself, names included.
 

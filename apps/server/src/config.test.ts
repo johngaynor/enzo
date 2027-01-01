@@ -96,6 +96,7 @@ describe("readConfig", () => {
       "studio.example-net.ts.net",
       "studio",
     ]);
+    expect(config.extraHosts).toEqual(["studio.example-net.ts.net", "studio"]);
   });
 
   it("puts brackets round an IPv6 address, as a Host header has them", () => {

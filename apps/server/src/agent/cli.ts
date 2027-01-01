@@ -16,6 +16,8 @@ import {
 // index.ts, this is the only file that reads the real computer and prints. No test
 // runs it.
 
+const PORT_ANSWERS_WITHIN_MS = 2_000;
+
 function runCommand(
   file: string,
   args: string[],
@@ -43,18 +45,19 @@ async function plutil(args: string[]): Promise<CommandResult> {
 /**
  * Whether anything answers on the port. Trying to listen on it instead would miss
  * a program that listens on every address, since macOS allows both at once.
+ * An address that can't be reached, such as one of a private network that is off,
+ * has nothing on it. The server then says in its log that it can't listen there.
  */
-function isPortTaken(port: number): Promise<boolean> {
-  return new Promise((resolve, reject) => {
-    const socket = connect({ host: "127.0.0.1", port });
-    socket.once("connect", () => {
+function isPortTaken(host: string, port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect({ host, port });
+    const answer = (taken: boolean) => {
       socket.destroy();
-      resolve(true);
-    });
-    socket.once("error", (error: NodeJS.ErrnoException) => {
-      if (error.code === "ECONNREFUSED") resolve(false);
-      else reject(error);
-    });
+      resolve(taken);
+    };
+    socket.setTimeout(PORT_ANSWERS_WITHIN_MS, () => answer(false));
+    socket.once("connect", () => answer(true));
+    socket.once("error", () => answer(false));
   });
 }
 
@@ -77,6 +80,8 @@ async function run([command, nodePath = ""]: string[]): Promise<AgentResult> {
     ...options,
     repoDir: fileURLToPath(new URL("../../../..", import.meta.url)),
     nodePath,
+    env: process.env,
+    plutil,
     isPortTaken,
     fetch,
   });

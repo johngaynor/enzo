@@ -19,6 +19,7 @@ import {
   removeAgent,
 } from "./agent.ts";
 import { agentFile } from "./agentFile.ts";
+import { parsePlist } from "./parsePlist.ts";
 
 const OK: CommandResult = { code: 0, output: "" };
 const NOT_FOUND: CommandResult = { code: 113, output: "Could not find service\n" };
@@ -29,7 +30,6 @@ const STOPPING: CommandResult = { code: 36, output: "Operation now in progress\n
 const FAILED_SAID = "It failed: 5: Made-up error Try again.";
 
 const nodePath = join("/", "made-up", "bin", "node");
-const OLD_FILE = "the old agent file";
 
 let home: string;
 let repoDir: string;
@@ -56,17 +56,29 @@ function startAfresh() {
 
 beforeEach(startAfresh);
 
-function writeOldFile() {
+/** What an install with another node left. */
+const oldFile = () =>
+  agentFile({ home, repoDir, nodePath: join("/", "made-up", "old", "node"), settings: {} });
+
+function writeFile(text: string) {
   mkdirSync(dirname(paths.agentFile), { recursive: true });
-  writeFileSync(paths.agentFile, OLD_FILE);
+  writeFileSync(paths.agentFile, text);
 }
+
+const writeOldFile = () => writeFile(oldFile());
 
 /** What the agent file holds, or undefined when there is none. */
 function fileNow(): string | undefined {
   return existsSync(paths.agentFile) ? readFileSync(paths.agentFile, "utf8") : undefined;
 }
 
-const newFile = () => agentFile({ home, repoDir, nodePath });
+/** The settings that the agent file gives the server, read as macOS reads them. */
+function settingsNow(): unknown {
+  const file = parsePlist(fileNow() ?? "") as { EnvironmentVariables: unknown };
+  return file.EnvironmentVariables;
+}
+
+const newFile = () => agentFile({ home, repoDir, nodePath, settings: {} });
 
 const PRINT = "print gui/501/local.enzo.server";
 const BOOTOUT = "bootout gui/501/local.enzo.server";
@@ -101,6 +113,17 @@ function fakeLaunchd(setup: LaunchdSetup, calls: string[]) {
   };
 }
 
+/** Answers only the one call that reads the agent file as JSON, from the real file. */
+async function fakePlutil(args: string[]): Promise<CommandResult> {
+  expect(args).toEqual(["-convert", "json", "-o", "-", paths.agentFile]);
+  const text = readFileSync(paths.agentFile, "utf8");
+  try {
+    return { code: 0, output: JSON.stringify(parsePlist(text)) };
+  } catch {
+    return { code: 1, output: "Made-up error: not a property list\n" };
+  }
+}
+
 /** Everything remove takes, all made up. `sleep` moves the clock on and waits for nothing. */
 function agentOptions(setup: LaunchdSetup, calls: string[]): AgentOptions {
   let time = Date.UTC(2027, 2, 10, 9);
@@ -122,6 +145,8 @@ function installOptions(setup: LaunchdSetup, calls: string[]): InstallOptions {
     ...agentOptions(setup, calls),
     repoDir,
     nodePath,
+    env: {},
+    plutil: fakePlutil,
     isPortTaken: async () => false,
     fetch: async () => ({ status: 200 }),
   };
@@ -159,30 +184,216 @@ describe("installAgent", () => {
   });
 
   it("replaces a running agent once it is gone", async () => {
-    writeOldFile();
-    const calls: string[] = [];
-    let atPortCheck: unknown;
-
-    const result = await installAgent({
-      ...installOptions({ loaded: true, lingers: 3 }, calls),
-      isPortTaken: async (port) => {
-        atPortCheck = { port, calls: [...calls], file: fileNow() };
-        return false;
+    // In each, the old agent itself may answer at the new address until it is gone.
+    const cases: Array<{
+      name: string;
+      installed: Record<string, string>;
+      env: Record<string, string>;
+      address: { host: string; port: number };
+    }> = [
+      {
+        name: "the default address",
+        installed: {},
+        env: {},
+        address: { host: "127.0.0.1", port: 4317 },
       },
-    });
+      {
+        name: "the installed port",
+        installed: { ENZO_PORT: "8080" },
+        env: {},
+        address: { host: "127.0.0.1", port: 8080 },
+      },
+      {
+        name: "another name for this Mac",
+        installed: {},
+        env: { ENZO_HOST: "localhost" },
+        address: { host: "localhost", port: 4317 },
+      },
+      {
+        name: "a name that may lead to this Mac",
+        installed: {},
+        env: { ENZO_HOST: "enzo.localhost" },
+        address: { host: "enzo.localhost", port: 4317 },
+      },
+      {
+        name: "this Mac's IPv4 address written as an IPv6 one",
+        installed: {},
+        env: { ENZO_HOST: "::ffff:127.0.0.1" },
+        address: { host: "::ffff:127.0.0.1", port: 4317 },
+      },
+      {
+        name: "another spelling of the same address",
+        installed: { ENZO_HOST: "fd7a:115c:a1e0:0:0:0:0:7" },
+        env: { ENZO_HOST: "fd7a:115c:a1e0::7" },
+        address: { host: "fd7a:115c:a1e0::7", port: 4317 },
+      },
+      {
+        name: "an address that the installed name may lead to",
+        installed: { ENZO_HOST: "studio.example-net.ts.net" },
+        env: { ENZO_HOST: "100.64.0.7" },
+        address: { host: "100.64.0.7", port: 4317 },
+      },
+    ];
+    for (const { name, installed, env, address } of cases) {
+      startAfresh();
+      const oldNode = join("/", "made-up", "old");
+      const old = agentFile({ home, repoDir, nodePath: oldNode, settings: installed });
+      writeFile(old);
+      const calls: string[] = [];
+      const portChecks: unknown[] = [];
 
-    expect(result.code).toBe(0);
-    const stopped = [PRINT, BOOTOUT, ...Array(4).fill(PRINT)];
-    expect(atPortCheck).toEqual({ port: 4317, calls: stopped, file: OLD_FILE });
-    expect(calls).toEqual([...stopped, bootstrap()]);
-    expect(fileNow()).toBe(newFile());
+      const result = await installAgent({
+        ...installOptions({ loaded: true, lingers: 3 }, calls),
+        env,
+        isPortTaken: async (host, port) => {
+          portChecks.push({ host, port, calls: [...calls], file: fileNow() });
+          return false;
+        },
+      });
+
+      expect(result.code, name).toBe(0);
+      const stopped = [PRINT, BOOTOUT, ...Array(4).fill(PRINT)];
+      expect(portChecks, name).toEqual([{ ...address, calls: stopped, file: old }]);
+      expect(calls, name).toEqual([...stopped, bootstrap()]);
+      const settings = { ...installed, ...env };
+      expect(fileNow(), name).toBe(agentFile({ home, repoDir, nodePath, settings }));
+    }
+  });
+
+  it("puts the shell's settings in the file, and uses and prints their address", async () => {
+    const cases: Array<{
+      name: string;
+      env: Record<string, string>;
+      /** What the file has beside the data folder. */
+      settings: Record<string, string>;
+      port: [string, number];
+      asks: string;
+      prints: string;
+    }> = [
+      {
+        name: "a host, a port and two names",
+        env: {
+          ENZO_HOST: " 100.64.0.7 ",
+          ENZO_PORT: "8080",
+          ENZO_ALLOWED_HOSTS: "Studio.Example-Net.ts.net, studio",
+          ENZO_MADE_UP: "not a setting",
+        },
+        settings: {
+          ENZO_HOST: "100.64.0.7",
+          ENZO_PORT: "8080",
+          ENZO_ALLOWED_HOSTS: "Studio.Example-Net.ts.net, studio",
+        },
+        port: ["100.64.0.7", 8080],
+        asks: "http://100.64.0.7:8080",
+        prints: "http://studio.example-net.ts.net:8080",
+      },
+      {
+        name: "a host and no name",
+        env: { ENZO_HOST: "100.64.0.7" },
+        settings: { ENZO_HOST: "100.64.0.7" },
+        port: ["100.64.0.7", 4317],
+        asks: "http://100.64.0.7:4317",
+        prints: "http://100.64.0.7:4317",
+      },
+      {
+        name: "an IPv6 host and no name",
+        env: { ENZO_HOST: "fd7a:115c:a1e0::7" },
+        settings: { ENZO_HOST: "fd7a:115c:a1e0::7" },
+        port: ["fd7a:115c:a1e0::7", 4317],
+        asks: "http://[fd7a:115c:a1e0::7]:4317",
+        prints: "http://[fd7a:115c:a1e0::7]:4317",
+      },
+      {
+        name: "a name and no host",
+        env: { ENZO_ALLOWED_HOSTS: "studio" },
+        settings: { ENZO_ALLOWED_HOSTS: "studio" },
+        port: ["127.0.0.1", 4317],
+        asks: "http://127.0.0.1:4317",
+        prints: "http://127.0.0.1:4317",
+      },
+      {
+        name: "a data folder, which is ignored even when the server would refuse it",
+        env: { ENZO_DATA_DIR: "made-up-data" },
+        settings: {},
+        port: ["127.0.0.1", 4317],
+        asks: "http://127.0.0.1:4317",
+        prints: "http://127.0.0.1:4317",
+      },
+    ];
+    for (const { name, env, settings, port, asks, prints } of cases) {
+      startAfresh();
+      const checked: unknown[] = [];
+      const asked: string[] = [];
+
+      const result = await installAgent({
+        ...installOptions({}, []),
+        env,
+        isPortTaken: async (...address) => {
+          checked.push(address);
+          return false;
+        },
+        fetch: async (url) => {
+          asked.push(url);
+          return { status: 200 };
+        },
+      });
+
+      const message = `Enzo is running at ${prints}. Its log is ${paths.logFile}.`;
+      expect(result, name).toEqual({ code: 0, message });
+      expect(settingsNow(), name).toEqual({ ENZO_DATA_DIR: paths.dataDir, ...settings });
+      expect(checked, name).toEqual([port]);
+      expect(asked, name).toEqual([`${asks}/api/health`]);
+    }
+  });
+
+  it("keeps the installed settings that the shell doesn't set, and drops one set to empty", async () => {
+    const all = {
+      ENZO_HOST: "100.64.0.7",
+      ENZO_PORT: "8080",
+      ENZO_ALLOWED_HOSTS: "studio.example-net.ts.net",
+      ENZO_BACKUP_DIR: join("/", "made-up", "copies & more"),
+      ENZO_LOG_LEVEL: "debug",
+    };
+    const { ENZO_HOST: _, ...withoutHost } = all;
+    const installs: Array<[env: Record<string, string>, kept: Record<string, string>]> = [
+      [all, all],
+      [{}, all],
+      [
+        { ENZO_HOST: "", ENZO_PORT: "9090" },
+        { ...withoutHost, ENZO_PORT: "9090" },
+      ],
+    ];
+    for (const [index, [env, kept]] of installs.entries()) {
+      const result = await installAgent({ ...installOptions({}, []), env });
+
+      expect(result.code, `install ${index + 1}`).toBe(0);
+      expect(settingsNow(), `install ${index + 1}`).toEqual({
+        ENZO_DATA_DIR: paths.dataDir,
+        ...kept,
+      });
+    }
+  });
+
+  it("changes nothing when it can't read the installed file, which may hold the phone's settings", async () => {
+    writeFile("not an agent file");
+    const calls: string[] = [];
+
+    const result = await installAgent(installOptions({ loaded: true }, calls));
+
+    expect(result).toEqual({
+      code: 1,
+      message: `${paths.agentFile} can't be read, so nothing was changed. Run just agent-remove, then just agent-install with the settings you want.`,
+    });
+    expect(calls).toEqual([]);
+    expect(fileNow()).toBe("not an agent file");
   });
 
   it("says why when it can't, and leaves the right file", async () => {
     const stuck = [PRINT, BOOTOUT, ...Array(61).fill(PRINT)];
     const stillRunning =
-      "The old agent is still running after 30 seconds, so nothing was replaced. Run just agent-install again.";
-    const portTaken = "Something else uses port 4317. Stop it, then run just agent-install again.";
+      "The old agent is still running after 30 seconds, so nothing was replaced. Run just agent-install again, with the same settings.";
+    const portTaken = (port: number) =>
+      `Something else uses port ${port}. Stop it, then run just agent-install again, with the same settings.`;
     const noStart = "launchctl couldn't start Enzo. Run just agent-install again. It said:";
     const cases: Array<{
       name: string;
@@ -196,6 +407,15 @@ describe("installAgent", () => {
         name: "not macOS",
         options: { platform: "linux" },
         message: () => "This works only on macOS.",
+        calls: () => [],
+        file: "untouched",
+      },
+      {
+        name: "a setting that the server refuses",
+        launchd: { loaded: true },
+        options: { env: { ENZO_HOST: "0.0.0.0" } },
+        message: () =>
+          "Enzo can't start because a setting isn't valid. ENZO_HOST must not be every address. Enzo has no sign-in, so name the one private address to listen on.",
         calls: () => [],
         file: "untouched",
       },
@@ -223,7 +443,29 @@ describe("installAgent", () => {
       {
         name: "something else has the port",
         options: { isPortTaken: async () => true },
-        message: () => portTaken,
+        message: () => portTaken(4317),
+        calls: () => [PRINT],
+        file: "untouched",
+      },
+      {
+        name: "something else has the new port, so the old agent keeps running",
+        launchd: { loaded: true },
+        options: {
+          env: { ENZO_PORT: "8080" },
+          isPortTaken: async (host, port) => host === "127.0.0.1" && port === 8080,
+        },
+        message: () => portTaken(8080),
+        calls: () => [PRINT],
+        file: "untouched",
+      },
+      {
+        name: "something else has the port at the new host, so the old agent keeps running",
+        launchd: { loaded: true },
+        options: {
+          env: { ENZO_HOST: "100.64.0.7" },
+          isPortTaken: async (host, port) => host === "100.64.0.7" && port === 4317,
+        },
+        message: () => portTaken(4317),
         calls: () => [PRINT],
         file: "untouched",
       },
@@ -251,14 +493,15 @@ describe("installAgent", () => {
       },
     ];
     for (const { name, launchd = {}, options, message, calls: expected, file } of cases) {
-      for (const before of [undefined, OLD_FILE]) {
+      for (const overOldFile of [false, true]) {
         startAfresh();
-        if (before) writeOldFile();
+        if (overOldFile) writeOldFile();
+        const before = fileNow();
         const calls: string[] = [];
 
         const result = await installAgent({ ...installOptions(launchd, calls), ...options });
 
-        const label = `${name}, ${before ? "over an old file" : "with no file"}`;
+        const label = `${name}, ${overOldFile ? "over an old file" : "with no file"}`;
         expect(result, label).toEqual({ code: 1, message: message() });
         expect(calls, label).toEqual(expected());
         expect(fileNow(), label).toBe(file === "new" ? newFile() : before);
@@ -347,7 +590,7 @@ describe("removeAgent", () => {
       const removed = `Enzo is removed. Its data is still in ${join(home, ".enzo")}.`;
       expect(result, name).toEqual({ code, message: message ?? removed });
       expect(calls, name).toEqual(then.calls);
-      expect(fileNow(), name).toBe(then.fileStays ? OLD_FILE : undefined);
+      expect(fileNow(), name).toBe(then.fileStays ? oldFile() : undefined);
       expect(readFileSync(data, "utf8"), name).toBe("made-up data");
     }
   });
@@ -443,7 +686,7 @@ describe("checkAgent", () => {
 
   it("says what is wrong, and changes nothing", async () => {
     const cantRead = () =>
-      `Enzo is installed, but its agent file can't be read: ${paths.agentFile}. Run just agent-install to replace it.`;
+      `Enzo is installed, but its agent file can't be read: ${paths.agentFile}. Run just agent-remove, then just agent-install with the settings you want.`;
     const notRunning = () => `Enzo is installed but isn't running. Look in ${paths.logFile}.`;
     const noAnswer = () =>
       `Enzo is running but doesn't answer at http://127.0.0.1:4317. Look in ${paths.logFile}.`;
