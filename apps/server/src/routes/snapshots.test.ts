@@ -19,6 +19,58 @@ async function readDaily(app: FastifyInstance, day: string) {
   return response.json();
 }
 
+/** The days that GET /api/snapshots/daily answers. */
+async function readDays(app: FastifyInstance) {
+  const response = await app.inject({ method: "GET", url: "/api/snapshots/daily" });
+  expect(response.statusCode).toBe(200);
+  return response.json();
+}
+
+/** A saved snapshot with made-up content, which the list doesn't read. */
+function savedRow(periodStart: string, kind: "daily" | "weekly" | "monthly" | "quarterly") {
+  return { kind, periodStart, frozenAt: NOON.toISOString(), content: {} };
+}
+
+describe("GET /api/snapshots/daily", () => {
+  it("lists every day that has a daily snapshot, newest first, and no other kind", async () => {
+    const { app, db } = await buildTestApp({ now: () => NINE });
+    db.insert(snapshots)
+      .values([
+        savedRow("2027-03-08", "daily"),
+        savedRow("2027-03-09", "daily"),
+        savedRow("2027-03-07", "daily"),
+        savedRow("2027-03-01", "weekly"),
+        savedRow("2027-02-01", "monthly"),
+        savedRow("2026-10-01", "quarterly"),
+      ])
+      .run();
+
+    expect(await readDays(app)).toEqual({ days: ["2027-03-09", "2027-03-08", "2027-03-07"] });
+    await app.close();
+  });
+
+  it("gives an empty list when no day has one", async () => {
+    const { app } = await buildTestApp({ now: () => NINE });
+
+    expect(await readDays(app)).toEqual({ days: [] });
+    await app.close();
+  });
+
+  it("leaves out a day that is open, though it was saved", async () => {
+    const { app, db } = await buildTestApp({ now: () => NINE });
+    db.insert(snapshots)
+      .values([
+        savedRow("2027-03-09", "daily"),
+        savedRow(YESTERDAY, "daily"),
+        savedRow(TODAY, "daily"),
+      ])
+      .run();
+
+    expect(await readDays(app)).toEqual({ days: ["2027-03-09"] });
+    await app.close();
+  });
+});
+
 describe("GET /api/snapshots/daily/:day", () => {
   it("gives how today stands so far, with its tasks and finished deliverables in order", async () => {
     const { app, db } = await buildTestApp({ now: () => NINE });
@@ -243,6 +295,18 @@ describe("a frozen day", () => {
     const url = "/api/snapshots/daily/2027-03-09";
     const before = await app.inject({ method: "GET", url });
     expect(before.statusCode).toBe(404);
+    await app.close();
+  });
+
+  it("is in the list of days from noon, though no job ran", async () => {
+    const { app, setClock } = await appWithYesterday();
+    expect(await readDays(app)).toEqual({ days: [] });
+
+    setClock(NOON);
+    expect(await readDays(app)).toEqual({ days: [YESTERDAY] });
+
+    setClock(new Date(2027, 2, 14, 9, 0));
+    expect(await readDays(app)).toEqual({ days: [TOMORROW, TODAY, YESTERDAY] });
     await app.close();
   });
 

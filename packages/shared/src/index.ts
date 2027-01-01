@@ -69,6 +69,8 @@ export {
   type DailySnapshot,
   type DailySnapshotContent,
   DailySnapshotContentSchema,
+  type DailySnapshotDays,
+  DailySnapshotDaysSchema,
   DailySnapshotSchema,
   type Snapshot,
   SnapshotSchema,

@@ -1,8 +1,14 @@
-import { DailySnapshotSchema, DaySchema, freezesAt, isDayOpen } from "@enzo/shared";
+import {
+  DailySnapshotDaysSchema,
+  DailySnapshotSchema,
+  DaySchema,
+  freezesAt,
+  isDayOpen,
+} from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import type { Db } from "../db/open.ts";
-import { findDailySnapshot, readDailyContent } from "../db/snapshots.ts";
+import { findDailySnapshot, listDailySnapshotDays, readDailyContent } from "../db/snapshots.ts";
 import { noSuchSnapshot, refuseDayToCome } from "../domain/snapshots.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 
@@ -16,12 +22,21 @@ const DayParams = z.object({ day: DaySchema });
 /**
  * /api/snapshots: read how a period stood. The kind is part of the path.
  *
+ * GET /daily lists the days that are frozen and have a snapshot, newest first. A
+ * day that is open is left out even if it was saved, since the clock decides.
+ *
  * GET /daily/:day gives today so far, and yesterday until it freezes at noon,
  * both worked out from live data. From then on it gives the day as it was saved,
  * whatever was changed or deleted since. A day before the first one saved has none.
  */
 export const snapshotRoutes: FastifyPluginAsyncZod<SnapshotRouteOptions> = async (app, options) => {
   const { db, now } = options;
+
+  app.get("/daily", { schema: { response: { 200: DailySnapshotDaysSchema } } }, async () => {
+    const moment = now();
+    runCatchUp(db, moment);
+    return { days: listDailySnapshotDays(db).filter((day) => !isDayOpen(day, moment)) };
+  });
 
   app.get(
     "/daily/:day",
