@@ -65,7 +65,14 @@ export {
   SettingNameSchema,
   SettingSchema,
 } from "./settings.ts";
-export { type Snapshot, SnapshotSchema } from "./snapshots.ts";
+export {
+  type DailySnapshot,
+  type DailySnapshotContent,
+  DailySnapshotContentSchema,
+  DailySnapshotSchema,
+  type Snapshot,
+  SnapshotSchema,
+} from "./snapshots.ts";
 export {
   type CheckOffTask,
   CheckOffTaskSchema,
