@@ -28,6 +28,8 @@ export {
   type Goal,
   type GoalDateChange,
   GoalDateChangeSchema,
+  type GoalDetail,
+  GoalDetailSchema,
   GoalSchema,
   type GoalStatus,
   GoalStatusSchema,

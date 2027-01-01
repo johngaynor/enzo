@@ -33,6 +33,12 @@ export const GoalDateChangeSchema = z.object({
 });
 export type GoalDateChange = z.infer<typeof GoalDateChangeSchema>;
 
+/** A goal read alone, with each time its target date was changed, oldest first. */
+export const GoalDetailSchema = GoalWithStatusSchema.extend({
+  dateChanges: z.array(GoalDateChangeSchema),
+});
+export type GoalDetail = z.infer<typeof GoalDetailSchema>;
+
 /** What is sent to create a goal. */
 export const NewGoalSchema = z.object({
   title: TitleInputSchema,
