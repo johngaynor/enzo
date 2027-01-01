@@ -41,3 +41,10 @@ automerge-except:
 # in `Phone`, such as `#artboard-TodayPhone`.
 design:
   prototypes: https://claude.ai/artifact/A54n4ZgPuWWzqgScwpnwdN
+
+# Commands that the agents of every card may run, beside the ones hive allows
+# by itself. Each entry is one exact command, with no other arguments.
+commands:
+  # Writes the next migration from `apps/server/src/db/schema.ts`. It opens no
+  # database.
+  - npm run db:generate --workspace @enzo/server
