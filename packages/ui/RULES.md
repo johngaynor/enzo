@@ -160,3 +160,14 @@ Asks for one line of text, such as the title of a task.
 - **`hint`** says what John needs to know before he types.
 - **`error`** says what is wrong and how to put it right, in one plain sentence with a full stop: "Enter a title." It shows under the hint and doesn't replace it. The screen decides when there is one.
 - It fills the width of what it sits in. A `className` goes around the label, field, hint and error together.
+
+### Select
+
+Picks one from a short list, such as the goal that a deliverable belongs to.
+
+- **Use it** for a list that can grow, has long labels or is seldom changed, such as a deliverable's goal or the day the week starts on.
+- **Use a row of tabs instead** for two to four short choices that John switches between often, such as daily, weekly, monthly or quarterly.
+- **`label`** is a short noun in sentence case, such as "Goal", and is always given. **`hideLabel`** keeps it for a screen reader only. Use it only where the name shows beside the select, as in a row of settings.
+- **`placeholder`** says what to pick while nothing is picked, such as "Pick a goal". It never stands in for the label.
+- **A choice that may stay empty** has an option that says so, such as "None", since a pick can't be cleared.
+- It fills a form, and at the end of a row it is as wide as its content, so it needs no `className` for either. A `className` goes around the label and the control together.

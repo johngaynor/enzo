@@ -66,4 +66,5 @@ packages/ui/
 ## Tests
 
 - **Tests render to a string** with `renderToStaticMarkup` and run in Node, like the rest of the repo. Test what a component promises: its label, its default, its disabled state, the token classes a rule depends on.
+- **A part that shows only once it is opened,** such as a select's list, isn't in a string render. Test it in `Name.dom.test.tsx`, which starts with `// @vitest-environment jsdom` and uses Testing Library.
 - **Don't test what Tailwind or Base UI already guarantee.**
