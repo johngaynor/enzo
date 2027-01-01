@@ -100,10 +100,12 @@ describe("Select", () => {
     );
   });
 
-  it("follows the density, suits a finger and shows the focus ring", () => {
+  it("follows the density, suits a finger, shows the focus ring and keeps its own weight", () => {
     expect(classesOf(render(), "select")).toEqual(
       expect.arrayContaining([
         "border-input",
+        // A button takes the weight around it, which is medium in a setting row.
+        "font-normal",
         "h-(--control-h)",
         "pointer-coarse:min-h-11",
         "outline-none",

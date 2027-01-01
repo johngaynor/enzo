@@ -51,6 +51,8 @@ export function Select({
             className={cn(
               fieldEdge,
               "flex h-(--control-h) items-center justify-between gap-2 text-left",
+              // A button takes the weight around it, which is medium in a setting row.
+              "font-normal",
             )}
           >
             <SelectPrimitive.Value
