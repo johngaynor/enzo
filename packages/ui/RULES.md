@@ -43,7 +43,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - `text-ui` is the working size: 13px in compact and 14px in comfortable. `text-xs` (12px) is the floor.
 - `text-sm` (14px) is for what is read and typed in a chat, in both densities. Only the chat components use it.
 - `text-display` (56px) is the one headline figure of a record or of a time clock, and `text-display-sm` (44px) is the same below 768px. `text-figure` (26px) is one of several figures, or one alone in a card or in a section of a record. All three are semibold, and only `Figure` uses them.
-- One page title per screen (`text-2xl font-semibold`), with card headings at `text-lg font-semibold`. The one exception is the `h1` of a `FullPageMessage`, which is `text-lg font-semibold` too.
+- One page title per screen (`text-2xl font-semibold`), with card headings at `text-lg font-semibold`. The one exception is the `h1` of a `FullPageMessage`, which is `text-lg font-semibold` too. The word "Enzo" of the `OpeningScreen` is also `text-2xl font-semibold`, and is no page title.
 - Weights are 400, 500 and 600 only.
 
 ## Space and shape
@@ -81,7 +81,7 @@ Checks off a task or a deliverable, or turns a setting on.
 Puts the navigation around a screen: a rail on the left from 768px wide, and a tab bar with a top bar below that.
 
 - **Every screen sits in one.** The web app's shell renders it once, around whichever screen is open.
-- **It shows the `Dial` before the word "Enzo",** at 24px in the rail and 20px in the phone's top bar. The dial revs once when the app opens, and a screen never adds another.
+- **It shows the `Dial` before the word "Enzo",** at 24px in the rail and 20px in the phone's top bar. The dial is at rest there, and a screen never adds another.
 - **`items` are the places John goes every day,** such as Today and Goals. Five tabs on the phone, and the rail may hold one more, such as Mentals. That one has `railOnly`, which keeps it out of the tab bar, and no tab is marked while it is open.
 - **`footItems` are for the rest,** such as Settings. They sit at the foot of the rail, and on the phone as icons at the top right.
 - **A label is one word** in sentence case, and its icon is from Lucide.
@@ -95,11 +95,11 @@ Puts the navigation around a screen: a rail on the left from 768px wide, and a t
 
 Enzo's logo: eleven rev ticks around a core.
 
-- **One per screen, beside the word "Enzo".** The `PageLayout` already has it. A `FullPageMessage` shows the word alone.
+- **One per screen, beside the word "Enzo".** The `PageLayout` already has it. A `FullPageMessage` shows the word alone. The `OpeningScreen` is the one place where the dial stands by itself, large, with the word under it.
 - **Never smaller than 16px.** Its `className` gives its size, and it is 24px with none.
 - **Red on the dial means effort near the limit.** This is the one place where `needle` is not a position on a chart.
-- **It never shows that a screen is loading.** Use the `Loader` for that.
-- **`startup`** plays one rev when the app opens, and never loops. It lasts 3.57s, longer than `--duration-slow`, as only the Loader's loop also does. Under reduced motion it doesn't play, and the dial shows at rest.
+- **It covers a load only in the `OpeningScreen`,** while the first screen loads. Everywhere else the `Loader` shows that something is loading.
+- **`startup`** plays one rev, only in the `OpeningScreen`, and never loops. It lasts 3.57s, longer than `--duration-slow`, as only the Loader's loop also does. Under reduced motion it doesn't play, and the dial shows at rest.
 - **A screen reader hears "Enzo".** Where the word stands beside it, hide the dial with `aria-hidden`, so that the name isn't read twice.
 
 ### Card
@@ -167,6 +167,17 @@ Says why no screen can be shown, in the centre of the whole window. The one use 
 - **`children`** is a sentence or two on what that means and what to check.
 - **`action`** is the one thing to do about it, a `primary` button such as "Try again".
 - **`caption`** is a small last line that holds a time, such as "Last tried 09:41".
+
+### OpeningScreen
+
+Covers the whole window while Enzo opens: the dial at 96px, which revs once, with the word "Enzo" under it.
+
+- **Once for each load of the page,** over the first screen while it loads. Moving to another screen never shows it. The `Loader` shows that wait.
+- **It goes when its rev has ended and the first screen is ready,** or has failed. When the rev ends first, the dial stays at rest until then.
+- **It shows for as long as it is rendered.** The app takes it away, and makes what is under it `inert` until then.
+- **`onRevEnd`** is called once, when the rev has ended. That is at once under reduced motion, where the dial is at rest from the start, and after 5 seconds at the latest.
+- **Nothing else goes on it:** no navigation, no progress and no other text. A screen reader hears "Opening Enzo".
+- **It keeps the strip behind the phone's status bar dark by itself,** as a `FullPageMessage` does.
 
 ### PageHeader
 

@@ -16,7 +16,7 @@ function Startup() {
 
 export const dialGallery: GalleryEntry = {
   name: "Dial",
-  summary: "Enzo's logo, which stands beside the word and revs once when the app opens.",
+  summary: "Enzo's logo, at rest beside the word. It revs once in the OpeningScreen.",
   examples: [
     { label: "At rest, 16px", render: () => <Dial className="size-4" /> },
     { label: "At rest, 24px", render: () => <Dial /> },

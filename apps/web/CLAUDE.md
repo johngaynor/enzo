@@ -21,6 +21,7 @@ The web app is a client-only single-page app. Fastify is Enzo's only server. The
 ```text
 apps/web/src/
   main.tsx           starts the look, makes the QueryClient and the router, then renders
+  App.tsx            the router's screens, and over them the opening while the first one loads
   look.ts            this device's mode and density: reads, applies and saves them
   useNow.ts          the time, for a screen that changes with it while it is open
   useNewDay.ts       asks the server again when a day begins while a screen is open
@@ -32,7 +33,7 @@ apps/web/src/
     __root.tsx       renders screens/RootLayout.tsx, the navigation around every screen
   screens/           what each route renders, built from @enzo/ui
   api/               the fetch helper, the query client, and one file per resource
-  test/              renderApp, stubServer, stubMicrophone, createEventStream and textOf, for tests
+  test/              renderApp, renderWholeApp, stubServer, stubMicrophone, createEventStream and textOf, for tests
 ```
 
 - **A route file exports only `Route`.** Anything else exported from it lands in the main bundle and breaks code splitting. The screen component lives in `screens/`.
@@ -175,6 +176,7 @@ export function useCreateGoal() {
 ## Tests
 
 - **Test a screen with `renderApp({ path, answers, now })` from `src/test/renderApp.tsx`.** It renders the real router at an address, with its own cache, a fixed clock and a stubbed server. To move the clock partway through a test, pass `now` as a function that returns a `Date`.
+- **`renderApp` shows no opening.** Only a test of the opening itself uses `renderWholeApp`, which takes the same options and renders `App`, as `main.tsx` does.
 - **`answers` maps a request to made-up data** that matches the shared schemas. A key is a path, which answers a GET, or a method and a path such as `"POST /api/goals"`. Anything that isn't listed answers 404. Don't mock route files or Query.
 - **An answer can also be** a number for a status with no body (`204`), a `Response` for an error with a body, an `Error` for no answer at all, or a function of the request. A promise that never settles is a server that never answers. Such a request fails at its time limit during its test, and never after it.
 - **A test that records calls `stubMicrophone()`** from `src/test/microphone.ts`, since jsdom has no microphone, recorder or decoder. Only `browser/dictation.test.ts` runs the browser's own recorder and decoder, with a made-up microphone.

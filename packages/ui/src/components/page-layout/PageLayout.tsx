@@ -1,6 +1,6 @@
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
-import { type ReactElement, type ReactNode, useState } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Dial } from "../dial/Dial.tsx";
 
 /** One place the navigation goes to. */
@@ -108,11 +108,6 @@ function NavigationItem({
  * so this knows no addresses.
  */
 export function PageLayout({ items, footItems = [], current, children }: PageLayoutProps) {
-  // CSS starts an animation again each time its element comes back from
-  // `display: none`, as when the window crosses 768px. So once one dial has
-  // played its startup, neither has one.
-  const [opening, setOpening] = useState(true);
-  const endOpening = () => setOpening(false);
   const show = (list: PageLayoutItem[], place: Place) =>
     list.map((item) => (
       <NavigationItem key={item.id} item={item} place={place} current={item.id === current} />
@@ -130,12 +125,7 @@ export function PageLayout({ items, footItems = [], current, children }: PageLay
         className="sticky top-0 hidden h-dvh w-[calc(var(--sidebar-width)+env(safe-area-inset-left))] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-sidebar-border bg-sidebar pt-3 pr-3 pb-[calc(--spacing(3)+env(safe-area-inset-bottom))] pl-[calc(--spacing(3)+env(safe-area-inset-left))] md:flex"
       >
         <span className="flex items-center gap-2 px-2 pt-2 pb-4 text-lg font-semibold">
-          <Dial
-            startup={opening}
-            onAnimationEnd={endOpening}
-            aria-hidden="true"
-            className="size-6"
-          />
+          <Dial aria-hidden="true" className="size-6" />
           Enzo
         </span>
         {show(items, "rail")}
@@ -149,12 +139,7 @@ export function PageLayout({ items, footItems = [], current, children }: PageLay
         className="sticky top-0 z-10 flex min-h-[calc(--spacing(11)+env(safe-area-inset-top))] items-center justify-between bg-background px-5 pt-[env(safe-area-inset-top)] before:absolute before:inset-x-0 before:top-0 before:h-[env(safe-area-inset-top)] before:bg-status-bar md:hidden"
       >
         <span className="flex items-center gap-2 text-lg font-semibold">
-          <Dial
-            startup={opening}
-            onAnimationEnd={endOpening}
-            aria-hidden="true"
-            className="size-5"
-          />
+          <Dial aria-hidden="true" className="size-5" />
           Enzo
         </span>
         <div className="flex items-center gap-2">{show(footItems, "top")}</div>

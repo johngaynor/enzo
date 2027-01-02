@@ -106,6 +106,10 @@ export { Menu, type MenuItem, type MenuProps } from "./components/menu/Menu.tsx"
 export { MoneyField, type MoneyFieldProps } from "./components/money-field/MoneyField.tsx";
 export { Note, type NoteProps } from "./components/note/Note.tsx";
 export {
+  OpeningScreen,
+  type OpeningScreenProps,
+} from "./components/opening-screen/OpeningScreen.tsx";
+export {
   PageHeader,
   PageHeaderButton,
   type PageHeaderButtonProps,

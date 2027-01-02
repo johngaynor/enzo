@@ -1,6 +1,6 @@
-import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { App } from "./App.tsx";
 import { createChat } from "./api/chat.ts";
 import { createConnection } from "./api/connection.ts";
 import { createQueryClient } from "./api/queryClient.ts";
@@ -23,6 +23,6 @@ const router = createAppRouter({ queryClient, connection, chat, now: () => new D
 
 createRoot(root).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <App router={router} />
   </StrictMode>,
 );

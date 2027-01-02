@@ -1,6 +1,8 @@
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
+import { StrictMode } from "react";
 import { onTestFinished, vi } from "vitest";
+import { App } from "../App.tsx";
 import { createChat } from "../api/chat.ts";
 import { createConnection } from "../api/connection.ts";
 import { createQueryClient } from "../api/queryClient.ts";
@@ -134,8 +136,8 @@ export function stubServer(answers: Answers = {}) {
   return { answers, requests, fetchStub };
 }
 
-/** Renders the whole app at an address, with its own cache, clock and server. */
-export function renderApp(options: RenderAppOptions = {}) {
+/** The app's router at an address, with its own cache, clock and server. */
+function prepareApp(options: RenderAppOptions) {
   const { path = "/", now = new Date(2027, 2, 10, 9, 0), answers = {} } = options;
   const server = stubServer(answers);
   const connection = createConnection();
@@ -147,7 +149,24 @@ export function renderApp(options: RenderAppOptions = {}) {
     createMemoryHistory({ initialEntries: [path] }),
   );
 
-  const view = render(<RouterProvider router={router} />);
+  return { router, queryClient, connection, server };
+}
 
-  return { ...view, router, queryClient, connection, server };
+/** Renders every screen at an address, with its own cache, clock and server, and no opening. */
+export function renderApp(options: RenderAppOptions = {}) {
+  const app = prepareApp(options);
+  return { ...render(<RouterProvider router={app.router} />), ...app };
+}
+
+/** The same with the opening over it, as `main.tsx` renders it, on a device that allows motion. */
+export function renderWholeApp(options: RenderAppOptions = {}) {
+  // jsdom has no `matchMedia`.
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const app = prepareApp(options);
+  const view = render(
+    <StrictMode>
+      <App router={app.router} />
+    </StrictMode>,
+  );
+  return { ...view, ...app };
 }
