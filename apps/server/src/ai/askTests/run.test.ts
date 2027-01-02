@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ChatErrorKind } from "@enzo/shared";
@@ -225,12 +225,13 @@ function streamed(content_block: object, delta: object, stop_reason: string): Re
 }
 
 describe("pickToAsk", () => {
-  const configAt = (address?: string) =>
+  const configAt = (address?: string, keyFile?: string) =>
     readConfig(
       {
         ENZO_ANTHROPIC_MODEL: "made-up-model",
         ENZO_LOCAL_MODEL: "made-up/id",
         ENZO_LOCAL_MODEL_URL: address,
+        ENZO_LOCAL_MODEL_KEY_FILE: keyFile,
       },
       join("/", "made-up", "home"),
     );
@@ -240,11 +241,26 @@ describe("pickToAsk", () => {
   });
 
   it.each([
-    { address: undefined, asked: "http://127.0.0.1:8000/v1/messages" },
-    { address: "http://localhost:8123", asked: "http://localhost:8123/v1/messages" },
-  ])("picks the local model and asks it every question at $asked, with no key", async (row) => {
-    const config = configAt(row.address);
+    {
+      address: undefined,
+      inFile: undefined,
+      asked: "http://127.0.0.1:8000/v1/messages",
+      key: "not-needed",
+    },
+    {
+      address: "http://localhost:8123",
+      inFile: "made-up-local-key\n",
+      asked: "http://localhost:8123/v1/messages",
+      key: "made-up-local-key",
+    },
+  ])("picks the local model and asks it every question at $asked with $key", async (row) => {
+    const localKeyFile = join(mkdtempSync(join(tmpdir(), "enzo-key-")), "omlx-key");
+    if (row.inFile !== undefined) {
+      writeFileSync(localKeyFile, row.inFile);
+    }
+    const config = configAt(row.address, localKeyFile);
     const urls = new Set<string>();
+    const keys: (string | null)[] = [];
     const sent: { model: string; messages: { content: unknown }[] }[] = [];
     const { model } = chooseModel({
       keyFile: join(mkdtempSync(join(tmpdir(), "enzo-key-")), "anthropic-key"),
@@ -253,6 +269,7 @@ describe("pickToAsk", () => {
       fetch: async (url, init) => {
         const body = JSON.parse(String(init?.body));
         urls.add(String(url));
+        keys.push(new Headers(init?.headers as Record<string, string>).get("authorization"));
         sent.push(body);
         if (body.messages.at(-1).content === ASK_QUESTIONS.at(-1)?.text) {
           const input = { title: "Read 12 books", targetDate: "2027-12-31" };
@@ -277,6 +294,7 @@ describe("pickToAsk", () => {
     );
     expect(sent).toHaveLength(23);
     expect(urls).toEqual(new Set([row.asked]));
+    expect(keys).toEqual(Array(22).fill(`Bearer ${row.key}`));
     expect(new Set(sent.map(({ model }) => model))).toEqual(new Set(["made-up/id"]));
     expect(results.at(-1)).toMatchObject({ question: { number: 22 }, passed: true });
     expect(end && endLines(end).at(-1)).toMatch(/ with Local \(made-up\/id\)\.$/);

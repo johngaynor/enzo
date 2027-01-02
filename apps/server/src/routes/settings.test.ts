@@ -224,7 +224,12 @@ describe("the chat's model", () => {
     await app.close();
   });
 
-  const GEMMA = { id: "made-up/gemma", name: "Gemma", address: "http://127.0.0.1:8000" };
+  const GEMMA = {
+    id: "made-up/gemma",
+    name: "Gemma",
+    address: "http://127.0.0.1:8000",
+    keyFile: "/made-up/local-model-key",
+  };
 
   it("can be the one on this Mac, which is the last choice, before and after it is picked", async () => {
     const { app, db } = await buildTestApp({ localModel: GEMMA, configuredModel: OTHER });
