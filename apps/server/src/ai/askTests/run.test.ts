@@ -216,7 +216,7 @@ function streamed(content_block: object, delta: object, stop_reason: string): Re
 }
 
 describe("pickToAsk", () => {
-  const localModel = { id: "made-up/id" };
+  const localModel = { id: "made-up/id", name: "Gemma" };
   const anthropicModel = "made-up-model";
 
   it.each([undefined, "", " "])("picks Claude when ENZO_ASK_MODEL is '%s'", (askModel) => {

@@ -99,7 +99,7 @@ const failedWith = (status: number, type?: string) =>
 
 type MakeModel = (fetch: AnthropicOptions["fetch"]) => ChatModel;
 const claude: MakeModel = (fetch) => createAnthropicModel({ apiKey: KEY, model: MODEL, fetch });
-const local: MakeModel = (fetch) => createLocalModel({ id: MODEL }, fetch);
+const local: MakeModel = (fetch) => createLocalModel({ id: MODEL, name: "Gemma" }, fetch);
 
 /** A model on a `fetch` that plays one answer for each call and keeps what it was sent. */
 function modelOn(make: MakeModel, ...answers: Array<() => Response>) {
@@ -141,9 +141,9 @@ afterEach(() => {
 
 describe("createLocalModel", () => {
   it("is a model on this Mac that sends nothing out", () => {
-    expect(createLocalModel({ id: MODEL })).toMatchObject({
+    expect(createLocalModel({ id: MODEL, name: "Gemma" })).toMatchObject({
       name: `Local (${MODEL})`,
-      displayName: MODEL,
+      displayName: "Gemma",
       provider: null,
       sendsDataOut: false,
       runsOnThisMac: true,

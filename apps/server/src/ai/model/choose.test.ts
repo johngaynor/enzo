@@ -57,7 +57,8 @@ describe("chooseModel", () => {
       writeFileSync(keyFile, row.inFile);
     }
 
-    const choice = chooseModel({ keyFile, model: row.pick, localModel: { id: "made-up/id" } });
+    const localModel = { id: "made-up/id", name: "Gemma" };
+    const choice = chooseModel({ keyFile, model: row.pick, localModel });
 
     expect(choice).toEqual({
       model: expect.objectContaining({ name: row.name, runsOnThisMac: row.name === LOCAL }),

@@ -46,7 +46,7 @@ The last one waits until Enzo answers, and prints its address and where its log 
 - **Remove it:** run `just agent-remove`. Your data stays in `~/.enzo`.
 - **Data:** `~/.enzo/enzo.db`, with the nightly copies in `~/.enzo/backups` unless `ENZO_BACKUP_DIR` names another folder.
 - **Log:** `~/.enzo/enzo.log`.
-- **Settings:** `just agent-install` takes `ENZO_HOST`, `ENZO_PORT`, `ENZO_ALLOWED_HOSTS`, `ENZO_BACKUP_DIR`, `ENZO_LOG_LEVEL`, `ENZO_ANTHROPIC_KEY_FILE`, `ENZO_ANTHROPIC_MODEL`, `ENZO_WHISPER_BIN` and `ENZO_WHISPER_MODEL` from the shell and saves them for the Enzo that macOS runs. The next install keeps the ones you don't set again. One that you set to empty, as in `ENZO_HOST= just agent-install`, goes back to its default. `ENZO_DATA_DIR` is ignored here: the data is always in `~/.enzo`. `just agent-remove` deletes the saved settings too.
+- **Settings:** `just agent-install` takes `ENZO_HOST`, `ENZO_PORT`, `ENZO_ALLOWED_HOSTS`, `ENZO_BACKUP_DIR`, `ENZO_LOG_LEVEL`, `ENZO_ANTHROPIC_KEY_FILE`, `ENZO_ANTHROPIC_MODEL`, `ENZO_LOCAL_MODEL`, `ENZO_LOCAL_MODEL_NAME`, `ENZO_WHISPER_BIN` and `ENZO_WHISPER_MODEL` from the shell and saves them for the Enzo that macOS runs. The next install keeps the ones you don't set again. One that you set to empty, as in `ENZO_HOST= just agent-install`, goes back to its default. `ENZO_DATA_DIR` is ignored here: the data is always in `~/.enzo`. `just agent-remove` deletes the saved settings too.
 
 ### On your phone
 
@@ -69,13 +69,13 @@ After you log in to the Mac it can take a moment until Enzo answers. It can't st
 
 ### Answers from Claude
 
-Without a key, the chat plays a scripted answer and nothing leaves the Mac. With one from [Anthropic](https://platform.claude.com), Claude answers, and your questions and what Enzo reads to answer them go to Anthropic.
+Without a key, the chat plays a scripted answer and nothing leaves the Mac, unless you pick [a model on this Mac](#answers-from-a-model-on-this-mac), which needs none. With one from [Anthropic](https://platform.claude.com), Claude answers, and your questions and what Enzo reads to answer them go to Anthropic.
 
 1. Open Settings in Enzo, on the Mac or on your phone.
 2. In the AI card, paste the key in the field of the "Anthropic key" row and press "Save key". The row then says "Set", and the card names the model that answers, at Anthropic.
 3. In the row "Model", pick Claude Sonnet 5.6, Claude Opus 5.6 or Claude Haiku 5.5. It answers from your next question, with no restart. Until you pick one, Claude Sonnet 5.6 answers, or the model that `ENZO_ANTHROPIC_MODEL` names.
 
-Once a key is saved, your next question goes to Claude, with no restart. To replace the key, save another one the same way. Enzo never shows a saved key, and doesn't check it with Anthropic: a wrong one shows when you ask something, as "The model didn't accept Enzo's key."
+Once a key is saved, your next question goes to Claude, with no restart, unless a model on this Mac is picked. To replace the key, save another one the same way. Enzo never shows a saved key, and doesn't check it with Anthropic: a wrong one shows when you ask something, as "The model didn't accept Enzo's key."
 
 Enzo keeps the key in the file `~/.enzo/anthropic-key` on the Mac, which only you can read. The key is in no backup and no export. To go back to the scripted answer, press "Remove key" in the same row and confirm. Enzo then deletes that file and sends nothing from your next question on, with no restart either.
 
@@ -89,6 +89,21 @@ Run `just ask-tests` before a change to the chat's instructions, its tools or it
 - **To try another model,** run `ENZO_ANTHROPIC_MODEL=<model> just ask-tests`. It takes the key file and the model from the shell or their defaults, and doesn't read the settings that `just agent-install` saved, nor the model that you picked in Settings.
 - **To try a model on this Mac,** have oMLX serve it at `http://127.0.0.1:8000`, and run `ENZO_ASK_MODEL=local ENZO_LOCAL_MODEL=<id> just ask-tests`, with the id that oMLX lists. It needs no key, costs nothing and sends nothing off the Mac. The last line names the model that was asked, as `Local (<id>)`.
 - **Read each FAIL before you trust it.** It checks only for words that an answer must and must not have, so it can fail a right answer that is worded in another way. The questions and their checks are in `apps/server/src/ai/askTests/questions.ts`.
+
+### Answers from a model on this Mac
+
+A model that oMLX serves on the Mac can answer the chat in place of Claude. It needs no key and costs nothing, and nothing leaves the Mac while it answers.
+
+1. Have oMLX serve the model at `http://127.0.0.1:8000`, on the Mac that runs Enzo.
+2. Give Enzo the model's id, as oMLX lists it, and what you call it:
+
+```sh
+ENZO_LOCAL_MODEL=gemma-4-26B-A4B-it-QAT-MLX-4bit ENZO_LOCAL_MODEL_NAME=Gemma just agent-install
+```
+
+3. Open Settings in Enzo, and in the row "Model" pick "Gemma, on this Mac". It answers from your next question, with no restart. To go back, pick one of the Claude models.
+
+Without `ENZO_LOCAL_MODEL_NAME`, Settings lists the model by its id. Once `ENZO_LOCAL_MODEL` is empty or names another model, your pick no longer counts, and the model that `ENZO_ANTHROPIC_MODEL` names answers.
 
 ### Dictation
 

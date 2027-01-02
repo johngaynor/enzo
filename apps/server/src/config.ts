@@ -59,6 +59,7 @@ const EnvSchema = z.object({
     .optional(),
   ENZO_ANTHROPIC_MODEL: z.string().default("claude-sonnet-5-6"),
   ENZO_LOCAL_MODEL: z.string().optional(),
+  ENZO_LOCAL_MODEL_NAME: z.string().optional(),
   ENZO_WHISPER_BIN: z
     .string()
     .refine(isAbsolute, "must be a full path, starting from the top folder")
@@ -128,7 +129,12 @@ export function readConfig(env: Record<string, string | undefined>, home: string
     logLevel: settings.ENZO_LOG_LEVEL,
     anthropicKeyFile: settings.ENZO_ANTHROPIC_KEY_FILE ?? join(dataDir, "anthropic-key"),
     anthropicModel: settings.ENZO_ANTHROPIC_MODEL,
-    localModel: settings.ENZO_LOCAL_MODEL ? { id: settings.ENZO_LOCAL_MODEL } : undefined,
+    localModel: settings.ENZO_LOCAL_MODEL
+      ? {
+          id: settings.ENZO_LOCAL_MODEL,
+          name: settings.ENZO_LOCAL_MODEL_NAME ?? settings.ENZO_LOCAL_MODEL,
+        }
+      : undefined,
     whisperBin: settings.ENZO_WHISPER_BIN,
     whisperModel: settings.ENZO_WHISPER_MODEL,
   };

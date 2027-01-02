@@ -37,7 +37,7 @@ export const TEST_NOW = new Date(2027, 2, 10, 9, 0);
 export type TestAppOptions = Partial<AppOptions> & {
   /** Answers every question, whatever the key. */
   model?: ChatModel;
-  /** Stands in for the network once there is a key. It throws when left out. */
+  /** Stands in for the network once there is a key or `localModel` is picked. It throws when left out. */
   fetch?: AnthropicOptions["fetch"];
 };
 
@@ -46,7 +46,8 @@ export type TestAppOptions = Partial<AppOptions> & {
  * the path of a key file in a temporary folder, the server's own prices, and a
  * clock that stands still at TEST_NOW, unless the test passes its own. As in the
  * server, the stand-in answers until there is a key, and then Claude does, but
- * through the test's `fetch`, so no test can call a real model by accident.
+ * through the test's `fetch`, so no test can call a real model by accident. With a
+ * `localModel`, the test can pick that one too, which goes through the same `fetch`.
  * Transcription isn't set up, unless the test passes its own `whisper` with a stand-in.
  * For tests. Close the app at the end of the test, which closes the database
  * too, and removes the backup folder if it was made here. A test that passes its
@@ -55,9 +56,10 @@ export type TestAppOptions = Partial<AppOptions> & {
 export async function buildTestApp({
   model,
   fetch = async () => {
-    throw new Error("A test that asks Claude passes its own fetch");
+    throw new Error("A test that asks Claude or a local model passes its own fetch");
   },
   configuredModel = "claude-sonnet-5-6",
+  localModel,
   ...options
 }: TestAppOptions = {}): Promise<{
   app: FastifyInstance;
@@ -70,7 +72,8 @@ export async function buildTestApp({
   const keyFile =
     options.keyFile ?? join(mkdtempSync(join(tmpdir(), "enzo-key-")), "anthropic-key");
   const modelInUse = () => {
-    const choice = chooseModel({ keyFile, model: getChatModel(db, configuredModel), fetch });
+    const pick = getChatModel(db, configuredModel, localModel);
+    const choice = chooseModel({ keyFile, model: pick, localModel, fetch });
     const chosen = choice.isStandIn ? createStandIn({ pauseMs: 0 }) : choice.model;
     return { model: model ?? chosen, keyState: choice.keyState };
   };
@@ -85,6 +88,7 @@ export async function buildTestApp({
       now: () => TEST_NOW,
       modelInUse,
       configuredModel,
+      localModel,
       prices: MODEL_PRICES,
       whisper: {
         run: async () => {

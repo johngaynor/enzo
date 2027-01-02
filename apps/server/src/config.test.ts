@@ -60,11 +60,14 @@ describe("readConfig", () => {
   });
 
   it.each([
-    { set: "made-up/local-model", localModel: { id: "made-up/local-model" } },
-    { set: undefined, localModel: undefined },
-    { set: " ", localModel: undefined },
-  ])("gives the local model $localModel for the setting '$set'", ({ set, localModel }) => {
-    expect(readConfig({ ENZO_LOCAL_MODEL: set }, home).localModel).toEqual(localModel);
+    { id: "made-up/id", name: "Gemma", localModel: { id: "made-up/id", name: "Gemma" } },
+    { id: "made-up/id", name: undefined, localModel: { id: "made-up/id", name: "made-up/id" } },
+    { id: "made-up/id", name: " ", localModel: { id: "made-up/id", name: "made-up/id" } },
+    { id: undefined, name: undefined, localModel: undefined },
+    { id: " ", name: "Gemma", localModel: undefined },
+  ])("gives the local model $localModel for the id '$id' and the name '$name'", (row) => {
+    const env = { ENZO_LOCAL_MODEL: row.id, ENZO_LOCAL_MODEL_NAME: row.name };
+    expect(readConfig(env, home).localModel).toEqual(row.localModel);
   });
 
   it("takes the paths of whisper.cpp and its model, which have no default", () => {

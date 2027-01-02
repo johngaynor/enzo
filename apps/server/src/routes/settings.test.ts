@@ -197,6 +197,51 @@ describe("the chat's model", () => {
     await app.close();
   });
 
+  const GEMMA = { id: "made-up/gemma", name: "Gemma" };
+
+  it("can be the one on this Mac, which is the last choice, before and after it is picked", async () => {
+    const { app, db } = await buildTestApp({ localModel: GEMMA, configuredModel: OTHER });
+    const id = "local:made-up/gemma";
+    const models = [...FOUR, { id, name: "Gemma", runsOnThisMac: true }];
+    expect(await modelNow(app)).toEqual({ setting: OTHER, name: "Scripted stand-in", models });
+
+    const picked = await pick(app, id);
+    expect(picked.statusCode).toBe(200);
+    expect(picked.json()).toEqual({ name: "chat-model", value: id });
+    expect(savedRows(db)).toEqual([{ name: "chat-model", value: id }]);
+    expect(await modelNow(app)).toEqual({ setting: id, name: "Local (made-up/gemma)", models });
+    await app.close();
+  });
+
+  it.each([
+    { names: "no local model", localModel: undefined, last: [] },
+    {
+      names: "another",
+      localModel: { id: "made-up/other", name: "Other" },
+      last: [{ id: "local:made-up/other", name: "Other", runsOnThisMac: true }],
+    },
+  ])("is the configured one again once the environment names $names", async (row) => {
+    const databasePath = join(mkdtempSync(join(tmpdir(), "enzo-settings-")), "enzo.db");
+    const keyFile = madeUpKeyFile();
+    const start = (localModel: typeof row.localModel) => {
+      const db = openDatabase(databasePath);
+      runMigrations(db);
+      return buildTestApp({ db, keyFile, localModel, configuredModel: OTHER });
+    };
+    const before = await start(GEMMA);
+    expect((await pick(before.app, "local:made-up/gemma")).statusCode).toBe(200);
+    await before.app.close();
+
+    const { app } = await start(row.localModel);
+    expect(await modelNow(app)).toEqual({
+      setting: OTHER,
+      name: `Claude (${OTHER})`,
+      models: [...FOUR, ...row.last],
+    });
+    expect((await pick(app, "local:made-up/gemma")).statusCode).toBe(400);
+    await app.close();
+  });
+
   it("can't be one that isn't a choice, and then nothing is saved", async () => {
     const { app, db } = await buildTestApp();
     const response = await pick(app, "claude-made-up");
