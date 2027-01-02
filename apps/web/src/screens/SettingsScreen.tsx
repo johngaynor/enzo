@@ -20,7 +20,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, useBlocker } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { backupQueries } from "../api/backups.ts";
-import { chatStatusQueries } from "../api/chatStatus.ts";
+import { useChatStatus } from "../api/chatStatus.ts";
 import { useExportData } from "../api/export.ts";
 import { hoursTargetQueries, useSetHoursTarget } from "../api/hoursTarget.ts";
 import { HttpError, UnreachableError } from "../api/http.ts";
@@ -336,7 +336,7 @@ const keyStates: Record<KeyState, string> = {
 
 /** Which model answers in Chat, where questions are sent, and whether there is a key. */
 function AiCard() {
-  const { data: status } = useSuspenseQuery(chatStatusQueries.current());
+  const status = useChatStatus();
 
   return (
     <Card title="AI">

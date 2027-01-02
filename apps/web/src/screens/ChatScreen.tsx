@@ -25,7 +25,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { type ChatTurn, EMPTY, useChat } from "../api/chat.ts";
-import { chatStatusQueries } from "../api/chatStatus.ts";
+import { useChatStatus } from "../api/chatStatus.ts";
 import { useReachable } from "../api/connection.ts";
 import {
   conversationQueries,
@@ -119,7 +119,7 @@ export function ChatScreen() {
   const { conversationId } = route.useParams();
   const { chat, conversation, gone } = useConversation(conversationId);
   const { data: conversations } = useSuspenseQuery(conversationQueries.list());
-  const { data: status } = useSuspenseQuery(chatStatusQueries.current());
+  const status = useChatStatus();
   const navigate = useNavigate();
   const router = useRouter();
   const reachable = useReachable();

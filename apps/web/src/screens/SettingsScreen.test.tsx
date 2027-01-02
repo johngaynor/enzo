@@ -120,6 +120,7 @@ beforeEach(() => {
 
 // `look.ts` keeps the choice in memory, so it would reach the next test.
 afterEach(() => {
+  vi.useRealTimers();
   saveMode("dark");
   saveDensity("compact");
 });
@@ -994,6 +995,18 @@ describe("the AI", () => {
       ["name", "caption", "control"].map((part) => textOf(row, `setting-row-${part}`)),
     ).toEqual(["Anthropic key", `Read from ${KEY_FILE} when Enzo starts.`, key]);
     expect(others).toEqual([]);
+  });
+
+  it("follows a restart with a new key while it is open", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { server } = await openSettings();
+    expect(textOf(cardOf("AI") ?? undefined, "card-note")).toBe(SCRIPTED);
+
+    server.answers[CHAT_STATUS] = chatStatuses.present;
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+    await screen.findByText(/^Claude Sonnet 5\.6, at Anthropic\./);
+    expect(screen.getByText("Present")).toBeDefined();
   });
 });
 
