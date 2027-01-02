@@ -117,12 +117,12 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 - **Every chat tool carries two marks:** `access`, which is `read` or `write`, and `data`, which is `plans` or `work`. `toolsFor` refuses a tool that writes, which stops the server at start, and keeps one that reads work from a model that sends data off the Mac Studio. `app.ts` passes every tool through it.
 - **The server builds an answer's source line** from the tools that ran and didn't fail. The model never writes it.
 - **The server never sends a question to the model again by itself.** Only the client asking again does. When the client goes away, the route aborts the signal that the model was given.
-- **`GET /api/chat/status` says which model answers,** and whether questions leave the Mac Studio. It never says anything about the key.
+- **`GET /api/chat/status` says which model answers,** by the name that `token_uses` records and by the one for a person, which company questions are sent to, and whether they leave the Mac Studio. It also says whether the key is `present`, `missing` or `unusable`, and the full path of its file, and never the key. Settings and Chat both show it.
 
 ## The chat's model
 
-- **`chooseModel` in `ai/model/choose.ts` picks the model once, at start.** With a usable key file it is Claude, and otherwise `createStandIn()`, which plays a scripted answer. A key file that can't be used never stops the server. `index.ts` logs a warning that names the file.
-- **Only `ai/model/anthropic.ts` imports `@anthropic-ai/sdk`,** and everything particular to Claude stays in it: the length limit, the effort, the stop reasons, the errors, and the thinking that must go back with a tool's results.
+- **`chooseModel` in `ai/model/choose.ts` picks the model once, at start.** With a usable key file it is Claude, and otherwise `createStandIn()`, which plays a scripted answer. A key file that can't be used never stops the server. `index.ts` logs a warning that names the file. `chooseModel` also gives the key's state, which `index.ts` passes to `buildApp` with the file's path, and never the key itself.
+- **Only `ai/model/anthropic.ts` imports `@anthropic-ai/sdk`,** and everything particular to Claude stays in it: the names of its models for a person, the length limit, the effort, the stop reasons, the errors, and the thinking that must go back with a tool's results.
 - **No error of the SDK's leaves the adapter,** not even as a `cause`, since its message can quote the question or the key.
 - **A test of the adapter passes its own `fetch`,** and plays recorded shapes with made-up content. Every other test uses a scripted model, and `buildTestApp` uses `createStandIn()` unless the test passes one.
 - **Only `just ask-tests` asks the real model about made-up data, by hand.** It asks the questions in `ai/askTests/questions.ts` about the data in `data.ts` beside them, which shares nothing with `seed/`. It refuses to run on the stand-in, which `chooseModel` marks with `isStandIn`. When you change that data, change the checks with it: each question must keep one right answer.

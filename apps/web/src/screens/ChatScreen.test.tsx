@@ -8,6 +8,7 @@ import {
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { chatStatuses, KEY_FILE } from "../test/chatStatus.ts";
 import { createEventStream, type EventStream } from "../test/eventStream.ts";
 import { type Answers, renderApp } from "../test/renderApp.tsx";
 
@@ -16,6 +17,7 @@ const answers = {
   "/api/settings": [],
   "/api/backups": { lastBackupAt: null },
   "/api/conversations": [],
+  "/api/chat/status": chatStatuses.missing,
 };
 
 /** Opens Chat. Each question gets an open stream of its own, in the order they are asked. */
@@ -133,12 +135,35 @@ const rows = (list = side()) =>
     );
 
 describe("the Chat screen", () => {
-  it("has its title, the conversation, and the box with its note", async () => {
+  it("has its title, the conversation, and the box", async () => {
     await openChat();
 
     expect(within(conversation()).getByRole("textbox", { name: "Ask Enzo" })).toBe(box());
-    expect(screen.getByText("Enzo can read your data and can't change it.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "New conversation" })).toBeTruthy();
+  });
+
+  it.each([
+    {
+      status: chatStatuses.present,
+      note: "Enzo can read your data and can't change it. Questions go to Claude Sonnet 5.6 at Anthropic.",
+    },
+    {
+      status: chatStatuses.missing,
+      note: `No key is set up, so answers are scripted. Put an Anthropic key in ${KEY_FILE}, then restart Enzo.`,
+    },
+    {
+      status: chatStatuses.unusable,
+      note: `The key file can't be used, so answers are scripted. Put an Anthropic key in ${KEY_FILE}, then restart Enzo.`,
+    },
+  ])("says where questions go when the key is $status.keyState, and answers", async (row) => {
+    const { stream } = await openChat({ "/api/chat/status": row.status });
+
+    const noteId = box().getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(noteId)?.textContent).toBe(row.note);
+
+    await ask("What is left?");
+    await stream().send(done("A made-up answer."));
+    expect(screen.getByText("A made-up answer.")).toBeTruthy();
   });
 
   it("gives three example questions as plain text until something is asked", async () => {

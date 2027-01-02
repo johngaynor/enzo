@@ -74,9 +74,9 @@ Without a key, the chat plays a scripted answer and nothing leaves the Mac. With
 1. With a text editor, make the file `~/.enzo/anthropic-key`. Put the key in it and nothing else, such as `sk-ant-made-up-key`.
 2. Run `chmod 600 ~/.enzo/anthropic-key`, so that only you can read it.
 3. Run `just agent-install`, which restarts Enzo. It reads the key only when it starts.
-4. Open `/api/chat/status` at the address that it prints, such as <http://127.0.0.1:4317/api/chat/status>. It names Claude, and says `"sendsDataOut":true`.
+4. Open Settings at the address that it prints, such as <http://127.0.0.1:4317/settings>. The AI card names Claude Sonnet 5.6, at Anthropic.
 
-If it still names the stand-in, look in the log: it says so when the key file can't be used. To go back to the scripted answer, delete the file and run `just agent-install` again.
+If it still says that no model is set up, its "Anthropic key" row says whether the file is missing or can't be used, and where Enzo looks for it. To go back to the scripted answer, delete the file and run `just agent-install` again.
 
 `ENZO_ANTHROPIC_KEY_FILE` names another file, as a full path, and `ENZO_ANTHROPIC_MODEL` another of Anthropic's models. Name only one that supports low effort, which Enzo always asks for. With any other, every question ends in "Something went wrong on the server." `just dev` looks for a key only in `~/.enzo-dev/anthropic-key`, so development never uses the real one.
 

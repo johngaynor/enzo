@@ -1,5 +1,6 @@
 import { IdSchema } from "@enzo/shared";
 import { createFileRoute, isNotFound, notFound } from "@tanstack/react-router";
+import { chatStatusQueries } from "../api/chatStatus.ts";
 import { conversationQueries } from "../api/conversations.ts";
 import { orNotFound } from "../api/http.ts";
 import { ChatScreen } from "../screens/ChatScreen.tsx";
@@ -23,15 +24,18 @@ export const Route = createFileRoute("/chat/{-$conversationId}")({
   staticData: { navigationItem: "chat" },
   // A link runs this too as the pointer comes over it, so it changes nothing that shows.
   loader: async ({ context: { queryClient, chat }, params: { conversationId } }) => {
-    const list = queryClient.query({ ...conversationQueries.list(), staleTime: "static" });
+    const always = Promise.all([
+      queryClient.query({ ...conversationQueries.list(), staleTime: "static" }),
+      queryClient.query({ ...chatStatusQueries.current(), staleTime: "static" }),
+    ]);
     // The live conversation has what its turns show, also while the server doesn't yet.
     if (conversationId === undefined || chat.live().id === conversationId) {
-      await list;
+      await always;
       return;
     }
     try {
       await Promise.all([
-        list,
+        always,
         orNotFound(queryClient.query(conversationQueries.detail(conversationId))),
       ]);
     } catch (error) {

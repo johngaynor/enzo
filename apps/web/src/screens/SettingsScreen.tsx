@@ -1,8 +1,9 @@
-import { dayOf, SetHoursTargetSchema, type SettingName } from "@enzo/shared";
+import { dayOf, type KeyState, SetHoursTargetSchema, type SettingName } from "@enzo/shared";
 import {
   Button,
   Card,
   CardBody,
+  CardNote,
   CardStack,
   Checkbox,
   Download,
@@ -19,6 +20,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, useBlocker } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { backupQueries } from "../api/backups.ts";
+import { chatStatusQueries } from "../api/chatStatus.ts";
 import { useExportData } from "../api/export.ts";
 import { hoursTargetQueries, useSetHoursTarget } from "../api/hoursTarget.ts";
 import { HttpError, UnreachableError } from "../api/http.ts";
@@ -319,9 +321,36 @@ export function SettingsScreen() {
           </SettingRow>
         </Card>
         <DaysAndWeeksCard />
+        <AiCard />
         <DataCard />
       </CardStack>
     </>
+  );
+}
+
+const keyStates: Record<KeyState, string> = {
+  present: "Present",
+  missing: "– No key yet",
+  unusable: "– The key file can't be used",
+};
+
+/** Which model answers in Chat, where questions are sent, and whether there is a key. */
+function AiCard() {
+  const { data: status } = useSuspenseQuery(chatStatusQueries.current());
+
+  return (
+    <Card title="AI">
+      <CardBody>
+        <CardNote>
+          {status.provider === null
+            ? "No model is set up, so answers are scripted and nothing is sent."
+            : `${status.displayName}, at ${status.provider}. Your question, the conversation and what Enzo looked up are sent there.`}
+        </CardNote>
+      </CardBody>
+      <SettingRow name="Anthropic key" caption={`Read from ${status.keyFile} when Enzo starts.`}>
+        {keyStates[status.keyState]}
+      </SettingRow>
+    </Card>
   );
 }
 

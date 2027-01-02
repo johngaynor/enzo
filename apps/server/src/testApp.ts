@@ -34,7 +34,8 @@ export const TEST_NOW = new Date(2027, 2, 10, 9, 0);
  * The real app on a throwaway database, with an empty temporary backup folder,
  * the stand-in for a model that the server uses with no key, and a clock that
  * stands still at TEST_NOW, unless the test passes its own. It looks for no key
- * file, so no test can call a real model by accident.
+ * file, so no test can call a real model by accident. The path that it shows for
+ * one is made up.
  * For tests. Close the app at the end of the test, which closes the database
  * too.
  */
@@ -44,6 +45,14 @@ export async function buildTestApp(
   const db = options.db ?? openTestDatabase();
   const backupDir = options.backupDir ?? mkdtempSync(join(tmpdir(), "enzo-backups-"));
   const model = options.model ?? createStandIn({ pauseMs: 0 });
-  const app = await buildApp({ now: () => TEST_NOW, ...options, db, backupDir, model });
+  const app = await buildApp({
+    now: () => TEST_NOW,
+    keyState: "missing",
+    keyFile: "/made-up/enzo/anthropic-key",
+    ...options,
+    db,
+    backupDir,
+    model,
+  });
   return { app, db };
 }

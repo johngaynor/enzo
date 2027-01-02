@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { deliverableQueries } from "../api/deliverables.ts";
 import { goalQueries } from "../api/goals.ts";
 import { taskQueries } from "../api/tasks.ts";
+import { chatStatuses } from "../test/chatStatus.ts";
 import { renderApp, type StubRequest } from "../test/renderApp.tsx";
 
 afterEach(() => {
@@ -942,7 +943,11 @@ describe("editing a deliverable's task", () => {
 
   it("stays on the screen while the dialog holds an unsaved change", async () => {
     const { user, router, server, pick, writes } = await openWithTasks();
-    Object.assign(server.answers, { "/api/settings": [], "/api/backups": { lastBackupAt: null } });
+    Object.assign(server.answers, {
+      "/api/settings": [],
+      "/api/backups": { lastBackupAt: null },
+      "/api/chat/status": chatStatuses.missing,
+    });
     await pick("Run 7 miles", "Edit task");
     await screen.findByRole("dialog", { name: "Edit task" });
     const title = screen.getByRole("textbox", { name: "Title" });
@@ -1072,6 +1077,7 @@ async function openToChange(shown: DeliverableDetail, goals?: GoalWithStatus[]) 
       answers["/api/goals/5"] = { ...marathon, deliverables: [], dateChanges: [] };
       answers["/api/settings"] = [];
       answers["/api/backups"] = { lastBackupAt: null };
+      answers["/api/chat/status"] = chatStatuses.missing;
     },
     writes: () =>
       requests

@@ -7,6 +7,7 @@ import {
   type ChatQuestion,
   ChatQuestionSchema,
   ChatStatusSchema,
+  type KeyState,
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
@@ -33,6 +34,9 @@ export type ChatRouteOptions = {
   model: ChatModel;
   /** What the model may call, as `toolsFor` gives it. */
   tools: readonly ChatTool[];
+  keyState: KeyState;
+  /** The path of the key's file, never what is in it. */
+  keyFile: string;
 };
 
 /**
@@ -42,10 +46,11 @@ export type ChatRouteOptions = {
  * catches up on what is due, since no tool may write and a day's tasks depend on
  * it.
  *
- * GET /api/chat/status: which model answers, and whether questions leave the Mac Studio.
+ * GET /api/chat/status: which model answers, which company questions are sent to, and
+ * whether there is a key and where its file goes. Never the key.
  */
 export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, options) => {
-  const { db, now, model, tools } = options;
+  const { db, now, model, tools, keyState, keyFile } = options;
 
   app.post(
     "/",
@@ -97,7 +102,11 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
 
   app.get("/status", { schema: { response: { 200: ChatStatusSchema } } }, async () => ({
     name: model.name,
+    displayName: model.displayName,
+    provider: model.provider,
     sendsDataOut: model.sendsDataOut,
+    keyState,
+    keyFile,
   }));
 };
 

@@ -2,6 +2,7 @@ import { dayOf } from "@enzo/shared";
 import { noop } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { backupQueries } from "../api/backups.ts";
+import { chatStatusQueries } from "../api/chatStatus.ts";
 import { hoursTargetQueries } from "../api/hoursTarget.ts";
 import { settingQueries } from "../api/settings.ts";
 import { workSessionQueries } from "../api/workSessions.ts";
@@ -18,6 +19,7 @@ export const Route = createFileRoute("/settings")({
     await Promise.all([
       queryClient.query({ ...settingQueries.list(), staleTime: "static" }),
       queryClient.query({ ...backupQueries.last(), staleTime: "static" }),
+      queryClient.query({ ...chatStatusQueries.current(), staleTime: "static" }),
     ]);
   },
   component: SettingsScreen,

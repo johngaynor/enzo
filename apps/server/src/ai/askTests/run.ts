@@ -130,6 +130,8 @@ async function ask(
 function countTokens(model: ChatModel, tokens: { in: number; out: number }): ChatModel {
   return {
     name: model.name,
+    displayName: model.displayName,
+    provider: model.provider,
     sendsDataOut: model.sendsDataOut,
     async *answer(request, signal) {
       for await (const part of model.answer(request, signal)) {

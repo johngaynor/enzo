@@ -12,6 +12,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Density, type Mode, saveDensity, saveMode, startLook } from "../look.ts";
+import { chatStatuses, KEY_FILE } from "../test/chatStatus.ts";
 import { type Answers, renderApp, type StubRequest } from "../test/renderApp.tsx";
 
 const html = document.documentElement;
@@ -43,6 +44,7 @@ const PUT_COUNT = "PUT /api/settings/show-carry-over-count";
 const count = (value: OnOff): Setting => ({ name: "show-carry-over-count", value });
 const settings = (value: OnOff) => [count(value)];
 
+const CHAT_STATUS = "/api/chat/status";
 const WEEK = "/api/work-sessions/week/2027-03-08";
 const TARGETS = "/api/hours-target";
 const PUT_TARGET = `PUT ${TARGETS}`;
@@ -72,7 +74,7 @@ async function openSettings({
   lastBackupAt?: string | null;
   now?: Date | (() => Date);
   value?: OnOff;
-  /** What the server answers besides the last backup, the setting, the week and no targets, or in place of them. */
+  /** What the server answers besides the last backup, the setting, no key, the week and no targets, or in place of them. */
   answers?: Answers;
 } = {}) {
   const app = renderApp({
@@ -81,6 +83,7 @@ async function openSettings({
     answers: {
       "/api/backups": { lastBackupAt },
       [SETTINGS]: settings(value),
+      [CHAT_STATUS]: chatStatuses.missing,
       [WEEK]: weekWith(null),
       [TARGETS]: [],
       ...answers,
@@ -234,10 +237,11 @@ describe("the look", () => {
         page,
       );
       expect(values.get(key)).toBe(value);
-      // The screen reads the settings, the last backup, the targets and the week as it opens.
-      // The look isn't sent.
+      // The screen reads the settings, the last backup, the chat's status, the targets and the
+      // week as it opens. The look isn't sent.
       expect(server.requests.map(({ method, path }) => `${method} ${path}`).sort()).toEqual([
         "GET /api/backups",
+        `GET ${CHAT_STATUS}`,
         `GET ${TARGETS}`,
         "GET /api/settings",
         `GET ${WEEK}`,
@@ -309,7 +313,7 @@ describe("days and weeks", () => {
 
     expect(
       screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(["Work", "Look", "Days and weeks", "Data"]);
+    ).toEqual(["Work", "Look", "Days and weeks", "AI", "Data"]);
     const card = daysCard();
     expect(card.closest('[data-slot="card-stack"]')).not.toBeNull();
     const rows = [...card.querySelectorAll('[data-slot="setting-row"]')];
@@ -966,6 +970,33 @@ describe("the weekly target", () => {
   });
 });
 
+describe("the AI", () => {
+  const SCRIPTED = "No model is set up, so answers are scripted and nothing is sent.";
+
+  it.each([
+    {
+      status: chatStatuses.present,
+      model:
+        "Claude Sonnet 5.6, at Anthropic. Your question, the conversation and what Enzo looked up are sent there.",
+      key: "Present",
+    },
+    { status: chatStatuses.missing, model: SCRIPTED, key: "– No key yet" },
+    { status: chatStatuses.unusable, model: SCRIPTED, key: "– The key file can't be used" },
+  ])("says where questions go when the key is $status.keyState", async ({ status, model, key }) => {
+    await openSettings({ answers: { [CHAT_STATUS]: status } });
+
+    const card = cardOf("AI");
+    const [heading, body, row, ...others] = [...(card?.children ?? [])];
+    expect(heading?.textContent).toBe("AI");
+    expect(body?.getAttribute("data-slot")).toBe("card-body");
+    expect(textOf(body, "card-note")).toBe(model);
+    expect(
+      ["name", "caption", "control"].map((part) => textOf(row, `setting-row-${part}`)),
+    ).toEqual(["Anthropic key", `Read from ${KEY_FILE} when Enzo starts.`, key]);
+    expect(others).toEqual([]);
+  });
+});
+
 describe("the export", () => {
   const SAVED_URL = "blob:enzo-export";
   const MOMENT = "2027-03-09T09:00:00.000Z";
@@ -1105,9 +1136,11 @@ describe("the export", () => {
     giveAnswer(answer);
     await waitFor(() => expect(exportButton().disabled).toBe(false));
 
-    // The screen reads the settings, the last backup, the targets and the week as it opens.
+    // The screen reads the settings, the last backup, the chat's status, the targets and the
+    // week as it opens.
     expect(server.requests.map(({ method, path }) => `${method} ${path}`).sort()).toEqual([
       "GET /api/backups",
+      `GET ${CHAT_STATUS}`,
       "GET /api/export",
       `GET ${TARGETS}`,
       "GET /api/settings",
@@ -1265,7 +1298,12 @@ describe("the data", () => {
     };
     renderApp({
       path: "/goals/12",
-      answers: { "/api/goals/12": goal, "/api/backups": noAnswer, [SETTINGS]: [] },
+      answers: {
+        "/api/goals/12": goal,
+        "/api/backups": noAnswer,
+        [SETTINGS]: [],
+        [CHAT_STATUS]: chatStatuses.missing,
+      },
     });
     await screen.findByRole("heading", { level: 1, name: goal.title });
 

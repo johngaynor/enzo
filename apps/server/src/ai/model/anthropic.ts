@@ -19,6 +19,9 @@ import {
 /** The most that one call may write, thinking included. Past it the answer is cut off. */
 const MAX_TOKENS = 16_000;
 
+/** What a person calls a model. Any other goes by its id. */
+const DISPLAY_NAMES = new Map([["claude-sonnet-5-6", "Claude Sonnet 5.6"]]);
+
 const STOP_REASONS = new Map<string | null, StopReason>([
   ["end_turn", "finished"],
   ["stop_sequence", "finished"],
@@ -101,7 +104,13 @@ export function createAnthropicModel({ apiKey, model, fetch }: AnthropicOptions)
     }
   }
 
-  return { name: `Claude (${model})`, sendsDataOut: true, answer };
+  return {
+    name: `Claude (${model})`,
+    displayName: DISPLAY_NAMES.get(model) ?? model,
+    provider: "Anthropic",
+    sendsDataOut: true,
+    answer,
+  };
 }
 
 function asParams(

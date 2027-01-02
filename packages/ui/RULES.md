@@ -609,7 +609,7 @@ Asks for a question in a chat. It is a text area with one button, which sends th
 - **`label`** says what the box is for, such as "Ask Enzo". Only a screen reader hears it, so **`placeholder`** invites: "Ask about your goals and tasks". Keep that short enough for one line on a phone.
 - **The screen holds the `value`,** and empties it in `onSend`, which gets the text as it was typed.
 - **`busy`** is for while an answer is in progress. The next question can be typed already, but Return does nothing, and only the button calls `onStop`.
-- **`note`** is one or two small, plain sentences under the box on what John should know before he asks, such as "Enzo can read your data and can't change it." Leave it out when there is nothing to say.
+- **`note`** is one or two small, plain sentences under the box on what John should know before he asks, such as "Enzo can read your data and can't change it." A long path in it wraps. Leave it out when there is nothing to say.
 - **It starts at one line,** grows with the text to six, and then scrolls. For a few sentences in a form, use a text area.
 
 ### Chat layout

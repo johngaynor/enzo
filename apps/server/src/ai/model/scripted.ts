@@ -52,6 +52,8 @@ export function createScriptedModel(
 
   return {
     name: "Scripted stand-in",
+    displayName: "Scripted stand-in",
+    provider: null,
     sendsDataOut: false,
     requests,
     answer(request, signal) {

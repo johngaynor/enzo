@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { extname, join, relative, sep } from "node:path";
+import type { KeyState } from "@enzo/shared";
 import fastifyStatic from "@fastify/static";
 import { serializerCompiler, validatorCompiler } from "@fastify/type-provider-zod";
 import Fastify, {
@@ -37,6 +38,10 @@ export type AppOptions = {
   backupDir: string;
   /** The model that answers the chat. */
   model: ChatModel;
+  /** How the model's key was as the model was chosen. */
+  keyState: KeyState;
+  /** The file that the key is read from, as a full path. Only shown, and never read here. */
+  keyFile: string;
   /** What the model may call, before `toolsFor` checks it. Every tool the chat has when left out. */
   tools?: readonly ChatTool[];
   /** The host names a request may be addressed to. This computer's names when left out. */
@@ -52,7 +57,7 @@ const A_YEAR = "public, max-age=31536000, immutable";
 
 /** Builds the whole server and returns it without listening. */
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
-  const { db, now, backupDir, model } = options;
+  const { db, now, backupDir, model, keyState, keyFile } = options;
   const app = Fastify({
     logger: options.logger ?? false,
     // A connection left idle closes soon, so that stopping never waits long for one.
@@ -93,7 +98,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(backupRoutes, { prefix: "/api/backups", backupDir });
   await app.register(conversationRoutes, { prefix: "/api/conversations", db });
   const tools = toolsFor(model, options.tools ?? createTools(db));
-  await app.register(chatRoutes, { prefix: "/api/chat", db, now, model, tools });
+  const chat = { db, now, model, tools, keyState, keyFile };
+  await app.register(chatRoutes, { prefix: "/api/chat", ...chat });
 
   // The built web app, when there is one.
   const webRoot =
