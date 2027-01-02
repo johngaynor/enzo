@@ -1,4 +1,4 @@
-import { dayOf, type SettingName } from "@enzo/shared";
+import { dayOf, SetHoursTargetSchema, type SettingName } from "@enzo/shared";
 import {
   Button,
   Card,
@@ -13,17 +13,23 @@ import {
   StatusLabel,
   Tabs,
   type TabsOption,
+  TextField,
 } from "@enzo/ui";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { getRouteApi, useBlocker } from "@tanstack/react-router";
+import { useRef, useState } from "react";
 import { backupQueries } from "../api/backups.ts";
 import { useExportData } from "../api/export.ts";
+import { useSetHoursTarget } from "../api/hoursTarget.ts";
 import { HttpError, UnreachableError } from "../api/http.ts";
 import { isSettingOn, settingQueries, useSetSetting } from "../api/settings.ts";
+import { workSessionQueries } from "../api/workSessions.ts";
 import { dayAndTime } from "../days.ts";
 import { currentLook, type Density, type Mode, saveDensity, saveMode } from "../look.ts";
 import { useNow } from "../useNow.ts";
 import { failureLine } from "./writeFailed.ts";
+
+const root = getRouteApi("__root__");
 
 const modes: TabsOption<Mode>[] = [
   { value: "system", label: "System" },
@@ -35,6 +41,174 @@ const densities: TabsOption<Density>[] = [
   { value: "compact", label: "Compact" },
   { value: "comfortable", label: "Comfortable" },
 ];
+
+const hoursTargetLabel = "Weekly hours target";
+
+/** Why the target wasn't saved, or may not have been. */
+function targetFailed(error: Error): string {
+  if (error instanceof UnreachableError) {
+    return "The server didn't answer when you changed the target. Work shows whether it was saved.";
+  }
+  const failed = "The target couldn't be saved.";
+  // Only the server's own message is a sentence for John.
+  return error instanceof HttpError ? `${failed} ${error.message}` : failed;
+}
+
+/** Checks the hours as they were typed. Nothing typed is no target. */
+function readHours(typed: string) {
+  const text = typed.trim();
+  return SetHoursTargetSchema.safeParse({ hoursPerWeek: text === "" ? null : Number(text) });
+}
+
+/** The hours to work each week, which the server keeps. It is there once this week has been read. */
+function WorkCard() {
+  const { now, look } = useNow();
+  const connection = root.useRouteContext({ select: (context) => context.connection });
+  const { data: week } = useQuery(workSessionQueries.week(dayOf(now)));
+  // The last target that the server gave, for when a new week begins and can't be read. Without
+  // it the card would go, and what was typed with it. It is undefined before the first answer.
+  const [lastTarget, setLastTarget] = useState(week?.hoursTarget);
+  if (week && week.hoursTarget !== lastTarget) {
+    setLastTarget(week.hoursTarget);
+  }
+  const setHoursTarget = useSetHoursTarget();
+  // What was typed and isn't saved yet.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [isWrong, setIsWrong] = useState(false);
+  // The last hours that were sent, until they are saved. Not read from the mutation, since the
+  // field can be left before the screen has rendered that it is pending.
+  const lastSent = useRef<{ hoursPerWeek: number | null; hasFailed: boolean } | null>(null);
+  // How many times the text has changed, and how many of those were before the last send.
+  const edits = useRef(0);
+  const sentEdits = useRef(0);
+  // Whether what was typed could not be saved, once that is known.
+  const isUnsaved = useRef(Promise.resolve(false));
+  // Whether the last write failed, once that is known.
+  const lastSave = useRef(Promise.resolve(false));
+  const hasStayed = useRef(false);
+
+  const target = week ? week.hoursTarget : lastTarget;
+  const text = draft ?? String(target ?? "");
+
+  const save = (by: "enter" | "leaving") => {
+    const hours = readHours(text);
+    if (!hours.success) {
+      setIsWrong(true);
+      isUnsaved.current = Promise.resolve(true);
+      return;
+    }
+    const { hoursPerWeek } = hours.data;
+    const isPending = lastSent.current?.hasFailed === false;
+    const isLastSent = lastSent.current?.hoursPerWeek === hoursPerWeek;
+    if (isPending && isLastSent) {
+      // What is typed now is what that save sent, also when something else was typed between.
+      sentEdits.current = edits.current;
+      isUnsaved.current = lastSave.current;
+      return;
+    }
+    if (!isPending && hoursPerWeek === target) {
+      lastSent.current = null;
+      isUnsaved.current = Promise.resolve(false);
+      setDraft(null);
+      setHoursTarget.reset();
+      return;
+    }
+    // Enter tries again, and so does leaving the field once it was typed in again.
+    if (by === "leaving" && isLastSent && edits.current === sentEdits.current) {
+      return;
+    }
+    // The server goes by the time, and the week on the screen can be over by now.
+    look();
+    lastSent.current = { hoursPerWeek, hasFailed: false };
+    sentEdits.current = edits.current;
+    hasStayed.current = false;
+    // Only the callbacks of the last write are called.
+    const saving = setHoursTarget.mutateAsync(hours.data, {
+      onSuccess: (saved) => {
+        lastSent.current = null;
+        setLastTarget(saved.hoursPerWeek);
+        setDraft((typed) => (typed === text ? null : typed));
+      },
+      onError: () => {
+        lastSent.current = { hoursPerWeek, hasFailed: true };
+      },
+    });
+    lastSave.current = saving.then(
+      () => false,
+      () => true,
+    );
+    isUnsaved.current = lastSave.current;
+  };
+
+  // Going to another screen saves what was typed and waits for it. When it can't be saved, John
+  // stays once, to see why, since that would be gone with the screen. Going again drops it.
+  // He also stays when he has typed something else meanwhile.
+  useBlocker({
+    shouldBlockFn: async () => {
+      save("leaving");
+      // Both are read before the wait: each press made during it is called off, not just the first.
+      const hadStayed = hasStayed.current;
+      const editsBefore = edits.current;
+      const hasFailed = await isUnsaved.current;
+      if (edits.current !== editsBefore) {
+        return true;
+      }
+      if (!hasFailed || hadStayed) {
+        return false;
+      }
+      hasStayed.current = true;
+      return true;
+    },
+    disabled: draft === null,
+  });
+
+  if (target === undefined) {
+    return null;
+  }
+
+  return (
+    <Card title="Work">
+      {setHoursTarget.error ? (
+        <CardBody>
+          <ErrorMessage>{targetFailed(setHoursTarget.error)}</ErrorMessage>
+        </CardBody>
+      ) : null}
+      <SettingRow
+        name={hoursTargetLabel}
+        caption="Shown beside the hours worked each week. Leave it empty for no target."
+      >
+        <TextField
+          label={hoursTargetLabel}
+          hideLabel
+          unit="hours a week"
+          inputMode="decimal"
+          autoComplete="off"
+          value={text}
+          onValueChange={(typed) => {
+            setDraft(typed);
+            setIsWrong(false);
+            edits.current += 1;
+            hasStayed.current = false;
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.repeat) {
+              save("enter");
+            }
+          }}
+          onBlur={() => {
+            // The unreachable screen hides the field, which also leaves it. John hasn't then.
+            if (connection.isReachable()) {
+              save("leaving");
+            }
+          }}
+          error={
+            isWrong ? "Enter a number of hours above 0, up to 168, or leave it empty." : undefined
+          }
+        />
+      </SettingRow>
+    </Card>
+  );
+}
 
 const carryOverCount: SettingName = "show-carry-over-count";
 const carryOverCountLabel = "Show how many times a task has carried over";
@@ -106,6 +280,7 @@ export function SettingsScreen() {
     <>
       <PageHeader eyebrow="Enzo version 1" title="Settings" />
       <CardStack>
+        <WorkCard />
         <Card title="Look">
           <SettingRow name="Mode" caption="Dark, light, or whatever this device is set to.">
             <Tabs

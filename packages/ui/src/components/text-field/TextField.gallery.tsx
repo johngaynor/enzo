@@ -44,6 +44,23 @@ export const textFieldGallery: GalleryEntry = {
       ),
     },
     {
+      label: "With a unit",
+      render: () => (
+        <TextField label="Weekly hours target" unit="hours a week" defaultValue="37.5" />
+      ),
+    },
+    {
+      label: "With a unit and an error",
+      render: () => (
+        <TextField
+          label="Weekly hours target"
+          unit="hours a week"
+          defaultValue="200"
+          error="Enter a number of hours above 0, up to 168, or leave it empty."
+        />
+      ),
+    },
+    {
       label: "Disabled",
       render: () => (
         <TextField label="Title" defaultValue="Write 800 words of chapter 3" disabled />

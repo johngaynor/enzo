@@ -141,6 +141,38 @@ describe("TextField", () => {
     );
   });
 
+  it("has a unit after a narrow input, heard with it, and an error under them both", () => {
+    const html = renderToStaticMarkup(
+      <TextField
+        id="t"
+        label="Weekly hours target"
+        unit="hours a week"
+        hint="Leave it empty for no target."
+        error="Enter a number."
+      />,
+    );
+    expect(slotsOf(html)).toEqual([
+      "field",
+      "field-label",
+      "text-field-row",
+      "text-field",
+      "text-field-unit",
+      "field-hint",
+      "field-error",
+    ]);
+    // The row ends after the unit, so what is under it has the whole width of the field.
+    expect(html).toContain('hours a week</span></div><p data-slot="field-hint"');
+    expect(attr(html, "text-field-unit", "id")).toBe("t-unit");
+    expect(attr(html, "text-field", "aria-describedby")).toBe("t-unit t-hint t-error");
+
+    expect(classesOf(html, "field")).toContain("w-full");
+    expect(classesOf(html, "text-field")).toEqual(
+      expect.arrayContaining(["w-18", "shrink-0", "text-right"]),
+    );
+    expect(classesOf(html, "text-field")).not.toContain("w-full");
+    expect(classesOf(html, "text-field-unit")).toContain("text-muted-foreground");
+  });
+
   it("has every state in the gallery", () => {
     const examples = entries.find((entry) => entry.name === "TextField")?.examples ?? [];
     const states = examples.map(({ label, render }) => {
@@ -151,6 +183,7 @@ describe("TextField", () => {
         hint: tagOf(html, "field-hint"),
         error: tagOf(html, "field-error"),
         hiddenLabel: classesOf(html, "field-label").includes("sr-only"),
+        unit: tagOf(html, "text-field-unit"),
         disabled: attr(html, "text-field", "disabled") === "",
       };
       const shown = Object.entries(has).filter(([, value]) => value);
@@ -163,6 +196,8 @@ describe("TextField", () => {
       ["With an error", ["error"]],
       ["With a hint and an error", ["hint", "error"]],
       ["Hidden label", ["placeholder", "hiddenLabel"]],
+      ["With a unit", ["value", "unit"]],
+      ["With a unit and an error", ["value", "error", "unit"]],
       ["Disabled", ["value", "disabled"]],
     ]);
   });
