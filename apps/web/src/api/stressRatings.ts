@@ -1,4 +1,10 @@
-import { type Day, type NewStressRating, StressRatingWithContributorsSchema } from "@enzo/shared";
+import {
+  type Day,
+  type NewStressRating,
+  periodOf,
+  StressRatingWithContributorsSchema,
+  StressWeekSchema,
+} from "@enzo/shared";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { getJson, sendJson } from "./http.ts";
@@ -17,11 +23,20 @@ export const stressRatingQueries = {
           signal,
         ),
     }),
+  /** How many ratings were made in the week that holds a day, their levels, and what they named. */
+  week: (day: Day) => {
+    const { firstDay } = periodOf("weekly", day);
+    return queryOptions({
+      queryKey: [...stressRatingQueries.all(), "week", firstDay],
+      queryFn: ({ signal }) =>
+        getJson(`/api/stress-ratings/week/${firstDay}`, StressWeekSchema, signal),
+    });
+  },
 };
 
 /**
  * Saves a rating, which the server takes as made now. It stays pending until the
- * ratings on the screen are up to date. The snapshots have the ratings too, but
+ * ratings and the weeks on the screen are up to date. The snapshots have the ratings too, but
  * nothing waits for those, since a slow one would hold the form off.
  */
 export function useAddStressRating() {
