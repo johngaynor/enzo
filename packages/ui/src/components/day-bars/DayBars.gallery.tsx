@@ -58,10 +58,18 @@ const workedWeek: DayBarsAmount[] = [
 
 const worked = { label: "Hours worked", days: workedWeek, today: "2027-01-14" };
 
+/** The months of a year, each with its amount and the unit that its text ends in. */
+const savedYear = (unit: string): DayBarsAmount[] =>
+  [24, 21, 28, 19, 31, 26, 22, 0, 30, 25, 18, 33].map((amount, index) => ({
+    day: `2026-${String(index + 1).padStart(2, "0")}`,
+    amount,
+    text: `${amount}${unit}`,
+  }));
+
 export const dayBarsGallery: GalleryEntry = {
   name: "DayBars",
   summary:
-    "The days of a week compared, each by what was done out of what was planned, or by one amount.",
+    "The days of a week compared, each by what was done out of what was planned, or by one amount. Or the months of a year, each by one amount.",
   examples: [
     example("A finished week", { days: finishedWeek }),
     example("Today marked", { days: thisWeek, today: "2027-01-14" }),
@@ -69,5 +77,12 @@ export const dayBarsGallery: GalleryEntry = {
     example("An empty day and an overfull one", { days: unevenWeek, today: "2027-01-24" }),
     example("One series", worked),
     example("One series, small", { ...worked, size: "small" }),
+    example("Twelve months", { label: "Savings rate", days: savedYear("%"), today: "2026-12" }),
+    example("Twelve months, small, in percent", {
+      label: "Savings rate in percent",
+      days: savedYear(""),
+      today: "2026-12",
+      size: "small",
+    }),
   ],
 };

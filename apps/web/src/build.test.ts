@@ -133,7 +133,7 @@ describe("the built app", () => {
     }
   });
 
-  it("has what iOS needs to open it full screen, clear of a black status bar", () => {
+  it("has what iOS needs to open it full screen, reaching under the status bar", () => {
     expect(page).toContain("<title>Enzo</title>");
     expect(linksTo("apple-touch-icon")).toEqual(["/icons/apple-touch-icon.png"]);
     expect(pngSize("/icons/apple-touch-icon.png")).toBe("180x180");
@@ -142,9 +142,9 @@ describe("the built app", () => {
       ["mobile-web-app-capable", "yes"],
       ["apple-mobile-web-app-capable", "yes"],
       ["apple-mobile-web-app-title", "Enzo"],
-      ["apple-mobile-web-app-status-bar-style", "black"],
-      // With viewport-fit=cover, the page would reach under the status bar.
-      ["viewport", "width=device-width, initial-scale=1.0"],
+      // These two put the page under the status bar on purpose. The top bar's inset keeps it clear.
+      ["apple-mobile-web-app-status-bar-style", "black-translucent"],
+      ["viewport", "width=device-width, initial-scale=1.0, viewport-fit=cover"],
     ] as const) {
       expect(metas(name), name).toEqual([content]);
     }
