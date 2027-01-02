@@ -2,6 +2,7 @@ import { HoursTargetSchema, type SetHoursTarget } from "@enzo/shared";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { getJson, sendJson } from "./http.ts";
+import { refreshSnapshots } from "./snapshots.ts";
 import { workSessionQueries } from "./workSessions.ts";
 
 export const hoursTargetQueries = {
@@ -40,10 +41,13 @@ export function useSetHoursTarget() {
           targets && [...targets.filter((target) => target.appliesFrom !== appliesFrom), saved],
       );
     },
-    onSettled: () =>
-      Promise.all([
+    onSettled: () => {
+      // The open week's snapshot has the target too, but the write doesn't wait for it.
+      void refreshSnapshots(queryClient);
+      return Promise.all([
         queryClient.invalidateQueries({ queryKey: workSessionQueries.all() }),
         queryClient.invalidateQueries({ queryKey: hoursTargetQueries.all() }),
-      ]),
+      ]);
+    },
   });
 }

@@ -4,6 +4,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -700,8 +701,59 @@ describe("GET /api/chat/status", () => {
     expect(response.statusCode).toBe(200);
     expect(fetch).not.toHaveBeenCalled();
     // The whole answer, so it holds nothing of what is in the file.
-    expect(response.json()).toEqual({ ...row.says, keyState: row.keyState, keyFile, models });
+    expect(response.json()).toEqual({
+      ...row.says,
+      keyState: row.keyState,
+      keyFile,
+      models,
+      canTranscribe: false,
+    });
     await app.close();
+  });
+
+  describe("canTranscribe", () => {
+    /** A folder with a made-up program and model, and a run that no status may need. */
+    function whisperFiles() {
+      const folder = mkdtempSync(join(tmpdir(), "enzo-whisper-"));
+      const [bin, model] = [join(folder, "whisper-cli"), join(folder, "model.bin")];
+      writeFileSync(bin, "");
+      writeFileSync(model, "");
+      const run = async () => {
+        throw new Error("A status runs nothing");
+      };
+      return { folder, bin, model, missing: join(folder, "missing"), run };
+    }
+
+    const askStatus = async (app: FastifyInstance) =>
+      (await app.inject({ method: "GET", url: "/api/chat/status" })).json().canTranscribe;
+
+    type Files = ReturnType<typeof whisperFiles>;
+    it.each<[what: string, pick: (files: Files) => { bin?: string; model?: string }, can: boolean]>(
+      [
+        ["both files are there", ({ bin, model }) => ({ bin, model }), true],
+        ["no program is set", ({ model }) => ({ model }), false],
+        ["no model is set", ({ bin }) => ({ bin }), false],
+        ["the program is missing", ({ missing, model }) => ({ bin: missing, model }), false],
+        ["the model is missing", ({ bin, missing }) => ({ bin, model: missing }), false],
+        ["the model is a folder", ({ bin, folder }) => ({ bin, model: folder }), false],
+      ],
+    )("when %s", async (_what, pick, can) => {
+      const files = whisperFiles();
+      const { app } = await buildTestApp({ whisper: { ...pick(files), run: files.run } });
+
+      expect(await askStatus(app)).toBe(can);
+      await app.close();
+    });
+
+    it("turns false once the model's file is gone, with no restart", async () => {
+      const { bin, model, run } = whisperFiles();
+      const { app } = await buildTestApp({ whisper: { bin, model, run } });
+      expect(await askStatus(app)).toBe(true);
+      rmSync(model);
+
+      expect(await askStatus(app)).toBe(false);
+      await app.close();
+    });
   });
 
   it("still names the stand-in after a model is picked with no key", async () => {

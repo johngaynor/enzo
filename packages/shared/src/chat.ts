@@ -192,7 +192,8 @@ export type ModelChoice = z.infer<typeof ModelChoiceSchema>;
 
 /**
  * Which model answers, whether a question leaves the Mac Studio on its way to it,
- * how its key is, and which models John can pick. It never holds the key.
+ * how its key is, which models John can pick, and whether a question can be dictated.
+ * It never holds the key.
  */
 export const ChatStatusSchema = z.object({
   /** The model's name in the token records. */
@@ -207,6 +208,8 @@ export const ChatStatusSchema = z.object({
   keyFile: z.string(),
   /** The models to pick from, in the order to list them, also while there is no key. */
   models: z.array(ModelChoiceSchema),
+  /** Whether whisper.cpp is set up on the Mac, so that POST /api/transcriptions answers. */
+  canTranscribe: z.boolean(),
 });
 export type ChatStatus = z.infer<typeof ChatStatusSchema>;
 

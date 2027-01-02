@@ -212,6 +212,7 @@ export {
   type TaskWithHistory,
   TaskWithHistorySchema,
 } from "./tasks.ts";
+export { MAX_RECORDING_BYTES, type Transcription, TranscriptionSchema } from "./transcriptions.ts";
 export {
   type EditWorkSession,
   EditWorkSessionSchema,

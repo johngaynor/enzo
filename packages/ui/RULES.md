@@ -42,7 +42,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - Numbers are tabular everywhere, which the base styles set.
 - `text-ui` is the working size: 13px in compact and 14px in comfortable. `text-xs` (12px) is the floor.
 - `text-sm` (14px) is for what is read and typed in a chat, in both densities. Only the chat components use it.
-- `text-display` (56px) is the one headline figure of a record or of a time clock, and `text-display-sm` (44px) is the same below 768px. `text-figure` (26px) is one of several figures, or one alone in a card. All three are semibold, and only `Figure` uses them.
+- `text-display` (56px) is the one headline figure of a record or of a time clock, and `text-display-sm` (44px) is the same below 768px. `text-figure` (26px) is one of several figures, or one alone in a card or in a section of a record. All three are semibold, and only `Figure` uses them.
 - One page title per screen (`text-2xl font-semibold`), with card headings at `text-lg font-semibold`. The one exception is the `h1` of a `FullPageMessage`, which is `text-lg font-semibold` too.
 - Weights are 400, 500 and 600 only.
 
@@ -329,8 +329,8 @@ Compares the days of a week, each as a bar of what was done out of what was plan
 - **Use one amount per day** where nothing was planned to compare it with. Each day then has an `amount`, in any unit, and a `text` from the caller that says how it reads, such as "8h 05". The tallest day fills the height. Never mix the two kinds of day.
 - **`label`** says what is counted, such as "Tasks done out of tasks planned" or "Hours worked". Only a screen reader hears it, followed by every day's numbers.
 - **Days are text** in the form `2027-01-04`, in the order they are shown.
-- **`today`** comes from the screen, and is left out for a week that is over.
-- **`size="small"`** is for a side column, such as "This week" on Today. Done out of planned shows no counts there, so the week's total stands in words beside it. One amount per day does show its text there.
+- **`today`** comes from the screen. Without it, or when it isn't among the days, as in a week that is over, no day is marked.
+- **`size="small"`** is for a side column, such as "This week" on Today. It is also for hours in a snapshot, where "10h 05" has to fit under each bar on a phone. Done out of planned shows no counts there, so the week's total stands in words beside it. One amount per day does show its text there.
 - **A day with nothing planned or done has no bar,** and its count is an en dash. So is the text of an amount of 0, which a screen reader hears as "none". When more was done than planned the bar is full, and the count gives the real numbers: "7/5".
 - **It is data, so it is ink.** Only today's mark is red, a `needle` line under its bar.
 
@@ -338,9 +338,9 @@ Compares the days of a week, each as a bar of what was done out of what was plan
 
 Shows a count large over its label, such as "14 of 24" over "Tasks done".
 
-- **`size="large"`** is for the one headline of a record, such as a snapshot, and a `TimeClock` brings its own. The default is for one of several side by side, or for one alone in a card, over its bar, such as the week's hours on Work.
+- **`size="large"`** is for the one headline of a record, such as a snapshot, and a `TimeClock` brings its own. The default is for one of several side by side, or for one alone in a card or in a section of a record, over its bar, such as the week's hours on Work and in a weekly snapshot.
 - **`value`** is written by the caller, as "14 of 24" or a number. Pass "–" when it is empty.
-- **`label`** says what is counted, in sentence case, such as "Tasks done". Under the headline of a record, or alone in a card, it may read on from the value in lower case: "4 of 6" over "tasks done".
+- **`label`** says what is counted, in sentence case, such as "Tasks done". Under the headline of a record, or alone in a card or in a section of a record, it may read on from the value in lower case: "4 of 6" over "tasks done".
 - **`eyebrow`** is the small line above the value. It names the record and its period, such as "Weekly snapshot · 4 to 10 Jan". Leave it out when there is nothing to say.
 - **It is data, so it is ink,** and takes no state colour.
 - **Several figures of one record go in a `FigureRow`,** such as the counts of a day. It sets them side by side, each at least 132px wide, and wraps those that don't fit.

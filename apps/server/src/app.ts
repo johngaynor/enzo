@@ -29,7 +29,9 @@ import { snapshotRoutes } from "./routes/snapshots.ts";
 import { stressContributorRoutes } from "./routes/stressContributors.ts";
 import { stressRatingRoutes } from "./routes/stressRatings.ts";
 import { taskRoutes } from "./routes/tasks.ts";
+import { transcriptionRoutes } from "./routes/transcriptions.ts";
 import { workSessionRoutes } from "./routes/workSessions.ts";
+import { createTranscriber, type WhisperOptions } from "./speech/transcribe.ts";
 
 export type AppOptions = {
   /** The database, already opened and migrated. The app closes it when it closes. */
@@ -49,6 +51,8 @@ export type AppOptions = {
   keyFile: string;
   /** What each of Anthropic's models costs, by its id. */
   prices: ModelPrices;
+  /** Where whisper.cpp and its model are, and what starts it. Without both paths nothing is transcribed. */
+  whisper: WhisperOptions;
   /** What the model may call, before `toolsFor` picks from it. Every tool the chat has when left out. */
   tools?: readonly ChatTool[];
   /** The host names a request may be addressed to. This computer's names when left out. */
@@ -106,9 +110,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(backupRoutes, { prefix: "/api/backups", backupDir });
   await app.register(conversationRoutes, { prefix: "/api/conversations", db });
   const tools = options.tools ?? createTools(db);
-  const chat = { db, now, modelInUse, configuredModel, tools, keyFile, prices };
+  const transcriber = createTranscriber(options.whisper);
+  const canTranscribe = transcriber.isSetUp;
+  const chat = { db, now, modelInUse, configuredModel, tools, keyFile, prices, canTranscribe };
   await app.register(chatRoutes, { prefix: "/api/chat", ...chat });
   await app.register(chatChangeRoutes, { prefix: "/api/chat/changes", db, now });
+  await app.register(transcriptionRoutes, { prefix: "/api/transcriptions", transcriber });
 
   // The built web app, when there is one.
   const webRoot =

@@ -46,7 +46,7 @@ The last one waits until Enzo answers, and prints its address and where its log 
 - **Remove it:** run `just agent-remove`. Your data stays in `~/.enzo`.
 - **Data:** `~/.enzo/enzo.db`, with the nightly copies in `~/.enzo/backups` unless `ENZO_BACKUP_DIR` names another folder.
 - **Log:** `~/.enzo/enzo.log`.
-- **Settings:** `just agent-install` takes `ENZO_HOST`, `ENZO_PORT`, `ENZO_ALLOWED_HOSTS`, `ENZO_BACKUP_DIR`, `ENZO_LOG_LEVEL`, `ENZO_ANTHROPIC_KEY_FILE` and `ENZO_ANTHROPIC_MODEL` from the shell and saves them for the Enzo that macOS runs. The next install keeps the ones you don't set again. One that you set to empty, as in `ENZO_HOST= just agent-install`, goes back to its default. `ENZO_DATA_DIR` is ignored here: the data is always in `~/.enzo`. `just agent-remove` deletes the saved settings too.
+- **Settings:** `just agent-install` takes `ENZO_HOST`, `ENZO_PORT`, `ENZO_ALLOWED_HOSTS`, `ENZO_BACKUP_DIR`, `ENZO_LOG_LEVEL`, `ENZO_ANTHROPIC_KEY_FILE`, `ENZO_ANTHROPIC_MODEL`, `ENZO_WHISPER_BIN` and `ENZO_WHISPER_MODEL` from the shell and saves them for the Enzo that macOS runs. The next install keeps the ones you don't set again. One that you set to empty, as in `ENZO_HOST= just agent-install`, goes back to its default. `ENZO_DATA_DIR` is ignored here: the data is always in `~/.enzo`. `just agent-remove` deletes the saved settings too.
 
 ### On your phone
 
@@ -88,6 +88,20 @@ Run `just ask-tests` before a change to the chat's instructions, its tools or it
 - **It needs the key,** and asks nothing without one. Each run is billed to that key, and sends the questions and the made-up data to Anthropic. It never opens Enzo's own data.
 - **To try another model,** run `ENZO_ANTHROPIC_MODEL=<model> just ask-tests`. It takes the key file and the model from the shell or their defaults, and doesn't read the settings that `just agent-install` saved, nor the model that you picked in Settings.
 - **Read each FAIL before you trust it.** It checks only for words that an answer must and must not have, so it can fail a right answer that is worded in another way. The questions and their checks are in `apps/server/src/ai/askTests/questions.ts`.
+
+### Dictation
+
+Enzo's server can turn a short recording into text with [whisper.cpp](https://github.com/ggml-org/whisper.cpp), which runs on the Mac. The recording never leaves the Mac that runs Enzo, and it isn't kept: Enzo deletes it as soon as it is transcribed. No screen uses this yet.
+
+1. Install whisper.cpp with `brew install whisper-cpp`. On a Mac with Apple silicon that puts `whisper-cli` at `/opt/homebrew/bin/whisper-cli`.
+2. Download a model, such as `ggml-large-v3-turbo.bin`, from <https://huggingface.co/ggerganov/whisper.cpp/tree/main> into a folder outside the repo.
+3. Give Enzo the full path of both:
+
+```sh
+ENZO_WHISPER_BIN=/opt/homebrew/bin/whisper-cli ENZO_WHISPER_MODEL="$HOME/whisper-models/ggml-large-v3-turbo.bin" just agent-install
+```
+
+A recording is in English, and at most 2 minutes long. Without both settings, or when one names a file that isn't there, Enzo works as before and only refuses to transcribe.
 
 ## More
 

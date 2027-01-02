@@ -1,6 +1,8 @@
 import { DaySchema, dayOf, SnapshotSchema } from "@enzo/shared";
+import { noop } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { settingQueries } from "../api/settings.ts";
 import { snapshotQueries } from "../api/snapshots.ts";
 import { firstTimelineDay, periodShown } from "../days.ts";
 import { SnapshotsScreen } from "../screens/SnapshotsScreen.tsx";
@@ -24,7 +26,12 @@ export const Route = createFileRoute("/snapshots")({
       await queryClient.query({ ...snapshotQueries.daily(period ?? today), staleTime: "static" });
     } else {
       const shown = periodShown(kind, period, today);
-      await queryClient.query({ ...snapshotQueries.period(shown), staleTime: "static" });
+      await Promise.all([
+        queryClient.query({ ...snapshotQueries.period(shown), staleTime: "static" }),
+        // They say whether a week shows its hours, which would otherwise come or go later.
+        kind === "weekly" &&
+          queryClient.query({ ...settingQueries.list(), staleTime: "static" }).catch(noop),
+      ]);
     }
   },
   component: SnapshotsScreen,

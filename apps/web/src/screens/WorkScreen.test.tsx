@@ -10,6 +10,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Answer, renderApp } from "../test/renderApp.tsx";
+import { textOf } from "../test/textOf.ts";
 
 const path = "/api/work-sessions";
 const weekPath = `${path}/week/2027-01-11`;
@@ -80,20 +81,6 @@ async function findCard(name: string): Promise<HTMLElement> {
 }
 
 const findWeekCard = () => findCard("This week");
-
-/**
- * All the text that a part of the page shows. Base UI's progress holds an "x" that
- * nobody sees, which makes a screen reader read its label.
- */
-function textOf(part: HTMLElement) {
-  const shown = part.cloneNode(true) as HTMLElement;
-  for (const unseen of shown.querySelectorAll(
-    '[data-slot="progress-bar"] > [role="presentation"]',
-  )) {
-    unseen.remove();
-  }
-  return shown.textContent;
-}
 
 /** What the card of the week says: its large figure, and what shows under each day's bar. */
 async function week() {

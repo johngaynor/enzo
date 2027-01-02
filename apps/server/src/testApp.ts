@@ -47,6 +47,7 @@ export type TestAppOptions = Partial<AppOptions> & {
  * clock that stands still at TEST_NOW, unless the test passes its own. As in the
  * server, the stand-in answers until there is a key, and then Claude does, but
  * through the test's `fetch`, so no test can call a real model by accident.
+ * Transcription isn't set up, unless the test passes its own `whisper` with a stand-in.
  * For tests. Close the app at the end of the test, which closes the database
  * too, and removes the backup folder if it was made here. A test that passes its
  * own `backupDir` removes that folder itself.
@@ -85,6 +86,11 @@ export async function buildTestApp({
       modelInUse,
       configuredModel,
       prices: MODEL_PRICES,
+      whisper: {
+        run: async () => {
+          throw new Error("A test that transcribes passes its own whisper");
+        },
+      },
       ...options,
       db,
       backupDir,
