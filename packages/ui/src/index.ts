@@ -88,6 +88,12 @@ export {
 export { LevelMeter, type LevelMeterProps } from "./components/level-meter/LevelMeter.tsx";
 export { LevelRow, type LevelRowProps } from "./components/level-row/LevelRow.tsx";
 export {
+  LineChart,
+  type LineChartPeriod,
+  type LineChartProps,
+  type LineChartScaleLine,
+} from "./components/line-chart/LineChart.tsx";
+export {
   List,
   type ListProps,
   ListRow,
@@ -97,6 +103,7 @@ export {
 } from "./components/list-row/ListRow.tsx";
 export { Loader, type LoaderProps } from "./components/loader/Loader.tsx";
 export { Menu, type MenuItem, type MenuProps } from "./components/menu/Menu.tsx";
+export { MoneyField, type MoneyFieldProps } from "./components/money-field/MoneyField.tsx";
 export { Note, type NoteProps } from "./components/note/Note.tsx";
 export {
   OpeningScreen,
@@ -161,6 +168,7 @@ export {
 } from "./components/toast/Toast.tsx";
 export { Toolbar, type ToolbarProps } from "./components/toolbar/Toolbar.tsx";
 export {
+  Activity,
   ArrowRight,
   Ban,
   Calendar,

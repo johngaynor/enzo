@@ -2,9 +2,6 @@ import type { LocalModel } from "../../domain/chatModel.ts";
 import { type AnthropicOptions, createAnthropicModel } from "./anthropic.ts";
 import type { ChatModel } from "./model.ts";
 
-/** Where oMLX listens on this Mac. */
-const ADDRESS = "http://127.0.0.1:8000";
-
 /** Goes where a key would. oMLX asks for none. */
 const NO_KEY = "not-needed";
 
@@ -22,13 +19,13 @@ const HEADERS = {
  * calls oMLX.
  */
 export function createLocalModel(
-  { id }: LocalModel,
+  { id, address }: LocalModel,
   fetch: NonNullable<AnthropicOptions["fetch"]> = globalThis.fetch,
 ): ChatModel {
   return createAnthropicModel({
     apiKey: NO_KEY,
     model: id,
-    baseURL: ADDRESS,
+    baseURL: address,
     name: `Local (${id})`,
     displayName: id,
     provider: null,

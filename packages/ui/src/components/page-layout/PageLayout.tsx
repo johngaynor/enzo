@@ -13,10 +13,12 @@ export type PageLayoutItem = {
   icon: ReactElement;
   /** A link element with its address and no content, such as the router's link. */
   link: ReactElement;
+  /** Keeps a main item out of the phone's tab bar, which has room for five. */
+  railOnly?: boolean;
 };
 
 export type PageLayoutProps = {
-  /** The main items: in the rail, and in the phone's tab bar. */
+  /** The main items: in the rail, and in the phone's tab bar but for those that are `railOnly`. */
   items: PageLayoutItem[];
   /** The rest: at the foot of the rail, and as icons in the phone's top bar. */
   footItems?: PageLayoutItem[];
@@ -153,7 +155,10 @@ export function PageLayout({ items, footItems = [], current, children }: PageLay
         aria-label="Main"
         className="sticky bottom-0 z-10 flex h-(--tabbar-space) shrink-0 border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        {show(items, "tab")}
+        {show(
+          items.filter(({ railOnly }) => !railOnly),
+          "tab",
+        )}
       </nav>
     </div>
   );

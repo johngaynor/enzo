@@ -1,4 +1,5 @@
 import {
+  Activity,
   Camera,
   ChartNoAxesGantt,
   Clock,
@@ -50,6 +51,13 @@ const items: NavigationItem[] = [
     label: "Work",
     icon: <Clock />,
     link: <Link to="/work" activeOptions={exact} />,
+  },
+  {
+    id: "mentals",
+    label: "Mentals",
+    icon: <Activity />,
+    link: <Link to="/mentals" activeOptions={exact} />,
+    railOnly: true,
   },
   {
     id: "snapshots",

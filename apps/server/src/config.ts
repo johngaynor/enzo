@@ -16,6 +16,14 @@ export const MODEL_PRICES: ModelPrices = {
   "claude-haiku-5-5": { dollarsPerMillionIn: 0.1, dollarsPerMillionOut: 0.5 },
 };
 
+/** Whether a text is an http or https URL whose host is this computer. */
+function isOnThisComputer(text: string): boolean {
+  if (!URL.canParse(text)) return false;
+  const { protocol, hostname } = new URL(text);
+  const isHttp = protocol === "http:" || protocol === "https:";
+  return isHttp && LOCAL_HOSTS.some((host) => host === hostname);
+}
+
 const EnvSchema = z.object({
   ENZO_HOST: z
     .string()
@@ -59,6 +67,14 @@ const EnvSchema = z.object({
     .optional(),
   ENZO_ANTHROPIC_MODEL: z.string().default("claude-sonnet-5-6"),
   ENZO_LOCAL_MODEL: z.string().optional(),
+  ENZO_LOCAL_MODEL_URL: z
+    .string()
+    .refine(
+      isOnThisComputer,
+      "must be an http or https address on this computer, whose host is 127.0.0.1, localhost or [::1]",
+    )
+    .transform((url) => new URL(url).origin)
+    .default("http://127.0.0.1:8000"),
   ENZO_WHISPER_BIN: z
     .string()
     .refine(isAbsolute, "must be a full path, starting from the top folder")
@@ -128,7 +144,9 @@ export function readConfig(env: Record<string, string | undefined>, home: string
     logLevel: settings.ENZO_LOG_LEVEL,
     anthropicKeyFile: settings.ENZO_ANTHROPIC_KEY_FILE ?? join(dataDir, "anthropic-key"),
     anthropicModel: settings.ENZO_ANTHROPIC_MODEL,
-    localModel: settings.ENZO_LOCAL_MODEL ? { id: settings.ENZO_LOCAL_MODEL } : undefined,
+    localModel: settings.ENZO_LOCAL_MODEL
+      ? { id: settings.ENZO_LOCAL_MODEL, address: settings.ENZO_LOCAL_MODEL_URL }
+      : undefined,
     whisperBin: settings.ENZO_WHISPER_BIN,
     whisperModel: settings.ENZO_WHISPER_MODEL,
   };

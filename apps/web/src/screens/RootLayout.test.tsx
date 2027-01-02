@@ -39,6 +39,7 @@ const answers = {
   },
   "/api/days/2027-03-09": { day: "2027-03-09", isOpen: true, tasks: [] },
   "/api/work-sessions": [],
+  "/api/stress-ratings": [],
   "/api/backups": { lastBackupAt: null },
   "/api/chat/status": chatStatuses.missing,
   "/api/conversations": [],
@@ -92,9 +93,9 @@ describe("the navigation", () => {
     await screen.findByRole("heading", { level: 1 });
 
     const names = (name: Part) => links(name).map((link) => link.textContent);
-    const main = ["Today", "Goals", "Timeline", "Work", "Snapshots"];
-    expect(names("rail")).toEqual([...main, "Chat", "Settings"]);
-    expect(names("tabBar")).toEqual(main);
+    const main = ["Today", "Goals", "Timeline", "Work"];
+    expect(names("rail")).toEqual([...main, "Mentals", "Snapshots", "Chat", "Settings"]);
+    expect(names("tabBar")).toEqual([...main, "Snapshots"]);
     expect(names("topBar")).toEqual(["Chat", "Settings"]);
   });
 
@@ -108,7 +109,10 @@ describe("the navigation", () => {
     const names = (name: Part) => links(name).map((link) => link.textContent);
     const main = ["Today", "Goals", "Timeline", "Snapshots"];
     await vi.waitFor(() => expect(names("tabBar")).toEqual(main));
-    expect(names("rail")).toEqual([...main, "Chat", "Settings"]);
+    expect(names("rail")).toEqual([
+      ...["Today", "Goals", "Timeline", "Mentals", "Snapshots"],
+      ...["Chat", "Settings"],
+    ]);
 
     server.answers["/api/settings"] = 500;
     await act(() => queryClient.invalidateQueries());
@@ -120,6 +124,7 @@ describe("the navigation", () => {
     { from: "rail", item: "Goals", path: "/goals" },
     { from: "rail", item: "Timeline", path: "/timeline" },
     { from: "rail", item: "Work", path: "/work" },
+    { from: "rail", item: "Mentals", path: "/mentals" },
     { from: "rail", item: "Snapshots", path: "/snapshots" },
     { from: "rail", item: "Chat", path: "/chat" },
     { from: "rail", item: "Settings", path: "/settings" },
@@ -154,6 +159,11 @@ describe("the navigation", () => {
     { path: "/deliverables/abc", title: "Not found", expected: mainItem("Goals") },
     { path: "/timeline", title: "Timeline", expected: mainItem("Timeline") },
     { path: "/work", title: "Work", expected: mainItem("Work") },
+    {
+      path: "/mentals",
+      title: "Mentals",
+      expected: { rail: ["Mentals"], tabBar: [], topBar: [] },
+    },
     { path: "/snapshots", title: "Snapshots", expected: mainItem("Snapshots") },
     {
       path: "/chat",
