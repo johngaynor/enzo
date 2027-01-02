@@ -24,6 +24,7 @@ import {
   PageHeader,
   QuickAdd,
   Select,
+  SettingCount,
   SettingRow,
   SettingTime,
   SettingValue,
@@ -290,6 +291,7 @@ function MentalsCard() {
   // After a failed read a query still holds its old answer, so go by its status.
   const contributors = isOn && list.isSuccess ? list.data : undefined;
   const { draft, setDraft, add, error, hiddenFailure, adding } = useAddContributor({
+    isOn,
     isShown: contributors !== undefined,
   });
   const count = (contributors?.length ?? 0) + (adding === undefined ? 0 : 1);
@@ -309,7 +311,7 @@ function MentalsCard() {
             name="Stress contributors"
             caption="One list serves both sides. On each check-in, any of them can add to stress or relieve it."
           >
-            {`${count} in the list`}
+            <SettingCount>{`${count} in the list`}</SettingCount>
           </SettingRow>
           {count > 0 ? (
             <List>

@@ -1414,10 +1414,33 @@ describe("the Mentals card", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(to));
   });
 
+  const REFUSED = {
+    answered: () => refusal("The disk is full."),
+    says: "Commuting by train couldn't be added. The disk is full.",
+    fieldSays: "The disk is full.",
+  };
+  const UNANSWERED = {
+    answered: () => new TypeError("Failed to fetch"),
+    fieldSays: `The server didn't answer, so "Commuting by train" may already be saved. Check the list before you add it again.`,
+  };
+
   it.each([
-    { when: "the list can't be read again", turnsOff: false, left: ["Mentals", KEPT] },
-    { when: "Mentals was turned off meanwhile", turnsOff: true, left: ["Mentals"] },
+    { when: "it is refused and the list can't be read again", turnsOff: false, ...REFUSED },
+    { when: "it is refused once Mentals is off", turnsOff: true, ...REFUSED },
+    {
+      when: "no answer came and the list can't be read again",
+      turnsOff: false,
+      ...UNANSWERED,
+      says: "The server didn't answer when you added Commuting by train, so it may already be saved.",
+    },
+    {
+      when: "no answer came once Mentals is off",
+      turnsOff: true,
+      ...UNANSWERED,
+      says: "The server didn't answer when you added Commuting by train. Turn Mentals on to see whether it was saved.",
+    },
   ])("says above its rows why a contributor wasn't added when $when", async (row) => {
+    const left = row.turnsOff ? ["Mentals"] : WITHOUT_LIST;
     const { server, queryClient, user, answer } = await openToAdd();
     const setting = (value: OnOff): Setting => ({ name: "show-mentals", value });
     server.answers["PUT /api/settings/show-mentals"] = ({ body }: StubRequest) => {
@@ -1433,16 +1456,20 @@ describe("the Mentals card", () => {
     await waitFor(() => expect(names()).toHaveLength(3));
     if (row.turnsOff) {
       await user.click(switchOf("Mentals"));
-      await waitFor(() => expect(shown()).toEqual(row.left));
+      await waitFor(() => expect(shown()).toEqual(left));
     } else {
       server.answers[CONTRIBUTORS] = 500;
     }
 
-    answer(refusal("The disk is full."));
-    await waitFor(() =>
-      expect(failures()).toEqual(["Commuting by train couldn't be added. The disk is full."]),
-    );
-    await waitFor(() => expect(shown()).toEqual(row.left));
+    const answered = row.answered();
+    answer(answered);
+    if (answered instanceof Error) {
+      await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+      await user.click(screen.getByRole("button", { name: "Try again" }));
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+    }
+    await waitFor(() => expect(failures()).toEqual([row.says]));
+    await waitFor(() => expect(shown()).toEqual(left));
 
     // Once the field is back, it has the name and says why itself.
     if (row.turnsOff) {
@@ -1451,9 +1478,9 @@ describe("the Mentals card", () => {
       server.answers[CONTRIBUTORS] = [sleep, family];
       await act(() => queryClient.invalidateQueries());
     }
-    await waitFor(() => expect(errors()).toEqual(["The disk is full."]));
+    await waitFor(() => expect(errors()).toEqual([row.fieldSays]));
     expect(field().value).toBe("Commuting by train");
-    expect(screen.queryByText(/couldn't be added/)).toBeNull();
+    expect(screen.queryByText(row.says)).toBeNull();
   });
 
   it("doesn't hold John on Settings for a contributor once Mentals is off", async () => {

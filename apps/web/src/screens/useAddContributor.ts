@@ -1,19 +1,34 @@
 import { useBlocker } from "@tanstack/react-router";
 import { useRef, useState } from "react";
+import { UnreachableError } from "../api/http.ts";
 import { useAddStressContributor } from "../api/stressContributors.ts";
-import { addingFailed, failureLine } from "./writeFailed.ts";
+import { addingFailed } from "./writeFailed.ts";
 
 export type AddContributorOptions = {
+  /** Whether Mentals is on. */
+  isOn: boolean;
   /** Whether the field is on the screen. While it is hidden, leaving the screen waits for nothing. */
   isShown: boolean;
 };
+
+/** Why a name wasn't added, or may not have been, while the field and the list are hidden. */
+function hiddenAddingFailed(error: Error, name: string, isOn: boolean): string {
+  if (!(error instanceof UnreachableError)) {
+    return `${name} couldn't be added. ${error.message}`;
+  }
+  const unanswered = `The server didn't answer when you added ${name}`;
+  // With Mentals on, the list is hidden since it can't be read, and nothing else shows the name.
+  return isOn
+    ? `${unanswered}, so it may already be saved.`
+    : `${unanswered}. Turn Mentals on to see whether it was saved.`;
+}
 
 /**
  * Adds stress contributors by their names, for a `QuickAdd`: what is typed, why the
  * last one wasn't added, and the one that is being saved, to show as a row of its own.
  * Leaving the screen waits until that one is saved, while the field is shown.
  */
-export function useAddContributor({ isShown }: AddContributorOptions) {
+export function useAddContributor({ isOn, isShown }: AddContributorOptions) {
   const create = useAddStressContributor();
   const [draft, setDraft] = useState("");
   const [submittedBlank, setSubmittedBlank] = useState(false);
@@ -59,11 +74,7 @@ export function useAddContributor({ isShown }: AddContributorOptions) {
     /** Why the last one wasn't added, for the card to show while the field that would say so is hidden. */
     hiddenFailure:
       create.isError && !isShown
-        ? failureLine(
-            create.error,
-            `added ${create.variables.name}`,
-            `${create.variables.name} couldn't be added`,
-          )
+        ? hiddenAddingFailed(create.error, create.variables.name, isOn)
         : undefined,
     /** The name being saved. */
     adding: create.isPending ? create.variables.name : undefined,

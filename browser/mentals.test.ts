@@ -100,7 +100,17 @@ it.each([
     const card = page.locator("section").filter({ has: heading });
 
     await page.goto("/settings");
-    await card.getByText("8 in the list", { exact: true }).waitFor();
+    const count = card.getByText("8 in the list", { exact: true });
+    await count.waitFor();
+    // The count is as small and muted as the row's caption, and a hairline parts the field from the list.
+    const lookOf = (element: Element) => {
+      const { fontSize, fontWeight, color } = getComputedStyle(element);
+      return { fontSize, fontWeight, color };
+    };
+    const caption = card.getByText("One list serves both sides.");
+    expect(await count.evaluate(lookOf)).toEqual(await caption.evaluate(lookOf));
+    const foot = card.locator('[data-slot="card-body"]');
+    expect(await foot.evaluate((body) => getComputedStyle(body).borderTopWidth)).toBe("1px");
     await card
       .getByRole("textbox", { name: "New contributor", exact: true })
       .fill("Commuting by train");
