@@ -81,7 +81,7 @@ export function ChatLayout({ label, conversation, turns, box, side, children }: 
         <div
           data-slot="chat-layout-box"
           className={cn(
-            "sticky bottom-(--tabbar-height) bg-background md:bottom-0",
+            "sticky bottom-(--tabbar-space) bg-background md:bottom-0",
             // It reaches over the page layout's padding below it, so that no text shows there as it
             // scrolls. On the phone it stands closer to the tab bar than that padding.
             "-mb-6 pb-3 md:-mb-8 md:pb-8",

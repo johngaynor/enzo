@@ -168,6 +168,9 @@ describe("Dialog, opened", () => {
     has(part("dialog-viewport"), "fixed inset-0 flex items-end justify-center md:items-center");
     has(dialog, "flex max-h-full w-full flex-col md:max-w-md");
     has(dialog, "rounded-t-xl md:rounded-xl bg-popover shadow-overlay");
+    // Clear of the phone's status bar and home indicator.
+    has(part("dialog-viewport"), "pt-[calc(--spacing(8)+env(safe-area-inset-top))] md:p-8");
+    has(dialog, "pt-5 pb-[calc(--spacing(5)+env(safe-area-inset-bottom))] md:pb-5");
     has(part("dialog-title"), "shrink-0 text-lg font-semibold");
     has(part("dialog-body"), "min-h-0 overflow-y-auto");
     has(part("dialog-actions"), "shrink-0 flex-wrap justify-end");
