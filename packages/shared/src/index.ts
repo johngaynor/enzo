@@ -36,6 +36,8 @@ export {
   type KeyState,
   KeyStateSchema,
   MAX_TURNS,
+  type ModelChoice,
+  ModelChoiceSchema,
   type SavedMessage,
   SavedMessageSchema,
   type SaveKey,

@@ -6,6 +6,7 @@ import { buildApp } from "./app.ts";
 import { type Config, MODEL_PRICES, readConfig } from "./config.ts";
 import { runMigrations } from "./db/migrate.ts";
 import { openDatabase } from "./db/open.ts";
+import { getChatModel } from "./db/settings.ts";
 import { createJobs } from "./jobs/index.ts";
 import { runJobs, startScheduler } from "./jobs/scheduler.ts";
 
@@ -26,13 +27,17 @@ const db = openDatabase(config.databasePath);
 runMigrations(db);
 
 const modelInUse = () =>
-  chooseModel({ keyFile: config.anthropicKeyFile, model: config.anthropicModel });
+  chooseModel({
+    keyFile: config.anthropicKeyFile,
+    model: getChatModel(db, config.anthropicModel),
+  });
 const { warning } = modelInUse();
 const app = await buildApp({
   db,
   now,
   backupDir: config.backupDir,
   modelInUse,
+  configuredModel: config.anthropicModel,
   keyFile: config.anthropicKeyFile,
   prices: MODEL_PRICES,
   webRoot,

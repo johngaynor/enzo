@@ -1,17 +1,24 @@
 import {
+  API_ERROR_CODES,
   OnOffSettingNameSchema,
   SetMonthlyLimitSchema,
   SetOnOffSettingSchema,
+  SetSettingSchema,
+  type Setting,
   SettingNameSchema,
   SettingSchema,
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
+import { modelChoices } from "../ai/model/anthropic.ts";
 import type { Db } from "../db/open.ts";
-import { getSetting, setSetting } from "../db/settings.ts";
+import { getChatModel, getSetting, setSetting } from "../db/settings.ts";
+import { AppError } from "../domain/errors.ts";
 
 export type SettingRouteOptions = {
   db: Db;
+  /** The id of the chat's model until John picks one. */
+  configuredModel: string;
 };
 
 /**
@@ -19,10 +26,16 @@ export type SettingRouteOptions = {
  * A body schema can't see the name, so a setting that isn't on or off has a PUT of its own.
  */
 export const settingRoutes: FastifyPluginAsyncZod<SettingRouteOptions> = async (app, options) => {
-  const { db } = options;
+  const { db, configuredModel } = options;
+  const chatModel = (): Setting => ({
+    name: "chat-model",
+    value: getChatModel(db, configuredModel),
+  });
 
   app.get("/", { schema: { response: { 200: z.array(SettingSchema) } } }, async () =>
-    SettingNameSchema.options.map((name) => getSetting(db, name)),
+    SettingNameSchema.options.map((name) =>
+      name === "chat-model" ? chatModel() : getSetting(db, name),
+    ),
   );
 
   app.put(
@@ -47,6 +60,21 @@ export const settingRoutes: FastifyPluginAsyncZod<SettingRouteOptions> = async (
     async (request) => {
       setSetting(db, "ai-monthly-limit", request.body.value);
       return getSetting(db, "ai-monthly-limit");
+    },
+  );
+
+  app.put(
+    "/chat-model",
+    { schema: { body: SetSettingSchema, response: { 200: SettingSchema } } },
+    async (request) => {
+      const { value } = request.body;
+      const choices = modelChoices(configuredModel, chatModel().value);
+      if (!choices.some(({ id }) => id === value)) {
+        // It doesn't say what was sent, which can be a key that was pasted in the wrong place.
+        throw new AppError(400, API_ERROR_CODES.invalidInput, "Enzo doesn't offer that model.");
+      }
+      setSetting(db, "chat-model", value);
+      return chatModel();
     },
   );
 };

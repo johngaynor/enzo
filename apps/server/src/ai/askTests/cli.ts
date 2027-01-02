@@ -11,7 +11,8 @@ import { askAll, endLines, resultLines } from "./run.ts";
 
 // What `just ask-tests` runs, by hand and never in a test with a key. Like index.ts,
 // agent/cli.ts and seed/cli.ts, it reads the real computer and prints. It finds the
-// key and the model as index.ts does, and never opens the database of the settings.
+// key as index.ts does. It never opens the database of the settings, so it asks the
+// model of ENZO_ANTHROPIC_MODEL, whatever John picked in Settings.
 
 /** Asks every question about the made-up data, in a database in memory, and says whether all passed. */
 async function askAndPrint(model: ChatModel): Promise<boolean> {

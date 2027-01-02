@@ -21,6 +21,7 @@ import {
   factsOf,
 } from "../ai/chat.ts";
 import { chatInstructions } from "../ai/instructions.ts";
+import { modelChoices } from "../ai/model/anthropic.ts";
 import type { ModelInUse } from "../ai/model/choose.ts";
 import { removeKey, saveKey } from "../ai/model/keyFile.ts";
 import { toolsFor } from "../ai/tools/index.ts";
@@ -33,7 +34,7 @@ import {
   listMessages,
 } from "../db/conversations.ts";
 import { type Db, inTransaction } from "../db/open.ts";
-import { getSetting } from "../db/settings.ts";
+import { getChatModel, getSetting } from "../db/settings.ts";
 import { addTokenUse, listTokenUses } from "../db/tokenUses.ts";
 import { chatCost, checkMonthlyLimit, type ModelPrices, monthBounds } from "../domain/chatCost.ts";
 import { earlierTurns, nextTurn } from "../domain/conversations.ts";
@@ -45,6 +46,8 @@ export type ChatRouteOptions = {
   now: () => Date;
   /** Asked once for each question, which keeps the model that it started with. */
   modelInUse: ModelInUse;
+  /** The id of the model that answers until John picks one. It stays a choice. */
+  configuredModel: string;
   /** Every tool of the chat. `toolsFor` says which of them the model in use may call. */
   tools: readonly ChatTool[];
   /** The path of the key's file, never what is in it. */
@@ -62,8 +65,9 @@ export type ChatRouteOptions = {
  * during an answer stops the next call to the model. It also answers 409 and saves
  * nothing once the month's cost has reached John's limit.
  *
- * GET /api/chat/status: which model answers, which company questions are sent to, and
- * whether there is a key and where its file goes. Never the key.
+ * GET /api/chat/status: which model answers, which company questions are sent to,
+ * whether there is a key and where its file goes, and which models John can pick.
+ * Never the key.
  *
  * PUT /api/chat/key: saves Anthropic's key in its file, in place of the one that is there.
  * The next question goes by it. No answer and no log line ever holds a key.
@@ -74,7 +78,7 @@ export type ChatRouteOptions = {
  * GET /api/chat/cost: what the calls of this month cost, and which models have no price.
  */
 export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, options) => {
-  const { db, now, modelInUse, tools, keyFile, prices } = options;
+  const { db, now, modelInUse, configuredModel, tools, keyFile, prices } = options;
   const isAiOn = () => getSetting(db, "use-ai").value === "on";
 
   const costOfMonth = (moment: Date) => {
@@ -146,6 +150,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
       sendsDataOut: model.sendsDataOut,
       keyState,
       keyFile,
+      models: modelChoices(configuredModel, getChatModel(db, configuredModel)),
     };
   });
 

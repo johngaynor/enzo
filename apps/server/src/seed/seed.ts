@@ -453,6 +453,7 @@ export function seed(db: Db, now: Date): SeedCounts {
     setSetting(tx, "use-ai", "on");
     // Above what the made-up conversations cost, so that the chat answers.
     setSetting(tx, "ai-monthly-limit", "5");
+    setSetting(tx, "chat-model", "claude-sonnet-5-6");
     for (const conversation of CONVERSATIONS) {
       seedConversation(tx, conversation, now);
     }
