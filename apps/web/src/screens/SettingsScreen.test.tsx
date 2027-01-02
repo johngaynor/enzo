@@ -14,7 +14,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Density, type Mode, saveDensity, saveMode, startLook } from "../look.ts";
-import { chatStatuses, KEY_FILE, MODELS } from "../test/chatStatus.ts";
+import { chatStatuses, GEMMA, gemmaStatus, KEY_FILE, MODELS } from "../test/chatStatus.ts";
 import { type Answers, renderApp, type StubRequest } from "../test/renderApp.tsx";
 
 const html = document.documentElement;
@@ -1309,20 +1309,66 @@ describe("the AI card", () => {
       };
     }
 
+    const THREE = [SONNET, "Claude Opus 5.6", HAIKU];
+    const ON_THIS_MAC = "Gemma, on this Mac";
+
     it.each([
-      { shows: SONNET, saved: sonnet, models: MODELS },
-      { shows: OTHER, saved: model(OTHER), models: [...MODELS, { id: OTHER, name: OTHER }] },
+      {
+        shows: SONNET,
+        saved: sonnet,
+        models: MODELS,
+        labels: THREE,
+        caption: "Answers the chat when a key is set.",
+      },
+      {
+        shows: OTHER,
+        saved: model(OTHER),
+        models: [...MODELS, { id: OTHER, name: OTHER }],
+        labels: [...THREE, OTHER],
+        caption: "Answers the chat when a key is set.",
+      },
+      {
+        shows: ON_THIS_MAC,
+        saved: model(GEMMA.id),
+        models: [...MODELS, GEMMA],
+        labels: [...THREE, ON_THIS_MAC],
+        caption: "Claude answers when a key is set. A model on this Mac needs none.",
+      },
     ])("shows $shows, and lists what the server has to pick from", async (row) => {
       const { user } = await openModel({
         [SETTINGS]: [row.saved],
         [CHAT_STATUS]: { ...chatStatuses.present, models: row.models },
       });
       expect(modelPicker().textContent).toBe(row.shows);
+      const modelRow = modelPicker().closest('[data-slot="setting-row"]') ?? undefined;
+      expect(textOf(modelRow, "setting-row-caption")).toBe(row.caption);
 
       await user.click(modelPicker());
       await screen.findByRole("option", { name: SONNET });
-      expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(
-        row.models.map(({ name }) => name),
+      expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(row.labels);
+    });
+
+    it("says in the card and in Chat that nothing leaves this Mac after its model is picked", async () => {
+      const { server, user, pick, sent } = await openModel({
+        [CHAT_STATUS]: { ...chatStatuses.missing, models: gemmaStatus.models },
+        [PUT_MODEL]: model(GEMMA.id),
+        "/api/conversations": [],
+      });
+      server.answers[SETTINGS] = [model(GEMMA.id)];
+      server.answers[CHAT_STATUS] = gemmaStatus;
+      await pick(ON_THIS_MAC);
+
+      await waitFor(() =>
+        expect(textOf(cardOf("AI") ?? undefined, "card-note")).toBe(
+          "Gemma, on this Mac. Nothing is sent anywhere.",
+        ),
+      );
+      expect(modelPicker().textContent).toBe(ON_THIS_MAC);
+      expect(sent()).toEqual([{ value: GEMMA.id }]);
+
+      await user.click(screen.getAllByRole("link", { name: "Chat" })[0] as HTMLElement);
+      await screen.findByText(
+        "Enzo changes your data only after you confirm. Gemma answers on this Mac, and nothing leaves it.",
       );
     });
 

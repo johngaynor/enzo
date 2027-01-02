@@ -60,6 +60,17 @@ describe("readConfig", () => {
   });
 
   it.each([
+    { id: "made-up/id", name: "Gemma", called: "Gemma" },
+    { id: "made-up/id", name: undefined, called: "made-up/id" },
+    { id: "made-up/id", name: " ", called: "made-up/id" },
+    { id: undefined, name: undefined, called: undefined },
+    { id: " ", name: "Gemma", called: undefined },
+  ])("calls the local model $called for the id '$id' and the name '$name'", (row) => {
+    const env = { ENZO_LOCAL_MODEL: row.id, ENZO_LOCAL_MODEL_NAME: row.name };
+    expect(readConfig(env, home).localModel?.name).toBe(row.called);
+  });
+
+  it.each([
     { set: "made-up/id", url: undefined, address: "http://127.0.0.1:8000" },
     { set: "made-up/id", url: " ", address: "http://127.0.0.1:8000" },
     { set: "made-up/id", url: "http://localhost:8123/v1/", address: "http://localhost:8123" },
@@ -71,7 +82,7 @@ describe("readConfig", () => {
   ])("gives the local model '$set' at '$url' the address $address", ({ set, url, address }) => {
     const config = readConfig({ ENZO_LOCAL_MODEL: set, ENZO_LOCAL_MODEL_URL: url }, home);
 
-    expect(config.localModel).toEqual(address && { id: set, address });
+    expect(config.localModel).toEqual(address && { id: set, name: set, address });
   });
 
   it("takes the paths of whisper.cpp and its model, which have no default", () => {

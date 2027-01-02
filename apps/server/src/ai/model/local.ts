@@ -19,7 +19,7 @@ const HEADERS = {
  * calls oMLX.
  */
 export function createLocalModel(
-  { id, address }: LocalModel,
+  { id, name, address }: LocalModel,
   fetch: NonNullable<AnthropicOptions["fetch"]> = globalThis.fetch,
 ): ChatModel {
   return createAnthropicModel({
@@ -27,7 +27,7 @@ export function createLocalModel(
     model: id,
     baseURL: address,
     name: `Local (${id})`,
-    displayName: id,
+    displayName: name,
     provider: null,
     sendsDataOut: false,
     runsOnThisMac: true,
