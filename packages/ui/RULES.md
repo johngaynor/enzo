@@ -33,7 +33,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
 - **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
-- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day or per month and in a line chart, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales, other than that of a line chart, and the target mark on a progress bar, and `needle` is the one position mark on a chart, and is used nowhere else but on the `Dial`. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
+- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day or per month and in a line chart, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales, other than that of a line chart, the target mark on a progress bar and the target line of a line chart, and `needle` is the one position mark on a chart, and is used nowhere else but on the `Dial`. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
 - **`border` is a decorative hairline,** and draws the scale of a line chart. `input` is the edge of a control, and the underline of a link in a detail list or a card's caption.
 
 ## Type
@@ -356,13 +356,16 @@ Compares the days of a week, each as a bar of what was done out of what was plan
 
 Shows one amount over time, such as net worth by month, as a line over a scale.
 
-- **Use it for one amount over a row of periods.** For the days of a week compared with each other, use day bars. For one amount against a target, use an amount row with a progress bar.
+- **Use it for one amount over a row of periods.** For the days of a week compared with each other, use day bars. For one amount against one target, and not over time, use an amount row with a progress bar.
 - **It goes in a `CardBody`,** since it has no padding of its own. It fills the width.
-- **`label`** says what the amounts are of, such as "Net worth". Only a screen reader hears it, followed by every period and its amount.
+- **`label`** says what the amounts are of, such as "Net worth". A screen reader hears it, followed by every period with its amount and its target. It shows only in the key of a chart with a target.
 - **`periods`** are in order, at least one. Each has a short `label`, such as "Jan", which shows under its place. Below 768px only every second one shows, counted back from the last.
 - **A period's `amount` and `text` go together.** The amount is in any unit, and the text says how it reads, such as "$84,200.00". Only a screen reader hears the text, so an amount that John must read exactly also shows elsewhere, such as the latest in a `Figure`.
 - **Leave out both for a period with no amount,** such as a month that isn't finished. The line then has a gap, and a screen reader hears "none". Never pass 0 for it, since 0 is an amount and is drawn. An amount with a gap on both sides is a small ink dot.
-- **`scale`** is three or four lines, each with its `value` and a short `label`, such as "80k". No two have the same value. Pick round values around the amounts. An amount outside them still shows, since the chart makes room for it.
+- **Give a period's `target` and `targetText`** when there was an amount aimed for in each period, such as the net worth aimed for by month. They go together, like `amount` and `text`, and a dashed `tick` line joins them under the ink. Leave out both for a period that had no target, which leaves a gap. A target with a gap on both sides is a small `tick` dot. A period can have a target and no amount, such as a month still to come.
+- **The key shows only with a target.** It names the ink line by the `label`, the dashed line as "Target" and the red dot by **`latestLabel`**, such as "Latest finalised month". Without one it says "Latest".
+- **The colours are the same over and under the target,** since neither is good or bad.
+- **`scale`** is three or four lines, each with its `value` and a short `label`, such as "80k". No two have the same value. Pick round values around the amounts and targets. One outside them still shows, since the chart makes room for it.
 - **It is data, so it is ink.** Only the dot on the last amount is red, in `needle`.
 
 ### Figure

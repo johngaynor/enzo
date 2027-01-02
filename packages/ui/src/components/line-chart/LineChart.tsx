@@ -11,7 +11,16 @@ export type LineChartPeriod = {
       text: string;
     }
   | { amount?: never; text?: never }
-);
+) &
+  (
+    | {
+        /** What was aimed for, in the unit of the amounts. */
+        target: number;
+        /** How the target reads, such as "$84,000.00". Only a screen reader hears it. */
+        targetText: string;
+      }
+    | { target?: never; targetText?: never }
+  );
 
 export type LineChartScaleLine = {
   /** Where the line stands, in the unit of the amounts. */
@@ -21,12 +30,20 @@ export type LineChartScaleLine = {
 };
 
 export type LineChartProps = {
-  /** What the amounts are of, such as "Net worth". Only a screen reader hears it. */
+  /** What the amounts are of, such as "Net worth". A screen reader hears it, and the key shows it. */
   label: string;
-  /** The periods in order, at least one. One with no amount leaves a gap in the line. */
+  /**
+   * The periods in order, at least one. One with no amount leaves a gap in the
+   * line, and one with no target leaves a gap in the target line.
+   */
   periods: LineChartPeriod[];
   /** The lines of the scale, three or four, no two with the same value. */
   scale: LineChartScaleLine[];
+  /**
+   * What the key calls the last amount, such as "Latest finalised month". Only a
+   * chart with a target has a key.
+   */
+  latestLabel?: string | undefined;
   className?: string;
 };
 
@@ -48,19 +65,38 @@ function runsOf(points: (Point | undefined)[]): Point[][] {
 
 const placeOf = ({ x, y }: Point) => ({ left: `${x}%`, top: `${y}%` });
 
+/** The `points` of a polyline through a run. */
+const pathOf = (run: Point[]) => run.map(({ x, y }) => `${x},${y}`).join(" ");
+
+/** What both layers of lines share. They stretch to the plot, one over the other. */
+const layer = {
+  viewBox: "0 0 100 100",
+  preserveAspectRatio: "none",
+  className: "absolute inset-0 size-full overflow-visible",
+} as const;
+
 const dot = "absolute -translate-x-1/2 -translate-y-1/2 rounded-full";
 const smallText = "text-xs whitespace-nowrap text-muted-foreground";
 
 /**
  * One amount for each of a row of periods, as an ink line over a scale. The
  * line breaks where a period has no amount, and a red dot marks the last amount.
+ * Targets are a dashed line under it, and bring a key that names the marks.
  *
- * The lines are an SVG that stretches to the width. The text and the dots are
- * HTML over it, so that they keep their size and shape at every width.
+ * The lines are SVGs that stretch to the width. The text and the dots are HTML,
+ * so that they keep their size and shape at every width. The ink has an SVG of
+ * its own, so that it lies over the dots of the targets too.
  */
-export function LineChart({ label, periods, scale, className }: LineChartProps) {
+export function LineChart({
+  label,
+  periods,
+  scale,
+  latestLabel = "Latest",
+  className,
+}: LineChartProps) {
   const amounts = periods.flatMap(({ amount }) => (amount === undefined ? [] : [amount]));
-  const values = [...scale.map(({ value }) => value), ...amounts];
+  const targets = periods.flatMap(({ target }) => (target === undefined ? [] : [target]));
+  const values = [...scale.map(({ value }) => value), ...amounts, ...targets];
   const highest = Math.max(...values);
   const lowest = Math.min(...values);
 
@@ -68,13 +104,20 @@ export function LineChart({ label, periods, scale, className }: LineChartProps) 
   // A single period has no row to be spread over, so it stands in the middle.
   const xOf = (index: number) => (periods.length === 1 ? 50 : (index * 100) / (periods.length - 1));
 
-  const runs = runsOf(
-    periods.map(({ amount }, index) =>
-      amount === undefined ? undefined : { x: xOf(index), y: yOf(amount) },
-    ),
-  );
+  const pointOf = (value: number | undefined, index: number) =>
+    value === undefined ? undefined : { x: xOf(index), y: yOf(value) };
+  const runs = runsOf(periods.map(({ amount }, index) => pointOf(amount, index)));
+  const targetRuns = runsOf(periods.map(({ target }, index) => pointOf(target, index)));
   const last = runs.at(-1)?.at(-1);
-  const heard = periods.map((period) => `${period.label} ${period.text ?? "none"}`);
+
+  const heard = periods.map(({ label: name, text = "none", targetText }) =>
+    targetText === undefined ? `${name} ${text}` : `${name} ${text}, target ${targetText}`,
+  );
+  const key = [
+    { mark: "h-0.5 w-5 bg-mark", word: label },
+    { mark: "w-5 border-t-2 border-dashed border-tick", word: "Target" },
+    { mark: "size-2 rounded-full bg-needle", word: latestLabel },
+  ];
 
   return (
     // A screen reader hears the label in place of everything inside.
@@ -109,12 +152,7 @@ export function LineChart({ label, periods, scale, className }: LineChartProps) 
         data-slot="line-chart-plot"
         className="relative col-start-2 row-start-1 mt-2 mr-3 h-40 md:h-48"
       >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          className="absolute inset-0 size-full overflow-visible"
-        >
+        <svg aria-hidden="true" {...layer}>
           {scale.map(({ value }) => (
             <line
               key={value}
@@ -127,13 +165,38 @@ export function LineChart({ label, periods, scale, className }: LineChartProps) 
               className="stroke-border stroke-1"
             />
           ))}
+          {targetRuns
+            .filter((run) => run.length > 1)
+            .map((run) => (
+              <polyline
+                key={run[0]?.x}
+                data-slot="line-chart-target-line"
+                points={pathOf(run)}
+                strokeWidth={1.5}
+                strokeDasharray="4 4"
+                vectorEffect="non-scaling-stroke"
+                className="fill-none stroke-tick"
+              />
+            ))}
+        </svg>
+        {targetRuns.map(([point, next]) =>
+          point && !next ? (
+            <span
+              key={point.x}
+              data-slot="line-chart-target-dot"
+              className={cn(dot, "size-1 bg-tick")}
+              style={placeOf(point)}
+            />
+          ) : null,
+        )}
+        <svg aria-hidden="true" {...layer}>
           {runs
             .filter((run) => run.length > 1)
             .map((run) => (
               <polyline
                 key={run[0]?.x}
                 data-slot="line-chart-line"
-                points={run.map(({ x, y }) => `${x},${y}`).join(" ")}
+                points={pathOf(run)}
                 strokeLinejoin="round"
                 vectorEffect="non-scaling-stroke"
                 className="fill-none stroke-mark stroke-2"
@@ -177,6 +240,20 @@ export function LineChart({ label, periods, scale, className }: LineChartProps) 
           </span>
         ))}
       </div>
+
+      {targets.length > 0 && (
+        <div
+          data-slot="line-chart-key"
+          className="col-span-2 mt-3 flex flex-wrap gap-4 text-xs text-muted-foreground"
+        >
+          {key.map(({ mark, word }) => (
+            <span key={mark} data-slot="line-chart-key-item" className="flex items-center gap-1.5">
+              <span aria-hidden="true" className={mark} />
+              {word}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
