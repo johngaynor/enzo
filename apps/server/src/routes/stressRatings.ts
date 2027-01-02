@@ -1,4 +1,5 @@
 import {
+  countContributors,
   DaySchema,
   EditStressRatingSchema,
   IdSchema,
@@ -8,6 +9,7 @@ import {
   type StressRatingWithContributors,
   StressRatingWithContributorsSchema,
   StressWeekSchema,
+  stressRange,
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
@@ -23,12 +25,7 @@ import {
 } from "../db/stressRatings.ts";
 import { dayBounds } from "../domain/days.ts";
 import { NotFoundError } from "../domain/errors.ts";
-import {
-  countContributors,
-  refuseUnfitContributors,
-  stressRange,
-  withContributors,
-} from "../domain/stressRatings.ts";
+import { refuseUnfitContributors, withContributors } from "../domain/stressRatings.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 import { WeekParams } from "./weekParams.ts";
 
@@ -120,8 +117,9 @@ export const stressRatingRoutes: FastifyPluginAsyncZod<StressRatingRouteOptions>
       const { firstDay, lastDay } = periodOf("weekly", request.params.day);
       const { from } = dayBounds(firstDay);
       const { until } = dayBounds(lastDay);
-      const ratings = listStressRatings(db, from.toISOString(), until.toISOString());
-      const contributors = countContributors(listContributorsOf(db, ratings));
+      const saved = listStressRatings(db, from.toISOString(), until.toISOString());
+      const ratings = readRatings(db, saved);
+      const contributors = countContributors(ratings);
       return { firstDay, lastDay, ...stressRange(ratings), contributors };
     },
   );

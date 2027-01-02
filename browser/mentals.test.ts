@@ -226,6 +226,67 @@ it.each([
 it.each([
   { width: 390, height: 844 },
   { width: 1280, height: 800 },
+])("keeps a frozen week's stress through a rename, at $width by $height", async (viewport) => {
+  await withEnzo({ viewport }, async ({ page, setTime }) => {
+    // Wider than the phone, with no space to wrap at.
+    const name = "Commute".repeat(10);
+    const openWeek = async (mark: string) => {
+      await page.goto("/snapshots?kind=weekly&period=2027-03-08");
+      await page.getByText(mark, { exact: true }).waitFor();
+      const stress = page
+        .locator('[data-slot="frozen-record-section"]')
+        .filter({ has: page.getByRole("heading", { level: 2, name: "Stress", exact: true }) });
+      const text = await stress.innerText();
+      const { scrollWidth, clientWidth } = await page.evaluate(() => {
+        const { scrollWidth, clientWidth } = document.documentElement;
+        return { scrollWidth, clientWidth };
+      });
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+      return text;
+    };
+
+    // Weeks are saved only from the first day with a task on.
+    await page.goto("/");
+    await page.getByLabel("New task for today").fill("Run 5 miles");
+    await page.getByRole("button", { name: "Add task", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Open the menu for Run 5 miles", exact: true })
+      .waitFor();
+    await page.goto("/settings");
+    await page.getByRole("textbox", { name: "New contributor", exact: true }).fill(name);
+    await page.getByRole("button", { name: "Add contributor", exact: true }).click();
+    await page.getByText("9 in the list", { exact: true }).waitFor();
+    await page.goto("/mentals");
+    await page.getByRole("button", { name: "Stress 4 of 5", exact: true }).click();
+    await page
+      .getByRole("group", { name: "What is adding to it", exact: true })
+      .getByRole("button", { name, exact: true })
+      .click();
+    await page.getByRole("button", { name: "Save check-in", exact: true }).click();
+    await page.getByRole("listitem").getByText(`Adding: ${name}`, { exact: true }).waitFor();
+
+    const open = await openWeek("Not yet frozen. Freezes Mon 15 Mar, 12:00");
+    for (const text of ["1 check-in", "level 4", name, "Adding 1 · Relieving 0"]) {
+      expect(open).toContain(text);
+    }
+
+    await setTime(new Date(2027, 2, 15, 12, 1));
+    await page.goto("/settings");
+    await page.getByRole("button", { name: `Open the menu for ${name}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Rename contributor", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Rename contributor", exact: true });
+    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Train");
+    await dialog.getByRole("button", { name: "Rename contributor", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    await page.getByRole("listitem").getByText("Train", { exact: true }).waitFor();
+
+    expect(await openWeek("Frozen Mon 15 Mar, 12:00")).toBe(open);
+  });
+});
+
+it.each([
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
 ])("opens Mentals from Today, which shows the check-in, at $width by $height", async (viewport) => {
   await withEnzo({ viewport }, async ({ page }) => {
     // The rail has a link named Mentals too, so the row's own are found in its card.

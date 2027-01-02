@@ -28,7 +28,8 @@ export const Route = createFileRoute("/snapshots")({
       const shown = periodShown(kind, period, today);
       await Promise.all([
         queryClient.query({ ...snapshotQueries.period(shown), staleTime: "static" }),
-        // They say whether a week or a month shows its hours, which would otherwise come or go later.
+        // They say whether a week or a month shows its hours, and a week its stress, which would
+        // otherwise come or go later.
         kind !== "quarterly" &&
           queryClient.query({ ...settingQueries.list(), staleTime: "static" }).catch(noop),
       ]);

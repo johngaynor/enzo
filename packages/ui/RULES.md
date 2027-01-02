@@ -112,7 +112,7 @@ Groups a screen's content under a heading.
 - **`status`** is a `StatusLabel`, which stands after the caption, or two of them, such as a goal's status and its pace. Leave it out when the thing has no status.
 - **`actions`** is a `Menu` for the thing that the card shows, such as a goal. It keeps the top right corner at every width, and the title, caption and status wrap beside it.
 - **Text and other loose content go in a `CardBody`,** which has the card's padding. Below setting rows it draws a hairline above itself, as they do.
-- **A `CardNote`** is a muted paragraph in a `CardBody`, for the thing's context in John's own words, such as a goal's why in its card on Goals. Where it needs a label, use a labelled text. It may also be one plain fact about the thing, such as "Due after the goal's target date".
+- **A `CardNote`** is a muted paragraph in a `CardBody` or in a section of a `FrozenRecord`, for the thing's context in John's own words, such as a goal's why in its card on Goals. Where it needs a label, use a labelled text. It may also be one plain fact about the thing, such as "Due after the goal's target date", or say what the `DetailList` under it counts, such as "How many check-ins named each contributor".
 - **A `CardSubheading`** names one of several lists in a card, in a word or two in sentence case, such as "Planned" and "Unplanned". It goes straight into the card with its `List` after it. Leave it out with a list that has no rows.
 - **Several cards of one kind go in a `CardGrid`,** such as the active goals. It sets them side by side where each has at least 480px, and in one column otherwise. Cards of different kinds go one under the other, without it.
 - **The cards of a screen of settings go in a `CardStack`.** It sets them one under the other, 720px wide at most, and as wide as the screen on a phone.
@@ -431,7 +431,7 @@ Shows several facts about each of a few things, such as the progress, pace and t
 
 Shows labelled facts about the one thing that a card is about, such as a goal's target date, each a muted label with its value at the right.
 
-- **It goes in a `CardBody`.** For a list of things, such as the tasks done on a day, use a fact list.
+- **It goes in a `CardBody`,** or in a section of a `FrozenRecord`. For a list of things, such as the tasks done on a day, use a fact list.
 - **`label`** is a short noun in sentence case, such as "Target date". No two in one list are the same.
 - **`value`** is short text, such as "Sun 28 Mar", or a link. A link is a plain link element with no class, and the list gives it the focus ring and an underline that always shows, since the values beside it are plain text.
 - For a sentence or more, use a labelled text.

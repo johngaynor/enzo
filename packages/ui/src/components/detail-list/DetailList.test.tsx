@@ -22,9 +22,11 @@ describe("DetailList", () => {
     );
   });
 
-  it("has a hairline between the rows, a muted label, and the value at the right", () => {
+  it("has a hairline between the rows, a muted label that wraps, and the value at the right", () => {
     expect(html.match(/<dl [^>]*class="([^"]*)"/)?.[1]?.split(" ")).toContain("divide-y");
-    expect(html.match(/<dt class="([^"]*)"/)?.[1]?.split(" ")).toContain("text-muted-foreground");
+    expect(html.match(/<dt class="([^"]*)"/)?.[1]?.split(" ")).toEqual(
+      expect.arrayContaining(["text-muted-foreground", "max-w-2/3", "wrap-break-word"]),
+    );
     expect(html.match(/<dd class="([^"]*)"/)?.[1]?.split(" ")).toEqual(
       expect.arrayContaining(["text-right", "font-medium"]),
     );

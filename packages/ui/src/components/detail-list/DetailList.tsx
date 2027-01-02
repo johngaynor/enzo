@@ -20,7 +20,8 @@ export function DetailList({ details, className, ...props }: DetailListProps) {
     <dl data-slot="detail-list" className={cn("divide-y", className)} {...props}>
       {details.map(({ label, value }) => (
         <div key={label} className="flex justify-between gap-3 py-1.5">
-          <dt className="text-muted-foreground">{label}</dt>
+          {/* A word breaks only where it is wider than this, so a long value never breaks a short label. */}
+          <dt className="max-w-2/3 wrap-break-word text-muted-foreground">{label}</dt>
           <dd className={cn("min-w-0 text-right font-medium wrap-anywhere", valueLink)}>{value}</dd>
         </div>
       ))}

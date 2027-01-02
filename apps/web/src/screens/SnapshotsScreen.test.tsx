@@ -1402,11 +1402,13 @@ describe("the Snapshots screen", () => {
   });
 });
 
+type Rating = WeeklySnapshotWork["ratings"][number];
+
 type Worked = {
   /** The minutes worked from Monday on, with none on the days after them. */
   minutes: number[];
   target?: number | null;
-  ratings?: WeeklySnapshotWork["ratings"];
+  ratings?: Rating[];
 };
 
 /** The days of a period with these minutes worked from its first day on, and their sum. */
@@ -1455,18 +1457,25 @@ function workedMonth(
   return month(first, isFrozen, {}, { ...worked, hoursTargets, ratings });
 }
 
-/** The last section of the record on the page, which must be the one headed "Work". */
-async function findWork(): Promise<HTMLElement> {
+/**
+ * The section of the record on the page with this heading. The sections after it must be
+ * those headed `after`, so with none it is the last one.
+ */
+async function findSection(name: string, after: string[] = []): Promise<HTMLElement> {
   const article = await screen.findByRole("article");
   const section = within(article)
-    .getByRole("heading", { level: 2, name: "Work" })
+    .getByRole("heading", { level: 2, name })
     .closest<HTMLElement>('[data-slot="frozen-record-section"]');
   if (!section) {
     throw new Error("no section around the heading");
   }
-  expect(article.lastElementChild).toBe(section);
+  const sections = [...article.children];
+  const following = sections.slice(sections.indexOf(section) + 1);
+  expect(following.map((each) => each.querySelector("h2")?.textContent)).toEqual(after);
   return section;
 }
+
+const findWork = (after?: string[]) => findSection("Work", after);
 
 const markedDays = (section: HTMLElement) =>
   [...section.querySelectorAll('[data-slot="day-bars-today"]')].map(
@@ -1481,7 +1490,22 @@ const barsText = (days: string[]) =>
 
 const dashes = ["–", "–", "–", "–", "–", "–", "–"];
 
-describe("the Work section of a weekly or a monthly snapshot", () => {
+const WORK = { id: 1, name: "Work" };
+const TRAINING = { id: 2, name: "Training" };
+const SLEEP = { id: 3, name: "Sleep" };
+
+type CheckIn = Partial<Pick<Rating, "adding" | "relieving">> & Pick<Rating, "level">;
+
+/** Check-ins of the week from this Monday, an hour apart. A side that is left out names none. */
+const checkInsOf = (monday: Day, checkIns: CheckIn[]): Rating[] =>
+  checkIns.map((checkIn, index) => ({
+    adding: [],
+    relieving: [],
+    ...checkIn,
+    ratedAt: new Date(momentAt(monday, "09:00").getTime() + index * 3_600_000).toISOString(),
+  }));
+
+describe("the Work and Stress sections of a weekly or a monthly snapshot", () => {
   const weekLists = ["Deliverables finished", "Moved forward", "Slipped"];
 
   it.each([
@@ -1492,7 +1516,7 @@ describe("the Work section of a weekly or a monthly snapshot", () => {
       saved: month("2027-01-01", true, januaryLists),
       last: ["Goals"],
     },
-  ])("isn't there for a $kind one that was saved with no work part", async (row) => {
+  ])("aren't there for a $kind one that was saved with no work part", async (row) => {
     renderApp({
       path: `/snapshots?kind=${row.kind}&period=2027-01-04`,
       answers: { [row.path]: row.saved, "/api/settings": [{ name: "show-work", value: "on" }] },
@@ -1500,26 +1524,42 @@ describe("the Work section of a weekly or a monthly snapshot", () => {
 
     const { article } = await readRecord();
     expect(within(article).queryByRole("heading", { name: "Work" })).toBeNull();
+    expect(within(article).queryByRole("heading", { name: "Stress" })).toBeNull();
     expect(texts(article.lastElementChild?.querySelectorAll("h2") ?? [])).toEqual(row.last);
   });
 
   it.each([
     {
+      section: "Work",
+      setting: "show-work",
       kind: "weekly",
       path: weekPathOf("2027-01-04"),
       saved: workedWeek("2027-01-04", true, { minutes: [450], target: 40 }),
       last: weekLists,
     },
     {
+      section: "Work",
+      setting: "show-work",
       kind: "monthly",
       path: monthPathOf("2027-01-01"),
       saved: workedMonth("2027-01-01", true, [450], [40, 40]),
       last: ["Goals"],
     },
-  ])("never shows in a $kind one while Work is off, or before that is known", async (row) => {
+    {
+      section: "Stress",
+      setting: "show-mentals",
+      kind: "weekly",
+      path: weekPathOf("2027-01-04"),
+      saved: workedWeek("2027-01-04", true, {
+        minutes: [450],
+        ratings: checkInsOf("2027-01-04", [{ level: 3, adding: [SLEEP] }]),
+      }),
+      last: ["Work"],
+    },
+  ])("never show $section in a $kind one while it is off, or before that is known", async (row) => {
     let release = () => {};
     const settings = new Promise((resolve) => {
-      release = () => resolve([{ name: "show-work", value: "off" }]);
+      release = () => resolve([{ name: row.setting, value: "off" }]);
     });
     const { server } = renderApp({
       path: `/snapshots?kind=${row.kind}&period=2027-01-04`,
@@ -1534,8 +1574,107 @@ describe("the Work section of a weekly or a monthly snapshot", () => {
     release();
 
     const { article } = await readRecord();
-    expect(within(article).queryByRole("heading", { name: "Work" })).toBeNull();
+    expect(within(article).queryByRole("heading", { name: row.section })).toBeNull();
     expect(texts(article.lastElementChild?.querySelectorAll("h2") ?? [])).toEqual(row.last);
+  });
+});
+
+describe("the Stress section of a weekly snapshot", () => {
+  it.each<{
+    name: string;
+    isFrozen: boolean;
+    checkIns: CheckIn[];
+    says: string[];
+  }>([
+    {
+      name: "a frozen week, with its contributors by their ids",
+      isFrozen: true,
+      checkIns: [
+        { level: 3, adding: [SLEEP], relieving: [TRAINING] },
+        { level: 4, adding: [WORK, SLEEP], relieving: [TRAINING] },
+        { level: 2, relieving: [WORK] },
+        { level: 3, adding: [WORK], relieving: [TRAINING] },
+        { level: 4, adding: [WORK, SLEEP] },
+        { level: 2, relieving: [TRAINING] },
+        { level: 3, adding: [WORK] },
+        { level: 4, adding: [WORK], relieving: [TRAINING] },
+        { level: 3, adding: [WORK] },
+        { level: 3 },
+      ],
+      says: [
+        "10 check-ins",
+        "levels from 2 to 4",
+        "How many check-ins named each contributor",
+        ...["Work", "Adding 6 · Relieving 1"],
+        ...["Training", "Adding 0 · Relieving 5"],
+        ...["Sleep", "Adding 3 · Relieving 0"],
+      ],
+    },
+    {
+      name: "the open week so far",
+      isFrozen: false,
+      checkIns: [{ level: 1 }, { level: 5, adding: [SLEEP] }],
+      says: [
+        "2 check-ins",
+        "levels from 1 to 5",
+        "How many check-ins named each contributor",
+        ...["Sleep", "Adding 1 · Relieving 0"],
+      ],
+    },
+    {
+      name: "one check-in, which named no contributor",
+      isFrozen: true,
+      checkIns: [{ level: 3 }],
+      says: ["1 check-in", "level 3"],
+    },
+    {
+      name: "several check-ins at one level, which named no contributor",
+      isFrozen: true,
+      checkIns: [{ level: 3 }, { level: 3 }, { level: 3 }],
+      says: ["3 check-ins", "level 3"],
+    },
+  ])("shows $name", async ({ isFrozen, checkIns, says }) => {
+    const ratings = checkInsOf("2027-01-04", checkIns);
+    renderApp({
+      path: "/snapshots?kind=weekly&period=2027-01-04",
+      now: isFrozen ? new Date(2027, 0, 14, 14, 42) : new Date(2027, 0, 7, 14, 42),
+      answers: {
+        [weekPathOf("2027-01-04")]: workedWeek("2027-01-04", isFrozen, { minutes: [450], ratings }),
+      },
+    });
+
+    const section = await findSection("Stress");
+    // All of it, so that there are no other words.
+    expect(textOf(section)).toBe(["Stress", ...says].join(""));
+    expect(section.previousElementSibling?.querySelector("h2")?.textContent).toBe("Work");
+    expect(section.querySelectorAll(CONTROLS)).toHaveLength(0);
+  });
+
+  it("isn't there for a week with work and no check-ins", async () => {
+    renderApp({
+      path: "/snapshots?kind=weekly&period=2027-01-04",
+      answers: { [weekPathOf("2027-01-04")]: workedWeek("2027-01-04", true, { minutes: [450] }) },
+    });
+
+    await findWork();
+    expect(screen.queryByRole("heading", { name: "Stress" })).toBeNull();
+  });
+
+  it("shows while Work is off and Mentals is on", async () => {
+    const ratings = checkInsOf("2027-01-04", [{ level: 3 }]);
+    renderApp({
+      path: "/snapshots?kind=weekly&period=2027-01-04",
+      answers: {
+        [weekPathOf("2027-01-04")]: workedWeek("2027-01-04", true, { minutes: [450], ratings }),
+        "/api/settings": [
+          { name: "show-work", value: "off" },
+          { name: "show-mentals", value: "on" },
+        ],
+      },
+    });
+
+    await findSection("Stress");
+    expect(within(screen.getByRole("article")).queryByRole("heading", { name: "Work" })).toBeNull();
   });
 });
 
@@ -1656,7 +1795,7 @@ describe("the Work section of a weekly snapshot", () => {
       path: "/snapshots?kind=weekly&period=2027-01-04",
       answers: { [weekPathOf("2027-01-04")]: workedWeek("2027-01-04", true, worked) },
     });
-    return { ...view, section: await findWork() };
+    return { ...view, section: await findWork(worked.ratings ? ["Stress"] : []) };
   }
 
   /** What these attributes of a part, and of all in it, hold. */

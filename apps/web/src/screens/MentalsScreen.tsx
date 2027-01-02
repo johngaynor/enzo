@@ -10,9 +10,7 @@ import {
   Button,
   Card,
   CardBody,
-  CardNote,
   Columns,
-  DetailList,
   EmptyState,
   ErrorMessage,
   Figure,
@@ -31,6 +29,7 @@ import { dayRange, timeOf, weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
 import { pastWeeks } from "../workTime.ts";
 import { type CheckInDraft, CheckInFields } from "./CheckInFields.tsx";
+import { checkInCount, StressSummary } from "./StressSummary.tsx";
 import { useCheckInActions } from "./useCheckInActions.tsx";
 import { useWriteFailures } from "./useWriteFailures.ts";
 import { whyFailed } from "./writeFailed.ts";
@@ -40,8 +39,6 @@ import { whyFailed } from "./writeFailed.ts";
  * looks at the clock as often, so that one made just after midnight shows as soon.
  */
 const ASK_EVERY_MS = 5_000;
-
-const checkInCount = (count: number) => `${count} ${count === 1 ? "check-in" : "check-ins"}`;
 
 const namesOf = (contributors: NamedContributor[]) =>
   contributors.map(({ name }) => name).join(", ");
@@ -141,24 +138,18 @@ function CheckInRow({ rating, onEdit, onDelete }: CheckInRowProps) {
 /** The check-ins of the week that holds today: how many, their levels, and what they named. */
 function WeekCard({ week, today }: { week: StressWeek; today: Day }) {
   const { firstDay, lastDay, count, lowest, highest, contributors } = week;
-  const levels = lowest === highest ? `level ${lowest}` : `levels from ${lowest} to ${highest}`;
   return (
     <Card title="This week" caption={dayRange(firstDay, lastDay, today)}>
       <CardBody>
-        <Figure
-          value={count === 0 ? "–" : checkInCount(count)}
-          label={count === 0 ? "no check-ins this week" : levels}
-        />
-        {contributors.length === 0 ? null : (
-          <>
-            <CardNote>How many check-ins named each contributor</CardNote>
-            <DetailList
-              details={contributors.map(({ name, adding, relieving }) => ({
-                label: name,
-                value: `Adding ${adding} · Relieving ${relieving}`,
-              }))}
-            />
-          </>
+        {count === 0 ? (
+          <Figure value="–" label="no check-ins this week" />
+        ) : (
+          <StressSummary
+            count={count}
+            lowest={lowest}
+            highest={highest}
+            contributors={contributors}
+          />
         )}
       </CardBody>
     </Card>

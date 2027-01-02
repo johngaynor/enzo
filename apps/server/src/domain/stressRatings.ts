@@ -7,7 +7,6 @@ import {
   type StressRating,
   type StressRatingContributor,
   type StressRatingWithContributors,
-  type StressWeek,
 } from "@enzo/shared";
 import { ConflictError } from "./errors.ts";
 import { noSuchContributor } from "./stressContributors.ts";
@@ -15,17 +14,6 @@ import { noSuchContributor } from "./stressContributors.ts";
 /** A contributor that a rating named, with the side it is on. */
 export type ContributorOfRating = NamedContributor &
   Pick<StressRatingContributor, "ratingId" | "side">;
-
-/** How many ratings there are, with the lowest and the highest level, which are `null` for none. */
-export function stressRange(
-  ratings: Pick<StressRating, "level">[],
-): Pick<StressWeek, "count" | "lowest" | "highest"> {
-  if (ratings.length === 0) {
-    return { count: 0, lowest: null, highest: null };
-  }
-  const levels = ratings.map((rating) => rating.level);
-  return { count: levels.length, lowest: Math.min(...levels), highest: Math.max(...levels) };
-}
 
 /** Each rating with its contributors on each side, in the order that `named` has them. */
 export function withContributors(
@@ -39,19 +27,6 @@ export function withContributors(
         .map(({ id, name }) => ({ id, name }));
     return { ...rating, adding: on("adding"), relieving: on("relieving") };
   });
-}
-
-/** How many ratings named each contributor on each side, by the contributor's id. */
-export function countContributors(
-  named: readonly ContributorOfRating[],
-): StressWeek["contributors"] {
-  const counts = new Map<number, StressWeek["contributors"][number]>();
-  for (const { id, name, side } of named) {
-    const count = counts.get(id) ?? { id, name, adding: 0, relieving: 0 };
-    count[side] += 1;
-    counts.set(id, count);
-  }
-  return [...counts.values()].sort((a, b) => a.id - b.id);
 }
 
 /**

@@ -122,7 +122,7 @@ export function CardBody({ className, ...props }: CardBodyProps) {
 
 export type CardNoteProps = ComponentProps<"p">;
 
-/** A muted paragraph in a `CardBody`, such as why a goal matters. */
+/** A muted paragraph in a `CardBody` or a section of a `FrozenRecord`, such as why a goal matters. */
 export function CardNote({ className, ...props }: CardNoteProps) {
   return (
     <p
