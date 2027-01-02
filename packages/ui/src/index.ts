@@ -88,6 +88,12 @@ export {
 export { LevelMeter, type LevelMeterProps } from "./components/level-meter/LevelMeter.tsx";
 export { LevelRow, type LevelRowProps } from "./components/level-row/LevelRow.tsx";
 export {
+  LineChart,
+  type LineChartPeriod,
+  type LineChartProps,
+  type LineChartScaleLine,
+} from "./components/line-chart/LineChart.tsx";
+export {
   List,
   type ListProps,
   ListRow,
