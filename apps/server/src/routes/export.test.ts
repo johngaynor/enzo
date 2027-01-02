@@ -8,6 +8,18 @@ import { buildTestApp, listTables, TEST_NOW } from "../testApp.ts";
 
 const MOMENT = "2027-03-10T09:00:00.123Z";
 
+/** The stress contributors that the migration puts in every new database. */
+const STARTING_CONTRIBUTORS = [
+  "Work",
+  "Training",
+  "Sleep",
+  "Food",
+  "Family",
+  "Friends",
+  "Money",
+  "Health",
+].map((name, index) => ({ id: index + 1, name, removedAt: null }));
+
 /** Adds made-up rows to every table, with SQL, since only db/ may import Drizzle. */
 function addRowsToEveryTable(db: Db): void {
   const at = Date.parse(MOMENT);
@@ -44,6 +56,17 @@ function addRowsToEveryTable(db: Db): void {
     "insert into stress_ratings (level, rated_at, note) values (?, ?, ?)",
     ...[4, at, "Three calls in a row"],
   );
+  // Beside the eight that the migration puts in.
+  add("insert into stress_contributors (name, removed_at) values (?, ?)", "Commute", at);
+  for (const [contributorId, side] of [
+    [9, "adding"],
+    [2, "relieving"],
+  ]) {
+    add(
+      "insert into stress_rating_contributors (rating_id, contributor_id, side) values (?, ?, ?)",
+      ...[1, contributorId, side],
+    );
+  }
   add(
     "insert into snapshots (kind, period_start, frozen_at, content) values (?, ?, ?, ?)",
     ...["weekly", "2027-03-08", at, '{"goals":[{"id":1,"title":"Run a marathon"}],"note":null}'],
@@ -190,6 +213,11 @@ describe("GET /api/export", () => {
       workSessions: [{ id: 1, startedAt: MOMENT, endedAt: "2027-03-10T10:00:00.123Z" }],
       hoursTargets: [{ id: 1, hoursPerWeek: 37.5, appliesFrom: "2027-03-08" }],
       stressRatings: [{ id: 1, level: 4, ratedAt: MOMENT, note: "Three calls in a row" }],
+      stressContributors: [...STARTING_CONTRIBUTORS, { id: 9, name: "Commute", removedAt: MOMENT }],
+      stressRatingContributors: [
+        { id: 1, ratingId: 1, contributorId: 9, side: "adding" },
+        { id: 2, ratingId: 1, contributorId: 2, side: "relieving" },
+      ],
       snapshots: [
         {
           id: 1,
@@ -244,7 +272,7 @@ describe("GET /api/export", () => {
     await app.close();
   });
 
-  it("holds an empty list for a table with no rows", async () => {
+  it("holds an empty list for a table with no rows, and the contributors that a new database has", async () => {
     const { app, db } = await buildTestApp();
     const body = (await app.inject({ method: "GET", url: "/api/export" })).json();
 
@@ -259,6 +287,8 @@ describe("GET /api/export", () => {
       workSessions: [],
       hoursTargets: [],
       stressRatings: [],
+      stressContributors: STARTING_CONTRIBUTORS,
+      stressRatingContributors: [],
       snapshots: [],
       workSnapshots: [],
       conversations: [],
@@ -279,6 +309,7 @@ describe("GET /api/export", () => {
       "hoursTargets has no row",
       "settings has no row",
       "snapshots has no row",
+      "stressRatingContributors has no row",
       "stressRatings has no row",
       "taskMoves has no row",
       "tasks has no row",

@@ -7,7 +7,7 @@ export function whyFailed(error: Error, unanswered: string): string {
 }
 
 /** What shows whether a write with no answer was saved: a part of the screen, or what it links to. */
-type ShownBy = "list" | "box" | "field" | "daily snapshot";
+type ShownBy = "list" | "box" | "field" | "row" | "daily snapshot";
 
 /**
  * What couldn't be done, and why: what John `did`, such as "reopened Run 6 miles", how

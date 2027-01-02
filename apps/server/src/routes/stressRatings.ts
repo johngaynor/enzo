@@ -5,22 +5,30 @@ import {
   NewStressRatingSchema,
   periodOf,
   type StressRating,
-  StressRatingSchema,
+  type StressRatingWithContributors,
+  StressRatingWithContributorsSchema,
   StressWeekSchema,
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
+import { listStressContributors } from "../db/stressContributors.ts";
 import {
   addStressRating,
   deleteStressRating,
   findStressRating,
+  listContributorsOf,
   listStressRatings,
   updateStressRating,
 } from "../db/stressRatings.ts";
 import { dayBounds } from "../domain/days.ts";
 import { NotFoundError } from "../domain/errors.ts";
-import { stressRange } from "../domain/stressRatings.ts";
+import {
+  countContributors,
+  refuseUnfitContributors,
+  stressRange,
+  withContributors,
+} from "../domain/stressRatings.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 import { WeekParams } from "./weekParams.ts";
 
@@ -35,25 +43,34 @@ function noSuchRating(): NotFoundError {
   return new NotFoundError("There is no rating with that number.");
 }
 
-function ratingOrRefuse(db: Queryable, id: number): StressRating {
+/** Saved ratings as the API gives them. */
+function readRatings(db: Queryable, ratings: StressRating[]): StressRatingWithContributors[] {
+  return withContributors(ratings, listContributorsOf(db, ratings));
+}
+
+function ratingOrRefuse(db: Queryable, id: number): StressRatingWithContributors {
   const found = findStressRating(db, id);
-  if (!found) {
+  const [rating] = found ? readRatings(db, [found]) : [];
+  if (!rating) {
     throw noSuchRating();
   }
-  return found;
+  return rating;
 }
 
 /**
  * /api/stress-ratings: save a rating, which is always made now, list those of
- * one day, newest first, edit the level or the note of one, and delete one. A
- * rating can be edited and deleted on a frozen day too. Every route that changes
- * one first catches up on what is due, outside its own transaction, so that a
- * change can't get into the snapshot of a week or a month that is frozen, which
- * holds the levels and times of its ratings.
+ * one day, newest first, edit the level, the note or the contributors of one, and
+ * delete one. A rating can be edited and deleted on a frozen day too. Every route
+ * that changes one first catches up on what is due, outside its own transaction, so
+ * that a change can't get into the snapshot of a week or a month that is frozen,
+ * which holds the levels and times of its ratings.
+ *
+ * A rating is always given with what added to the stress and what relieved it.
  *
  * GET /week/:day takes any day of a week, also one to come. It gives the week's
- * Monday and Sunday, how many ratings were made in it, and the lowest and the
- * highest level, which are `null` when there are none.
+ * Monday and Sunday, how many ratings were made in it, the lowest and the highest
+ * level, which are `null` when there are none, and how many ratings named each
+ * contributor on each side.
  */
 export const stressRatingRoutes: FastifyPluginAsyncZod<StressRatingRouteOptions> = async (
   app,
@@ -63,15 +80,22 @@ export const stressRatingRoutes: FastifyPluginAsyncZod<StressRatingRouteOptions>
 
   app.post(
     "/",
-    { schema: { body: NewStressRatingSchema, response: { 201: StressRatingSchema } } },
+    {
+      schema: {
+        body: NewStressRatingSchema,
+        response: { 201: StressRatingWithContributorsSchema },
+      },
+    },
     async (request, reply) => {
       const moment = now();
       const ratedAt = moment.toISOString();
       runCatchUp(db, moment);
       reply.code(201);
-      // One row, and still a transaction: an insert that gives back its row hides
-      // a commit that fails, such as on a full disk. A commit of its own throws.
-      return inTransaction(db, (tx) => addStressRating(tx, request.body, ratedAt));
+      return inTransaction(db, (tx) => {
+        refuseUnfitContributors(request.body, listStressContributors(tx));
+        const { id } = addStressRating(tx, request.body, ratedAt);
+        return ratingOrRefuse(tx, id);
+      });
     },
   );
 
@@ -80,12 +104,12 @@ export const stressRatingRoutes: FastifyPluginAsyncZod<StressRatingRouteOptions>
     {
       schema: {
         querystring: z.object({ day: DaySchema }),
-        response: { 200: z.array(StressRatingSchema) },
+        response: { 200: z.array(StressRatingWithContributorsSchema) },
       },
     },
     async (request) => {
       const { from, until } = dayBounds(request.query.day);
-      return listStressRatings(db, from.toISOString(), until.toISOString());
+      return readRatings(db, listStressRatings(db, from.toISOString(), until.toISOString()));
     },
   );
 
@@ -97,7 +121,8 @@ export const stressRatingRoutes: FastifyPluginAsyncZod<StressRatingRouteOptions>
       const { from } = dayBounds(firstDay);
       const { until } = dayBounds(lastDay);
       const ratings = listStressRatings(db, from.toISOString(), until.toISOString());
-      return { firstDay, lastDay, ...stressRange(ratings) };
+      const contributors = countContributors(listContributorsOf(db, ratings));
+      return { firstDay, lastDay, ...stressRange(ratings), contributors };
     },
   );
 
@@ -107,15 +132,16 @@ export const stressRatingRoutes: FastifyPluginAsyncZod<StressRatingRouteOptions>
       schema: {
         params: StressRatingParams,
         body: EditStressRatingSchema,
-        response: { 200: StressRatingSchema },
+        response: { 200: StressRatingWithContributorsSchema },
       },
     },
     async (request) => {
       runCatchUp(db, now());
       return inTransaction(db, (tx) => {
-        const { id } = ratingOrRefuse(tx, request.params.id);
-        updateStressRating(tx, id, request.body);
-        return ratingOrRefuse(tx, id);
+        const rating = ratingOrRefuse(tx, request.params.id);
+        refuseUnfitContributors(request.body, listStressContributors(tx), rating);
+        updateStressRating(tx, rating.id, request.body);
+        return ratingOrRefuse(tx, rating.id);
       });
     },
   );

@@ -18,7 +18,11 @@ export const OnOffSettingNameSchema = z.enum(["show-carry-over-count", "use-ai",
 export type OnOffSettingName = z.infer<typeof OnOffSettingNameSchema>;
 
 /** The name of every setting there is. */
-export const SettingNameSchema = z.enum([...OnOffSettingNameSchema.options, "ai-monthly-limit"]);
+export const SettingNameSchema = z.enum([
+  ...OnOffSettingNameSchema.options,
+  "ai-monthly-limit",
+  "chat-model",
+]);
 export type SettingName = z.infer<typeof SettingNameSchema>;
 
 /** The two values of a setting that is a yes or a no. */
@@ -51,8 +55,11 @@ export const SetMonthlyLimitSchema = z.object({
 });
 export type SetMonthlyLimit = z.infer<typeof SetMonthlyLimitSchema>;
 
-/** The value each setting has until John changes it. */
-export const SETTING_DEFAULTS: Record<SettingName, string> = {
+/**
+ * The value each setting has until John changes it. `chat-model` has none here: it is then
+ * the model that the server was started with, which only the server knows.
+ */
+export const SETTING_DEFAULTS: Record<Exclude<SettingName, "chat-model">, string> = {
   "show-carry-over-count": "on",
   "use-ai": "on",
   "show-work": "on",

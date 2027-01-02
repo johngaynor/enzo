@@ -27,7 +27,7 @@ The server listens on `127.0.0.1:4317`. Set `ENZO_HOST` and `ENZO_PORT` to chang
 
 `just dev` runs its server on `127.0.0.1:4318`, whatever `ENZO_HOST` and `ENZO_PORT` are, so it can run beside the real one. Open the address that Vite prints, which passes `/api` to that server.
 
-Enzo's data is one file, `~/.enzo/enzo.db`. Set `ENZO_DATA_DIR` to keep it somewhere else. `just dev` always uses `~/.enzo-dev`, whatever `ENZO_DATA_DIR` is, so development never touches real data. `just seed` fills that database with made-up goals, deliverables, tasks, work sessions, hours targets, stress ratings and conversations, and 120 days of history with their snapshots, and replaces everything that is in it. All the settings are listed in [`apps/server/CLAUDE.md`](apps/server/CLAUDE.md).
+Enzo's data is one file, `~/.enzo/enzo.db`. Set `ENZO_DATA_DIR` to keep it somewhere else. `just dev` always uses `~/.enzo-dev`, whatever `ENZO_DATA_DIR` is, so development never touches real data. `just seed` fills that database with made-up goals, deliverables, tasks, work sessions, hours targets, stress ratings with their contributors, and conversations, and 120 days of history with their snapshots, and replaces everything that is in it. All the settings are listed in [`apps/server/CLAUDE.md`](apps/server/CLAUDE.md).
 
 ## Running Enzo for real
 
@@ -72,20 +72,21 @@ After you log in to the Mac it can take a moment until Enzo answers. It can't st
 Without a key, the chat plays a scripted answer and nothing leaves the Mac. With one from [Anthropic](https://platform.claude.com), Claude answers, and your questions and what Enzo reads to answer them go to Anthropic.
 
 1. Open Settings in Enzo, on the Mac or on your phone.
-2. In the AI card, paste the key in the field of the "Anthropic key" row and press "Save key". The row then says "Set", and the card names Claude Sonnet 5.6, at Anthropic.
+2. In the AI card, paste the key in the field of the "Anthropic key" row and press "Save key". The row then says "Set", and the card names the model that answers, at Anthropic.
+3. In the row "Model", pick Claude Sonnet 5.6, Claude Opus 5.6 or Claude Haiku 5.5. It answers from your next question, with no restart. Until you pick one, Claude Sonnet 5.6 answers, or the model that `ENZO_ANTHROPIC_MODEL` names.
 
-Your next question goes to Claude, with no restart. To replace the key, save another one the same way. Enzo never shows a saved key, and doesn't check it with Anthropic: a wrong one shows when you ask something, as "The model didn't accept Enzo's key."
+Once a key is saved, your next question goes to Claude, with no restart. To replace the key, save another one the same way. Enzo never shows a saved key, and doesn't check it with Anthropic: a wrong one shows when you ask something, as "The model didn't accept Enzo's key."
 
 Enzo keeps the key in the file `~/.enzo/anthropic-key` on the Mac, which only you can read. The key is in no backup and no export. To go back to the scripted answer, delete that file. That needs no restart either.
 
-`ENZO_ANTHROPIC_KEY_FILE` names another file, as a full path, and `ENZO_ANTHROPIC_MODEL` another of Anthropic's models. Name only one that supports low effort, which Enzo always asks for. With any other, every question ends in "Something went wrong on the server." `just dev` keeps its key only in `~/.enzo-dev/anthropic-key`, so development never uses the real one.
+`ENZO_ANTHROPIC_KEY_FILE` names another file, as a full path. `ENZO_ANTHROPIC_MODEL` names the model that answers until you pick one in Settings, and your pick wins over it from then on. It can be another of Anthropic's models, which Settings then lists by its id beside the three. Name only one that supports low effort, which Enzo always asks for. With any other, every question ends in "Something went wrong on the server." `just ask-tests` goes only by `ENZO_ANTHROPIC_MODEL`, and not by your pick. `just dev` keeps its key only in `~/.enzo-dev/anthropic-key`, so development never uses the real one.
 
 #### Checking Claude's answers
 
 Run `just ask-tests` before a change to the chat's instructions, its tools or its model is accepted. It asks Claude 20 questions about made-up data, and prints PASS or FAIL with the answer for each, then the tokens used. `just test` never runs it.
 
 - **It needs the key,** and asks nothing without one. Each run is billed to that key, and sends the questions and the made-up data to Anthropic. It never opens Enzo's own data.
-- **To try another model,** run `ENZO_ANTHROPIC_MODEL=<model> just ask-tests`. It takes the key file and the model from the shell or their defaults, and doesn't read the settings that `just agent-install` saved.
+- **To try another model,** run `ENZO_ANTHROPIC_MODEL=<model> just ask-tests`. It takes the key file and the model from the shell or their defaults, and doesn't read the settings that `just agent-install` saved, nor the model that you picked in Settings.
 - **Read each FAIL before you trust it.** It checks only for words that an answer must and must not have, so it can fail a right answer that is worded in another way. The questions and their checks are in `apps/server/src/ai/askTests/questions.ts`.
 
 ## More

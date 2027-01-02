@@ -18,6 +18,7 @@ import {
   Download,
   ErrorMessage,
   PageHeader,
+  Select,
   SettingRow,
   SettingTime,
   SettingValue,
@@ -36,6 +37,7 @@ import { useExportData } from "../api/export.ts";
 import { hoursTargetQueries, useSetHoursTarget } from "../api/hoursTarget.ts";
 import { HttpError, UnreachableError } from "../api/http.ts";
 import {
+  chatModel,
   isSettingOn,
   monthlyLimit,
   type SettingToSet,
@@ -293,6 +295,28 @@ function useOnOffSetting(name: OnOffSettingName) {
   };
 }
 
+/** The id of the chat's model, which the server keeps, how to pick another, and why that failed. */
+function useModelSetting() {
+  const { data: settings } = useSuspenseQuery(settingQueries.list());
+  // Why each write since the last pick failed. Several can wait, and each may be refused.
+  const [failures, setFailures] = useState<string[]>([]);
+  const setSetting = useSetSetting({
+    onFailed: (error) => {
+      const line = failureLine(error, "changed the model", "The model couldn't be saved", "row");
+      setFailures((others) => (others.includes(line) ? others : [...others, line]));
+    },
+  });
+
+  return {
+    picked: chatModel(settings),
+    pick: (id: string) => {
+      setFailures([]);
+      setSetting.mutate({ name: "chat-model", value: id });
+    },
+    failures,
+  };
+}
+
 /** Why a setting of a card couldn't be saved, above the card's rows. */
 function SettingFailures({ failures }: { failures: string[] }) {
   return failures.length > 0 ? (
@@ -363,6 +387,8 @@ function readLimit(typed: string): string | undefined {
 const useAiLabel = "Use the AI";
 
 const keyLabel = "Anthropic key";
+
+const modelLabel = "Model";
 
 /** Where the key is or will be kept, or that what is there is no use. */
 function keyCaption({ keyState, keyFile }: ChatStatus): string {
@@ -476,12 +502,14 @@ function useNewKey() {
 
 /**
  * Which model answers in Chat and where questions are sent, whether the chat may send anything to
- * a model, which the server keeps, whether there is a key and a field to save one, what the chat has
- * cost this month, and how much it may cost. The cost's row is there while the cost can be read.
+ * a model, which the server keeps, whether there is a key and a field to save one, which model to
+ * use with it, what the chat has cost this month, and how much it may cost. The cost's row is there
+ * while the cost can be read.
  */
 function AiCard() {
   const status = useChatStatus();
   const newKey = useNewKey();
+  const model = useModelSetting();
   const { isOn, turn, failures } = useOnOffSetting("use-ai");
   const { now } = useNow();
   const connection = root.useRouteContext({ select: (context) => context.connection });
@@ -554,7 +582,9 @@ function AiCard() {
             : `${status.displayName}, at ${status.provider}. Your question, the conversation and what Enzo looked up are sent there.`}
         </CardNote>
       </CardBody>
-      <SettingFailures failures={[...failures, ...newKey.failures, ...limitFailures]} />
+      <SettingFailures
+        failures={[...failures, ...newKey.failures, ...model.failures, ...limitFailures]}
+      />
       <SettingRow
         name={useAiLabel}
         caption="When it is off, nothing is sent to a model and the Chat screen can't be used."
@@ -580,6 +610,15 @@ function AiCard() {
         <Button disabled={newKey.isSaving} onClick={newKey.save}>
           Save key
         </Button>
+      </SettingRow>
+      <SettingRow name={modelLabel} caption="Answers the chat when a key is set.">
+        <Select
+          label={modelLabel}
+          hideLabel
+          options={status.models.map(({ id, name }) => ({ value: id, label: name }))}
+          value={model.picked}
+          onValueChange={model.pick}
+        />
       </SettingRow>
       {costRead ? (
         <SettingRow name="Cost this month" caption={costCaption(costRead.unpricedModels)}>
