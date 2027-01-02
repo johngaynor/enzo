@@ -355,4 +355,19 @@ describe("meanwhile", () => {
     await waitFor(() => expect(box().value).toBe(`And then: ${HEARD}`));
     expect(questions()).toHaveLength(1);
   });
+
+  it("the focus stays in a dialog that John has opened, so that Return asks nothing", async () => {
+    const { answer, give } = lateAnswer();
+    const { record, questions } = await openChat({ "POST /api/transcriptions": answer });
+    await record();
+    await press("Past conversations");
+    const dialog = await screen.findByRole("dialog", { name: "Past conversations" });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+
+    await give({ text: HEARD });
+    await waitFor(() => expect(screen.getByDisplayValue(HEARD)).toBeTruthy());
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{Enter}");
+    expect(questions()).toEqual([]);
+  });
 });

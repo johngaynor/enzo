@@ -56,6 +56,11 @@ export function useDictation({ canTranscribe, hasBox, onText }: DictationOptions
   const [message, setMessage] = useState<string>();
   /** The dictation under way. What comes of any other is ignored. */
   const current = useRef<Dictation>(undefined);
+  // The screen can have changed a lot between the press and the text, so the newest one gets it.
+  const giveText = useRef(onText);
+  useEffect(() => {
+    giveText.current = onText;
+  }, [onText]);
 
   const giveUp = useCallback(() => {
     const given = current.current;
@@ -138,7 +143,7 @@ export function useDictation({ canTranscribe, hasBox, onText }: DictationOptions
         const said = text.trim();
         finish(said === "" ? NOTHING_HEARD : undefined);
         if (said !== "") {
-          onText(said);
+          giveText.current(said);
         }
       } catch {
         finish(FAILED);

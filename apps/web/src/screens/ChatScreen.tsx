@@ -230,7 +230,10 @@ export function ChatScreen() {
     onText: (text) => {
       // John may have typed on meanwhile.
       setDraft((typed) => (/\S$/.test(typed) ? `${typed} ${text}` : typed + text));
-      boxText.current?.focus();
+      // Behind an open dialog, a Return that was meant for the dialog would send the text.
+      if (!listOpen && !deleting.open) {
+        boxText.current?.focus();
+      }
     },
   });
 
