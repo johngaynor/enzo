@@ -134,6 +134,8 @@ async function play(model: ChatModel, request = HELLO) {
 describe("createAnthropicModel", () => {
   it.each([
     { id: "claude-sonnet-5-6", displayName: "Claude Sonnet 5.6" },
+    { id: "claude-opus-5-6", displayName: "Claude Opus 5.6" },
+    { id: "claude-haiku-5-5", displayName: "Claude Haiku 5.5" },
     { id: MODEL, displayName: MODEL },
   ])("says that $id is $displayName, and that questions go to Anthropic", (row) => {
     const model = createAnthropicModel({ apiKey: KEY, model: row.id });

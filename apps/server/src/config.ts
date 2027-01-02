@@ -74,7 +74,7 @@ export type Config = {
   logLevel: string;
   /** The file that holds Anthropic's key. It need not exist, and this is never the key itself. */
   anthropicKeyFile: string;
-  /** The model of Anthropic's that answers the chat when there is a key. */
+  /** The model of Anthropic's that answers the chat when there is a key, until John picks one in Settings. */
   anthropicModel: string;
 };
 

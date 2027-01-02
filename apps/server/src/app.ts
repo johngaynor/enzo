@@ -38,9 +38,11 @@ export type AppOptions = {
   backupDir: string;
   /**
    * Gives the model that answers the chat and how its key is, as they are now. It is
-   * asked again for each question and each status, so a saved key needs no restart.
+   * asked again for each question and each status, so a saved key or a new pick needs no restart.
    */
   modelInUse: ModelInUse;
+  /** The id of the model that answers until John picks one in Settings. `modelInUse` goes by it too. */
+  configuredModel: string;
   /** The file that a saved key goes to, as a full path. `modelInUse` reads it. */
   keyFile: string;
   /** What each of Anthropic's models costs, by its id. */
@@ -60,7 +62,7 @@ const A_YEAR = "public, max-age=31536000, immutable";
 
 /** Builds the whole server and returns it without listening. */
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
-  const { db, now, backupDir, modelInUse, keyFile, prices } = options;
+  const { db, now, backupDir, modelInUse, configuredModel, keyFile, prices } = options;
   const app = Fastify({
     logger: options.logger ?? false,
     // A connection left idle closes soon, so that stopping never waits long for one.
@@ -97,13 +99,13 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(hoursTargetRoutes, { prefix: "/api/hours-target", db, now });
   await app.register(stressRatingRoutes, { prefix: "/api/stress-ratings", db, now });
   await app.register(snapshotRoutes, { prefix: "/api/snapshots", db, now });
-  await app.register(settingRoutes, { prefix: "/api/settings", db });
+  await app.register(settingRoutes, { prefix: "/api/settings", db, configuredModel });
   await app.register(backupRoutes, { prefix: "/api/backups", backupDir });
   await app.register(conversationRoutes, { prefix: "/api/conversations", db });
   const tools = options.tools ?? createTools(db);
   // Throws for a tool that writes, so that the server doesn't start with one.
   toolsFor(modelInUse().model, tools);
-  const chat = { db, now, modelInUse, tools, keyFile, prices };
+  const chat = { db, now, modelInUse, configuredModel, tools, keyFile, prices };
   await app.register(chatRoutes, { prefix: "/api/chat", ...chat });
 
   // The built web app, when there is one.
