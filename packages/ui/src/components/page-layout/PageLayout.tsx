@@ -141,7 +141,8 @@ export function PageLayout({ items, footItems = [], current, children }: PageLay
 
       <header
         data-slot="page-layout-top-bar"
-        className="flex min-h-11 items-center justify-between px-5 md:hidden"
+        // Its padding is the phone's status bar, and its row is 44px at least below that.
+        className="sticky top-0 z-10 flex min-h-[calc(--spacing(11)+env(safe-area-inset-top))] items-center justify-between bg-background px-5 pt-[env(safe-area-inset-top)] md:hidden"
       >
         <span className="flex items-center gap-2 text-lg font-semibold">
           <Dial
@@ -155,14 +156,15 @@ export function PageLayout({ items, footItems = [], current, children }: PageLay
         <div className="flex items-center gap-2">{show(footItems, "top")}</div>
       </header>
 
-      <main className="flex w-full min-w-0 max-w-(--content-max) flex-1 flex-col gap-5 px-5 pt-4 pb-6 md:gap-6 md:p-8">
+      {/* Isolated, so that nothing in the screen shows over the phone's bars. */}
+      <main className="isolate flex w-full min-w-0 max-w-(--content-max) flex-1 flex-col gap-5 px-5 pt-4 pb-6 md:gap-6 md:p-8">
         {children}
       </main>
 
       <nav
         data-slot="page-layout-tab-bar"
         aria-label="Main"
-        className="sticky bottom-0 z-10 flex h-(--tabbar-height) shrink-0 border-t border-sidebar-border bg-sidebar md:hidden"
+        className="sticky bottom-0 z-10 flex h-(--tabbar-space) shrink-0 border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {show(items, "tab")}
       </nav>

@@ -196,7 +196,7 @@ describe("Toast", () => {
         "mx-auto",
         "w-fit",
         "max-w-md",
-        "bottom-[calc(var(--tabbar-height)+--spacing(4))]",
+        "bottom-[calc(var(--tabbar-space)+--spacing(4))]",
         "md:bottom-4",
       ]),
     );

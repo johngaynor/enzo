@@ -32,7 +32,9 @@ export function FullPageMessage({
       // The same padding and gap as a screen in the page layout, but no maximum
       // width, so that the message is in the centre of a wide window too.
       className={cn(
-        "flex min-h-dvh w-full flex-col gap-5 bg-background px-5 pt-4 pb-6 text-foreground md:gap-6 md:p-8",
+        "flex min-h-dvh w-full flex-col gap-5 bg-background px-5 text-foreground md:gap-6 md:p-8",
+        // No bars stand around it, so it keeps clear of the phone's status bar and home indicator itself.
+        "pt-[calc(--spacing(4)+env(safe-area-inset-top))] pb-[calc(--spacing(6)+env(safe-area-inset-bottom))]",
         className,
       )}
       {...props}

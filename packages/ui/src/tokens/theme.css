@@ -100,6 +100,8 @@
   --sidebar-width: 16rem;
   --sidebar-width-icon: 3rem;
   --tabbar-height: 3.25rem;
+  /* The whole tab bar: its tabs, and the room for the phone's home indicator below them. */
+  --tabbar-space: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
   --content-max: 75rem;
 
   /*

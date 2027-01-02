@@ -99,6 +99,32 @@ describe("PageLayout", () => {
     expect(topBar.content).toMatch(/<span[^>]*aria-hidden="true"[^>]*><svg data-icon="settings">/);
   });
 
+  it("keeps both of the phone's bars in view, clear of its status bar and home indicator", () => {
+    const { html, tabBar, topBar } = render();
+    expect(topBar.classes).toEqual(
+      expect.arrayContaining([
+        "sticky",
+        "top-0",
+        "z-10",
+        "bg-background",
+        "pt-[env(safe-area-inset-top)]",
+        // The row is 44px at least, below the inset.
+        "min-h-[calc(--spacing(11)+env(safe-area-inset-top))]",
+        "md:hidden",
+      ]),
+    );
+    expect(tabBar.classes).toEqual(
+      expect.arrayContaining([
+        "bg-sidebar",
+        "h-(--tabbar-space)",
+        "pb-[env(safe-area-inset-bottom)]",
+        "md:hidden",
+      ]),
+    );
+    // Nothing in the screen can show over the bars, whatever its own z-index.
+    expect(classesOf(html.match(/<main\b([^>]*)>/)?.[1] ?? "")).toContain("isolate");
+  });
+
   it("keeps the brand in the top bar when there are no foot items", () => {
     const { topBar } = render({ footItems: undefined });
     expect(text(topBar.content)).toEqual(["Enzo"]);

@@ -89,6 +89,7 @@ Puts the navigation around a screen: a rail on the left from 768px wide, and a t
 - **`link` is a link element with an address** and no content, class or `aria-current` of its own. The layout adds those.
 - **`current` is the id of the item that the screen belongs to.** Leave it out when the screen belongs to none, such as a page that isn't found.
 - **A screen brings no outer padding or width,** since the layout gives both, with the gap between the screen's parts.
+- **The top bar stays at the top of the phone's screen,** and the tab bar at the bottom, while the screen scrolls between them. They keep clear of the phone's status bar and home indicator by themselves, so a screen adds no inset of its own.
 
 ### Dial
 
@@ -160,6 +161,7 @@ Says how a screen works right now, where John would otherwise not know, such as 
 Says why no screen can be shown, in the centre of the whole window. The one use today is when the Mac Studio can't be reached.
 
 - **It stands in place of the page layout,** never inside it, and brings the word "Enzo" and the page's `main` itself. For one screen that can't be shown, use an `EmptyState` inside the layout.
+- **It keeps clear of the phone's status bar and home indicator by itself,** as the page layout's bars do.
 - **`icon`** is from Lucide, such as `WifiOff`.
 - **`title`** says what has happened in a few words, such as "Can't reach the Mac Studio". It is the page's one `h1`, at `text-lg` and not the `text-2xl` of a page title.
 - **`children`** is a sentence or two on what that means and what to check.
@@ -553,6 +555,7 @@ Asks for what a screen needs to add or edit something, without leaving the page.
 - **The screen closes it:** when `onOpenChange` gives `false`, on "Cancel", and after a submit that worked. A submit that fails leaves it open, with the `error` on its field, or an `ErrorMessage` for what the server refused.
 - **A press outside doesn't close it,** so that typed text isn't lost. Escape does.
 - **The body is one column** of fields. It scrolls when it is taller than the window, and the title and actions stay in view.
+- **The sheet keeps clear of the phone's status bar and home indicator by itself,** and so does a confirmation's.
 
 ### Confirmation
 
