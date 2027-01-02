@@ -32,7 +32,10 @@ export const ApiErrorSchema = z.object({
 });
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 
-/** The codes the server's own plumbing sends. Features add their own, such as `day_frozen`. */
+/**
+ * The codes the server's own plumbing sends, and `aiOff`, which the web app branches on.
+ * Features add their own, such as `day_frozen`.
+ */
 export const API_ERROR_CODES = {
   invalidInput: "invalid_input",
   notFound: "not_found",
@@ -40,6 +43,7 @@ export const API_ERROR_CODES = {
   hostNotAllowed: "host_not_allowed",
   badRequest: "bad_request",
   internal: "internal",
+  aiOff: "ai_off",
 } as const;
 
 /** What GET /api/health answers. */

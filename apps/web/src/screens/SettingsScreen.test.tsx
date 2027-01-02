@@ -490,6 +490,47 @@ describe("days and weeks", () => {
   });
 });
 
+describe("the AI", () => {
+  const PATH = "/api/settings/use-ai";
+  const aiBox = () => screen.getByRole("checkbox", { name: "Use the AI" });
+  const isOn = () => aiBox().getAttribute("aria-checked") === "true";
+
+  it.each<{ when: string; saved: Setting[]; checked: boolean }>([
+    { when: "on when the server doesn't name it", saved: [], checked: true },
+    { when: "off when it is saved so", saved: [{ name: "use-ai", value: "off" }], checked: false },
+  ])("has one on/off row, first, $when", async ({ saved, checked }) => {
+    await openSettings({ answers: { [SETTINGS]: saved } });
+
+    const [row] = rowsOf(cardOf("AI"));
+    expect([textOf(row, "setting-row-name"), textOf(row, "setting-row-caption")]).toEqual([
+      "Use the AI",
+      "When it is off, nothing is sent to a model and the Chat screen can't be used.",
+    ]);
+    expect(row?.contains(aiBox())).toBe(true);
+    expect(within(cardOf("AI") as HTMLElement).getAllByRole("checkbox")).toHaveLength(1);
+    expect(isOn()).toBe(checked);
+  });
+
+  it("is turned off by a press, and says in its own card why when the server refuses", async () => {
+    const { server, user, writes } = await openCount();
+    const off: Setting = { name: "use-ai", value: "off" };
+    server.answers[`PUT ${PATH}`] = off;
+    server.answers[SETTINGS] = [count("on"), off];
+
+    await user.click(aiBox());
+    await waitFor(() => expect(isOn()).toBe(false));
+    expect(writes()).toEqual([{ path: PATH, body: { value: "off" } }]);
+    expect(isChecked()).toBe(true);
+
+    server.answers[`PUT ${PATH}`] = refusal("The disk is full.");
+    await user.click(aiBox());
+    const alert = await within(cardOf("AI") as HTMLElement).findByRole("alert");
+    expect(alert.textContent).toBe("The setting couldn't be saved. The disk is full.");
+    expect(alerts()).toEqual([]);
+    await waitFor(() => expect(isOn()).toBe(false));
+  });
+});
+
 describe("the weekly target", () => {
   const TARGET = "Weekly hours target";
   const HISTORY = "Target history";
@@ -985,10 +1026,11 @@ describe("the AI card", () => {
     vi.useRealTimers();
   });
 
-  /** What the card's rows say, once the card is there. */
+  /** What the card's rows below the switch say, once the cost is there. */
   async function aiRows() {
-    await screen.findByRole("heading", { level: 2, name: "AI" });
-    return rowsOf(cardOf("AI")).map((row) => ({
+    await screen.findByText("Cost this month");
+    const [, ...below] = rowsOf(cardOf("AI"));
+    return below.map((row) => ({
       name: textOf(row, "setting-row-name"),
       caption: textOf(row, "setting-row-caption"),
       value: textOf(row, "setting-row-control"),
@@ -1026,13 +1068,15 @@ describe("the AI card", () => {
     ]);
   });
 
-  it("is left out when the cost can't be read, and the rest of Settings is there", async () => {
+  it("keeps the switch and leaves the cost out when the cost can't be read", async () => {
     const { queryClient } = await openSettings({ answers: { [COST]: 500 } });
     await waitFor(() =>
       expect(queryClient.getQueryState(["chat-cost", "this-month"])?.status).toBe("error"),
     );
 
-    expect(screen.queryByRole("heading", { level: 2, name: "AI" })).toBeNull();
+    expect(rowsOf(cardOf("AI")).map((row) => textOf(row, "setting-row-name"))).toEqual([
+      "Use the AI",
+    ]);
     expect(cardOf("Data")).not.toBeNull();
   });
 

@@ -25,6 +25,17 @@ export function isSettingOn(settings: Setting[], name: SettingName): boolean {
   return value === "on";
 }
 
+/**
+ * Shows at once that the AI is off, which the server has just said, and reads the settings again.
+ * John may have turned it off on his other device.
+ */
+export function noteAiOff(queryClient: QueryClient): void {
+  queryClient.setQueryData(settingQueries.list().queryKey, (settings) =>
+    settings ? withSetting(settings, { name: "use-ai", value: "off" }) : undefined,
+  );
+  void queryClient.invalidateQueries({ queryKey: settingQueries.all() });
+}
+
 /** A setting, and whether to turn it on or off. */
 export type SettingToSet = { name: SettingName; value: OnOff };
 

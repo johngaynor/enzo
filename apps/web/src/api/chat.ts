@@ -1,4 +1,4 @@
-import { type ChatEvent, ChatEventSchema, type ChatQuestion } from "@enzo/shared";
+import { API_ERROR_CODES, type ChatEvent, ChatEventSchema, type ChatQuestion } from "@enzo/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
@@ -6,6 +6,7 @@ import { chatCostQueries } from "./chatCost.ts";
 import type { Connection } from "./connection.ts";
 import { conversationQueries, savedConversation } from "./conversations.ts";
 import { HttpError, sendForStream, UnreachableError } from "./http.ts";
+import { noteAiOff } from "./settings.ts";
 
 const root = getRouteApi("__root__");
 
@@ -32,6 +33,8 @@ export type ChatTurn = {
   state: "answering" | "finished" | "stopped" | "failed";
   /** Why there is no finished answer, as a sentence for John. */
   failure?: string;
+  /** Whether it failed since the AI was off. `failure` is then true only while it still is. */
+  aiWasOff?: boolean;
 };
 
 /** A conversation as the screen shows it, whether it was just asked in or only saved. */
@@ -142,6 +145,15 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
     void queryClient.invalidateQueries({ queryKey: chatCostQueries.all() });
   };
 
+  /** Ends the answer in progress as one that failed, and says why. */
+  const fail = (failure: string, aiWasOff: boolean) => {
+    if (aiWasOff) {
+      // First, so that the turn never shows as failed while the AI still seems to be on.
+      noteAiOff(queryClient);
+    }
+    end({ state: "failed", failure, aiWasOff });
+  };
+
   /** Ends the answer in progress, if there is one, and takes nothing more of it. */
   const giveUp = () => {
     if (current) {
@@ -193,7 +205,7 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
         end({ state: "finished", answer: event.message.text, source: event.message.source });
         break;
       case "error":
-        end({ state: "failed", failure: event.message });
+        fail(event.message, event.kind === "ai_off");
         break;
     }
   };
@@ -238,7 +250,7 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
       if (current !== request) {
         return;
       }
-      end({ state: "failed", failure: whyNoAnswer(error) });
+      fail(whyNoAnswer(error), error instanceof HttpError && error.code === API_ERROR_CODES.aiOff);
       if (error instanceof UnreachableError) {
         connection.set(false);
       }
