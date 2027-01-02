@@ -26,10 +26,11 @@ afterEach(() => {
 });
 
 /** Opens Chat. Each question gets an open stream of its own, in the order they are asked. */
-async function openChat(more: Answers = {}, path = "/chat") {
+async function openChat(more: Answers = {}, path = "/chat", now?: () => Date) {
   const streams: EventStream[] = [];
   const app = renderApp({
     path,
+    now,
     answers: {
       ...answers,
       "POST /api/chat": () => {
@@ -805,6 +806,55 @@ describe("with the AI off", () => {
       "The AI was off, so there is no finished answer.",
     );
     expect(askAgain()).toBeTruthy();
+  });
+});
+
+describe("at the monthly limit", () => {
+  const SETTINGS = "/api/settings";
+  const COST = "/api/chat/cost";
+  const limitOf = (value: string) => [{ name: "ai-monthly-limit", value }];
+  const costOf = (dollars: number) => ({ dollars, unpricedModels: [] });
+  const sentence =
+    "The chat has reached its limit of $5.00 for this month. It has cost $5.02. Change the limit in Settings.";
+  const past = "The chat had reached its monthly limit, so there is no finished answer.";
+
+  it.each<{ how: string; next: Answers; nextMonth?: boolean }>([
+    { how: "the limit is raised above the cost", next: { [SETTINGS]: limitOf("10") } },
+    { how: "the limit is raised, and is still reached", next: { [SETTINGS]: limitOf("5.01") } },
+    { how: "the limit is taken away", next: { [SETTINGS]: limitOf("off") } },
+    { how: "a new month begins", next: { [COST]: costOf(0) }, nextMonth: true },
+  ])("says so with the server's sentence, which is past once $how", async ({ next, nextMonth }) => {
+    let now = new Date(2027, 2, 31, 23, 59);
+    const refusal = { error: sentence, code: "over_monthly_limit" };
+    const { server, queryClient } = await openChat(
+      { "POST /api/chat": Response.json(refusal, { status: 409 }) },
+      "/chat",
+      () => now,
+    );
+    const reads = (address: string) =>
+      server.requests.filter(({ path }) => path === address).length;
+    // As when John has set the limit on his other device. Here there is none yet.
+    server.answers[SETTINGS] = limitOf("5");
+    server.answers[COST] = costOf(5.02);
+
+    await ask("What is left?");
+    expect((await screen.findByRole("alert")).textContent).toBe(sentence);
+    await act(() => queryClient.invalidateQueries());
+    expect(reads(COST)).toBeGreaterThan(1);
+    expect(screen.getByRole("alert").textContent).toBe(sentence);
+
+    Object.assign(server.answers, next);
+    if (nextMonth) {
+      now = new Date(2027, 3, 1, 0, 1);
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    } else {
+      await act(() => queryClient.invalidateQueries());
+    }
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(past));
+    expect(screen.getByText("What is left?")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ask again" })).toBeTruthy();
   });
 });
 

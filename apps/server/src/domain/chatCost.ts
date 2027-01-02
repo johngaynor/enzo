@@ -1,4 +1,11 @@
-import { type ChatCost, dayOf, dollarsText, periodOf, type TokenUse } from "@enzo/shared";
+import {
+  API_ERROR_CODES,
+  type ChatCost,
+  dayOf,
+  dollarsText,
+  periodOf,
+  type TokenUse,
+} from "@enzo/shared";
 import { dayBounds } from "./days.ts";
 import { ConflictError } from "./errors.ts";
 
@@ -47,7 +54,7 @@ export function checkMonthlyLimit(dollars: number, limit: string): void {
   if (limit !== "off" && dollars >= Number(limit)) {
     throw new ConflictError(
       `The chat has reached its limit of ${dollarsText(Number(limit))} for this month. It has cost ${dollarsText(dollars)}. Change the limit in Settings.`,
-      "over_monthly_limit",
+      API_ERROR_CODES.overMonthlyLimit,
     );
   }
 }

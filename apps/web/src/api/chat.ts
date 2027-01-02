@@ -6,7 +6,7 @@ import { chatCostQueries } from "./chatCost.ts";
 import type { Connection } from "./connection.ts";
 import { conversationQueries, savedConversation } from "./conversations.ts";
 import { HttpError, sendForStream, UnreachableError } from "./http.ts";
-import { noteAiOff } from "./settings.ts";
+import { monthlyLimit, noteAiOff, settingQueries } from "./settings.ts";
 
 const root = getRouteApi("__root__");
 
@@ -35,6 +35,11 @@ export type ChatTurn = {
   failure?: string;
   /** Whether it failed since the AI was off. `failure` is then true only while it still is. */
   aiWasOff?: boolean;
+  /**
+   * The limit and the month's cost when it was refused for having reached the limit. `failure`
+   * names both, so it is true only while both are the same. The cost may not have been readable.
+   */
+  overLimit?: { limit: string; dollars: number | undefined };
 };
 
 /** A conversation as the screen shows it, whether it was just asked in or only saved. */
@@ -146,12 +151,26 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
   };
 
   /** Ends the answer in progress as one that failed, and says why. */
-  const fail = (failure: string, aiWasOff: boolean) => {
-    if (aiWasOff) {
+  const fail = (failure: string, why: Pick<ChatTurn, "aiWasOff" | "overLimit"> = {}) => {
+    if (why.aiWasOff) {
       // First, so that the turn never shows as failed while the AI still seems to be on.
       noteAiOff(queryClient);
     }
-    end({ state: "failed", failure, aiWasOff });
+    end({ state: "failed", failure, ...why });
+  };
+
+  /**
+   * Reads the limit and the month's cost again, which the server has just refused a question for.
+   * John may have set the limit on his other device. What can't be read is left as it was.
+   */
+  const readOverLimit = async (): Promise<ChatTurn["overLimit"]> => {
+    const [settings, cost] = await Promise.all([
+      queryClient
+        .query({ ...settingQueries.list(), staleTime: 0 })
+        .catch(() => queryClient.getQueryData(settingQueries.list().queryKey)),
+      queryClient.query({ ...chatCostQueries.thisMonth(), staleTime: 0 }).catch(() => undefined),
+    ]);
+    return { limit: monthlyLimit(settings ?? []), dollars: cost?.dollars };
   };
 
   /** Ends the answer in progress, if there is one, and takes nothing more of it. */
@@ -205,7 +224,7 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
         end({ state: "finished", answer: event.message.text, source: event.message.source });
         break;
       case "error":
-        fail(event.message, event.kind === "ai_off");
+        fail(event.message, { aiWasOff: event.kind === "ai_off" });
         break;
     }
   };
@@ -250,7 +269,14 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
       if (current !== request) {
         return;
       }
-      fail(whyNoAnswer(error), error instanceof HttpError && error.code === API_ERROR_CODES.aiOff);
+      const code = error instanceof HttpError ? error.code : undefined;
+      // First, so that the turn never shows as failed beside an old limit or an old cost.
+      const overLimit =
+        code === API_ERROR_CODES.overMonthlyLimit ? await readOverLimit() : undefined;
+      if (current !== request) {
+        return;
+      }
+      fail(whyNoAnswer(error), { aiWasOff: code === API_ERROR_CODES.aiOff, overLimit });
       if (error instanceof UnreachableError) {
         connection.set(false);
       }

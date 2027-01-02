@@ -26,6 +26,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { type ChatTurn, EMPTY, useChat } from "../api/chat.ts";
+import { chatCostQueries } from "../api/chatCost.ts";
 import { useChatStatus } from "../api/chatStatus.ts";
 import { useReachable } from "../api/connection.ts";
 import {
@@ -37,7 +38,8 @@ import {
   withFinishedAnswers,
 } from "../api/conversations.ts";
 import { HttpError } from "../api/http.ts";
-import { isSettingOn, settingQueries } from "../api/settings.ts";
+import { isSettingOn, monthlyLimit, settingQueries } from "../api/settings.ts";
+import { useNewDay } from "../useNewDay.ts";
 import { useNow } from "../useNow.ts";
 import { AnswerText } from "./AnswerText.tsx";
 import { PastConversations } from "./PastConversations.tsx";
@@ -59,19 +61,38 @@ function noteOf({ displayName, provider, keyState, keyFile }: ChatModelStatus): 
   return `${why}, so answers are scripted. Put an Anthropic key in ${keyFile}, then restart Enzo.`;
 }
 
+/** What the server's sentences on a refusal speak of, as it is now. */
+type Now = {
+  aiIsOn: boolean;
+  limit: string;
+  /** What the chat has cost this month, while that can be read. */
+  dollars: number | undefined;
+};
+
+/** Why a question has no finished answer: the server's sentence, or one about the past once that is no longer true. */
+function failureOf({ failure, aiWasOff, overLimit }: ChatTurn, now: Now): string | undefined {
+  if (aiWasOff && now.aiIsOn) {
+    return "The AI was off, so there is no finished answer.";
+  }
+  const isPastLimit =
+    overLimit !== undefined &&
+    (now.limit !== overLimit.limit ||
+      (now.dollars !== undefined && now.dollars !== overLimit.dollars));
+  return isPastLimit
+    ? "The chat had reached its monthly limit, so there is no finished answer."
+    : failure;
+}
+
 type TurnProps = {
   turn: ChatTurn;
-  aiIsOn: boolean;
+  failure: string | undefined;
   /** Given where it can be asked again. */
   onAskAgain?: () => void;
 };
 
 /** A question, and what has come of it so far. */
-function Turn({ turn, aiIsOn, onAskAgain }: TurnProps) {
+function Turn({ turn, failure, onAskAgain }: TurnProps) {
   const { question, answer, source, status } = turn;
-  // The server's sentence says that the AI is off, which is no longer true once it is on again.
-  const failure =
-    turn.aiWasOff && aiIsOn ? "The AI was off, so there is no finished answer." : turn.failure;
   return (
     <>
       <ChatQuestion>{question}</ChatQuestion>
@@ -196,6 +217,17 @@ export function ChatScreen() {
   const full = conversation.lastTurn >= MAX_TURNS && !busy;
   const canAsk = !off && !full;
 
+  // Only a question that was refused at the limit says what the month has cost.
+  const namesCost = turns.some(({ overLimit }) => overLimit !== undefined);
+  const cost = useQuery({ ...chatCostQueries.thisMonth(), enabled: namesCost });
+  const dollars = cost.isSuccess ? cost.data.dollars : undefined;
+  // A new month begins at no cost, also while the screen is open.
+  useNewDay(now, () => {
+    if (namesCost) {
+      void cost.refetch();
+    }
+  });
+
   const startNew = () => {
     chat.clear();
     clearFailures();
@@ -281,7 +313,7 @@ export function ChatScreen() {
             <Turn
               key={turn.id}
               turn={turn}
-              aiIsOn={aiIsOn}
+              failure={failureOf(turn, { aiIsOn, limit: monthlyLimit(settings), dollars })}
               onAskAgain={turn === last && canAsk ? () => chat.askAgain(conversation) : undefined}
             />
           ))
