@@ -87,7 +87,7 @@ Run `just ask-tests` before a change to the chat's instructions, its tools or it
 
 - **Claude needs the key,** and without one nothing is asked. Each run is billed to that key, and sends the questions and the made-up data to Anthropic. It never opens Enzo's own data.
 - **To try another model,** run `ENZO_ANTHROPIC_MODEL=<model> just ask-tests`. It takes the key file and the model from the shell or their defaults, and doesn't read the settings that `just agent-install` saved, nor the model that you picked in Settings.
-- **To try a model on this Mac,** have oMLX serve it at `http://127.0.0.1:8000`, and run `ENZO_ASK_MODEL=local ENZO_LOCAL_MODEL=<id> just ask-tests`, with the id that oMLX lists. It needs no key, costs nothing and sends nothing off the Mac. The last line names the model that was asked, as `Local (<id>)`.
+- **To try a model on this Mac,** have oMLX serve it at `http://127.0.0.1:8000`, and run `ENZO_ASK_MODEL=local ENZO_LOCAL_MODEL=<id> just ask-tests`, with the id that oMLX lists. It needs no key, costs nothing and sends nothing off the Mac. The last line names the model that was asked, as `Local (<id>)`. When oMLX isn't running or can't load the model, each question that is asked ends with "Can't reach the model on this Mac. Check that oMLX is running." When oMLX refuses the key, it ends with "The model on this Mac didn't accept its key."
 - **Read each FAIL before you trust it.** It checks only for words that an answer must and must not have, so it can fail a right answer that is worded in another way. The questions and their checks are in `apps/server/src/ai/askTests/questions.ts`.
 
 ### Dictation
