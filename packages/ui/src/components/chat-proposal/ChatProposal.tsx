@@ -4,17 +4,19 @@ import { ErrorMessage } from "../error-message/ErrorMessage.tsx";
 export type ChatProposalProps = {
   /** What would change, in order, each as one short line with no full stop. */
   changes: readonly { id: number; text: string }[];
-  /** What became of it, such as "Confirmed". It stands in place of the buttons. */
+  /** What became of it, such as "Confirmed". It stands in place of Confirm and Cancel. */
   outcome?: string;
-  /** Whether a press is being carried out. Both buttons are disabled until it is. */
+  /** Whether a press is being carried out. Every button is disabled until it is. */
   busy?: boolean;
   /** Why the last press came to nothing, as a sentence. */
   error?: string;
   onConfirm: () => void;
   onCancel: () => void;
+  /** Given when what was confirmed can be undone. "Undo" then stands beside the `outcome`. */
+  onUndo?: () => void;
 };
 
-/** What an answer in a chat would change, which waits for John to confirm or cancel it. */
+/** What an answer in a chat would change, which waits for John to confirm or cancel it, or what became of it. */
 export function ChatProposal({
   changes,
   outcome,
@@ -22,6 +24,7 @@ export function ChatProposal({
   error,
   onConfirm,
   onCancel,
+  onUndo,
 }: ChatProposalProps) {
   return (
     <div
@@ -36,9 +39,16 @@ export function ChatProposal({
         ))}
       </ul>
       {outcome ? (
-        <p data-slot="chat-proposal-outcome" className="text-muted-foreground">
-          {outcome}
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p data-slot="chat-proposal-outcome" className="text-muted-foreground">
+            {outcome}
+          </p>
+          {onUndo ? (
+            <Button variant="ghost" disabled={busy} onClick={onUndo}>
+              Undo
+            </Button>
+          ) : null}
+        </div>
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button disabled={busy} onClick={onConfirm}>

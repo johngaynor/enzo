@@ -27,12 +27,7 @@ import type { ModelInUse } from "../ai/model/choose.ts";
 import { removeKey, saveKey } from "../ai/model/keyFile.ts";
 import { toolsFor } from "../ai/tools/index.ts";
 import type { ChatTool } from "../ai/tools/tool.ts";
-import {
-  addChatChanges,
-  asChatChange,
-  decideChatChanges,
-  listChatChanges,
-} from "../db/chatChanges.ts";
+import { addChatChanges, decideChatChanges, listAnswerChanges } from "../db/chatChanges.ts";
 import {
   addAnswer,
   addConversation,
@@ -230,7 +225,7 @@ function saveAnswer(
     }
     const isOvertaken = listMessages(tx, conversationId).at(-1)?.turn !== turn;
     addChatChanges(tx, conversationId, turn, proposals, isOvertaken ? now.toISOString() : null);
-    return listChatChanges(tx, conversationId, turn).map(asChatChange);
+    return listAnswerChanges(tx, conversationId, turn);
   });
 }
 

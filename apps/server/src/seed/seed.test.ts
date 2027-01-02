@@ -141,7 +141,7 @@ describe("seed", () => {
     // The seeded calls are all of this month. One went to a model with no price, which Settings names.
     // The rest are counted to the last token, since the one call to Haiku costs far less than a cent.
     expect(await get<ChatCost>("/api/chat/cost")).toEqual({
-      dollars: expect.closeTo(0.209185, 7),
+      dollars: expect.closeTo(0.219085, 7),
       unpricedModels: ["made-up-model"],
     });
     await app.close();
@@ -186,15 +186,24 @@ describe("seed", () => {
     expect(seeded.chatChanges.map(({ turn, state }) => [turn, state])).toEqual([
       [1, "confirmed"],
       [2, "cancelled"],
-      [3, "waiting"],
+      [3, "undone"],
+      [4, "waiting"],
     ]);
+    // The undone one keeps its record, so the confirmed one's is looked for by its own answer.
+    expect(
+      seeded.chatChanges.map(({ conversationId, turn }) =>
+        seeded.chatUndoRecords.some(
+          (record) => record.conversationId === conversationId && record.turn === turn,
+        ),
+      ),
+    ).toEqual([true, false, true, false]);
     // Only the confirmed one is on a list.
     expect(
       seeded.chatChanges.map(({ input }) => {
         const proposed = NewTaskSchema.parse(input);
         return seeded.tasks.some(({ title }) => title === proposed.title);
       }),
-    ).toEqual([true, false, false]);
+    ).toEqual([true, false, false, false]);
     // Calls of today to each model with a price and to one with none, so that the month has them
     // on its first day too.
     const calledToday = seeded.tokenUses.filter(

@@ -42,8 +42,12 @@ const post = (app: FastifyInstance, url: string, payload: object) =>
   app.inject({ method: "POST", url, payload });
 const ask = (app: FastifyInstance, conversationId?: number) =>
   post(app, "/api/chat", { question: "Add a task.", conversationId });
-const decide = (app: FastifyInstance, action: "confirm" | "cancel", turn = 1, conversationId = 1) =>
-  post(app, `/api/chat/changes/${action}`, { conversationId, turn });
+const decide = (
+  app: FastifyInstance,
+  action: "confirm" | "cancel" | "undo",
+  turn = 1,
+  conversationId = 1,
+) => post(app, `/api/chat/changes/${action}`, { conversationId, turn });
 const read = async (app: FastifyInstance, url: string) =>
   (await app.inject({ method: "GET", url })).json();
 
@@ -58,8 +62,27 @@ async function answerOf(app: FastifyInstance, turn = 1) {
 const titlesOn = async (app: FastifyInstance, day: string) =>
   (await read(app, `/api/tasks?day=${day}`)).map(({ title }: { title: string }) => title);
 
-const change = (id: number, summary: string, state: string) => ({ id, summary, state });
+/** A change as the API gives it. Every one that is confirmed here has a record. */
+const change = (id: number, summary: string, state: string) => ({
+  id,
+  summary,
+  state,
+  ...(state === "confirmed" ? { canUndo: true } : {}),
+});
 const NOTHING_WAITS = { error: "Nothing is waiting for your answer.", code: "conflict" };
+const NOTHING_TO_UNDO = { error: "There is nothing to undo.", code: "conflict" };
+
+/** Turns the AI off, and has the month cost more than its limit. */
+function stopTheChat(db: Db): void {
+  setSetting(db, "use-ai", "off");
+  setSetting(db, "ai-monthly-limit", "1");
+  addTokenUse(db, {
+    calledAt: TEST_NOW.toISOString(),
+    model: "Claude (claude-sonnet-5-6)",
+    tokensIn: 5_000_000,
+    tokensOut: 0,
+  });
+}
 
 describe("a proposed task", () => {
   it("is saved on the answer and waits, and isn't on its day's list", async () => {
@@ -236,14 +259,7 @@ describe("POST /api/chat/changes/confirm", () => {
       SAYS_SO,
     ]);
     await ask(app);
-    setSetting(db, "use-ai", "off");
-    setSetting(db, "ai-monthly-limit", "1");
-    addTokenUse(db, {
-      calledAt: TEST_NOW.toISOString(),
-      model: "Claude (claude-sonnet-5-6)",
-      tokensIn: 5_000_000,
-      tokensOut: 0,
-    });
+    stopTheChat(db);
     const response = await decide(app, "confirm");
 
     expect(response.statusCode).toBe(200);
@@ -330,7 +346,146 @@ describe("POST /api/chat/changes/cancel", () => {
   });
 });
 
-describe.each(["confirm", "cancel"] as const)("both routes: %s", (action) => {
+describe("POST /api/chat/changes/undo", () => {
+  /** Every table but those of the chat. */
+  function readPlans(db: Db) {
+    const {
+      conversations: _conversations,
+      conversationMessages: _messages,
+      chatChanges: _changes,
+      chatUndoRecords: _records,
+      tokenUses: _uses,
+      ...rest
+    } = readEveryTable(db);
+    return rest;
+  }
+
+  it.each<[string, NewTask]>([
+    ["for today", PHYSIO],
+    // Confirming it also carries it over.
+    ["for yesterday", { title: "Book the physio", day: YESTERDAY }],
+    ["with no day", { title: "Book the physio" }],
+    ["under a deliverable", { ...PHYSIO, deliverableId: 1 }],
+  ])("puts every row back after a task %s, with the chat stopped", async (_what, input) => {
+    const { app, db } = await appWith([proposes(input), SAYS_SO]);
+    await ask(app);
+    stopTheChat(db);
+    const before = readPlans(db);
+    await decide(app, "confirm");
+    expect(readPlans(db)).not.toEqual(before);
+    const response = await decide(app, "undo");
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual([change(1, expect.any(String) as never, "undone")]);
+    expect((await answerOf(app)).changes).toEqual(response.json());
+    expect(readPlans(db)).toEqual(before);
+    await app.close();
+  });
+
+  it.each<{
+    what: string;
+    act: (app: FastifyInstance) => Promise<unknown>;
+    at?: Date;
+    title?: string;
+  }>([
+    {
+      what: "was renamed",
+      act: (app) =>
+        app.inject({
+          method: "PATCH",
+          url: "/api/tasks/2",
+          payload: { title: "Ring the physio" },
+        }),
+      title: "Ring the physio",
+    },
+    {
+      what: "was deleted",
+      act: (app) => app.inject({ method: "DELETE", url: "/api/tasks/2" }),
+    },
+    {
+      what: "went to another day and back",
+      act: async (app) => {
+        for (const day of ["2027-03-11", TODAY]) {
+          await app.inject({ method: "PATCH", url: "/api/tasks/2", payload: { day } });
+        }
+      },
+    },
+    {
+      what: "was carried over",
+      // Reading the export catches up, so that what the undo finds is read first.
+      act: (app) => read(app, "/api/export"),
+      at: new Date(2027, 2, 11, 9, 0),
+    },
+  ])("is refused and changes no row once the task $what", async ({ act, at, title }) => {
+    let now = TEST_NOW;
+    const { app, db } = await appWith([proposes(PHYSIO), SAYS_SO], () => now);
+    await ask(app);
+    await decide(app, "confirm");
+    now = at ?? now;
+    await act(app);
+    const before = readEveryTable(db);
+    const response = await decide(app, "undo");
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({
+      error: `Can't undo: the task "${title ?? PHYSIO.title}" has changed since.`,
+      code: "conflict",
+    });
+    expect(readEveryTable(db)).toEqual(before);
+    await app.close();
+  });
+
+  it.each<[string, (app: FastifyInstance, db: Db) => unknown]>([
+    ["that waits", () => {}],
+    ["that was cancelled", (app) => decide(app, "cancel")],
+    [
+      "that was undone already",
+      async (app) => {
+        await decide(app, "confirm");
+        expect((await decide(app, "undo")).statusCode).toBe(200);
+      },
+    ],
+    [
+      "that was confirmed before there were records",
+      async (app, db) => {
+        await decide(app, "confirm");
+        db.$client.exec("delete from chat_undo_records");
+        expect((await answerOf(app)).changes).toEqual([
+          { id: 1, summary: PHYSIO_SUMMARY, state: "confirmed" },
+        ]);
+      },
+    ],
+  ])("has nothing to undo for a change %s", async (_what, act) => {
+    const { app, db } = await appWith([proposes(PHYSIO), SAYS_SO]);
+    await ask(app);
+    await act(app, db);
+    const before = readEveryTable(db);
+    const response = await decide(app, "undo");
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual(NOTHING_TO_UNDO);
+    expect(readEveryTable(db)).toEqual(before);
+    await app.close();
+  });
+
+  it("is told to the model with the next question", async () => {
+    const { app, model } = await appWith([proposes(PHYSIO), SAYS_SO, { text: ["Yes."] }]);
+    await ask(app);
+    await decide(app, "confirm");
+    await decide(app, "undo");
+    await ask(app, 1);
+
+    expect(model.requests[2]?.conversation[1]).toEqual({
+      from: "enzo",
+      text: `It waits for your yes.\n\n[Proposed: ${PHYSIO_SUMMARY}. John confirmed it, and then undid it.]`,
+      toolRequests: [],
+    });
+    await app.close();
+  });
+});
+
+describe.each(["confirm", "cancel", "undo"] as const)("every route: %s", (action) => {
+  const nothing = action === "undo" ? NOTHING_TO_UNDO : NOTHING_WAITS;
   it.each([
     ["bad input", { conversationId: 1, turn: 0 }, 400, "invalid_input", expect.any(String)],
     [
@@ -347,13 +502,7 @@ describe.each(["confirm", "cancel"] as const)("both routes: %s", (action) => {
       "not_found",
       "There is no question with that number in this conversation.",
     ],
-    [
-      "an answer with no change",
-      { conversationId: 1, turn: 1 },
-      409,
-      NOTHING_WAITS.code,
-      NOTHING_WAITS.error,
-    ],
+    ["an answer with no change", { conversationId: 1, turn: 1 }, 409, nothing.code, nothing.error],
   ])("refuses %s", async (_what, body, status, code, error) => {
     const { app } = await appWith([{ text: ["Two."] }]);
     await ask(app);

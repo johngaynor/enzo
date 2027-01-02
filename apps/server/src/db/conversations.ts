@@ -5,7 +5,7 @@ import type {
   SavedMessage,
 } from "@enzo/shared";
 import { and, asc, desc, eq } from "drizzle-orm";
-import { asChatChange, listChatChanges } from "./chatChanges.ts";
+import { listChangesByTurn, listConversationsWithConfirmed } from "./chatChanges.ts";
 import type { Queryable } from "./open.ts";
 import { conversationMessages, conversations } from "./schema.ts";
 
@@ -18,8 +18,9 @@ export function findConversation(db: Queryable, id: number): Conversation | unde
   return db.select().from(conversations).where(eq(conversations.id, id)).get();
 }
 
-/** Every conversation with its first question, newest first. */
+/** Every conversation with its first question and whether a change is confirmed in it, newest first. */
 export function listConversations(db: Queryable): ConversationSummary[] {
+  const withConfirmed = listConversationsWithConfirmed(db);
   return db
     .select({
       id: conversations.id,
@@ -36,7 +37,8 @@ export function listConversations(db: Queryable): ConversationSummary[] {
       ),
     )
     .orderBy(desc(conversations.startedAt), desc(conversations.id))
-    .all();
+    .all()
+    .map((summary) => ({ ...summary, hasConfirmedChange: withConfirmed.has(summary.id) }));
 }
 
 /**
@@ -44,7 +46,7 @@ export function listConversations(db: Queryable): ConversationSummary[] {
  * with an answer the changes that it proposed.
  */
 export function listMessages(db: Queryable, conversationId: number): ConversationMessage[] {
-  const changes = listChatChanges(db, conversationId);
+  const byTurn = listChangesByTurn(db, conversationId);
   return (
     db
       .select()
@@ -54,10 +56,8 @@ export function listMessages(db: Queryable, conversationId: number): Conversatio
       .orderBy(asc(conversationMessages.turn), desc(conversationMessages.from))
       .all()
       .map((message) => {
-        const proposed = changes.filter(({ turn }) => turn === message.turn);
-        return message.from === "enzo" && proposed.length > 0
-          ? { ...message, changes: proposed.map(asChatChange) }
-          : message;
+        const changes = byTurn.get(message.turn);
+        return message.from === "enzo" && changes ? { ...message, changes } : message;
       })
   );
 }
@@ -93,8 +93,8 @@ export function addAnswer(
 
 /**
  * Deletes a conversation, and says whether there was one. The foreign key
- * deletes its messages and its proposed changes with it. A task that John confirmed
- * stays. What its calls used stays in `token_uses`.
+ * deletes its messages, its proposed changes and the records to undo them with it. A
+ * task that John confirmed stays. What its calls used stays in `token_uses`.
  */
 export function deleteConversation(db: Queryable, id: number): boolean {
   return db.delete(conversations).where(eq(conversations.id, id)).run().changes > 0;

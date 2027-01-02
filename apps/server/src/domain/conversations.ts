@@ -14,6 +14,7 @@ const WHAT_JOHN_DID: Record<ChatChange["state"], string> = {
   waiting: "It waits for John's answer.",
   confirmed: "John confirmed it.",
   cancelled: "John cancelled it.",
+  undone: "John confirmed it, and then undid it.",
 };
 
 /** The turn of the next question, given all that was said by turn. A full conversation refuses it. */

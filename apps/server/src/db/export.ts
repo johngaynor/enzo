@@ -1,9 +1,10 @@
-import type { Export } from "@enzo/shared";
+import type { Export, RecordedRow } from "@enzo/shared";
 import { sql } from "drizzle-orm";
 import type { Queryable } from "./open.ts";
 import {
   appMeta,
   chatChanges,
+  chatUndoRecords,
   conversationMessages,
   conversations,
   deliverableDateChanges,
@@ -23,11 +24,8 @@ import {
   workSnapshots,
 } from "./schema.ts";
 
-/**
- * Every row of every table. It must never wait between two reads: with no
- * `await`, nothing can be saved in the middle, so the lists agree.
- */
-export function readEveryTable(db: Queryable): Omit<Export, "exportedAt"> {
+/** Every row of the tables that the chat's changes can touch: goals, deliverables, tasks and their history. */
+export function readPlanTables(db: Queryable): Pick<Export, RecordedRow["table"]> {
   return {
     goals: db.select().from(goals).all(),
     goalDateChanges: db.select().from(goalDateChanges).all(),
@@ -35,6 +33,16 @@ export function readEveryTable(db: Queryable): Omit<Export, "exportedAt"> {
     deliverableDateChanges: db.select().from(deliverableDateChanges).all(),
     tasks: db.select().from(tasks).all(),
     taskMoves: db.select().from(taskMoves).all(),
+  };
+}
+
+/**
+ * Every row of every table. It must never wait between two reads: with no
+ * `await`, nothing can be saved in the middle, so the lists agree.
+ */
+export function readEveryTable(db: Queryable): Omit<Export, "exportedAt"> {
+  return {
+    ...readPlanTables(db),
     workSessions: db.select().from(workSessions).all(),
     hoursTargets: db.select().from(hoursTargets).all(),
     stressRatings: db.select().from(stressRatings).all(),
@@ -45,6 +53,7 @@ export function readEveryTable(db: Queryable): Omit<Export, "exportedAt"> {
     conversations: db.select().from(conversations).all(),
     conversationMessages: db.select().from(conversationMessages).all(),
     chatChanges: db.select().from(chatChanges).all(),
+    chatUndoRecords: db.select().from(chatUndoRecords).all(),
     tokenUses: db.select().from(tokenUses).all(),
     settings: db.select().from(settings).all(),
     appMeta: db.select().from(appMeta).all(),
@@ -75,6 +84,7 @@ export function clearEveryTable(db: Queryable): void {
     snapshots,
     workSnapshots,
     chatChanges,
+    chatUndoRecords,
     conversationMessages,
     conversations,
     tokenUses,

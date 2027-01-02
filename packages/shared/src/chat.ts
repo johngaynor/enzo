@@ -54,35 +54,71 @@ export const SavedMessageSchema = z
   });
 export type SavedMessage = z.infer<typeof SavedMessageSchema>;
 
-/** A change that an answer proposed. Only `confirmed` ones were made. */
+/** A change that an answer proposed. Only `confirmed` ones are made. An `undone` one was, and was taken back. */
 export const ChatChangeSchema = z.object({
   id: IdSchema,
   /** What it does, for a person, such as `Add the task "Book the physio" on Wed 6 Jan`. */
   summary: z.string().min(1),
   // The database lists these too, in apps/server/src/db/schema.ts.
-  state: z.enum(["waiting", "confirmed", "cancelled"]),
+  state: z.enum(["waiting", "confirmed", "cancelled", "undone"]),
+  /** Only on a confirmed change that has a record of the rows it touched, which undoing needs. */
+  canUndo: z.literal(true).optional(),
 });
 export type ChatChange = z.infer<typeof ChatChangeSchema>;
 
 /** A proposed change with all that is saved of it. */
-export const SavedChatChangeSchema = ChatChangeSchema.extend({
-  conversationId: IdSchema,
-  turn: z.number().int().positive(),
-  /** Its place within its answer, from 0. */
-  place: z.number().int().nonnegative(),
-  /** The chat tool that proposed it. */
-  tool: z.string(),
-  /** What the tool was given, once checked. Each tool has its own. */
-  input: z.unknown(),
-  /** When it was confirmed or cancelled, or `null` while it waits. */
-  decidedAt: MomentSchema.nullable(),
-}).refine(({ state, decidedAt }) => (state === "waiting") === (decidedAt === null), {
-  path: ["decidedAt"],
-  message: "Only a change that waits has no moment of decision",
-});
+export const SavedChatChangeSchema = ChatChangeSchema.omit({ canUndo: true })
+  .extend({
+    conversationId: IdSchema,
+    turn: z.number().int().positive(),
+    /** Its place within its answer, from 0. */
+    place: z.number().int().nonnegative(),
+    /** The chat tool that proposed it. */
+    tool: z.string(),
+    /** What the tool was given, once checked. Each tool has its own. */
+    input: z.unknown(),
+    /** When it was confirmed or cancelled, or `null` while it waits. Undoing it leaves this as it is. */
+    decidedAt: MomentSchema.nullable(),
+  })
+  .refine(({ state, decidedAt }) => (state === "waiting") === (decidedAt === null), {
+    path: ["decidedAt"],
+    message: "Only a change that waits has no moment of decision",
+  });
 export type SavedChatChange = z.infer<typeof SavedChatChangeSchema>;
 
-/** What is sent to confirm or cancel all that one answer proposed. */
+/** A row as its table holds it, by the names that the export gives its columns. */
+const PlanRowSchema = z.record(z.string(), z.union([z.string(), z.number(), z.null()]));
+export type PlanRow = z.infer<typeof PlanRowSchema>;
+
+/** One row that a confirm added, changed or removed. */
+export const RecordedRowSchema = z.object({
+  /** The row's table, as the export names it. */
+  table: z.enum([
+    "goals",
+    "goalDateChanges",
+    "deliverables",
+    "deliverableDateChanges",
+    "tasks",
+    "taskMoves",
+  ]),
+  id: IdSchema,
+  /** The row before the confirm, or `null` for one that it added. */
+  before: PlanRowSchema.nullable(),
+  /** The row after the confirm, or `null` for one that it removed. */
+  after: PlanRowSchema.nullable(),
+});
+export type RecordedRow = z.infer<typeof RecordedRowSchema>;
+
+/** Every row that confirming one answer's changes touched, which undoing them goes by. */
+export const ChatUndoRecordSchema = z.object({
+  id: IdSchema,
+  conversationId: IdSchema,
+  turn: z.number().int().positive(),
+  rows: z.array(RecordedRowSchema),
+});
+export type ChatUndoRecord = z.infer<typeof ChatUndoRecordSchema>;
+
+/** What is sent to confirm, cancel or undo all that one answer proposed. */
 export const AnswerChangesSchema = z.object({
   conversationId: IdSchema,
   turn: z.number().int().positive(),
@@ -96,7 +132,11 @@ export const ConversationMessageSchema = SavedMessageSchema.safeExtend({
 export type ConversationMessage = z.infer<typeof ConversationMessageSchema>;
 
 /** A conversation as the API lists it. */
-export const ConversationSummarySchema = ConversationSchema.extend({ firstQuestion: z.string() });
+export const ConversationSummarySchema = ConversationSchema.extend({
+  firstQuestion: z.string(),
+  /** Whether a change is confirmed in it, which can't be undone once the conversation is deleted. */
+  hasConfirmedChange: z.boolean(),
+});
 export type ConversationSummary = z.infer<typeof ConversationSummarySchema>;
 
 /**

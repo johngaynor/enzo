@@ -45,8 +45,17 @@ describe("ChatProposal", () => {
     const html = render({ outcome: "Confirmed" });
     expect(buttonsOf(html)).toEqual([]);
     expect(html).toMatch(
-      /<\/ul><p data-slot="chat-proposal-outcome" class="text-muted-foreground">Confirmed<\/p><\/div>$/,
+      /<\/ul><div[^>]*><p data-slot="chat-proposal-outcome" class="text-muted-foreground">Confirmed<\/p><\/div><\/div>$/,
     );
+  });
+
+  it("has Undo beside what became of it when that can be undone, disabled while it is busy", () => {
+    const undoable = { outcome: "Confirmed", onUndo: () => {} };
+    expect(render(undoable)).toMatch(/Confirmed<\/p><button/);
+    expect(buttonsOf(render(undoable))).toEqual([{ text: "Undo", disabled: false }]);
+    expect(buttonsOf(render({ ...undoable, busy: true }))).toEqual([
+      { text: "Undo", disabled: true },
+    ]);
   });
 
   it("says last why it couldn't be done, and announces that", () => {
@@ -76,6 +85,9 @@ describe("ChatProposal", () => {
       { label: "Refused", changes: 1, ...waits, error: true },
       { label: "Confirmed", changes: 1, disabled: [], outcome: "Confirmed", error: false },
       { label: "Cancelled", changes: 1, disabled: [], outcome: "Cancelled", error: false },
+      { label: "Can be undone", changes: 1, disabled: [false], outcome: "Confirmed", error: false },
+      { label: "Undo refused", changes: 1, disabled: [false], outcome: "Confirmed", error: true },
+      { label: "Undone", changes: 1, disabled: [], outcome: "Undone", error: false },
     ]);
   });
 });

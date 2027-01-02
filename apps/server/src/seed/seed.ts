@@ -11,7 +11,13 @@ import {
 } from "@enzo/shared";
 import { proposeTask } from "../ai/tools/createTask.ts";
 import { createTask } from "../changes/createTask.ts";
-import { addChatChanges, decideChatChanges } from "../db/chatChanges.ts";
+import { recordWrite, undoWrite } from "../changes/recordWrite.ts";
+import {
+  addChatChanges,
+  addUndoRecord,
+  decideChatChanges,
+  markChatChangesUndone,
+} from "../db/chatChanges.ts";
 import { addAnswer, addConversation, addQuestion } from "../db/conversations.ts";
 import {
   addDeliverable,
@@ -424,6 +430,16 @@ const CONVERSATIONS: { on: number; turns: SeedTurn[] }[] = [
         proposed: { title: "Buy a birthday card", day: null, state: "cancelled" },
       },
       {
+        question: "Add one to post the parcel today.",
+        answer: {
+          text: 'I proposed the task "Post the parcel" for today. Confirm it to add it.',
+          source: null,
+          state: "finished",
+        },
+        used: { tokensIn: 4500, tokensOut: 90 },
+        proposed: { title: "Post the parcel", day: 0, state: "undone" },
+      },
+      {
         question: "And descale the kettle tomorrow.",
         answer: {
           text: 'I proposed the task "Descale the kettle" for tomorrow. Confirm it to add it.',
@@ -747,11 +763,17 @@ function seedConversation(
       const { title, state } = proposed;
       const input = { title, day: proposed.day === null ? null : dayAt(now, proposed.day) };
       addChatChanges(tx, id, turn, [proposeTask(tx, input, asked)], null);
-      if (state === "confirmed") {
-        createTask(tx, input, asked);
+      if (state === "cancelled") {
+        decideChatChanges(tx, id, turn, "cancelled", moment);
       }
-      if (state !== "waiting") {
-        decideChatChanges(tx, id, turn, state, moment);
+      if (state === "confirmed" || state === "undone") {
+        const rows = recordWrite(tx, () => createTask(tx, input, asked));
+        addUndoRecord(tx, id, turn, rows);
+        decideChatChanges(tx, id, turn, "confirmed", moment);
+        if (state === "undone") {
+          undoWrite(tx, rows);
+          markChatChangesUndone(tx, id, turn);
+        }
       }
     }
   }

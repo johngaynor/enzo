@@ -598,13 +598,14 @@ Shows Enzo's answer to a chat question, as plain text on the page with no bubble
 
 ### Chat proposal
 
-Lists what a chat answer would change, with "Confirm" and "Cancel" for all of it at once. It goes straight under its `ChatAnswer`.
+Lists what a chat answer would change, with "Confirm" and "Cancel" for all of it at once, and then "Undo". It goes straight under its `ChatAnswer`.
 
 - **`changes`** each say in one short line what would happen, with no full stop, such as "Add the task "Book the physio" on Wed 6 Jan".
 - **Confirm is `secondary`,** since the chat box has the screen's `primary`. Cancel is `ghost`.
-- **`busy`** disables both buttons while either press is carried out.
-- **`outcome`** is "Confirmed" or "Cancelled", and takes the place of the buttons for good.
-- **`error`** is one sentence on why the last press came to nothing. It goes with the next press, and never shows beside an `outcome`.
+- **`busy`** disables every button while a press is carried out.
+- **`outcome`** is "Confirmed", "Cancelled" or "Undone", and takes the place of Confirm and Cancel for good.
+- **`onUndo`** puts a `ghost` button "Undo" beside "Confirmed". Give it only when what was confirmed can be undone, and never with another `outcome`.
+- **`error`** is one sentence on why the last press came to nothing. It goes with the next press. Beside an `outcome` it is only ever about Undo.
 - For a question that must be answered before anything else, use a confirmation.
 
 ### Chat status

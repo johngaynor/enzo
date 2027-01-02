@@ -96,6 +96,7 @@ describe("SavedChatChangeSchema", () => {
   it.each([
     ["a change that waits and was never decided", "waiting", null, true],
     ["a confirmed change with its moment", "confirmed", DECIDED, true],
+    ["an undone change with its moment", "undone", DECIDED, true],
     ["a change that waits and was decided", "waiting", DECIDED, false],
     ["a cancelled change with no moment", "cancelled", null, false],
   ])("checks %s", (_what, state, decidedAt, fits) => {
