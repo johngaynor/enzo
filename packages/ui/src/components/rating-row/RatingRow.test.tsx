@@ -4,9 +4,15 @@ import { RatingRow } from "./RatingRow.tsx";
 
 const label = "Stress right now, from 1 (lowest) to 5 (highest)";
 
-function render(value: number | null) {
+function render(value: number | null, disabled?: boolean) {
   const html = renderToStaticMarkup(
-    <RatingRow label={label} name="Stress" value={value} onValueChange={() => {}} />,
+    <RatingRow
+      label={label}
+      name="Stress"
+      value={value}
+      onValueChange={() => {}}
+      disabled={disabled}
+    />,
   );
   const buttons = [...html.matchAll(/<button\b([^>]*)>(.*?)<\/button>/gs)].map(
     ([, attributes = "", text = ""]) => ({ attributes, text, classes: classesOf(attributes) }),
@@ -71,6 +77,22 @@ describe("RatingRow", () => {
       expect(classes).not.toContain("hover:bg-accent");
       expect(classes).toEqual(pressedClasses(1));
     }
+  });
+
+  it("fades all five when disabled and keeps the pressed one in ink, and is on unless told", () => {
+    // With the space and the "=", since the class names hold the word too.
+    const isOff = ({ attributes }: { attributes: string }) => attributes.includes(" disabled=");
+    const { buttons } = render(4, true);
+
+    expect(buttons.map(isOff)).toEqual([true, true, true, true, true]);
+    for (const { text, attributes, classes } of buttons) {
+      expect(classes).toEqual(
+        expect.arrayContaining(["disabled:opacity-50", "disabled:pointer-events-none"]),
+      );
+      expect(attributes.includes('aria-pressed="true"')).toBe(text === "4");
+      expect(classes.includes("bg-primary")).toBe(text === "4");
+    }
+    expect(render(4).buttons.map(isOff)).toEqual([false, false, false, false, false]);
   });
 
   it("shows the focus ring, fits a finger and shares a phone's width", () => {
