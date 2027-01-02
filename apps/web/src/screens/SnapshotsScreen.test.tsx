@@ -509,7 +509,10 @@ describe("the Snapshots screen", () => {
       nothingFinished,
     ]);
     expect(record.article.querySelectorAll(CONTROLS)).toHaveLength(0);
-    expect(server.requests.map((request) => request.path)).toEqual([pathOf("2027-01-12")]);
+    expect(server.requests.map((request) => request.path)).toEqual([
+      pathOf("2027-01-12"),
+      "/api/settings",
+    ]);
   });
 
   it("names the goal of a finished deliverable, and a task moved to no day", async () => {
@@ -603,7 +606,7 @@ describe("the Snapshots screen", () => {
       nothingFinished,
     ]);
     expect(new Set(server.requests.map((request) => request.path))).toEqual(
-      new Set([pathOf("2027-03-10")]),
+      new Set([pathOf("2027-03-10"), "/api/settings"]),
     );
   });
 
@@ -654,7 +657,10 @@ describe("the Snapshots screen", () => {
       },
     ]);
     expect(record.article.querySelectorAll(CONTROLS)).toHaveLength(0);
-    expect(server.requests.map((request) => request.path)).toEqual([weekPathOf("2027-01-04")]);
+    expect(server.requests.map((request) => request.path)).toEqual([
+      weekPathOf("2027-01-04"),
+      "/api/settings",
+    ]);
   });
 
   it("shows a dash and three sentences for a week with nothing in it", async () => {
@@ -700,7 +706,7 @@ describe("the Snapshots screen", () => {
     expect(readBars(record.article)).toMatchObject({ title: "Tasks by day", today: "Wed 10" });
     expect(record.lists).toHaveLength(3);
     expect(new Set(server.requests.map((request) => request.path))).toEqual(
-      new Set([weekPathOf("2027-03-08")]),
+      new Set([weekPathOf("2027-03-08"), "/api/settings"]),
     );
   });
 
@@ -752,7 +758,7 @@ describe("the Snapshots screen", () => {
     expect(readGoals(record.article)).toEqual(januaryGoals);
     expect(screen.getByText("Off pace").classList).toContain("text-state-off-track");
     expect(new Set(server.requests.map((request) => request.path))).toEqual(
-      new Set([monthPathOf("2027-01-01")]),
+      new Set([monthPathOf("2027-01-01"), "/api/settings"]),
     );
   });
 
@@ -781,7 +787,10 @@ describe("the Snapshots screen", () => {
     expect([...record.article.querySelectorAll(CONTROLS)]).toEqual([
       screen.getByRole("region", { name: "Goals and how they stand" }),
     ]);
-    expect(server.requests.map((request) => request.path)).toEqual([monthPathOf("2027-01-01")]);
+    expect(server.requests.map((request) => request.path)).toEqual([
+      monthPathOf("2027-01-01"),
+      "/api/settings",
+    ]);
   });
 
   it("shows a dash and three sentences for a month with nothing in it", async () => {
@@ -851,7 +860,10 @@ describe("the Snapshots screen", () => {
     expect([...record.article.querySelectorAll(CONTROLS)]).toEqual([
       screen.getByRole("region", { name: "Goals and what became of them" }),
     ]);
-    expect(server.requests.map((request) => request.path)).toEqual([quarterPathOf("2026-10-01")]);
+    expect(server.requests.map((request) => request.path)).toEqual([
+      quarterPathOf("2026-10-01"),
+      "/api/settings",
+    ]);
   });
 
   it.each([
@@ -893,7 +905,7 @@ describe("the Snapshots screen", () => {
       },
     ]);
     expect(new Set(server.requests.map((request) => request.path))).toEqual(
-      new Set([quarterPathOf("2027-01-01")]),
+      new Set([quarterPathOf("2027-01-01"), "/api/settings"]),
     );
   });
 
@@ -1306,7 +1318,10 @@ describe("the Snapshots screen", () => {
       await act(() => vi.advanceTimersByTimeAsync(60_000));
     }
 
-    expect(server.requests).toHaveLength(1);
+    expect(server.requests.map(({ path }) => path)).toEqual([
+      weekPathOf("2027-01-04"),
+      "/api/settings",
+    ]);
   });
 
   it.each([

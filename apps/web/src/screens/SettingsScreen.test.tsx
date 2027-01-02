@@ -542,6 +542,12 @@ describe("the weekly target", () => {
   const HISTORY = "Target history";
   const WRONG = "Enter a number of hours above 0, up to 168, or leave it empty.";
 
+  const PUT_WORK = "PUT /api/settings/show-work";
+
+  const workBox = () => screen.getByRole("checkbox", { name: "Work area" });
+  const workIsOn = () => workBox().getAttribute("aria-checked") === "true";
+  const workRows = () => rowsOf(cardOf("Work")).map((row) => textOf(row, "setting-row-name"));
+
   const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: TARGET });
   const workAlerts = () =>
     within(cardOf("Work") as HTMLElement)
@@ -599,10 +605,13 @@ describe("the weekly target", () => {
     expect(
       rows.map((row) => [textOf(row, "setting-row-name"), textOf(row, "setting-row-caption")]),
     ).toEqual([
+      ["Work area", "Shows Work in the navigation and the clock on Today."],
       [TARGET, "Shown beside the hours worked each week. Leave it empty for no target."],
       [HISTORY, "A past week keeps the target it had then."],
     ]);
-    expect(rows[0]?.contains(field())).toBe(true);
+    expect(rows[0]?.contains(workBox())).toBe(true);
+    expect(workIsOn()).toBe(true);
+    expect(rows[1]?.contains(field())).toBe(true);
     expect(field().value).toBe(value);
     expect(description()).toEqual(["hours a week"]);
     expect(workAlerts()).toEqual([]);
@@ -731,10 +740,11 @@ describe("the weekly target", () => {
     }
 
     await waitFor(() => expect(workAlerts()).toEqual([says]));
-    const [heading, body, row] = [...(cardOf("Work")?.children ?? [])];
+    const [heading, body, areaRow, row] = [...(cardOf("Work")?.children ?? [])];
     expect(heading?.textContent).toBe("Work");
     expect(body?.getAttribute("data-slot")).toBe("card-body");
     expect(body?.textContent).toBe(says);
+    expect(areaRow?.contains(workBox())).toBe(true);
     expect(row?.contains(field())).toBe(true);
 
     await user.click(field());
@@ -890,22 +900,62 @@ describe("the weekly target", () => {
     expect(sent()).toEqual(row.sends);
   });
 
-  it("doesn't send what is half typed when the unreachable screen hides it", async () => {
-    const { server, queryClient, user, sent } = await openTarget(40, {
-      "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
-      [PUT_TARGET]: savedAs(3),
-    });
-    await type(user, "3");
+  const health = { ok: true, today: "2027-03-10", todayIsOpen: true };
 
+  /** Has the unreachable screen hide Settings, until John tries again. */
+  async function loseAndFindServer({
+    server,
+    queryClient,
+    user,
+  }: Awaited<ReturnType<typeof openTarget>>) {
     server.answers["/api/backups"] = new TypeError("Failed to fetch");
     await act(() => queryClient.invalidateQueries());
     await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
     server.answers["/api/backups"] = { lastBackupAt: null };
     await user.click(screen.getByRole("button", { name: "Try again" }));
-
     await screen.findByRole("heading", { level: 1, name: "Settings" });
+  }
+
+  it("doesn't send what is half typed when the unreachable screen hides it", async () => {
+    const app = await openTarget(40, { "/api/health": health, [PUT_TARGET]: savedAs(3) });
+    await type(app.user, "3");
+
+    await loseAndFindServer(app);
+
     expect(field().value).toBe("3");
-    expect(sent()).toEqual([]);
+    expect(app.sent()).toEqual([]);
+  });
+
+  it("sends what the unreachable screen hid once the Work area is turned off", async () => {
+    const app = await openTarget(40, {
+      "/api/health": health,
+      [PUT_TARGET]: savedAs(30),
+      [PUT_WORK]: never,
+    });
+    await type(app.user, "30");
+    await loseAndFindServer(app);
+    expect(app.sent()).toEqual([]);
+
+    await app.user.click(workBox());
+
+    await waitFor(() => expect(workRows()).toEqual(["Work area"]));
+    await waitFor(() => expect(app.sent()).toEqual([30]));
+  });
+
+  it("sends what was typed on leaving when the other device has turned Work off", async () => {
+    const { server, queryClient, router, user, sent } = await openTarget(40, {
+      [PUT_TARGET]: savedAs(30),
+      "/api/goals": [],
+    });
+    await type(user, "30");
+    server.answers[SETTINGS] = [{ name: "show-work", value: "off" }];
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(workRows()).toEqual(["Work area"]));
+
+    await user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    expect(sent()).toEqual([30]);
   });
 
   it("shows a target that is saved just after a new week has begun", async () => {
@@ -974,14 +1024,123 @@ describe("the weekly target", () => {
     await waitFor(() => expect(historyText()).toBe("30h from Mon 8 Mar · 36h before"));
   });
 
-  it("has no card until the week is there", async () => {
+  it("has only the switch in its card until the week is there", async () => {
     const answer = held();
     await openSettings({ answers: { [WEEK]: answer.answer } });
-    expect(cardOf("Look")).not.toBeNull();
-    expect(screen.queryByRole("heading", { level: 2, name: "Work" })).toBeNull();
+    expect(workRows()).toEqual(["Work area"]);
 
     answer.release(weekWith(40));
-    await screen.findByRole("heading", { level: 2, name: "Work" });
+    await waitFor(() => expect(workRows()).toEqual(["Work area", TARGET, HISTORY]));
+  });
+
+  it("is hidden with its history while the Work area is off, and is back once it is on", async () => {
+    const off: Setting = { name: "show-work", value: "off" };
+    const on: Setting = { name: "show-work", value: "on" };
+    const target = { id: 1, hoursPerWeek: 40, appliesFrom: "2027-03-08" };
+    const { server } = await openSettings({
+      answers: {
+        [SETTINGS]: [off],
+        [WEEK]: weekWith(40),
+        [TARGETS]: [target],
+        [PUT_WORK]: () => {
+          server.answers[SETTINGS] = [on];
+          return on;
+        },
+      },
+    });
+    await act(async () => {});
+    expect(workRows()).toEqual(["Work area"]);
+    expect(workIsOn()).toBe(false);
+
+    await userEvent.click(workBox());
+
+    await waitFor(() => expect(workRows()).toEqual(["Work area", TARGET, HISTORY]));
+    expect(workIsOn()).toBe(true);
+    expect(field().value).toBe("40");
+    expect(historyText()).toBe("40h from Mon 8 Mar");
+    const writes = server.requests.filter(({ method }) => method !== "GET");
+    expect(writes.map(({ body }) => body)).toEqual([{ value: "on" }]);
+  });
+
+  it("doesn't hold John on Settings for what was typed once the Work area is off", async () => {
+    const { user, router, sent } = await openTarget(40, { [PUT_WORK]: never, "/api/goals": [] });
+    await type(user, "abc");
+    await user.click(workBox());
+    await waitFor(() => expect(workRows()).toEqual(["Work area"]));
+
+    await user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    expect(sent()).toEqual([]);
+  });
+
+  it.each([
+    {
+      how: "is refused",
+      failure: refusal("The disk is full."),
+      unreachable: false,
+      says: "The target couldn't be saved. The disk is full.",
+    },
+    {
+      how: "gets no answer",
+      failure: new TypeError("Failed to fetch"),
+      unreachable: true,
+      says: "The server didn't answer when you changed the target. Turn the Work area on to see whether it was saved.",
+    },
+  ])("stays once to say so when a target sent as the Work area went off $how", async (row) => {
+    const answer = held();
+    const off: Setting = { name: "show-work", value: "off" };
+    const { server, user, router, sent } = await openTarget(40, {
+      "/api/health": health,
+      [PUT_TARGET]: answer.answer,
+      [PUT_WORK]: () => {
+        server.answers[SETTINGS] = [off];
+        return off;
+      },
+      "/api/goals": [],
+    });
+    const openGoals = () =>
+      user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+    await type(user, "30");
+    // The press leaves the field, which sends what was typed.
+    await user.click(workBox());
+    await waitFor(() => expect(workRows()).toEqual(["Work area"]));
+    await openGoals();
+
+    answer.release(row.failure);
+    if (row.unreachable) {
+      await user.click(await screen.findByRole("button", { name: "Try again" }));
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+    }
+    await waitFor(() => expect(workAlerts()).toEqual([row.says]));
+    expect(workRows()).toEqual(["Work area"]);
+    expect(router.state.location.pathname).toBe("/settings");
+
+    await openGoals();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    expect(sent()).toEqual([30]);
+  });
+
+  it("is back, and Work in the navigation, when the server refuses to turn that off", async () => {
+    const answer = held();
+    const { server, user } = await openTarget(40, { [PUT_WORK]: answer.answer });
+    const workLinks = () => screen.queryAllByRole("link", { name: "Work" });
+    // One in the rail and one in the tab bar.
+    expect(workLinks()).toHaveLength(2);
+
+    await user.click(workBox());
+    await waitFor(() => expect(workIsOn()).toBe(false));
+    expect(workLinks()).toEqual([]);
+
+    // With no new answer about the settings, only the app itself can put it back.
+    server.answers[SETTINGS] = never;
+    answer.release(refusal("The disk is full."));
+    await waitFor(() =>
+      expect(workAlerts()).toEqual(["The setting couldn't be saved. The disk is full."]),
+    );
+    expect(workIsOn()).toBe(true);
+    expect(workLinks()).toHaveLength(2);
+    expect(field().value).toBe("40");
   });
 
   it.each([
@@ -1054,6 +1213,7 @@ describe("the AI card", () => {
         "Claude Sonnet 5.6, at Anthropic. Your question, the conversation and what Enzo looked up are sent there.",
       key: "Set",
       caption: `Kept in ${KEY_FILE}.`,
+      removes: "Remove key",
     },
     {
       status: chatStatuses.missing,
@@ -1068,7 +1228,7 @@ describe("the AI card", () => {
       caption: `The file ${KEY_FILE} can't be used. Save a key to replace it.`,
     },
   ])("says where questions go when the key is $status.keyState", async (expected) => {
-    const { status, model, key, caption } = expected;
+    const { status, model, key, caption, removes = "" } = expected;
     const saved = { name: "chat-model", value: "claude-opus-5-6" };
     await openSettings({ answers: { [CHAT_STATUS]: status, [SETTINGS]: [saved] } });
     await screen.findByText("Cost this month");
@@ -1084,7 +1244,7 @@ describe("the AI card", () => {
     // The field's own label, which only a screen reader gets, comes after the value.
     expect(
       ["name", "caption", "control"].map((part) => textOf(row, `setting-row-${part}`)),
-    ).toEqual(["Anthropic key", caption, `${key}Anthropic keySave key`]);
+    ).toEqual(["Anthropic key", caption, `${key}Anthropic keySave key${removes}`]);
     expect(screen.getByLabelText<HTMLInputElement>("Anthropic key").type).toBe("password");
     expect(["name", "caption"].map((part) => textOf(modelRow, `setting-row-${part}`))).toEqual([
       "Model",
@@ -1538,6 +1698,205 @@ describe("the AI card", () => {
       answer.release(refusal("The key couldn't be saved."));
       await screen.findByText(UNSAVED);
       expect(keyAlerts()).toEqual(["The key couldn't be saved."]);
+      expect(router.state.location.pathname).toBe("/settings");
+      expect(field().value).toBe(KEY);
+
+      void router.navigate({ to: "/goals" });
+      await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    });
+
+    const DELETE_KEY = "DELETE /api/chat/key";
+    const removeButton = () =>
+      screen.queryByRole<HTMLButtonElement>("button", { name: "Remove key" });
+
+    /** Opens the question of whether to remove the key. */
+    async function askToRemove(user: User) {
+      await user.click(removeButton() as HTMLElement);
+      return screen.findByRole("alertdialog", { name: "Remove the Anthropic key?" });
+    }
+
+    async function removeKey(user: User) {
+      const question = await askToRemove(user);
+      await user.click(within(question).getByRole("button", { name: "Remove key" }));
+    }
+
+    const removals = (requests: StubRequest[]) =>
+      requests.filter(({ method, path }) => `${method} ${path}` === DELETE_KEY);
+
+    it("stays when John cancels its removal", async () => {
+      const { server, user } = await openKey({
+        [CHAT_STATUS]: chatStatuses.present,
+        [DELETE_KEY]: 204,
+      });
+      const question = await askToRemove(user);
+      expect(question.querySelector('[data-slot="confirmation-text"]')?.textContent).toBe(
+        "The key's file will be deleted, and the chat plays a scripted answer until you save another key.",
+      );
+      await user.click(within(question).getByRole("button", { name: "Cancel" }));
+
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(removals(server.requests)).toEqual([]);
+      expect(screen.getByText("Set")).toBeDefined();
+      expect(removeButton()).not.toBeNull();
+    });
+
+    it("is removed once John confirms, and Settings and Chat then say so", async () => {
+      const answer = held();
+      const { server, router, user, sent } = await openKey({
+        [CHAT_STATUS]: chatStatuses.present,
+        [DELETE_KEY]: answer.answer,
+        "/api/conversations": [],
+      });
+      await removeKey(user);
+      await waitFor(() => expect(removals(server.requests)).toHaveLength(1));
+      // Neither is sent while the other is on its way.
+      expect(button().disabled).toBe(true);
+      await waitFor(() => expect(removeButton()?.disabled).toBe(true));
+      await user.type(field(), `${KEY}{Enter}`);
+      expect(sent()).toEqual([]);
+      await user.clear(field());
+
+      server.answers[CHAT_STATUS] = chatStatuses.missing;
+      answer.release(204);
+
+      // Less than the 5 seconds after which the screen asks again by itself.
+      await screen.findByText(SCRIPTED, {}, { timeout: 2_000 });
+      expect(screen.getByText("Not set")).toBeDefined();
+      expect(removeButton()).toBeNull();
+      expect(removals(server.requests)).toHaveLength(1);
+      expect(keyAlerts()).toEqual([]);
+
+      void router.navigate({
+        to: "/chat/{-$conversationId}",
+        params: { conversationId: undefined },
+      });
+      await screen.findByText(
+        "No key is set up, so answers are scripted. Enter an Anthropic key in Settings.",
+      );
+    });
+
+    it("is still set when it can't be removed, and the card says so once, until a save", async () => {
+      const { server, user, sent } = await openKey({
+        [CHAT_STATUS]: chatStatuses.present,
+        [PUT_KEY]: refusal("The key couldn't be saved."),
+        [DELETE_KEY]: refusal("The key couldn't be removed."),
+      });
+      await user.type(field(), `${KEY}{Enter}`);
+      await waitFor(() => expect(keyAlerts()).toEqual(["The key couldn't be saved."]));
+
+      await removeKey(user);
+      await waitFor(() => expect(keyAlerts()).toEqual(["The key couldn't be removed."]));
+      expect(screen.getByText("Set")).toBeDefined();
+      expect(field().value).toBe(KEY);
+
+      server.answers[PUT_KEY] = never;
+      await user.click(button());
+      await waitFor(() => expect(sent()).toHaveLength(2));
+      expect(keyAlerts()).toEqual([]);
+    });
+
+    it("may be removed when no answer came, and the card says where that shows", async () => {
+      const { user } = await openKey({
+        "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+        [CHAT_STATUS]: chatStatuses.present,
+        [DELETE_KEY]: new TypeError("Failed to fetch"),
+      });
+      await removeKey(user);
+      await user.click(await screen.findByRole("button", { name: "Try again" }));
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+
+      expect(keyAlerts()).toEqual([
+        "The server didn't answer when you removed the key. Its row shows whether it is still set.",
+      ]);
+    });
+
+    it.each<{ how: string; ends: unknown; says?: string }>([
+      { how: "goes once it is removed", ends: 204 },
+      {
+        how: "stays once to say that it couldn't be removed",
+        ends: refusal("The key couldn't be removed."),
+        says: "The key couldn't be removed.",
+      },
+      {
+        how: "stays once to say that no answer came",
+        ends: new TypeError("Failed to fetch"),
+        says: "The server didn't answer when you removed the key. Its row shows whether it is still set.",
+      },
+    ])("$how, when John leaves while its removal is on its way", async ({ ends, says }) => {
+      const answer = held();
+      const { server, router, user } = await openKey({
+        "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+        [CHAT_STATUS]: chatStatuses.present,
+        [DELETE_KEY]: answer.answer,
+        "/api/goals": [],
+      });
+      await removeKey(user);
+      void router.navigate({ to: "/goals" });
+      await waitFor(() => expect(removals(server.requests)).toHaveLength(1));
+      await act(async () => {});
+      expect(router.state.location.pathname).toBe("/settings");
+
+      answer.release(ends);
+      if (says !== undefined) {
+        if (ends instanceof Error) {
+          await user.click(await screen.findByRole("button", { name: "Try again" }));
+          await screen.findByRole("heading", { level: 1, name: "Settings" });
+        }
+        await waitFor(() => expect(keyAlerts()).toEqual([says]));
+        expect(router.state.location.pathname).toBe("/settings");
+        void router.navigate({ to: "/goals" });
+      }
+      await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    });
+
+    it("is judged by its removal when John leaves while that is on its way", async () => {
+      const answer = held();
+      const { server, router, user } = await openKey({
+        [CHAT_STATUS]: chatStatuses.present,
+        [DELETE_KEY]: answer.answer,
+        "/api/goals": [],
+      });
+      await saveAs("no answer", KEY, user, server.answers);
+      await removeKey(user);
+      void router.navigate({ to: "/goals" });
+      await waitFor(() => expect(removals(server.requests)).toHaveLength(1));
+      await act(async () => {});
+      expect(screen.queryByText(MAYBE)).toBeNull();
+
+      answer.release(204);
+      await screen.findByText(UNSAVED);
+      expect(screen.queryByText(MAYBE)).toBeNull();
+      expect(router.state.location.pathname).toBe("/settings");
+    });
+
+    it.each<{ what: string; ending: Ending; warnedBefore: boolean }>([
+      { what: "was saved, removed and typed again", ending: "saved", warnedBefore: false },
+      {
+        what: "may have been saved, and was then removed",
+        ending: "no answer",
+        warnedBefore: true,
+      },
+    ])("stays once to say that it isn't saved when it $what", async (row) => {
+      const { server, router, user } = await openKey({
+        [CHAT_STATUS]: chatStatuses.present,
+        [DELETE_KEY]: 204,
+        "/api/goals": [],
+      });
+      await saveAs(row.ending, KEY, user, server.answers);
+      if (row.warnedBefore) {
+        void router.navigate({ to: "/goals" });
+        await screen.findByText(MAYBE);
+      }
+      await removeKey(user);
+      await waitFor(() => expect(removals(server.requests)).toHaveLength(1));
+      await waitFor(() => expect(button().disabled).toBe(false));
+      expect(screen.queryByText(MAYBE)).toBeNull();
+      if (!row.warnedBefore) {
+        await user.type(field(), KEY);
+      }
+
+      void router.navigate({ to: "/goals" });
+      await screen.findByText(UNSAVED);
       expect(router.state.location.pathname).toBe("/settings");
       expect(field().value).toBe(KEY);
 

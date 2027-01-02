@@ -5,8 +5,12 @@ import { ApiErrorSchema, ChatStatusSchema, SettingSchema } from "@enzo/shared";
 import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { readEveryTable } from "../db/export.ts";
+import { saveHoursTarget } from "../db/hoursTargets.ts";
 import { runMigrations } from "../db/migrate.ts";
 import { type Db, openDatabase } from "../db/open.ts";
+import { addStressRating } from "../db/stressRatings.ts";
+import { addWorkSession } from "../db/workSessions.ts";
 import { buildTestApp } from "../testApp.ts";
 
 /** The rows that are really saved, without the defaults that a read fills in. */
@@ -18,6 +22,7 @@ function savedRows(db: Db): unknown[] {
 const DEFAULTS = [
   { name: "show-carry-over-count", value: "on" },
   { name: "use-ai", value: "on" },
+  { name: "show-work", value: "on" },
   { name: "ai-monthly-limit", value: "off" },
   { name: "chat-model", value: "claude-sonnet-5-6" },
 ];
@@ -42,6 +47,7 @@ describe("PUT /api/settings/:name", () => {
   it.each([
     { name: "show-carry-over-count", values: onOff },
     { name: "use-ai", values: onOff },
+    { name: "show-work", values: onOff },
     {
       name: "ai-monthly-limit",
       // An amount is saved in its plain form.
@@ -76,6 +82,31 @@ describe("PUT /api/settings/:name", () => {
       expect(read.statusCode).toBe(200);
       expect(read.json()).toEqual(DEFAULTS.map((each) => (each.name === name ? setting : each)));
     }
+    await app.close();
+  });
+
+  it("keeps all work when the Work area goes off and on again, also a session that runs", async () => {
+    let now = new Date(2027, 2, 10, 9, 0);
+    const { app, db } = await buildTestApp({ now: () => now });
+    const at = (hour: number) => new Date(2027, 2, 10, hour, 0).toISOString();
+    addWorkSession(db, { startedAt: at(6), endedAt: at(8) });
+    const running = addWorkSession(db, { startedAt: at(9), endedAt: null });
+    saveHoursTarget(db, { hoursPerWeek: 40, appliesFrom: "2027-03-08" });
+    const stress = { level: 4, note: "Three calls in a row", adding: [1], relieving: [2] };
+    addStressRating(db, stress, at(8));
+    const withoutSettings = () => ({ ...readEveryTable(db), settings: [] });
+    const before = withoutSettings();
+
+    for (const value of ["off", "on"]) {
+      const url = "/api/settings/show-work";
+      const saved = await app.inject({ method: "PUT", url, payload: { value } });
+      expect(saved.statusCode).toBe(200);
+      expect(withoutSettings()).toEqual(before);
+    }
+
+    now = new Date(2027, 2, 10, 10, 0);
+    const ended = await app.inject({ method: "POST", url: "/api/work-sessions/clock-out" });
+    expect(ended.json()).toEqual({ ...running, endedAt: at(10) });
     await app.close();
   });
 

@@ -150,7 +150,11 @@ describe("the Goal screen", () => {
     expect(primary.map(({ textContent }) => textContent)).toEqual(
       buttons.filter((name) => name === "Add deliverable"),
     );
-    expect(server.requests.map(({ path }) => path)).toEqual(["/api/goals/5", "/api/goals"]);
+    expect(server.requests.map(({ path }) => path)).toEqual([
+      "/api/goals/5",
+      "/api/goals",
+      "/api/settings",
+    ]);
   });
 
   it("lists the goal's deliverables in the order the API gives, with About after them", async () => {
@@ -987,7 +991,7 @@ describe("a goal that doesn't exist", () => {
     const { server } = renderApp({ path: "/goals/99999" });
 
     await screen.findByRole("heading", { level: 1, name: "Not found" });
-    expect(server.requests.map(({ path }) => path)).toEqual(["/api/goals/99999"]);
+    expect(server.requests.map(({ path }) => path)).toEqual(["/api/goals/99999", "/api/settings"]);
   });
 
   it("shows the not found screen once it is deleted, though it was open before", async () => {

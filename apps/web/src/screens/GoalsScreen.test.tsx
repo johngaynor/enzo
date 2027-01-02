@@ -165,7 +165,8 @@ describe("the Goals screen", () => {
     ]);
     expect(screen.getByText("Quarter 1, 2027")).toBeTruthy();
     expect(screen.queryByText("No active goals.")).toBeNull();
-    expect(server.requests).toHaveLength(2);
+    // The goals, the deliverables, and the settings for the navigation.
+    expect(server.requests).toHaveLength(3);
   });
 
   it("lists each active goal's deliverables in its card, in the order the API gives", async () => {
