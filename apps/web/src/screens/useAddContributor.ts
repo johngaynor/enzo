@@ -9,6 +9,8 @@ export type AddContributorOptions = {
   isOn: boolean;
   /** Whether the field is on the screen. While it is hidden, leaving the screen waits for nothing. */
   isShown: boolean;
+  /** Called as a name is sent, and not for a blank one. */
+  onSend: () => void;
 };
 
 /** Why a name wasn't added, or may not have been, while the field and the list are hidden. */
@@ -28,7 +30,7 @@ function hiddenAddingFailed(error: Error, name: string, isOn: boolean): string {
  * last one wasn't added, and the one that is being saved, to show as a row of its own.
  * Leaving the screen waits until that one is saved, while the field is shown.
  */
-export function useAddContributor({ isOn, isShown }: AddContributorOptions) {
+export function useAddContributor({ isOn, isShown, onSend }: AddContributorOptions) {
   const create = useAddStressContributor();
   const [draft, setDraft] = useState("");
   const [submittedBlank, setSubmittedBlank] = useState(false);
@@ -47,6 +49,7 @@ export function useAddContributor({ isOn, isShown }: AddContributorOptions) {
       return;
     }
     setDraft("");
+    onSend();
     const saved = create.mutateAsync(
       { name },
       // The name comes back, unless something new was typed meanwhile.

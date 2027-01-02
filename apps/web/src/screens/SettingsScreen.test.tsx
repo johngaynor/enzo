@@ -1210,7 +1210,10 @@ describe("the Mentals card", () => {
       ...(cardOf("Mentals")?.querySelectorAll(
         PARTS.map((slot) => `[data-slot="${slot}"]`).join(),
       ) ?? []),
-    ].map((part) => textOf(part, "setting-row-name") ?? part.textContent);
+    ].map(
+      (part) =>
+        textOf(part, "setting-row-name") ?? textOf(part, "list-row-title") ?? part.textContent,
+    );
   /** What `shown` gives of the field: its hidden label and its button. */
   const FIELD = "New contributorAdd contributor";
   const WITHOUT_LIST = ["Mentals", KEPT];
@@ -1231,6 +1234,22 @@ describe("the Mentals card", () => {
     [...(cardOf("Mentals")?.querySelectorAll('[data-slot="field-error"]') ?? [])].map(
       (error) => error.textContent,
     );
+  /** What the card says above its rows. */
+  const failures = () =>
+    within(cardOf("Mentals") as HTMLElement)
+      .queryAllByRole("alert")
+      .map((alert) => alert.textContent);
+
+  const PUT_MENTALS = "PUT /api/settings/show-mentals";
+  /** Has the server save each press of the switch. */
+  function saveSwitch(server: { answers: Answers }) {
+    server.answers[PUT_MENTALS] = ({ body }: StubRequest) => {
+      const { value } = body as { value: OnOff };
+      const saved: Setting = { name: "show-mentals", value };
+      server.answers[SETTINGS] = [saved];
+      return saved;
+    };
+  }
 
   /** Opens Settings with Sleep and Family on the list. The answer to a new one waits for `answer`. */
   async function openToAdd() {
@@ -1442,16 +1461,7 @@ describe("the Mentals card", () => {
   ])("says above its rows why a contributor wasn't added when $when", async (row) => {
     const left = row.turnsOff ? ["Mentals"] : WITHOUT_LIST;
     const { server, queryClient, user, answer } = await openToAdd();
-    const setting = (value: OnOff): Setting => ({ name: "show-mentals", value });
-    server.answers["PUT /api/settings/show-mentals"] = ({ body }: StubRequest) => {
-      const saved = setting((body as { value: OnOff }).value);
-      server.answers[SETTINGS] = [saved];
-      return saved;
-    };
-    const failures = () =>
-      within(cardOf("Mentals") as HTMLElement)
-        .queryAllByRole("alert")
-        .map((alert) => alert.textContent);
+    saveSwitch(server);
     await user.type(field(), "Commuting by train{Enter}");
     await waitFor(() => expect(names()).toHaveLength(3));
     if (row.turnsOff) {
@@ -1498,6 +1508,205 @@ describe("the Mentals card", () => {
 
     await user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
     await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+  });
+
+  const DELETE_FAMILY = `DELETE ${CONTRIBUTORS}/${family.id}`;
+  const removeButtons = () =>
+    within(cardOf("Mentals") as HTMLElement).queryAllByRole<HTMLButtonElement>("button", {
+      name: /^Remove contributor: /,
+    });
+
+  /** Opens Settings with three on the list. The answer to removing Family waits for `answer`. */
+  async function openToRemove() {
+    const waiting = held();
+    const app = await openSettings({
+      answers: { [CONTRIBUTORS]: [sleep, family, money], [DELETE_FAMILY]: waiting.answer },
+    });
+    await screen.findByText("3 in the list");
+    const user = userEvent.setup();
+    const ask = async (name: string) => {
+      await user.click(screen.getByRole("button", { name: `Remove contributor: ${name}` }));
+      return screen.findByRole("alertdialog", { name: "Remove this contributor?" });
+    };
+    return {
+      ...app,
+      user,
+      ask,
+      confirm: async (name: string) => {
+        const question = await ask(name);
+        await user.click(within(question).getByRole("button", { name: "Remove contributor" }));
+        await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      },
+      /** Ends the removal of Family. After no answer, John tries again, and the screen is back. */
+      answer: async (answered: unknown) => {
+        waiting.release(answered);
+        if (answered instanceof Error) {
+          await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+          await user.click(screen.getByRole("button", { name: "Try again" }));
+          await screen.findByRole("heading", { level: 1, name: "Settings" });
+        }
+      },
+      writes: () =>
+        app.server.requests
+          .filter(({ method }) => method !== "GET")
+          .map(({ method, path }) => `${method} ${path}`),
+    };
+  }
+
+  it("asks before it removes a contributor, which goes once the server has answered", async () => {
+    const { server, user, ask, confirm, answer, writes } = await openToRemove();
+    expect(removeButtons().map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Remove contributor: Sleep",
+      "Remove contributor: Family",
+      "Remove contributor: Money",
+    ]);
+    expect(removeButtons().map((button) => button.textContent)).toEqual([
+      "Remove",
+      "Remove",
+      "Remove",
+    ]);
+
+    const question = await ask("Family");
+    expect(question.querySelector('[data-slot="confirmation-text"]')?.textContent).toBe(
+      "Family will leave the list. Check-ins that used it keep it.",
+    );
+    await user.click(within(question).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(writes()).toEqual([]);
+    expect(names()).toEqual(["Sleep", "Family", "Money"]);
+
+    await confirm("Family");
+    await waitFor(() =>
+      expect(removeButtons().map(({ disabled }) => disabled)).toEqual([true, true, true]),
+    );
+    expect(names()).toEqual(["Sleep", "Family", "Money"]);
+
+    server.answers[CONTRIBUTORS] = [sleep, money];
+    await answer(204);
+    await waitFor(() => expect(names()).toEqual(["Sleep", "Money"]));
+    expect(countText()).toBe("2 in the list");
+    await waitFor(() =>
+      expect(removeButtons().map(({ disabled }) => disabled)).toEqual([false, false]),
+    );
+    expect(writes()).toEqual([DELETE_FAMILY]);
+    expect(failures()).toEqual([]);
+  });
+
+  const GONE = {
+    answered: () =>
+      Response.json(
+        {
+          error: "There is no contributor with that number.",
+          code: "not_found",
+        } satisfies ApiError,
+        { status: 404 },
+      ),
+    says: "Family couldn't be removed. There is no contributor with that number.",
+  };
+  const NO_ANSWER = {
+    answered: () => new TypeError("Failed to fetch"),
+    says: "The server didn't answer when you removed Family. The list shows whether it was saved.",
+  };
+
+  it.each([
+    { how: "the server refuses", ...GONE },
+    { how: "the server doesn't answer", ...NO_ANSWER },
+  ])("says why one wasn't removed, over the server's list, when $how", async (row) => {
+    const { server, confirm, answer } = await openToRemove();
+    await confirm("Family");
+    // Family is off the server's list, and Commuting by train was added on the other device.
+    server.answers[CONTRIBUTORS] = [sleep, money, train];
+    await answer(row.answered());
+
+    await waitFor(() => expect(failures()).toEqual([row.says]));
+    expect(names()).toEqual(["Sleep", "Money", "Commuting by train"]);
+    const alert = screen.getByRole("alert");
+    const firstRow = rowsOf(cardOf("Mentals"))[0] as Element;
+    expect(alert.compareDocumentPosition(firstRow)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  type Opened = Awaited<ReturnType<typeof openToRemove>>;
+
+  it.each<{ write: string; send: (app: Opened) => Promise<void>; sent: string }>([
+    {
+      write: "another removal",
+      send: ({ confirm }) => confirm("Sleep"),
+      sent: `DELETE ${CONTRIBUTORS}/${sleep.id}`,
+    },
+    {
+      write: "a new contributor",
+      send: ({ user }) => user.type(field(), "Commuting by train{Enter}"),
+      sent: `POST ${CONTRIBUTORS}`,
+    },
+    {
+      write: "a press of the switch",
+      send: ({ user }) => user.click(switchOf("Mentals")),
+      sent: PUT_MENTALS,
+    },
+  ])("says why a contributor wasn't removed until $write is sent", async ({ send, sent }) => {
+    const app = await openToRemove();
+    app.server.answers[sent] = never;
+    await app.confirm("Family");
+    await app.answer(GONE.answered());
+    await waitFor(() => expect(failures()).toEqual([GONE.says]));
+
+    // A blank name sends nothing.
+    await app.user.type(field(), "{Enter}");
+    expect(errors()).toEqual(["Enter a name."]);
+    expect(screen.queryByText(GONE.says)).not.toBeNull();
+
+    await send(app);
+    await waitFor(() => expect(app.writes()).toEqual([DELETE_FAMILY, sent]));
+    await waitFor(() => expect(screen.queryByText(GONE.says)).toBeNull());
+  });
+
+  it.each([
+    { when: "it is refused once Mentals is off", turnsOff: true, ...GONE, later: [] },
+    {
+      when: "it is refused and the list can't be read again",
+      turnsOff: false,
+      ...GONE,
+      later: [GONE.says],
+    },
+    {
+      when: "no answer came once Mentals is off",
+      turnsOff: true,
+      ...NO_ANSWER,
+      says: "The server didn't answer when you removed Family. Turn Mentals on to see whether it was saved.",
+      later: [],
+    },
+    {
+      when: "no answer came and the list can't be read again",
+      turnsOff: false,
+      ...NO_ANSWER,
+      says: "The server didn't answer when you removed Family, so it may already be removed.",
+      later: [NO_ANSWER.says],
+    },
+  ])("says above its rows why a contributor wasn't removed when $when", async (row) => {
+    const left = row.turnsOff ? ["Mentals"] : WITHOUT_LIST;
+    const { server, queryClient, user, confirm, answer } = await openToRemove();
+    saveSwitch(server);
+    await confirm("Family");
+    if (row.turnsOff) {
+      await user.click(switchOf("Mentals"));
+      await waitFor(() => expect(shown()).toEqual(left));
+    } else {
+      server.answers[CONTRIBUTORS] = 500;
+    }
+
+    await answer(row.answered());
+    await waitFor(() => expect(failures()).toEqual([row.says]));
+    await waitFor(() => expect(shown()).toEqual(left));
+
+    // The switch is the next write. Without it, the line goes by the list once that is back.
+    if (row.turnsOff) {
+      await user.click(switchOf("Mentals"));
+    } else {
+      server.answers[CONTRIBUTORS] = [sleep, family, money];
+      await act(() => queryClient.invalidateQueries());
+    }
+    await waitFor(() => expect(names()).toEqual(["Sleep", "Family", "Money"]));
+    await waitFor(() => expect(failures()).toEqual(row.later));
   });
 
   it.each([
