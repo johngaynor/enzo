@@ -87,7 +87,7 @@ Run `just ask-tests` before a change to the chat's instructions, its tools or it
 
 - **Claude needs the key,** and without one nothing is asked. Each run is billed to that key, and sends the questions and the made-up data to Anthropic. It never opens Enzo's own data.
 - **To try another model,** run `ENZO_ANTHROPIC_MODEL=<model> just ask-tests`. It takes the key file and the model from the shell or their defaults, and doesn't read the settings that `just agent-install` saved, nor the model that you picked in Settings.
-- **To try a model on this Mac,** have oMLX serve it at `http://127.0.0.1:8000`, and run `ENZO_ASK_MODEL=local ENZO_LOCAL_MODEL=<id> just ask-tests`, with the id that oMLX lists. If oMLX answers at another address on this Mac, such as on another port, add `ENZO_LOCAL_MODEL_URL=http://127.0.0.1:8123`. Enzo refuses an address that is on another computer. It needs no Anthropic key, costs nothing and sends nothing off the Mac. If oMLX asks for a key of its own, it takes it from [the same file](#answers-from-a-model-on-this-mac) as Enzo. The last line names the model that was asked, as `Local (<id>)`.
+- **To try a model on this Mac,** have oMLX serve it at `http://127.0.0.1:8000`, and run `ENZO_ASK_MODEL=local ENZO_LOCAL_MODEL=<id> just ask-tests`, with the id that oMLX lists. If oMLX answers at another address on this Mac, such as on another port, add `ENZO_LOCAL_MODEL_URL=http://127.0.0.1:8123`. Enzo refuses an address that is on another computer. It needs no Anthropic key, costs nothing and sends nothing off the Mac. If oMLX asks for a key of its own, it takes it from [the same file](#answers-from-a-model-on-this-mac) as Enzo. The last line names the model that was asked, as `Local (<id>)`. When oMLX isn't running or can't load the model, each question that is asked ends with "Can't reach the model on this Mac. Check that oMLX is running." When oMLX refuses the key, it ends with "The model on this Mac didn't accept its key."
 - **Read each FAIL before you trust it.** It checks only for words that an answer must and must not have, so it can fail a right answer that is worded in another way. The questions and their checks are in `apps/server/src/ai/askTests/questions.ts`.
 
 ### Answers from a model on this Mac
@@ -106,6 +106,8 @@ ENZO_LOCAL_MODEL=gemma-4-26B-A4B-it-QAT-MLX-4bit ENZO_LOCAL_MODEL_NAME=Gemma jus
 Without `ENZO_LOCAL_MODEL_NAME`, Settings lists the model by its id. Once `ENZO_LOCAL_MODEL` is empty or names another model, your pick no longer counts, and the model that `ENZO_ANTHROPIC_MODEL` names answers.
 
 If oMLX is set to ask for a key, put that key, and nothing else, in the file `~/.enzo/local-model-key` on the Mac. Make the file yourself, since Settings has no row for it, and run `chmod 600 ~/.enzo/local-model-key` so that only you can read it. Enzo sends the key from your next question on, with no restart. `ENZO_LOCAL_MODEL_KEY_FILE` names another file, as a full path. With no file, or one that can't be used, Enzo asks the model with no key. `just dev` reads only `~/.enzo-dev/local-model-key`, so development never uses the real one.
+
+When oMLX isn't running, can't load the model or stops in the middle, the answer ends with "Can't reach the model on this Mac. Check that oMLX is running." When it refuses the key, the answer ends with "The model on this Mac didn't accept its key."
 
 ### Dictation
 

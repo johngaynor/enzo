@@ -379,7 +379,25 @@ describe("createAnthropicModel", () => {
   const overloaded = { type: "error", error: { type: "overloaded_error", message: "Made up." } };
   const limited = { type: "error", error: { type: "rate_limit_error", message: "Made up." } };
 
-  it.each([
+  /** Some text, and then the error that fetch gives when the other side goes away. */
+  const lostInTheMiddle = () => {
+    let hasBegun = false;
+    return streamed(
+      new ReadableStream({
+        pull(controller) {
+          if (hasBegun) {
+            controller.error(new TypeError("terminated", { cause: new Error("Made up.") }));
+            return;
+          }
+          hasBegun = true;
+          const begun = asText([start, ...textBlock(0, "3 of")]);
+          controller.enqueue(new TextEncoder().encode(begun));
+        },
+      }),
+    );
+  };
+
+  it.each<[what: string, answer: () => Response, kind: string, make?: MakeModel]>([
     ["authentication_error", () => failedWith(401, "authentication_error"), "bad_key"],
     ["permission_error", () => failedWith(403, "permission_error"), "bad_key"],
     ["a bare 401", () => failedWith(401), "bad_key"],
@@ -391,6 +409,8 @@ describe("createAnthropicModel", () => {
     ["a bare 402", () => failedWith(402), "over_limit"],
     ["overloaded_error", () => failedWith(529, "overloaded_error"), "unreachable"],
     ["api_error", () => failedWith(500, "api_error"), "unreachable"],
+    // What oMLX answers when the model doesn't fit in memory.
+    ["a 507 with api_error", () => failedWith(507, "api_error"), "unreachable"],
     ["timeout_error", () => failedWith(504, "timeout_error"), "unreachable"],
     ["a bare 408", () => failedWith(408), "unreachable"],
     ["a bare 502", () => failedWith(502), "unreachable"],
@@ -418,16 +438,21 @@ describe("createAnthropicModel", () => {
       () => streamed(asText([start, ...textBlock(0, "3 of"), limited])),
       "over_limit",
     ],
-  ])("turns %s into Enzo's own error, and calls once", async (_what, answer, kind) => {
-    const { model, sent } = modelWith(answer);
-    const { error } = await play(model);
+    ["a connection to Claude lost in the middle", lostInTheMiddle, "unreachable"],
+    ["a connection to oMLX lost in the middle", lostInTheMiddle, "unreachable", local],
+  ])(
+    "turns %s into Enzo's own error, and calls once",
+    async (_what, answer, kind, make = claude) => {
+      const { model, sent } = modelOn(make, answer);
+      const { error } = await play(model);
 
-    expect(error).toBeInstanceOf(ModelError);
-    expect(error).toMatchObject({ kind });
-    // The SDK's error can quote the question.
-    expect((error as Error).cause).toBeUndefined();
-    expect(sent).toHaveLength(1);
-  });
+      expect(error).toBeInstanceOf(ModelError);
+      expect(error).toMatchObject({ kind });
+      // The SDK's error can quote the question.
+      expect((error as Error).cause).toBeUndefined();
+      expect(sent).toHaveLength(1);
+    },
+  );
 
   it.each([
     [
