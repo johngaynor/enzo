@@ -333,7 +333,7 @@ const CONVERSATIONS: { on: number; turns: SeedTurn[] }[] = [
       {
         question: "Which deliverables are due next?",
         answer: {
-          text: "Two are due next:\n- Run 16 km\n- Cook the first five dinners",
+          text: "Two are due next:\n**Run a half marathon**\n- Run **16 km**\n**Cook ten new dinners**\n- Cook the first five dinners",
           source: "From: your goals",
           state: "finished",
         },

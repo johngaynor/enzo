@@ -47,6 +47,21 @@ describe("ChatAnswer", () => {
     );
   });
 
+  it("shows bold text in medium weight, and an item that holds some as one run of text", () => {
+    const html = renderToStaticMarkup(
+      <ChatAnswer>
+        <ul>
+          <li>
+            Run <strong>16 km</strong> today
+          </li>
+        </ul>
+      </ChatAnswer>,
+    );
+    expect(classesOf(html, "chat-answer")).toEqual(
+      expect.arrayContaining(["[&_strong]:font-medium", "[&_li:has(>strong)]:block"]),
+    );
+  });
+
   it("shows its source last, small and muted, and nothing without one", () => {
     const html = renderToStaticMarkup(
       <ChatAnswer source="From: your goals">
@@ -69,12 +84,18 @@ describe("ChatAnswer", () => {
     const examples = entries.find((entry) => entry.name === "ChatAnswer")?.examples ?? [];
     const shown = examples.map(({ label, render }) => {
       const html = renderToStaticMarkup(render());
-      return { label, list: html.includes("<ul>"), source: html.includes("chat-answer-source") };
+      return {
+        label,
+        list: html.includes("<ul>"),
+        labelled: html.includes("</strong></p><ul>"),
+        source: html.includes("chat-answer-source"),
+      };
     });
     expect(shown).toEqual([
-      { label: "With a source", list: false, source: true },
-      { label: "With a list", list: true, source: true },
-      { label: "Without a source", list: false, source: false },
+      { label: "With a source", list: false, labelled: false, source: true },
+      { label: "With a list", list: true, labelled: false, source: true },
+      { label: "With labels", list: true, labelled: true, source: true },
+      { label: "Without a source", list: false, labelled: false, source: false },
     ]);
   });
 });

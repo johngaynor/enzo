@@ -1,18 +1,42 @@
+import type { ReactNode } from "react";
+
 const BULLET = "- ";
 
-/** A paragraph, or the lines of a list. `line` is where it begins in the text. */
-type Block = { line: number; text: string } | { line: number; items: Item[] };
+/** Bold text between two `**`, with no `**` in it and no space at either end. */
+const BOLD = /\*\*(?!\s)((?:(?!\*\*).)+)(?<!\s)\*\*/g;
+/** A line that is only one such text, and the colon that may follow it. */
+const ONLY_BOLD = /^\*\*(?!\s)((?:(?!\*\*).)+)(?<!\s)\*\*(:?)$/;
+
+/** A paragraph, a label, or the lines of a list. `line` is where it begins in the text. */
+type Block = Item | { line: number; label: string } | { line: number; items: Item[] };
 type Item = { line: number; text: string };
 
-/** Splits a text into paragraphs, one for each line, and lists of the lines that begin with "- ". */
+/**
+ * The text of a line that is a label, or null when it isn't one. One colon,
+ * before or after the closing `**`, is not part of it.
+ */
+function labelOf(written: string): string | null {
+  const [, bold = "", colonAfter] = written.match(ONLY_BOLD) ?? [];
+  if (!bold.endsWith(":")) {
+    return bold || null;
+  }
+  return colonAfter ? null : bold.slice(0, -1).trimEnd() || null;
+}
+
+/**
+ * Splits a text into paragraphs and labels, one for each line, and lists of
+ * the lines that begin with "- ". Spaces around a line don't count.
+ */
 function blocksOf(text: string): Block[] {
   const blocks: Block[] = [];
-  for (const [line, written] of text.split("\n").entries()) {
-    if (written.trim() === "") {
+  for (const [line, untrimmed] of text.split("\n").entries()) {
+    const written = untrimmed.trim();
+    if (written === "") {
       continue;
     }
     if (!written.startsWith(BULLET)) {
-      blocks.push({ line, text: written });
+      const label = labelOf(written);
+      blocks.push(label === null ? { line, text: written } : { line, label });
       continue;
     }
     const item = { line, text: written.slice(BULLET.length) };
@@ -26,17 +50,38 @@ function blocksOf(text: string): Block[] {
   return blocks;
 }
 
-/** An answer's text as the plain paragraphs and lists that a `ChatAnswer` takes. */
+/** A line's text with its bold parts. A `**` that is in no pair stays as written. */
+function withBold(text: string): ReactNode[] {
+  const parts: ReactNode[] = [];
+  let end = 0;
+  for (const match of text.matchAll(BOLD)) {
+    parts.push(text.slice(end, match.index), <strong key={match.index}>{match[1]}</strong>);
+    end = match.index + match[0].length;
+  }
+  parts.push(text.slice(end));
+  return parts;
+}
+
+/**
+ * An answer's text as the plain paragraphs, labels and lists that a
+ * `ChatAnswer` takes. Of Markdown it reads only bold text and rows with a
+ * dash, and shows the rest as written.
+ */
 export function AnswerText({ children }: { children: string }) {
-  return blocksOf(children).map((block) =>
-    "items" in block ? (
-      <ul key={block.line}>
-        {block.items.map((item) => (
-          <li key={item.line}>{item.text}</li>
-        ))}
-      </ul>
-    ) : (
-      <p key={block.line}>{block.text}</p>
-    ),
-  );
+  return blocksOf(children).map((block) => {
+    if ("items" in block) {
+      return (
+        <ul key={block.line}>
+          {block.items.map((item) => (
+            <li key={item.line}>{withBold(item.text)}</li>
+          ))}
+        </ul>
+      );
+    }
+    return (
+      <p key={block.line}>
+        {"label" in block ? <strong>{block.label}</strong> : withBold(block.text)}
+      </p>
+    );
+  });
 }

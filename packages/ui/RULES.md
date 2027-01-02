@@ -589,6 +589,7 @@ Shows Enzo's answer to a chat question, as plain text on the page with no bubble
 
 - **`children`** are plain `<p>`s and `<ul>`s with no class, which the answer styles itself.
 - **An `<li>` is a short text,** or two `<span>`s: a name, and its detail at the right, such as "Run the race" and "Due 1 June · no tasks yet".
+- **`children` may hold a `<strong>`,** in a `<p>` or straight in an `<li>`, which shows in medium weight. A `<p>` that holds only a `<strong>` is a label above a list, such as "Done", with no colon.
 - **`source`** is one small line under the answer that says what it was made from: "From: your goals, and the deliverables of Run a half marathon". Leave it out when the answer was made from nothing of John's.
 - While an answer is in progress, a chat status says what is being done.
 
