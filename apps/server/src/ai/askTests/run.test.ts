@@ -1,14 +1,18 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { ChatErrorKind } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
 import { addGoal } from "../../db/goals.ts";
 import { openTestDatabase } from "../../testApp.ts";
 import { errorEvent } from "../chat.ts";
 import { chatInstructions } from "../instructions.ts";
+import { chooseModel } from "../model/choose.ts";
 import type { ChatModel, ToolRequest } from "../model/model.ts";
 import { createScriptedModel, type ScriptedStep } from "../model/scripted.ts";
 import { ASK_NOW, fillAskData } from "./data.ts";
 import { ASK_QUESTIONS, type AskQuestion } from "./questions.ts";
-import { type AskEnd, type AskResult, askAll, endLines, resultLines } from "./run.ts";
+import { type AskEnd, type AskResult, askAll, endLines, pickToAsk, resultLines } from "./run.ts";
 
 /** Asks the questions on a database of their own, and collects what came back. */
 async function ask(
@@ -141,6 +145,7 @@ describe("askAll", () => {
       displayName: "Made up",
       provider: "Made-up company",
       sendsDataOut: true,
+      runsOnThisMac: false,
       async *answer({ conversation }) {
         const before = conversation.at(-2);
         if (before?.from === "enzo") {
@@ -175,6 +180,7 @@ describe("askAll", () => {
       displayName: "Made up",
       provider: null,
       sendsDataOut: false,
+      runsOnThisMac: false,
       async *answer() {
         calls += 1;
         if (calls === 1) {
@@ -190,6 +196,67 @@ describe("askAll", () => {
       { passed: false, problems: ["The data was changed."] },
       { passed: true, problems: [] },
     ]);
+  });
+});
+
+/** One response of the Messages API, which holds just this block. What it says is made up. */
+function streamed(content_block: object, delta: object, stop_reason: string): Response {
+  const events = [
+    { type: "message_start", message: { usage: { input_tokens: 1, output_tokens: 1 } } },
+    { type: "content_block_start", index: 0, content_block },
+    { type: "content_block_delta", index: 0, delta },
+    { type: "content_block_stop", index: 0 },
+    { type: "message_delta", delta: { stop_reason }, usage: { output_tokens: 2 } },
+    { type: "message_stop" },
+  ];
+  return new Response(
+    events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}
+
+describe("pickToAsk", () => {
+  const localModel = { id: "made-up/id" };
+  const anthropicModel = "made-up-model";
+
+  it.each([undefined, "", " "])("picks Claude when ENZO_ASK_MODEL is '%s'", (askModel) => {
+    expect(pickToAsk(askModel, { anthropicModel, localModel })).toBe(anthropicModel);
+  });
+
+  it("picks the local model, which is then asked every question with no Anthropic key", async () => {
+    const sent: { model: string; messages: { content: unknown }[] }[] = [];
+    const { model } = chooseModel({
+      keyFile: join(mkdtempSync(join(tmpdir(), "enzo-key-")), "anthropic-key"),
+      model: pickToAsk("local", { anthropicModel, localModel }),
+      localModel,
+      fetch: async (_url, init) => {
+        const body = JSON.parse(String(init?.body));
+        sent.push(body);
+        if (body.messages.at(-1).content === ASK_QUESTIONS.at(-1)?.text) {
+          const input = { title: "Call the physio", day: "2027-03-11" };
+          return streamed(
+            { type: "tool_use", id: "a", name: "create_task", input: {} },
+            { type: "input_json_delta", partial_json: JSON.stringify(input) },
+            "tool_use",
+          );
+        }
+        return streamed(
+          { type: "text", text: "" },
+          { type: "text_delta", text: "Please confirm it." },
+          "end_turn",
+        );
+      },
+    });
+    const { results, end } = await ask(model, ASK_QUESTIONS);
+
+    // The last call has the result of the tool that the last question asked for.
+    expect(sent.slice(0, -1).map(({ messages }) => messages.at(-1)?.content)).toEqual(
+      ASK_QUESTIONS.map(({ text }) => text),
+    );
+    expect(sent).toHaveLength(22);
+    expect(new Set(sent.map(({ model }) => model))).toEqual(new Set(["made-up/id"]));
+    expect(results.at(-1)).toMatchObject({ question: { number: 21 }, passed: true });
+    expect(end && endLines(end).at(-1)).toMatch(/ with Local \(made-up\/id\)\.$/);
   });
 });
 

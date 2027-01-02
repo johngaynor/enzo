@@ -71,20 +71,40 @@ export type AnthropicOptions = {
   model: string;
   /** Stands in for the network in tests, so that none calls Anthropic. */
   fetch?: ClientOptions["fetch"];
-};
+  /** Another server that takes Anthropic's requests. Anthropic's own when left out. */
+  baseURL?: string;
+  /** What to ask of the model's thinking, in place of Claude's low effort. */
+  thinking?: Sdk.ThinkingConfigEnabled;
+} & Partial<Omit<ChatModel, "answer">>;
 
-/** Claude, through Anthropic's API. Each question leaves the Mac Studio. */
-export function createAnthropicModel({ apiKey, model, fetch }: AnthropicOptions): ChatModel {
+/**
+ * A model behind Anthropic's API. It is Claude, and each question leaves the Mac Studio,
+ * unless the options say otherwise, as `createLocalModel` does.
+ */
+export function createAnthropicModel({
+  apiKey,
+  model,
+  fetch,
+  baseURL = "https://api.anthropic.com",
+  thinking,
+  name = `Claude (${model})`,
+  displayName = displayNameOf(model),
+  provider = "Anthropic",
+  sendsDataOut = true,
+  runsOnThisMac = false,
+}: AnthropicOptions): ChatModel {
   const client = new Anthropic({
     apiKey,
     fetch,
     // Said here, so that no ANTHROPIC_ setting in the shell changes where questions
     // go, or has the SDK print or trace what they say.
-    baseURL: "https://api.anthropic.com",
+    baseURL,
     logLevel: "off",
     openTelemetry: false,
     // Only John asking again sends a question twice.
     maxRetries: 0,
+    // No token from the shell, and no redirect to another computer.
+    ...(runsOnThisMac ? { authToken: null, fetchOptions: { redirect: "error" } } : {}),
   });
 
   /**
@@ -97,7 +117,9 @@ export function createAnthropicModel({ apiKey, model, fetch }: AnthropicOptions)
   async function* answer(request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelPart> {
     const reply = new Reply();
     try {
-      const events = await client.messages.create(asParams(model, request, said), { signal });
+      const events = await client.messages.create(asParams(model, request, said, thinking), {
+        signal,
+      });
       for await (const event of events) {
         const text = reply.add(event);
         if (text) {
@@ -120,27 +142,22 @@ export function createAnthropicModel({ apiKey, model, fetch }: AnthropicOptions)
     }
   }
 
-  return {
-    name: `Claude (${model})`,
-    displayName: displayNameOf(model),
-    provider: "Anthropic",
-    sendsDataOut: true,
-    answer,
-  };
+  return { name, displayName, provider, sendsDataOut, runsOnThisMac, answer };
 }
 
 function asParams(
   model: string,
   { instructions, conversation, tools }: ModelRequest,
   said: WeakMap<readonly ToolRequest[], Sdk.ContentBlockParam[]>,
+  thinking: Sdk.ThinkingConfigEnabled | undefined,
 ): Sdk.MessageCreateParamsStreaming {
-  // Thinking and the choice of a tool stay at the model's defaults. It refuses a
-  // request that turns thinking off or forces a tool.
+  // Claude's thinking and the choice of a tool stay at the model's defaults. Claude
+  // refuses a request that turns thinking off or forces a tool.
   return {
     model,
     max_tokens: MAX_TOKENS,
     stream: true,
-    output_config: { effort: "low" },
+    ...(thinking ? { thinking } : { output_config: { effort: "low" } }),
     messages: conversation.map((message) => asMessageParam(message, said)),
     ...(instructions === "" ? {} : { system: instructions }),
     ...(tools.length === 0

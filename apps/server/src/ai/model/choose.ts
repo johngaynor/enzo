@@ -1,6 +1,8 @@
 import type { KeyState } from "@enzo/shared";
+import { type LocalModel, localModelPick } from "../../domain/chatModel.ts";
 import { type AnthropicOptions, createAnthropicModel } from "./anthropic.ts";
 import { readKey } from "./keyFile.ts";
+import { createLocalModel } from "./local.ts";
 import type { ChatModel } from "./model.ts";
 import { createScriptedModel } from "./scripted.ts";
 
@@ -15,8 +17,10 @@ const LONG_PART = [
 export type ModelSettings = {
   /** The file that holds Anthropic's key and nothing else. It need not exist. */
   keyFile: string;
-  /** Which of Anthropic's models answers when there is a key. */
+  /** The pick: the id of one of Anthropic's models, or `localModelPick` of the local one. */
   model: string;
+  /** The model on this Mac, if the settings name one. */
+  localModel?: LocalModel;
   /** Stands in for the network in tests, so that none calls Anthropic. */
   fetch?: AnthropicOptions["fetch"];
 };
@@ -36,12 +40,20 @@ export type ModelChoice = {
 export type ModelInUse = () => Pick<ModelChoice, "model" | "keyState">;
 
 /**
- * The one place that picks the model. With a key it is Claude, and with none it
- * is the stand-in. It reads the file each time, so the server asks it again for
- * each question, and a new key counts from the next one.
+ * The one place that picks the model. A pick of the local model needs no key. For any
+ * other it is Claude with a key, and the stand-in with none. It reads the file each
+ * time, so the server asks it again for each question, and a new key counts from the
+ * next one.
  */
-export function chooseModel({ keyFile, model, fetch }: ModelSettings): ModelChoice {
+export function chooseModel({ keyFile, model, localModel, fetch }: ModelSettings): ModelChoice {
   const key = readKey(keyFile);
+  if (localModel && model === localModelPick(localModel.id)) {
+    return {
+      model: createLocalModel(localModel, fetch),
+      isStandIn: false,
+      keyState: key === "none" ? "missing" : key === "unusable" ? "unusable" : "present",
+    };
+  }
   if (key === "none") {
     return { model: createStandIn(), isStandIn: true, keyState: "missing" };
   }

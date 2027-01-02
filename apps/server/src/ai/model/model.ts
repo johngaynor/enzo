@@ -12,6 +12,8 @@ export type ChatModel = {
   readonly provider: string | null;
   /** Whether a question leaves the Mac Studio when this model answers it. */
   readonly sendsDataOut: boolean;
+  /** Whether it is a real model that runs on the Mac Studio. The stand-in is no model, so it isn't. */
+  readonly runsOnThisMac: boolean;
   /**
    * Streams one answer: its text in pieces, then one `end`. A failure is a
    * ModelError, or a plain Error when it fits none of the kinds, such as a
