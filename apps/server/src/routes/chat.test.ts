@@ -413,6 +413,48 @@ describe("POST /api/chat", () => {
       expect(model.requests).toHaveLength(1);
       await app.close();
     });
+
+    it("answers with the model on this Mac, and still refuses Claude", async () => {
+      const asked: string[] = [];
+      const { app, db, keyFile } = await buildTestApp({
+        localModel: { id: "made-up/gemma", name: "Gemma", address: "http://127.0.0.1:8000" },
+        fetch: async (url) => {
+          asked.push(String(url));
+          return streamed("end_turn", { type: "text", text: "Two." });
+        },
+      });
+      writeFileSync(keyFile, "sk-ant-made-up-key");
+      setSetting(db, "ai-monthly-limit", "5");
+      addTokenUse(db, {
+        calledAt: TEST_NOW.toISOString(),
+        model: "Claude (claude-sonnet-5-6)",
+        tokensIn: 2_510_000,
+        tokensOut: 0,
+      });
+      const ask = () => app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
+      const saved = () => {
+        const { conversations, conversationMessages, tokenUses } = readEveryTable(db);
+        return { conversations, conversationMessages, tokenUses };
+      };
+
+      expect((await pickModel(app, "local:made-up/gemma")).statusCode).toBe(200);
+      const answer = await ask();
+      expect(answer.statusCode).toBe(200);
+      expect(eventsIn(answer.body).at(-1)).toEqual({
+        type: "done",
+        message: { from: "enzo", text: "Two." },
+      });
+      expect(asked).toEqual(["http://127.0.0.1:8000/v1/messages"]);
+
+      expect((await pickModel(app, "claude-sonnet-5-6")).statusCode).toBe(200);
+      const before = saved();
+      const refused = await ask();
+      expect(refused.statusCode).toBe(409);
+      expect(ApiErrorSchema.parse(refused.json()).code).toBe("over_monthly_limit");
+      expect(asked).toHaveLength(1);
+      expect(saved()).toEqual(before);
+      await app.close();
+    });
   });
 
   it("answers 500 when the question can't be saved, and doesn't log what it was", async () => {
