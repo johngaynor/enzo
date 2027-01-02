@@ -136,8 +136,9 @@ describe("seed", () => {
     }
 
     // The seeded calls are all of this month. One went to a model with no price, which Settings names.
+    // The rest are counted to the last token, since the one call to Haiku costs far less than a cent.
     expect(await get<ChatCost>("/api/chat/cost")).toEqual({
-      dollars: expect.closeTo(0.17, 2),
+      dollars: expect.closeTo(0.180085, 7),
       unpricedModels: ["made-up-model"],
     });
     await app.close();
@@ -178,6 +179,19 @@ describe("seed", () => {
     expect(
       seeded.conversationMessages.some(({ text }) => /^## /m.test(text) && /^1\. /m.test(text)),
     ).toBe(true);
+    // Calls of today to each model with a price and to one with none, so that the month has them
+    // on its first day too.
+    const calledToday = seeded.tokenUses.filter(
+      ({ calledAt }) => dayOf(new Date(calledAt)) === dayOf(now),
+    );
+    expect(new Set(calledToday.map(({ model }) => model))).toEqual(
+      new Set([
+        "Claude (claude-sonnet-5-6)",
+        "Claude (claude-opus-5-6)",
+        "Claude (claude-haiku-5-5)",
+        "Claude (made-up-model)",
+      ]),
+    );
 
     runCatchUp(db, now);
     expect(readEveryTable(db)).toEqual(seeded);

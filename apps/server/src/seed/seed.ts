@@ -323,7 +323,28 @@ const CONVERSATIONS: { on: number; turns: SeedTurn[] }[] = [
   {
     on: 0,
     turns: [
-      // Of today, so that Settings names a model with no price on every day of the month.
+      // These three are of today, so that on every day of the month its cost counts the other
+      // models that have a price, and Settings names one that has none.
+      {
+        question: "How many active goals do I have?",
+        answer: {
+          text: "Two: Run a half marathon and Cook ten new dinners.",
+          source: "From: your goals",
+          state: "finished",
+        },
+        used: { tokensIn: 1880, tokensOut: 30 },
+        model: "Claude (claude-opus-5-6)",
+      },
+      {
+        question: "Which goal did I drop?",
+        answer: {
+          text: "Learn to play the ukulele.",
+          source: "From: your goals",
+          state: "finished",
+        },
+        used: { tokensIn: 1890, tokensOut: 12 },
+        model: "Claude (claude-haiku-5-5)",
+      },
       {
         question: "Which deliverables are due next?",
         answer: { text: "", source: null, state: "failed" },
