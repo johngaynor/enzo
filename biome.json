@@ -251,13 +251,20 @@
                     "message": "Only files in apps/server/src/ai/model import the model provider's SDK. Nothing else reaches outside, and the browser never calls a provider."
                   },
                   {
-                    "group": ["**/work*.ts", "**/hoursTarget*.ts", "**/stress*.ts", "**/routes/**"],
-                    "message": "The chat has no knowledge of the Work area or of Mentals, so nothing in apps/server/src/ai imports their code."
+                    "group": [
+                      "**/work*.ts",
+                      "**/hoursTarget*.ts",
+                      "**/stress*.ts",
+                      "**/finance*.ts",
+                      "**/finance*",
+                      "**/routes/**"
+                    ],
+                    "message": "The chat has no knowledge of the Work area, of Mentals or of Finance, so nothing in apps/server/src/ai imports their code."
                   },
                   {
-                    "group": ["**/db/schema.ts"],
-                    "importNamePattern": "(work|hours|stress).*",
-                    "message": "The chat has no knowledge of the Work area or of Mentals, so nothing in apps/server/src/ai imports their code."
+                    "group": ["**/db/schema.ts", "**/db/schema"],
+                    "importNamePattern": "(work|hours|stress|finance).*",
+                    "message": "The chat has no knowledge of the Work area, of Mentals or of Finance, so nothing in apps/server/src/ai imports their code."
                   }
                 ]
               }
@@ -290,13 +297,20 @@
                     "message": "Only files in apps/server/src/db import Drizzle or the SQLite driver. Call a query function from db/ instead."
                   },
                   {
-                    "group": ["**/work*.ts", "**/hoursTarget*.ts", "**/stress*.ts", "**/routes/**"],
-                    "message": "The chat has no knowledge of the Work area or of Mentals, so nothing in apps/server/src/ai imports their code."
+                    "group": [
+                      "**/work*.ts",
+                      "**/hoursTarget*.ts",
+                      "**/stress*.ts",
+                      "**/finance*.ts",
+                      "**/finance*",
+                      "**/routes/**"
+                    ],
+                    "message": "The chat has no knowledge of the Work area, of Mentals or of Finance, so nothing in apps/server/src/ai imports their code."
                   },
                   {
-                    "group": ["**/db/schema.ts"],
-                    "importNamePattern": "(work|hours|stress).*",
-                    "message": "The chat has no knowledge of the Work area or of Mentals, so nothing in apps/server/src/ai imports their code."
+                    "group": ["**/db/schema.ts", "**/db/schema"],
+                    "importNamePattern": "(work|hours|stress|finance).*",
+                    "message": "The chat has no knowledge of the Work area, of Mentals or of Finance, so nothing in apps/server/src/ai imports their code."
                   }
                 ]
               }
