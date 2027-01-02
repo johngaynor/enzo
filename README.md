@@ -27,7 +27,7 @@ The server listens on `127.0.0.1:4317`. Set `ENZO_HOST` and `ENZO_PORT` to chang
 
 `just dev` runs its server on `127.0.0.1:4318`, whatever `ENZO_HOST` and `ENZO_PORT` are, so it can run beside the real one. Open the address that Vite prints, which passes `/api` to that server.
 
-Enzo's data is one file, `~/.enzo/enzo.db`. Set `ENZO_DATA_DIR` to keep it somewhere else. `just dev` always uses `~/.enzo-dev`, whatever `ENZO_DATA_DIR` is, so development never touches real data. `just seed` fills that database with made-up goals, deliverables, tasks, work sessions, hours targets, stress ratings and conversations, and 120 days of history with their snapshots, and replaces everything that is in it. All the settings are listed in [`apps/server/CLAUDE.md`](apps/server/CLAUDE.md).
+Enzo's data is one file, `~/.enzo/enzo.db`. Set `ENZO_DATA_DIR` to keep it somewhere else. `just dev` always uses `~/.enzo-dev`, whatever `ENZO_DATA_DIR` is, so development never touches real data. `just seed` fills that database with made-up goals, deliverables, tasks, work sessions, hours targets, stress ratings with their contributors, and conversations, and 120 days of history with their snapshots, and replaces everything that is in it. All the settings are listed in [`apps/server/CLAUDE.md`](apps/server/CLAUDE.md).
 
 ## Running Enzo for real
 

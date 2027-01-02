@@ -5,6 +5,15 @@ import { buildTestApp, TEST_NOW } from "../testApp.ts";
 
 const ROUTE = "/api/stress-ratings";
 
+/** How a rating with no contributors is given. */
+const NOBODY = { adding: [], relieving: [] };
+
+// Four of the contributors that every new database starts with.
+const WORK = { id: 1, name: "Work" };
+const TRAINING = { id: 2, name: "Training" };
+const SLEEP = { id: 3, name: "Sleep" };
+const FOOD = { id: 4, name: "Food" };
+
 describe("POST /api/stress-ratings", () => {
   it.each([
     ["a note with spaces around it", { level: 1, note: "  A quiet day " }, "A quiet day"],
@@ -20,8 +29,30 @@ describe("POST /api/stress-ratings", () => {
     const saved = { id: 1, level: payload.level, ratedAt: now.toISOString(), note };
 
     expect(response.statusCode).toBe(201);
-    expect(response.json()).toEqual(saved);
+    expect(response.json()).toEqual({ ...saved, ...NOBODY });
     expect(db.select().from(stressRatings).all()).toEqual([saved]);
+    await app.close();
+  });
+
+  it.each([
+    [
+      "both sides",
+      { adding: [3, 1], relieving: [2] },
+      { adding: [WORK, SLEEP], relieving: [TRAINING] },
+    ],
+    ["only what adds", { adding: [1] }, { adding: [WORK], relieving: [] }],
+    ["only what relieves", { relieving: [1] }, { adding: [], relieving: [WORK] }],
+    ["two empty sides", NOBODY, NOBODY],
+  ])("saves a rating with %s, and the day gives it back", async (_what, sides, named) => {
+    const { app } = await buildTestApp();
+    const payload = { level: 4, ...sides };
+    const response = await app.inject({ method: "POST", url: ROUTE, payload });
+    const list = await app.inject({ method: "GET", url: `${ROUTE}?day=2027-03-10` });
+    const saved = { id: 1, level: 4, ratedAt: TEST_NOW.toISOString(), note: null, ...named };
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toEqual(saved);
+    expect(list.json()).toEqual([saved]);
     await app.close();
   });
 
@@ -71,7 +102,7 @@ describe("GET /api/stress-ratings", () => {
     const response = await app.inject({ method: "GET", url: `${ROUTE}?day=${day}` });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual(ratings);
+    expect(response.json()).toEqual(ratings.map((rating) => ({ ...rating, ...NOBODY })));
     await app.close();
   });
 
@@ -110,7 +141,32 @@ describe("GET /api/stress-ratings", () => {
     const response = await app.inject({ method: "GET", url: `${ROUTE}/week/${day}` });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ firstDay, lastDay, ...range });
+    expect(response.json()).toEqual({ firstDay, lastDay, ...range, contributors: [] });
+    await app.close();
+  });
+
+  it("counts how many of the week's ratings named each contributor on each side", async () => {
+    let now = new Date(at("2027-03-28T23:59:59.999+13:00"));
+    const { app } = await buildTestApp({ now: () => now });
+    const rate = (sides: object) =>
+      app.inject({ method: "POST", url: ROUTE, payload: { level: 3, ...sides } });
+    // The week before.
+    await rate({ adding: [1], relieving: [4] });
+    now = new Date(at("2027-03-29T00:00:00.000+13:00"));
+    await rate({ adding: [3, 1], relieving: [2] });
+    await rate({ adding: [1] });
+    now = new Date(at("2027-04-04T23:59:59.999+12:00"));
+    await rate({ relieving: [1] });
+    await rate({});
+    const response = await app.inject({ method: "GET", url: `${ROUTE}/week/2027-03-31` });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ count: 4 });
+    expect(response.json().contributors).toEqual([
+      { ...WORK, adding: 2, relieving: 1 },
+      { ...TRAINING, adding: 0, relieving: 1 },
+      { ...SLEEP, adding: 1, relieving: 0 },
+    ]);
     await app.close();
   });
 });
@@ -152,10 +208,119 @@ describe("PATCH /api/stress-ratings/:id", () => {
     const edited = { id: 1, ratedAt: RATED_AT, ...after };
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual(edited);
+    expect(response.json()).toEqual({ ...edited, ...NOBODY });
     expect(db.select().from(stressRatings).all()).toEqual([edited, other]);
     await app.close();
   });
+
+  it.each([
+    ["neither side", { level: 2 }, { adding: [WORK, SLEEP], relieving: [TRAINING] }],
+    ["what adds", { adding: [4] }, { adding: [FOOD], relieving: [TRAINING] }],
+    ["nothing that adds", { adding: [] }, { adding: [], relieving: [TRAINING] }],
+    [
+      "what relieves",
+      { relieving: [4, 2] },
+      { adding: [WORK, SLEEP], relieving: [TRAINING, FOOD] },
+    ],
+    [
+      "the two sides swapped",
+      { adding: [2], relieving: [3, 1] },
+      { adding: [TRAINING], relieving: [WORK, SLEEP] },
+    ],
+  ])("edits a rating's contributors with %s, and no other rating's", async (_what, edit, named) => {
+    const { app } = await buildTestApp();
+    const payload = { level: 4, adding: [1, 3], relieving: [2] };
+    await app.inject({ method: "POST", url: ROUTE, payload });
+    const other = (await app.inject({ method: "POST", url: ROUTE, payload })).json();
+    const response = await app.inject({ method: "PATCH", url: `${ROUTE}/1`, payload: edit });
+    const list = await app.inject({ method: "GET", url: `${ROUTE}?day=2027-03-10` });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject(named);
+    expect(list.json()).toEqual([other, response.json()]);
+    await app.close();
+  });
+});
+
+/** The app with two ratings, and then Training removed, which only the first one names. */
+async function appWithRemoved() {
+  const { app, db } = await buildTestApp();
+  const first = { level: 4, adding: [1], relieving: [2] };
+  await app.inject({ method: "POST", url: ROUTE, payload: first });
+  await app.inject({ method: "POST", url: ROUTE, payload: { level: 3 } });
+  await app.inject({ method: "DELETE", url: "/api/stress-contributors/2" });
+  const day = async () =>
+    (await app.inject({ method: "GET", url: `${ROUTE}?day=2027-03-10` })).json();
+  return { app, db, day };
+}
+
+describe("a removed contributor", () => {
+  it("still shows on a rating that named it, on its day and in its week", async () => {
+    const { app, day } = await appWithRemoved();
+    const week = await app.inject({ method: "GET", url: `${ROUTE}/week/2027-03-10` });
+
+    expect(await day()).toEqual([
+      expect.objectContaining({ id: 2, ...NOBODY }),
+      expect.objectContaining({ id: 1, adding: [WORK], relieving: [TRAINING] }),
+    ]);
+    expect(week.json().contributors).toEqual([
+      { ...WORK, adding: 1, relieving: 0 },
+      { ...TRAINING, adding: 0, relieving: 1 },
+    ]);
+    await app.close();
+  });
+
+  it.each([
+    ["only its level", { level: 5 }, { adding: [WORK], relieving: [TRAINING] }],
+    [
+      "the same side again",
+      { relieving: [3, 2] },
+      { adding: [WORK], relieving: [TRAINING, SLEEP] },
+    ],
+    ["the other side", { adding: [2], relieving: [] }, { adding: [TRAINING], relieving: [] }],
+  ])("stays on that rating through an edit of %s", async (_what, payload, named) => {
+    const { app } = await appWithRemoved();
+    const response = await app.inject({ method: "PATCH", url: `${ROUTE}/1`, payload });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject(named);
+    await app.close();
+  });
+});
+
+describe("contributors that don't fit", () => {
+  const MISSING = [404, "not_found", "There is no contributor with that number."] as const;
+  const REMOVED = [
+    409,
+    "contributor_removed",
+    "That contributor was removed. Add it again to use it.",
+  ] as const;
+  const BOTH = [
+    409,
+    "contributor_on_both_sides",
+    "A contributor can't be on both sides of a rating",
+  ] as const;
+
+  it.each([
+    ["a missing one on a new rating", "POST", "", { level: 2, adding: [1, 99] }, MISSING],
+    ["a missing one on a saved rating", "PATCH", "/1", { level: 2, relieving: [99] }, MISSING],
+    ["one that the saved other side has", "PATCH", "/1", { level: 2, relieving: [1] }, BOTH],
+    ["a removed one that the other side has", "PATCH", "/1", { level: 2, adding: [2] }, BOTH],
+    ["a removed one on a new rating", "POST", "", { level: 2, relieving: [2] }, REMOVED],
+    ["a removed one on another rating", "PATCH", "/2", { level: 2, adding: [2] }, REMOVED],
+  ] as const)(
+    "are refused, and nothing is saved: %s",
+    async (_what, method, rest, payload, [status, code, error]) => {
+      const { app, day } = await appWithRemoved();
+      const before = await day();
+      const response = await app.inject({ method, url: `${ROUTE}${rest}`, payload });
+
+      expect(response.statusCode).toBe(status);
+      expect(response.json()).toEqual({ error, code });
+      expect(await day()).toEqual(before);
+      await app.close();
+    },
+  );
 });
 
 describe("DELETE /api/stress-ratings/:id", () => {
@@ -170,8 +335,31 @@ describe("DELETE /api/stress-ratings/:id", () => {
 
     expect(response.statusCode).toBe(204);
     expect(response.body).toBe("");
-    expect(list.json()).toEqual([sameDay]);
+    expect(list.json()).toEqual([{ ...sameDay, ...NOBODY }]);
     expect(db.select().from(stressRatings).all()).toEqual([sameDay, nextDay]);
+    await app.close();
+  });
+
+  it("deletes the rating's links, and leaves the contributors and the other ratings' links", async () => {
+    const { app, db } = await buildTestApp();
+    const payload = { level: 4, adding: [1], relieving: [2] };
+    await app.inject({ method: "POST", url: ROUTE, payload });
+    await app.inject({ method: "POST", url: ROUTE, payload });
+    const contributors = async () =>
+      (await app.inject({ method: "GET", url: "/api/stress-contributors" })).json();
+    const before = await contributors();
+    const response = await app.inject({ method: "DELETE", url: `${ROUTE}/1` });
+
+    expect(response.statusCode).toBe(204);
+    expect(
+      db.$client
+        .prepare("select rating_id, contributor_id, side from stress_rating_contributors")
+        .all(),
+    ).toEqual([
+      { rating_id: 2, contributor_id: 1, side: "adding" },
+      { rating_id: 2, contributor_id: 2, side: "relieving" },
+    ]);
+    expect(await contributors()).toEqual(before);
     await app.close();
   });
 });
@@ -203,6 +391,12 @@ describe("bad input", () => {
     ["a level above 5", "POST", "", { level: 6 }, "/level"],
     ["a level that isn't whole", "POST", "", { level: 2.5 }, "/level"],
     ["a level sent as text", "POST", "", { level: "4" }, "/level"],
+    ["one on both sides", "POST", "", { level: 2, adding: [1], relieving: [2, 1] }, "/relieving"],
+    ["one twice on a side", "POST", "", { level: 2, adding: [1, 1] }, "/adding"],
+    ["a contributor with id 0", "POST", "", { level: 2, relieving: [0] }, "/relieving/0"],
+    ["a side that isn't a list", "POST", "", { level: 2, adding: null }, "/adding"],
+    ["an edit to one on both sides", "PATCH", "/1", { adding: [1], relieving: [1] }, "/relieving"],
+    ["an edit to one twice on a side", "PATCH", "/1", { relieving: [2, 2] }, "/relieving"],
     ["no day", "GET", "", undefined, "/day"],
     ["a day that isn't real", "GET", "?day=2027-02-31", undefined, "/day"],
     ["a week by text that isn't a day", "GET", "/week/today", undefined, "/day"],

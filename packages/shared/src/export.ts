@@ -5,8 +5,13 @@ import { DeliverableDateChangeSchema, DeliverableSchema } from "./deliverables.t
 import { GoalDateChangeSchema, GoalSchema } from "./goals.ts";
 import { SettingSchema } from "./settings.ts";
 import { SnapshotSchema, WorkSnapshotSchema } from "./snapshots.ts";
+import {
+  StressContributorSchema,
+  StressRatingContributorSchema,
+  StressRatingSchema,
+} from "./stress.ts";
 import { TaskMoveSchema, TaskSchema } from "./tasks.ts";
-import { HoursTargetSchema, StressRatingSchema, WorkSessionSchema } from "./work.ts";
+import { HoursTargetSchema, WorkSessionSchema } from "./work.ts";
 
 /** A small fact the server keeps about itself, which is found by its key and has no id. */
 export const AppMetaSchema = z.object({
@@ -27,6 +32,8 @@ export const ExportSchema = z.object({
   workSessions: z.array(WorkSessionSchema),
   hoursTargets: z.array(HoursTargetSchema),
   stressRatings: z.array(StressRatingSchema),
+  stressContributors: z.array(StressContributorSchema),
+  stressRatingContributors: z.array(StressRatingContributorSchema),
   snapshots: z.array(SnapshotSchema),
   workSnapshots: z.array(WorkSnapshotSchema),
   conversations: z.array(ConversationSchema),

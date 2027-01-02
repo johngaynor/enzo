@@ -25,6 +25,7 @@ import { healthRoutes } from "./routes/health.ts";
 import { hoursTargetRoutes } from "./routes/hoursTarget.ts";
 import { settingRoutes } from "./routes/settings.ts";
 import { snapshotRoutes } from "./routes/snapshots.ts";
+import { stressContributorRoutes } from "./routes/stressContributors.ts";
 import { stressRatingRoutes } from "./routes/stressRatings.ts";
 import { taskRoutes } from "./routes/tasks.ts";
 import { workSessionRoutes } from "./routes/workSessions.ts";
@@ -98,6 +99,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(workSessionRoutes, { prefix: "/api/work-sessions", db, now });
   await app.register(hoursTargetRoutes, { prefix: "/api/hours-target", db, now });
   await app.register(stressRatingRoutes, { prefix: "/api/stress-ratings", db, now });
+  await app.register(stressContributorRoutes, { prefix: "/api/stress-contributors", db, now });
   await app.register(snapshotRoutes, { prefix: "/api/snapshots", db, now });
   await app.register(settingRoutes, { prefix: "/api/settings", db, configuredModel });
   await app.register(backupRoutes, { prefix: "/api/backups", backupDir });

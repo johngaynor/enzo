@@ -252,6 +252,36 @@ describe("seed", () => {
     ]);
   });
 
+  it("gives ratings contributors on both sides, on one and on none, and removes one that only older ratings name", () => {
+    const db = openTestDatabase();
+    seed(db, TEST_NOW);
+    const { stressRatings, stressContributors, stressRatingContributors } = readEveryTable(db);
+
+    const kinds = stressRatings.map(({ id }) => {
+      const sides = stressRatingContributors.filter(({ ratingId }) => ratingId === id);
+      return ["adding", "relieving"].filter((side) => sides.some((link) => link.side === side));
+    });
+    expect(new Set(kinds.map((sides) => sides.join(" and ")))).toEqual(
+      new Set(["adding and relieving", "adding", "relieving", ""]),
+    );
+
+    expect(stressContributors.map(({ name }) => name)).toEqual([
+      ...["Work", "Training", "Sleep", "Food", "Family", "Friends", "Money", "Health"],
+      "Commute",
+    ]);
+    const removed = stressContributors.filter(({ removedAt }) => removedAt !== null);
+    expect(removed.map(({ name }) => name)).toEqual(["Commute"]);
+    const removedAt = removed[0]?.removedAt ?? "";
+    expect(dayOf(new Date(removedAt))).toBe("2027-02-08");
+    const named = stressRatings.filter(({ id }) =>
+      stressRatingContributors.some(
+        (link) => link.ratingId === id && link.contributorId === removed[0]?.id,
+      ),
+    );
+    expect(named).not.toEqual([]);
+    expect(named.filter(({ ratedAt }) => ratedAt >= removedAt)).toEqual([]);
+  });
+
   it("replaces what is there, so that a second run leaves the same rows and ids as one", () => {
     const once = openTestDatabase();
     seed(once, TEST_NOW);
