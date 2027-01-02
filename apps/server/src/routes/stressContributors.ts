@@ -18,6 +18,7 @@ import {
   refuseTakenName,
   removedWithName,
 } from "../domain/stressContributors.ts";
+import { runCatchUp } from "../jobs/catchUp.ts";
 
 export type StressContributorRouteOptions = {
   db: Db;
@@ -34,9 +35,11 @@ function readContributor(db: Queryable, id: number): NamedContributor {
  * /api/stress-contributors: list what can add to stress or relieve it, add one, rename
  * one and remove one. A removed one is off the list and stays on the ratings that named
  * it, and adding its name again puts that same one back. A new name shows on old ratings
- * too.
+ * too, but not in a week or a month that is frozen.
  *
- * None of these catches up on what is due first, since no snapshot holds a contributor.
+ * Every route that changes one first catches up on what is due, outside its own
+ * transaction, so that a new name can't get into the snapshot of a week or a month that is
+ * frozen, which holds the names of its ratings' contributors.
  */
 export const stressContributorRoutes: FastifyPluginAsyncZod<StressContributorRouteOptions> = async (
   app,
@@ -53,6 +56,7 @@ export const stressContributorRoutes: FastifyPluginAsyncZod<StressContributorRou
     { schema: { body: SaveStressContributorSchema, response: { 201: NamedContributorSchema } } },
     async (request, reply) => {
       const { name } = request.body;
+      runCatchUp(db, now());
       reply.code(201);
       return inTransaction(db, (tx) => {
         const removed = removedWithName(listStressContributors(tx), name);
@@ -76,6 +80,7 @@ export const stressContributorRoutes: FastifyPluginAsyncZod<StressContributorRou
     },
     async (request) => {
       const { name } = request.body;
+      runCatchUp(db, now());
       return inTransaction(db, (tx) => {
         const contributors = listStressContributors(tx);
         const { id } = contributorOrRefuse(contributors, request.params.id);
@@ -90,7 +95,9 @@ export const stressContributorRoutes: FastifyPluginAsyncZod<StressContributorRou
     "/:id",
     { schema: { params: ContributorParams, response: { 204: z.undefined() } } },
     async (request, reply) => {
-      const removedAt = now().toISOString();
+      const moment = now();
+      const removedAt = moment.toISOString();
+      runCatchUp(db, moment);
       inTransaction(db, (tx) => {
         const { id } = readContributor(tx, request.params.id);
         updateStressContributor(tx, id, { removedAt });

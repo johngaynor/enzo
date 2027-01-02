@@ -38,15 +38,15 @@ const READ_CONTENT: {
  * left unfinished on a past day over to the next, and saves the snapshot of a
  * day once it is frozen. A week, a month or a quarter is saved as soon as its last day
  * is, in that order, before the next day is carried over or saved. A week or a month is saved
- * with its work part, which has the hours, the target of each week and the stress ratings.
- * What is due comes from the data, so a second run, or one after the clock went back, finds
- * nothing to do.
+ * with its work part, which has the hours, the target of each week and the stress ratings
+ * with their contributors. What is due comes from the data, so a second run, or one after the
+ * clock went back, finds nothing to do.
  *
- * Every route that changes a task, a deliverable, a goal, a work session, a stress rating or
- * the hours target calls it first, so that a change made from noon can't get into the day,
- * the week, the month or the quarter that is frozen by then. So does one whose answer depends
- * on it. Call it outside a transaction, which is why it takes a `Db`: what it saved then stays
- * saved when the route refuses.
+ * Every route that changes a task, a deliverable, a goal, a work session, a stress rating, a
+ * stress contributor or the hours target calls it first, so that a change made from noon
+ * can't get into the day, the week, the month or the quarter that is frozen by then. So does
+ * one whose answer depends on it. Call it outside a transaction, which is why it takes a
+ * `Db`: what it saved then stays saved when the route refuses.
  */
 export function runCatchUp(db: Db, now: Date): void {
   const today = dayOf(now);
