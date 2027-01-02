@@ -56,8 +56,8 @@ async function readJson(response: Response): Promise<unknown> {
 }
 
 /** The caller's signal joined with the timeout. Older phones lack `AbortSignal.any`, and there the caller's wins. */
-function withTimeout(signal: AbortSignal | undefined): AbortSignal {
-  const timeout = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
+function withTimeout(signal: AbortSignal | undefined, timeoutMs: number): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
   if (!signal) {
     return timeout;
   }
@@ -68,11 +68,12 @@ async function request<T>(
   path: string,
   parser: Parser<T>,
   init: RequestInit & { signal?: AbortSignal },
+  timeoutMs = ANSWER_TIMEOUT_MS,
 ): Promise<T> {
   let response: Response;
   let body: unknown;
   try {
-    response = await fetch(path, { ...init, signal: withTimeout(init.signal) });
+    response = await fetch(path, { ...init, signal: withTimeout(init.signal, timeoutMs) });
     body = await readJson(response);
   } catch (error) {
     // The caller cancelled, as when a navigation is dropped. That isn't a failure.
@@ -106,6 +107,25 @@ export function sendJson<T>(path: string, parser: Parser<T>, options: SendOption
     body: hasBody ? JSON.stringify(options.body) : undefined,
     signal: options.signal,
   });
+}
+
+export type SendFileOptions = {
+  body: Uint8Array<ArrayBuffer>;
+  /** What the bytes are, such as "audio/wav". */
+  type: string;
+  /** How long to wait for the answer, since work on a file can take longer than `ANSWER_TIMEOUT_MS`. */
+  timeoutMs: number;
+  signal?: AbortSignal;
+};
+
+/** Posts a file's bytes to the server and checks the answer's shape. */
+export function sendFile<T>(
+  path: string,
+  parser: Parser<T>,
+  { body, type, timeoutMs, signal }: SendFileOptions,
+): Promise<T> {
+  const headers = { Accept: "application/json", "Content-Type": type };
+  return request(path, parser, { method: "POST", headers, body, signal }, timeoutMs);
 }
 
 /**

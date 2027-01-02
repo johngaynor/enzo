@@ -1,8 +1,10 @@
 import { type BrowserContext, chromium, type Page } from "playwright";
 import { inject } from "vitest";
-import { buildTestApp, TEST_NOW } from "../apps/server/src/testApp.ts";
+import { buildTestApp, TEST_NOW, type TestAppOptions } from "../apps/server/src/testApp.ts";
 
 export type EnzoOptions = {
+  /** A stand-in for whisper.cpp. The server can transcribe only with one. */
+  whisper?: TestAppOptions["whisper"];
   /** The time as the test begins. TEST_NOW when left out. */
   now?: Date;
   /** The size of the page. 1280 by 800 when left out. */
@@ -74,12 +76,17 @@ export async function withEnzo(
 }
 
 async function run(
-  { now = TEST_NOW, viewport = { width: 1280, height: 800 } }: EnzoOptions,
+  { now = TEST_NOW, viewport = { width: 1280, height: 800 }, whisper }: EnzoOptions,
   body: (enzo: Enzo) => Promise<void>,
   outside: Set<string>,
 ): Promise<void> {
   let time = now;
-  const { app } = await buildTestApp({ webRoot: inject("webRoot"), now: () => time });
+  const { app } = await buildTestApp({
+    webRoot: inject("webRoot"),
+    now: () => time,
+    // Left out and not undefined, which would take the place of the test app's own.
+    ...(whisper ? { whisper } : {}),
+  });
 
   try {
     const baseURL = await app.listen({ host: "127.0.0.1", port: 0 });
