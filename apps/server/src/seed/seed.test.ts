@@ -174,6 +174,10 @@ describe("seed", () => {
         ({ text }) => /^\*\*[^*]+\*\*$/m.test(text) && /^- .*\*\*[^*]+\*\*/m.test(text),
       ),
     ).toBe(true);
+    // And one with a heading and a numbered list.
+    expect(
+      seeded.conversationMessages.some(({ text }) => /^## /m.test(text) && /^1\. /m.test(text)),
+    ).toBe(true);
 
     runCatchUp(db, now);
     expect(readEveryTable(db)).toEqual(seeded);
