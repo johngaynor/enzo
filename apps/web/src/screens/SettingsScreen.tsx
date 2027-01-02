@@ -271,6 +271,33 @@ function WorkCard() {
   );
 }
 
+const mentalsLabel = "Mentals";
+
+/** Whether Enzo shows Mentals, and while it does, where its data is kept. Turning it off only hides it. */
+function MentalsCard() {
+  const { isOn, turn, failures } = useOnOffSetting("show-mentals");
+
+  return (
+    <Card title="Mentals">
+      <SettingFailures failures={failures} />
+      <SettingRow
+        name={mentalsLabel}
+        caption="Shows Mentals in the navigation and its row on Today. Enzo sends no reminders."
+      >
+        <Checkbox label={mentalsLabel} checked={isOn} onCheckedChange={turn} />
+      </SettingRow>
+      {isOn ? (
+        <SettingRow
+          name="Kept on the Mac Studio"
+          caption="Everything in Mentals is never sent to a model."
+        >
+          <StatusLabel status="not-shared" />
+        </SettingRow>
+      ) : null}
+    </Card>
+  );
+}
+
 /** A setting that the server keeps as on or off, how to change it, and why that failed. */
 function useOnOffSetting(name: OnOffSettingName) {
   const { data: settings } = useSuspenseQuery(settingQueries.list());
@@ -778,6 +805,7 @@ export function SettingsScreen() {
       <PageHeader eyebrow="Enzo version 1" title="Settings" />
       <CardStack>
         <WorkCard />
+        <MentalsCard />
         <Card title="Look">
           <SettingRow name="Mode" caption="Dark, light, or whatever this device is set to.">
             <Tabs

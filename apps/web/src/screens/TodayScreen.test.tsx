@@ -86,6 +86,7 @@ async function openToday(
   showWork: OnOff = "on",
   /** Left out, the stress check-ins can't be read, and Today has no Mentals row. */
   ratings?: Answer,
+  showMentals: OnOff = "on",
 ) {
   const app = renderApp({
     path: "/",
@@ -96,6 +97,7 @@ async function openToday(
       "/api/settings": [
         { name: "show-carry-over-count", value: showCount },
         { name: "show-work", value: showWork },
+        { name: "show-mentals", value: showMentals },
       ],
       "/api/goals": goals,
       [weekPath]: thisWeek,
@@ -686,7 +688,11 @@ describe("the Mentals row on Today", () => {
   const running = session(1, at(13, 5));
 
   /** Opens Today at 14:42 with these check-ins, a running session and one task. */
-  const openWithCheckIns = (ratings: StressRatingWithContributors[], showWork?: OnOff) =>
+  const openWithCheckIns = (
+    ratings: StressRatingWithContributors[],
+    showWork?: OnOff,
+    showMentals?: OnOff,
+  ) =>
     openToday(
       [task({ id: 1, title: "Call the dentist" })],
       at(14, 42),
@@ -698,6 +704,7 @@ describe("the Mentals row on Today", () => {
       [running],
       showWork,
       ratings,
+      showMentals,
     );
 
   const clockCard = () => screen.queryByRole("region", { name: "Work clock" });
@@ -741,6 +748,14 @@ describe("the Mentals row on Today", () => {
 
     expect(clockCard()).toBeNull();
     expect(detail()).toBe(saysThree);
+  });
+
+  it("isn't there while Mentals is off, and the work clock stays", async () => {
+    await openWithCheckIns(three, "on", "off");
+
+    expect(mainColumn()).toEqual([clockCard(), field().closest("form"), cardCalled("Tasks")]);
+    expect(clockCard()).not.toBeNull();
+    expect(mentalsCard()).toBeNull();
   });
 
   it("shows a check-in on another device within 10 seconds", async () => {

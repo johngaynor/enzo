@@ -198,6 +198,7 @@ Says what state something is in, by an icon and its word. The caller says which 
 - **A goal that is over** is `achieved`, `missed` when its date passed without it, or `dropped` when it was given up on purpose.
 - **A deliverable** is `upcoming` before its dates begin, `in-progress` during them, `overdue` when they have passed and it isn't finished, and `finished` once it is done.
 - **`connected`** is for the connection to the Mac Studio, never for a goal or deliverable.
+- **`not-shared`** is for data that is kept on the Mac Studio and never sent to a model, in the row of Settings that says so.
 - **`clocked-in`** is for a work session that is running, with when it began as its `detail`: "Clocked in since 13:05". A clock that isn't running has no status label.
 - **`running`** is for that same session where it is a row in a list, beside its length. A finished session has no status label.
 - **A `RunningMark`** is the ring alone, for the `before` of a row whose title already says that the clock runs: "Clocked in since 13:05". A screen reader doesn't hear it. The chat box's mic button shows it too while it records. Everywhere else the ring comes with its word, in a status label.

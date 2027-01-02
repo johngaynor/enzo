@@ -329,7 +329,7 @@ describe("days and weeks", () => {
 
     expect(
       screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(["Work", "Look", "Days and weeks", "AI", "Data"]);
+    ).toEqual(["Work", "Mentals", "Look", "Days and weeks", "AI", "Data"]);
     const card = daysCard();
     expect(card.closest('[data-slot="card-stack"]')).not.toBeNull();
     const rows = [...card.querySelectorAll('[data-slot="setting-row"]')];
@@ -1183,6 +1183,98 @@ describe("the weekly target", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => expect(workAlerts()).toEqual([]));
     expect(field().value).toBe("40");
+  });
+});
+
+describe("the Mentals card", () => {
+  const KEPT = "Kept on the Mac Studio";
+  const rowNames = (title: string) =>
+    rowsOf(cardOf(title)).map((row) => textOf(row, "setting-row-name"));
+  const switchOf = (name: string) => screen.getByRole("checkbox", { name });
+  const isSwitchOn = (name: string) => switchOf(name).getAttribute("aria-checked") === "true";
+
+  it("has its switch, on when the server doesn't name it, and says where the data is kept", async () => {
+    await openSettings({ answers: { [SETTINGS]: [] } });
+
+    const rows = rowsOf(cardOf("Mentals"));
+    expect(
+      rows.map((row) => [textOf(row, "setting-row-name"), textOf(row, "setting-row-caption")]),
+    ).toEqual([
+      ["Mentals", "Shows Mentals in the navigation and its row on Today. Enzo sends no reminders."],
+      [KEPT, "Everything in Mentals is never sent to a model."],
+    ]);
+    expect(rows[0]?.contains(switchOf("Mentals"))).toBe(true);
+    expect(isSwitchOn("Mentals")).toBe(true);
+    expect(textOf(rows[1], "status-label")).toBe("Not shared");
+  });
+
+  it.each([
+    {
+      card: "Work",
+      box: "Work area",
+      name: "show-work",
+      other: "Mentals",
+      otherBox: "Mentals",
+      otherRows: ["Mentals", KEPT],
+    },
+    {
+      card: "Mentals",
+      box: "Mentals",
+      name: "show-mentals",
+      other: "Work",
+      otherBox: "Work area",
+      otherRows: ["Work area", "Weekly hours target", "Target history"],
+    },
+  ])("keeps only the switch of $card once that is off, and all of $other", async (row) => {
+    const off: Setting = { name: row.name, value: "off" };
+    const { server } = await openSettings({
+      answers: {
+        [`PUT /api/settings/${row.name}`]: () => {
+          server.answers[SETTINGS] = [off];
+          return off;
+        },
+      },
+    });
+    await screen.findByText("Target history");
+
+    await userEvent.click(switchOf(row.box));
+
+    await waitFor(() => expect(rowNames(row.card)).toEqual([row.box]));
+    const reads = () =>
+      server.requests.filter(({ method, path }) => method === "GET" && path === SETTINGS).length;
+    await waitFor(() => expect(reads()).toBe(2));
+    await act(async () => {});
+    expect(rowNames(row.card)).toEqual([row.box]);
+    expect(isSwitchOn(row.box)).toBe(false);
+    expect(rowNames(row.other)).toEqual(row.otherRows);
+    expect(isSwitchOn(row.otherBox)).toBe(true);
+    const writes = server.requests.filter(({ method }) => method !== "GET");
+    expect(writes.map(({ path, body }) => [path, body])).toEqual([
+      [`/api/settings/${row.name}`, { value: "off" }],
+    ]);
+  });
+
+  it("is whole again, and Mentals in the navigation, when the server refuses to turn that off", async () => {
+    const answer = held();
+    const { server } = await openSettings({
+      answers: { "PUT /api/settings/show-mentals": answer.answer },
+    });
+    const links = () => screen.queryAllByRole("link", { name: "Mentals" });
+    expect(links()).toHaveLength(1);
+
+    await userEvent.click(switchOf("Mentals"));
+    await waitFor(() => expect(rowNames("Mentals")).toEqual(["Mentals"]));
+    expect(links()).toEqual([]);
+
+    // With no new answer about the settings, only the app itself can put it back.
+    server.answers[SETTINGS] = never;
+    answer.release(refusal("The disk is full."));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("The setting couldn't be saved. The disk is full.");
+    expect(cardOf("Mentals")?.contains(alert)).toBe(true);
+    expect(rowNames("Mentals")).toEqual(["Mentals", KEPT]);
+    expect(isSwitchOn("Mentals")).toBe(true);
+    expect(links()).toHaveLength(1);
   });
 });
 
