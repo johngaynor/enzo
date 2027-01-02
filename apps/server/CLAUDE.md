@@ -43,9 +43,9 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/ai/model/model.ts` | `ChatModel`, which every provider supplies, Enzo's shapes for a conversation and a tool request, and `ModelError`.                  |
 | `src/ai/model/`         | `createAnthropicModel`, `createScriptedModel`, a stand-in for tests, `readKey`, `saveKey` and `removeKey`. See "The chat's model".  |
 | `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, with the two marks. Copy `getDay.ts` beside it for a new tool, or `createTask.ts` to propose.      |
-| `src/ai/tools/index.ts` | `createTools`: `list_goals`, `get_goal`, `list_deadlines`, `get_day`, `create_task`. Add each new one. `toolsFor` picks a model's.  |
+| `src/ai/tools/index.ts` | `createTools`: `list_goals`, `get_goal`, `list_deadlines`, `get_day`, `create_task`, `edit_task`, `complete_task`, `reopen_task`. Add each new one. `toolsFor` picks a model's. |
 | `src/db/chatChanges.ts` | The changes that the chat proposed: `addChatChanges`, `listChatChanges` and `decideChatChanges`, and their undo records.            |
-| `src/changes/`          | `createTask.ts`, which makes or refuses a task, `applyChange.ts`, which makes a confirmed change, and `recordWrite.ts` for undo.    |
+| `src/changes/`          | `createTask.ts`, `editTask.ts` and `checkOffTask.ts`, which refuse or write, `applyChange.ts` for a confirm, `recordWrite.ts`.      |
 | `src/speech/`           | `createTranscriber`, which turns a WAV into text with whisper.cpp, one at a time, and `runProgram`, which starts and kills it.      |
 | `src/testApp.ts`        | `buildTestApp`, `openTestDatabase`, `listTables` and `TEST_NOW`, for tests. In `src`, so that tests beside the code can import it.  |
 

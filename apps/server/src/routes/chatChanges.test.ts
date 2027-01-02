@@ -5,20 +5,28 @@ import type { ChatModel } from "../ai/model/model.ts";
 import { createScriptedModel, type ScriptedStep } from "../ai/model/scripted.ts";
 import { readEveryTable } from "../db/export.ts";
 import type { Db } from "../db/open.ts";
-import { deliverables, goals, tasks } from "../db/schema.ts";
+import { deliverables, goals, taskMoves, tasks } from "../db/schema.ts";
 import { setSetting } from "../db/settings.ts";
+import { saveTaskDoneOn } from "../db/tasks.ts";
 import { addTokenUse } from "../db/tokenUses.ts";
+import { runCatchUp } from "../jobs/catchUp.ts";
 import { buildTestApp, openTestDatabase, TEST_NOW } from "../testApp.ts";
 
 const TODAY = "2027-03-10";
 const YESTERDAY = "2027-03-09";
+const FROZEN_DAY = "2027-03-08";
 const PHYSIO: NewTask = { title: "Book the physio", day: TODAY };
 const PHYSIO_SUMMARY = 'Add the task "Book the physio" on Wed 10 Mar';
 
-/** A round in which the model asks for a new task for each input. */
-const proposes = (...inputs: NewTask[]): ScriptedStep => ({
-  toolRequests: inputs.map((input, index) => ({ id: `${index}`, tool: "create_task", input })),
+type Request = { tool: string; input: object };
+
+/** A round in which the model asks for each of these. */
+const requests = (...asked: Request[]): ScriptedStep => ({
+  toolRequests: asked.map((request, index) => ({ id: `${index}`, ...request })),
 });
+/** A round in which the model asks for a new task for each input. */
+const proposes = (...inputs: NewTask[]): ScriptedStep =>
+  requests(...inputs.map((input) => ({ tool: "create_task", input })));
 const SAYS_SO: ScriptedStep = { text: ["It waits for your yes."] };
 
 /** A database with a deliverable, and a task on today's list already. */
@@ -32,11 +40,144 @@ function filledDatabase(): Db {
   return db;
 }
 
-async function appWith(steps: ScriptedStep[], now = () => TEST_NOW) {
+/**
+ * A database with a task of each kind to change, caught up on what is due, so that asking
+ * a question changes no plan by itself.
+ */
+function databaseWithTasks(): Db {
+  const db = openTestDatabase();
+  db.insert(goals).values({ title: "Run a half marathon", targetDate: "2027-06-01" }).run();
+  const dates = { goalId: 1, startDate: "2027-03-01", dueDate: "2027-04-15" };
+  db.insert(deliverables)
+    .values([
+      { ...dates, title: "Run 10 km" },
+      { ...dates, title: "Run 18 km" },
+    ])
+    .run();
+  db.insert(tasks)
+    .values([
+      { title: "Long run", day: TODAY, deliverableId: 1, position: 0 },
+      { title: "Stretch", day: TODAY, position: 1 },
+      { title: "Buy shoes", day: YESTERDAY, doneOn: YESTERDAY, position: 0 },
+      { title: "Book a massage", day: FROZEN_DAY, doneOn: FROZEN_DAY, position: 0 },
+      { title: "Water the plants", day: TODAY, doneOn: TODAY, position: 2 },
+      { title: "Call the bank", position: 0 },
+    ])
+    .run();
+  const movedAt = new Date(2027, 2, 10, 0, 0).toISOString();
+  db.insert(taskMoves)
+    .values({ taskId: 2, fromDay: YESTERDAY, toDay: TODAY, reason: "carry_over", movedAt })
+    .run();
+  runCatchUp(db, TEST_NOW);
+  return db;
+}
+
+/** Each change to a task of `databaseWithTasks` that the chat can propose, and its summary. */
+const TASK_CHANGES: [string, Request, string][] = [
+  [
+    "a new title",
+    { tool: "edit_task", input: { id: 1, title: "Short run" } },
+    'Rename the task "Long run" to "Short run"',
+  ],
+  [
+    "a later day",
+    { tool: "edit_task", input: { id: 1, day: "2027-03-11" } },
+    'Move the task "Long run" from Wed 10 Mar to Thu 11 Mar',
+  ],
+  [
+    // It is open until noon, and the task is carried straight back.
+    "yesterday as its day",
+    { tool: "edit_task", input: { id: 1, day: YESTERDAY } },
+    'Move the task "Long run" from Wed 10 Mar to Tue 9 Mar',
+  ],
+  [
+    "no day any more",
+    { tool: "edit_task", input: { id: 1, day: null } },
+    'Move the task "Long run" from Wed 10 Mar to no day',
+  ],
+  [
+    "a first day",
+    { tool: "edit_task", input: { id: 6, day: TODAY } },
+    'Move the task "Call the bank" from no day to Wed 10 Mar',
+  ],
+  [
+    "a deliverable",
+    { tool: "edit_task", input: { id: 2, deliverableId: 1 } },
+    'Put the task "Stretch" under the deliverable "Run 10 km"',
+  ],
+  [
+    "no deliverable any more",
+    { tool: "edit_task", input: { id: 1, deliverableId: null } },
+    'Take the task "Long run" out of the deliverable "Run 10 km"',
+  ],
+  [
+    "a title, a day and a deliverable",
+    {
+      tool: "edit_task",
+      input: { id: 1, title: "Short run", day: "2027-03-11", deliverableId: 2 },
+    },
+    'Rename the task "Long run" to "Short run", move it from Wed 10 Mar to Thu 11 Mar, and put it under the deliverable "Run 18 km"',
+  ],
+  [
+    "done on today's list",
+    { tool: "complete_task", input: { id: 1, day: TODAY } },
+    'Mark the task "Long run" as done for Wed 10 Mar',
+  ],
+  [
+    // It goes back to yesterday, as if never carried over.
+    "done on yesterday's list",
+    { tool: "complete_task", input: { id: 2, day: YESTERDAY } },
+    'Mark the task "Stretch" as done for Tue 9 Mar',
+  ],
+  [
+    "done on no list",
+    { tool: "complete_task", input: { id: 6 } },
+    'Mark the task "Call the bank" as done for Wed 10 Mar',
+  ],
+  [
+    "open again on today's list",
+    { tool: "reopen_task", input: { id: 5, day: TODAY } },
+    'Reopen the task "Water the plants"',
+  ],
+  [
+    // It is carried over at once.
+    "open again on yesterday's list",
+    { tool: "reopen_task", input: { id: 3, day: YESTERDAY } },
+    'Reopen the task "Buy shoes"',
+  ],
+];
+
+/** Makes a change to a task by its API route, and not by the chat. */
+function changeByHand(app: FastifyInstance, { tool, input }: Request) {
+  const { id, ...payload } = input as { id: number };
+  const url = `/api/tasks/${id}`;
+  return tool === "edit_task"
+    ? app.inject({ method: "PATCH", url, payload })
+    : post(app, `${url}/${tool === "complete_task" ? "complete" : "reopen"}`, payload);
+}
+
+/** Every table but those of the chat. */
+function readPlans(db: Db) {
+  const {
+    conversations: _conversations,
+    conversationMessages: _messages,
+    chatChanges: _changes,
+    chatUndoRecords: _records,
+    tokenUses: _uses,
+    ...rest
+  } = readEveryTable(db);
+  return rest;
+}
+
+async function appWith(steps: ScriptedStep[], now = () => TEST_NOW, filled = filledDatabase()) {
   const model = createScriptedModel(steps);
-  const { app, db } = await buildTestApp({ db: filledDatabase(), model, now });
+  const { app, db } = await buildTestApp({ db: filled, model, now });
   return { app, db, model };
 }
+
+/** An app that is asked for one change to a task, among those of `databaseWithTasks`. */
+const appWithTasks = (request: Request) =>
+  appWith([requests(request), SAYS_SO], undefined, databaseWithTasks());
 
 const post = (app: FastifyInstance, url: string, payload: object) =>
   app.inject({ method: "POST", url, payload });
@@ -114,23 +255,81 @@ describe("a proposed task", () => {
     await app.close();
   });
 
-  it("is refused for a frozen day, which the model reads, and the answer has no change", async () => {
-    const { app, db, model } = await appWith([
-      proposes({ title: "Book the physio", day: "2027-03-08" }),
-      { text: ["That day is frozen."] },
-    ]);
-    await ask(app);
+  const FROZEN = "That day is frozen.";
+  const NO_TASK = "There is no task with that number.";
+  const NOT_ON_DAY = "That task isn't on that day's list.";
 
-    expect(model.requests[1]?.conversation.at(-1)).toEqual({
-      from: "tools",
-      results: [{ requestId: "0", text: "That day is frozen.", failed: true }],
-    });
-    const answer = await answerOf(app);
-    expect(answer.state).toBe("finished");
-    expect(answer).not.toHaveProperty("changes");
-    expect(readEveryTable(db)).toMatchObject({ chatChanges: [] });
-    await app.close();
-  });
+  it.each<[string, string, object, string]>([
+    ["a new task on a frozen day", "create_task", { ...PHYSIO, day: FROZEN_DAY }, FROZEN],
+    ["a move to a frozen day", "edit_task", { id: 1, day: FROZEN_DAY }, FROZEN],
+    ["a move from a frozen day", "edit_task", { id: 4, day: TODAY }, FROZEN],
+    ["an edit of no task", "edit_task", { id: 99, title: "Short run" }, NO_TASK],
+    ["completing no task", "complete_task", { id: 99, day: TODAY }, NO_TASK],
+    ["reopening no task", "reopen_task", { id: 99, day: TODAY }, NO_TASK],
+    ["completing on a frozen day", "complete_task", { id: 1, day: FROZEN_DAY }, FROZEN],
+    ["reopening one done on a frozen day", "reopen_task", { id: 4 }, FROZEN],
+    ["completing on another list", "complete_task", { id: 1, day: YESTERDAY }, NOT_ON_DAY],
+    ["reopening on another list", "reopen_task", { id: 5, day: YESTERDAY }, NOT_ON_DAY],
+  ])(
+    "is refused for %s, which the model reads, and the answer has no change",
+    async (_what, tool, input, text) => {
+      const { app, db, model } = await appWithTasks({ tool, input });
+      const before = readPlans(db);
+      await ask(app);
+
+      expect(model.requests[1]?.conversation.at(-1)).toEqual({
+        from: "tools",
+        results: [{ requestId: "0", text, failed: true }],
+      });
+      const answer = await answerOf(app);
+      expect(answer.state).toBe("finished");
+      expect(answer).not.toHaveProperty("changes");
+      expect(readEveryTable(db)).toMatchObject({ chatChanges: [] });
+      expect(readPlans(db)).toEqual(before);
+      await app.close();
+    },
+  );
+
+  // The confirm would reopen it first, and then complete it for the other day.
+  it.each<[string, number, string | undefined, string, string]>([
+    ["today and is completed for yesterday", 2, YESTERDAY, "Stretch", "Wed 10 Mar"],
+    ["yesterday and is completed for today", 3, TODAY, "Buy shoes", "Tue 9 Mar"],
+    ["yesterday and is completed on no list", 3, undefined, "Buy shoes", "Tue 9 Mar"],
+  ])(
+    "only reopens a task that is done for %s in the same answer",
+    async (_what, id, day, title, doneFor) => {
+      const filled = databaseWithTasks();
+      // Number 2 was carried over from yesterday, so it is on the lists of both days.
+      saveTaskDoneOn(filled, 2, TODAY);
+      const { app, db, model } = await appWith(
+        [
+          requests(
+            { tool: "reopen_task", input: { id } },
+            { tool: "complete_task", input: { id, day } },
+          ),
+          SAYS_SO,
+        ],
+        undefined,
+        filled,
+      );
+      await ask(app);
+
+      expect(model.requests[1]?.conversation.at(-1)).toMatchObject({
+        results: [
+          { failed: false },
+          {
+            text: `That task is done for ${doneFor} already. John has to confirm that it is reopened before you propose another day.`,
+            failed: true,
+          },
+        ],
+      });
+      expect((await decide(app, "confirm")).json()).toEqual([
+        change(1, `Reopen the task "${title}"`, "confirmed"),
+      ]);
+      expect(readPlans(db).tasks).toContainEqual(expect.objectContaining({ id, doneOn: null }));
+      await app.close();
+    },
+  );
 
   it("isn't kept by an answer that failed", async () => {
     const { app, db } = await appWith([proposes(PHYSIO), { text: ["It"], stop: "cut_off" }]);
@@ -253,6 +452,50 @@ describe("POST /api/chat/changes/confirm", () => {
     await byHand.app.close();
   });
 
+  it.each(TASK_CHANGES)(
+    "gives a task %s just as its API route does, and not before",
+    async (_what, request, summary) => {
+      const { app, db } = await appWithTasks(request);
+      const before = readPlans(db);
+      await ask(app);
+
+      expect((await answerOf(app)).changes).toEqual([change(1, summary, "waiting")]);
+      expect(readPlans(db)).toEqual(before);
+
+      const response = await decide(app, "confirm");
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual([change(1, summary, "confirmed")]);
+
+      const byHand = await buildTestApp({ db: databaseWithTasks() });
+      expect((await changeByHand(byHand.app, request)).statusCode).toBe(200);
+      expect(readPlans(db)).not.toEqual(before);
+      expect(readPlans(db)).toEqual(readPlans(byHand.db));
+      await app.close();
+      await byHand.app.close();
+    },
+  );
+
+  it("moves a task and completes it in one answer, when the complete has no day", async () => {
+    const { app } = await appWith(
+      [
+        requests(
+          { tool: "edit_task", input: { id: 1, day: "2027-03-11" } },
+          { tool: "complete_task", input: { id: 1 } },
+        ),
+        SAYS_SO,
+      ],
+      undefined,
+      databaseWithTasks(),
+    );
+    await ask(app);
+
+    expect((await decide(app, "confirm")).statusCode).toBe(200);
+    expect(await read(app, "/api/tasks?day=2027-03-11")).toMatchObject([
+      { title: "Long run", doneOn: TODAY },
+    ]);
+    await app.close();
+  });
+
   it("adds every task of the answer in order, with the AI off and the limit reached", async () => {
     const { app, db } = await appWith([
       proposes(PHYSIO, { title: "Buy new shoes", day: TODAY }),
@@ -347,18 +590,22 @@ describe("POST /api/chat/changes/cancel", () => {
 });
 
 describe("POST /api/chat/changes/undo", () => {
-  /** Every table but those of the chat. */
-  function readPlans(db: Db) {
-    const {
-      conversations: _conversations,
-      conversationMessages: _messages,
-      chatChanges: _changes,
-      chatUndoRecords: _records,
-      tokenUses: _uses,
-      ...rest
-    } = readEveryTable(db);
-    return rest;
-  }
+  it.each(TASK_CHANGES)(
+    "puts every row back after giving a task %s",
+    async (_what, request, summary) => {
+      const { app, db } = await appWithTasks(request);
+      await ask(app);
+      const before = readPlans(db);
+      await decide(app, "confirm");
+      expect(readPlans(db)).not.toEqual(before);
+      const response = await decide(app, "undo");
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual([change(1, summary, "undone")]);
+      expect(readPlans(db)).toEqual(before);
+      await app.close();
+    },
+  );
 
   it.each<[string, NewTask]>([
     ["for today", PHYSIO],

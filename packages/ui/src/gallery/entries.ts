@@ -8,6 +8,7 @@ import { chatProposalGallery } from "../components/chat-proposal/ChatProposal.ga
 import { chatQuestionGallery } from "../components/chat-question/ChatQuestion.gallery.tsx";
 import { chatStatusGallery } from "../components/chat-status/ChatStatus.gallery.tsx";
 import { checkboxGallery } from "../components/checkbox/Checkbox.gallery.tsx";
+import { choicePickerGallery } from "../components/choice-picker/ChoicePicker.gallery.tsx";
 import { columnsGallery } from "../components/columns/Columns.gallery.tsx";
 import { confirmationGallery } from "../components/confirmation/Confirmation.gallery.tsx";
 import { countListGallery } from "../components/count-list/CountList.gallery.tsx";
@@ -90,6 +91,7 @@ export const entries: GalleryEntry[] = [
   datePickerGallery,
   timeFieldGallery,
   ratingRowGallery,
+  choicePickerGallery,
   errorMessageGallery,
   menuGallery,
   tabsGallery,

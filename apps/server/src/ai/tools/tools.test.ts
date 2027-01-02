@@ -20,6 +20,9 @@ const INPUTS: Record<string, unknown> = {
   list_deadlines: {},
   get_day: { day: TODAY },
   create_task: { title: "Book the physio", day: TODAY, deliverableId: 2 },
+  edit_task: { id: 2, title: "Run 9 km", day: "2027-03-11", deliverableId: null },
+  complete_task: { id: 2, day: TODAY },
+  reopen_task: { id: 3, day: TODAY },
 };
 
 /** Made-up goals, deliverables and tasks, with a task left unfinished yesterday. */
@@ -80,7 +83,7 @@ const READERS = namesOf("read");
 const WRITERS = namesOf("write");
 
 describe("createTools", () => {
-  it("has four tools that read and one that writes, all about plans", () => {
+  it("has four tools that read and four that write, all about plans", () => {
     const marks = createTools(openTestDatabase()).map(({ name, access, data }) => ({
       name,
       access,
@@ -93,6 +96,9 @@ describe("createTools", () => {
       { name: "list_deadlines", access: "read", data: "plans" },
       { name: "get_day", access: "read", data: "plans" },
       { name: "create_task", access: "write", data: "plans" },
+      { name: "edit_task", access: "write", data: "plans" },
+      { name: "complete_task", access: "write", data: "plans" },
+      { name: "reopen_task", access: "write", data: "plans" },
     ]);
   });
 
@@ -155,6 +161,7 @@ describe("createTools", () => {
     expect(day.tasks).toHaveLength(3);
     expect(day.tasks).toEqual(
       list.tasks.map((task) => ({
+        id: task.id,
         title: task.title,
         state: task.state,
         doneOn: task.doneOn,

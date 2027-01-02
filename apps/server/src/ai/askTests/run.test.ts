@@ -74,6 +74,9 @@ describe("askAll", () => {
       "list_deadlines",
       "get_day",
       "create_task",
+      "edit_task",
+      "complete_task",
+      "reopen_task",
     ]);
   });
 

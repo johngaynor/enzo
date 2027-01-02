@@ -31,10 +31,17 @@ function toolWithTasks() {
 }
 
 const asSeenOnDay = (carriedOver: "open" | "carried_over") => [
-  { title: "Stretch", state: "done", doneOn: DAY, nowOn: DAY, timesCarriedOver: 0 },
-  { title: "Book a massage", state: "open", doneOn: null, nowOn: DAY, timesCarriedOver: 0 },
-  { title: "Run 5 km", state: carriedOver, doneOn: null, nowOn: NEXT_DAY, timesCarriedOver: 0 },
-  { title: "Buy shoes", state: "done", doneOn: DAY, nowOn: DAY, timesCarriedOver: 1 },
+  { id: 1, title: "Stretch", state: "done", doneOn: DAY, nowOn: DAY, timesCarriedOver: 0 },
+  { id: 2, title: "Book a massage", state: "open", doneOn: null, nowOn: DAY, timesCarriedOver: 0 },
+  {
+    id: 3,
+    title: "Run 5 km",
+    state: carriedOver,
+    doneOn: null,
+    nowOn: NEXT_DAY,
+    timesCarriedOver: 0,
+  },
+  { id: 4, title: "Buy shoes", state: "done", doneOn: DAY, nowOn: DAY, timesCarriedOver: 1 },
 ];
 
 describe("get_day", () => {
@@ -45,7 +52,16 @@ describe("get_day", () => {
       "the day a task was carried over to",
       NEXT_DAY,
       MORNING,
-      [{ title: "Run 5 km", state: "open", doneOn: null, nowOn: NEXT_DAY, timesCarriedOver: 1 }],
+      [
+        {
+          id: 3,
+          title: "Run 5 km",
+          state: "open",
+          doneOn: null,
+          nowOn: NEXT_DAY,
+          timesCarriedOver: 1,
+        },
+      ],
     ],
   ])("gives only the day's tasks: %s", async (_what, day, now, expected) => {
     const { text } = await toolWithTasks().run({ day }, now);
