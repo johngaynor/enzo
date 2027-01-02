@@ -125,6 +125,51 @@ describe("the data that the test questions are about", () => {
     ).toEqual(expected);
   });
 
+  it.each([
+    ["kitchen refit", "Kitchen refit"],
+    ["the kitchen refit", "Kitchen refit"],
+    ["refit", "Kitchen refit"],
+    ["half marathon", "Run a half marathon"],
+  ])("has one goal that the name %s fits", async (name, title) => {
+    expect(await read("get_goal", { name })).toMatchObject({ title });
+  });
+
+  it.each([
+    [
+      "kitchen",
+      `"kitchen" fits more than one goal: "Kitchen refit", "Kitchen garden". No goal was read. Ask John which one he means, and say nothing about any of them until he answers. Then read that goal by its id, which list_goals gives.`,
+    ],
+    [
+      "boat",
+      `No goal fits "boat". The goals are: "Read six novels", "Run a half marathon", "Kitchen refit", "Kitchen garden", "Learn the ukulele".`,
+    ],
+  ])("has no one goal that the name %s fits", async (name, message) => {
+    await expect(read("get_goal", { name })).rejects.toMatchObject({ message });
+  });
+
+  it("has one deliverable overdue and one due this week, which is the next deadline", async () => {
+    const { nextDeadline, overdue, thisWeek, later } = await read("list_deadlines", {});
+    const titles = (group: { title: string }[]) => group.map(({ title }) => title);
+
+    expect(nextDeadline).toEqual({
+      title: "Fit the units",
+      goal: "Kitchen refit",
+      dueDate: "2027-03-12",
+      dueDay: "Fri 12 Mar",
+      dueFromToday: "in 2 days",
+    });
+    expect(titles(overdue)).toEqual(["Build the raised beds"]);
+    expect(titles(thisWeek)).toEqual(["Fit the units"]);
+    expect(titles(later)).toEqual([
+      "Run 18 km",
+      "Tile the walls",
+      "Run the race",
+      "Sow the herbs",
+      "Paint the ceiling",
+      "Plant the tomatoes",
+    ]);
+  });
+
   it("has three open tasks and a done one today", async () => {
     const { tasks } = await read("get_day", { day: "2027-03-10" });
 
