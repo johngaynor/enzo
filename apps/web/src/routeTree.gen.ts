@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from "./routes/__root.tsx";
 import { Route as IndexRouteImport } from "./routes/index.tsx";
+import { Route as MentalsRouteImport } from "./routes/mentals.tsx";
 import { Route as SettingsRouteImport } from "./routes/settings.tsx";
 import { Route as SnapshotsRouteImport } from "./routes/snapshots.tsx";
 import { Route as TimelineRouteImport } from "./routes/timeline.tsx";
@@ -23,6 +24,11 @@ import { Route as GoalsGoalIdRouteImport } from "./routes/goals/$goalId.tsx";
 const IndexRoute = IndexRouteImport.update({
   id: "/",
   path: "/",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const MentalsRoute = MentalsRouteImport.update({
+  id: "/mentals",
+  path: "/mentals",
   getParentRoute: () => rootRouteImport,
 } as any);
 const SettingsRoute = SettingsRouteImport.update({
@@ -75,6 +81,7 @@ const GoalsGoalIdRoute = GoalsGoalIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
+  "/mentals": typeof MentalsRoute;
   "/settings": typeof SettingsRoute;
   "/snapshots": typeof SnapshotsRoute;
   "/timeline": typeof TimelineRoute;
@@ -87,6 +94,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
+  "/mentals": typeof MentalsRoute;
   "/settings": typeof SettingsRoute;
   "/snapshots": typeof SnapshotsRoute;
   "/timeline": typeof TimelineRoute;
@@ -100,6 +108,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   "/": typeof IndexRoute;
+  "/mentals": typeof MentalsRoute;
   "/settings": typeof SettingsRoute;
   "/snapshots": typeof SnapshotsRoute;
   "/timeline": typeof TimelineRoute;
@@ -114,6 +123,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
   fullPaths:
     | "/"
+    | "/mentals"
     | "/settings"
     | "/snapshots"
     | "/timeline"
@@ -126,6 +136,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo;
   to:
     | "/"
+    | "/mentals"
     | "/settings"
     | "/snapshots"
     | "/timeline"
@@ -138,6 +149,7 @@ export interface FileRouteTypes {
   id:
     | "__root__"
     | "/"
+    | "/mentals"
     | "/settings"
     | "/snapshots"
     | "/timeline"
@@ -151,6 +163,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
+  MentalsRoute: typeof MentalsRoute;
   SettingsRoute: typeof SettingsRoute;
   SnapshotsRoute: typeof SnapshotsRoute;
   TimelineRoute: typeof TimelineRoute;
@@ -169,6 +182,13 @@ declare module "@tanstack/react-router" {
       path: "/";
       fullPath: "/";
       preLoaderRoute: typeof IndexRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/mentals": {
+      id: "/mentals";
+      path: "/mentals";
+      fullPath: "/mentals";
+      preLoaderRoute: typeof MentalsRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/settings": {
@@ -239,6 +259,7 @@ declare module "@tanstack/react-router" {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  MentalsRoute: MentalsRoute,
   SettingsRoute: SettingsRoute,
   SnapshotsRoute: SnapshotsRoute,
   TimelineRoute: TimelineRoute,
