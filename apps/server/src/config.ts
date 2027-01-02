@@ -1,8 +1,17 @@
 import { isAbsolute, join } from "node:path";
 import { z } from "zod";
+import type { ModelPrices } from "./domain/chatCost.ts";
 import { LOCAL_HOSTS, normalizeHostName } from "./hostCheck.ts";
 
 const EVERY_ADDRESS = ["0.0.0.0", "::", "[::]"];
+
+/**
+ * What Anthropic charges for each model, by its id. Settings says which models were called and
+ * aren't here. A changed price also changes what this month's earlier calls are shown to cost.
+ */
+export const MODEL_PRICES: ModelPrices = {
+  "claude-sonnet-5-6": { dollarsPerMillionIn: 2, dollarsPerMillionOut: 10 },
+};
 
 const EnvSchema = z.object({
   ENZO_HOST: z

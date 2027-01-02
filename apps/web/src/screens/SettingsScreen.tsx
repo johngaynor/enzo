@@ -1,4 +1,4 @@
-import { dayOf, SetHoursTargetSchema, type SettingName } from "@enzo/shared";
+import { dayOf, dollarsText, SetHoursTargetSchema, type SettingName } from "@enzo/shared";
 import {
   Button,
   Card,
@@ -19,6 +19,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, useBlocker } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { backupQueries } from "../api/backups.ts";
+import { chatCostQueries } from "../api/chatCost.ts";
 import { useExportData } from "../api/export.ts";
 import { hoursTargetQueries, useSetHoursTarget } from "../api/hoursTarget.ts";
 import { HttpError, UnreachableError } from "../api/http.ts";
@@ -26,6 +27,7 @@ import { isSettingOn, settingQueries, useSetSetting } from "../api/settings.ts";
 import { workSessionQueries } from "../api/workSessions.ts";
 import { dayAndTime } from "../days.ts";
 import { currentLook, type Density, type Mode, saveDensity, saveMode } from "../look.ts";
+import { useNewDay } from "../useNewDay.ts";
 import { useNow } from "../useNow.ts";
 import { targetHistoryText } from "../workTime.ts";
 import { failureLine } from "./writeFailed.ts";
@@ -280,11 +282,33 @@ function DaysAndWeeksCard() {
   );
 }
 
+/** What the cost is made from, and what it leaves out. */
+function costCaption(unpricedModels: readonly string[]): string {
+  const caption =
+    "Worked out from the tokens used. An answer that was stopped or failed may be missing.";
+  const last = unpricedModels.at(-1);
+  if (last === undefined) {
+    return caption;
+  }
+  const others = unpricedModels.slice(0, -1);
+  const models = others.length > 0 ? `${others.join(", ")} and ${last}` : last;
+  return `${caption} Calls to ${models} aren't counted, since Enzo has no price for them.`;
+}
+
 const useAiLabel = "Use the AI";
 
-/** Whether the chat may send anything to a model, which the server keeps. */
+/**
+ * Whether the chat may send anything to a model, which the server keeps, and what the chat has
+ * cost this month. The cost's row is there while the cost can be read.
+ */
 function AiCard() {
   const { isOn, turn, failures } = useOnOffSetting("use-ai");
+  const { now } = useNow();
+  const cost = useQuery(chatCostQueries.thisMonth());
+  // The server goes by the month it is asked in, which can begin while the screen is open.
+  useNewDay(now, () => {
+    void cost.refetch();
+  });
 
   return (
     <Card title="AI">
@@ -295,6 +319,12 @@ function AiCard() {
       >
         <Checkbox label={useAiLabel} checked={isOn} onCheckedChange={turn} />
       </SettingRow>
+      {/* After a failed read a query still holds its old answer, so go by its status. */}
+      {cost.isSuccess ? (
+        <SettingRow name="Cost this month" caption={costCaption(cost.data.unpricedModels)}>
+          {dollarsText(cost.data.dollars)}
+        </SettingRow>
+      ) : null}
     </Card>
   );
 }
