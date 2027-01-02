@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 
 /** How a program ended, and what it printed. The code is `null` when it was killed. */
 export type ProgramResult = { code: number | null; stdout: string; stderr: string };
@@ -20,13 +20,14 @@ export type RunProgram = (
  */
 export const runProgram: RunProgram = (file, args, { signal }) =>
   new Promise((resolve, reject) => {
-    const child = spawn(file, args, { stdio: ["ignore", "pipe", "pipe"] });
+    // Typed as any child, since one that couldn't be started may have no outputs.
+    const child: ChildProcess = spawn(file, args, { stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
-    child.stdout.setEncoding("utf8").on("data", (text: string) => {
+    child.stdout?.setEncoding("utf8").on("data", (text: string) => {
       stdout += text;
     });
-    child.stderr.setEncoding("utf8").on("data", (text: string) => {
+    child.stderr?.setEncoding("utf8").on("data", (text: string) => {
       stderr += text;
     });
 

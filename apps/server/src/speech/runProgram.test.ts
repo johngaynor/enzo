@@ -1,8 +1,16 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { runProgram } from "./runProgram.ts";
+
+// The real `spawn`, but for the one test that says what it gives.
+vi.mock("node:child_process", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:child_process")>();
+  return { ...real, spawn: vi.fn(real.spawn) };
+});
 
 // Node stands in for a program here. Nothing runs the real whisper.cpp.
 const node = (script: string, ...args: string[]) => ["-e", script, ...args];
@@ -23,6 +31,19 @@ describe("runProgram", () => {
     const file = join("/", "made-up", "whisper-cli");
 
     await expect(runProgram(file, [], { signal: neverAborted() })).rejects.toThrow("ENOENT");
+  });
+
+  it("rejects when the server has too many files open to start one", async () => {
+    // What Node gives then: a child with no outputs, whose error comes a moment later.
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      const child = new EventEmitter();
+      process.nextTick(() => child.emit("error", new Error("spawn EMFILE")));
+      return child as ChildProcess;
+    });
+
+    await expect(runProgram(process.execPath, [], { signal: neverAborted() })).rejects.toThrow(
+      "EMFILE",
+    );
   });
 
   it("kills a program that runs on, and is done only once it is gone", async () => {
