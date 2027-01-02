@@ -20,6 +20,7 @@ import { defineChatTool } from "../ai/tools/tool.ts";
 import { addAnswer, addConversation, addQuestion } from "../db/conversations.ts";
 import { readEveryTable } from "../db/export.ts";
 import { deliverables, goals, tasks } from "../db/schema.ts";
+import { setSetting } from "../db/settings.ts";
 import { addTokenUse } from "../db/tokenUses.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 import { buildTestApp, openTestDatabase, TEST_NOW } from "../testApp.ts";
@@ -341,6 +342,114 @@ describe("POST /api/chat", () => {
       await app.close();
     },
   );
+
+  it.each<{ which: string; make: () => { model: ChatModel; calls: () => number } }>([
+    {
+      which: "the scripted stand-in",
+      make: () => {
+        const model = createScriptedModel([{ text: ["Two."] }]);
+        return { model, calls: () => model.requests.length };
+      },
+    },
+    {
+      which: "Claude",
+      make: () => {
+        let calls = 0;
+        const model = createAnthropicModel({
+          apiKey: "sk-ant-made-up-key",
+          model: "made-up-model",
+          fetch: async () => {
+            calls += 1;
+            return Response.json({}, { status: 401 });
+          },
+        });
+        return { model, calls: () => calls };
+      },
+    },
+  ])("answers 409 while the AI is off, and saves and sends nothing to $which", async (row) => {
+    const { model, calls } = row.make();
+    const { app, db } = await buildTestApp({ model });
+    const ask = () => app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
+
+    setSetting(db, "use-ai", "off");
+    const refused = await ask();
+    expect(refused.statusCode).toBe(409);
+    expect(ApiErrorSchema.parse(refused.json())).toEqual({
+      error: "The AI is off. Turn it on in Settings.",
+      code: "ai_off",
+    });
+    expect(calls()).toBe(0);
+    expect(readEveryTable(db)).toMatchObject({
+      conversations: [],
+      conversationMessages: [],
+      tokenUses: [],
+    });
+
+    setSetting(db, "use-ai", "on");
+    expect((await ask()).statusCode).toBe(200);
+    expect(calls()).toBe(1);
+    await app.close();
+  });
+
+  it.each<{ what: string; during: "tool" | "call"; calls: number; last: object; state: string }>([
+    {
+      what: "asks the model nothing more when the AI is turned off while a tool runs",
+      during: "tool",
+      calls: 1,
+      last: { type: "error", kind: "ai_off", message: "The AI is off. Turn it on in Settings." },
+      state: "failed",
+    },
+    {
+      what: "finishes an answer when the AI is turned off after its last call has begun",
+      during: "call",
+      calls: 2,
+      last: {
+        type: "done",
+        message: { from: "enzo", text: "Let me look.\n\nTwo.", source: "From: your goals" },
+      },
+      state: "finished",
+    },
+  ])("$what", async ({ during, calls, last, state }) => {
+    const db = openTestDatabase();
+    const turnOff = () => setSetting(db, "use-ai", "off");
+    const readGoals = defineChatTool({
+      name: "read_goals",
+      description: "Reads made-up goals.",
+      access: "read",
+      data: "plans",
+      input: z.strictObject({}),
+      status: () => "Reading your goals",
+      run: () => {
+        if (during === "tool") {
+          turnOff();
+        }
+        return { text: "Two", source: "your goals" };
+      },
+    });
+    const scripted = createScriptedModel([
+      { text: ["Let me look."], toolRequests: [{ id: "a", tool: "read_goals", input: {} }] },
+      { text: ["Two."] },
+    ]);
+    const model: ChatModel = {
+      ...scripted,
+      answer: (request, signal) => {
+        const parts = scripted.answer(request, signal);
+        if (during === "call" && scripted.requests.length === 2) {
+          turnOff();
+        }
+        return parts;
+      },
+    };
+    const { app } = await buildTestApp({ db, model, tools: [readGoals] });
+    const response = await app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
+
+    expect(response.statusCode).toBe(200);
+    expect(eventsIn(response.body).at(-1)).toEqual(last);
+    expect(scripted.requests).toHaveLength(calls);
+    expect(readEveryTable(db).tokenUses).toHaveLength(calls);
+    expect((await messagesOf(app, 1)).at(-1)).toMatchObject({ from: "enzo", state });
+    await app.close();
+  });
 
   it("stops the model and saves what it said when the client goes away in the middle", async () => {
     const scripted = createScriptedModel([{ text: ["3 of"], waits: true }]);

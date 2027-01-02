@@ -495,6 +495,47 @@ describe("days and weeks", () => {
   });
 });
 
+describe("the AI", () => {
+  const PATH = "/api/settings/use-ai";
+  const aiBox = () => screen.getByRole("checkbox", { name: "Use the AI" });
+  const isOn = () => aiBox().getAttribute("aria-checked") === "true";
+
+  it.each<{ when: string; saved: Setting[]; checked: boolean }>([
+    { when: "on when the server doesn't name it", saved: [], checked: true },
+    { when: "off when it is saved so", saved: [{ name: "use-ai", value: "off" }], checked: false },
+  ])("has one on/off row, first, $when", async ({ saved, checked }) => {
+    await openSettings({ answers: { [SETTINGS]: saved } });
+
+    const [row] = rowsOf(cardOf("AI"));
+    expect([textOf(row, "setting-row-name"), textOf(row, "setting-row-caption")]).toEqual([
+      "Use the AI",
+      "When it is off, nothing is sent to a model and the Chat screen can't be used.",
+    ]);
+    expect(row?.contains(aiBox())).toBe(true);
+    expect(within(cardOf("AI") as HTMLElement).getAllByRole("checkbox")).toHaveLength(1);
+    expect(isOn()).toBe(checked);
+  });
+
+  it("is turned off by a press, and says in its own card why when the server refuses", async () => {
+    const { server, user, writes } = await openCount();
+    const off: Setting = { name: "use-ai", value: "off" };
+    server.answers[`PUT ${PATH}`] = off;
+    server.answers[SETTINGS] = [count("on"), off];
+
+    await user.click(aiBox());
+    await waitFor(() => expect(isOn()).toBe(false));
+    expect(writes()).toEqual([{ path: PATH, body: { value: "off" } }]);
+    expect(isChecked()).toBe(true);
+
+    server.answers[`PUT ${PATH}`] = refusal("The disk is full.");
+    await user.click(aiBox());
+    const alert = await within(cardOf("AI") as HTMLElement).findByRole("alert");
+    expect(alert.textContent).toBe("The setting couldn't be saved. The disk is full.");
+    expect(alerts()).toEqual([]);
+    await waitFor(() => expect(isOn()).toBe(false));
+  });
+});
+
 describe("the weekly target", () => {
   const TARGET = "Weekly hours target";
   const HISTORY = "Target history";
@@ -986,11 +1027,11 @@ describe("the weekly target", () => {
 });
 
 describe("the AI card", () => {
-  /** What the rows under the key's say, which are the cost's, once the cost is there. */
+  /** What the rows under the switch's and the key's say, which are the cost's, once it is there. */
   async function costRows() {
     await screen.findByText("Cost this month");
     return rowsOf(cardOf("AI"))
-      .slice(1)
+      .slice(2)
       .map((row) => ({
         name: textOf(row, "setting-row-name"),
         caption: textOf(row, "setting-row-caption"),
@@ -1014,10 +1055,11 @@ describe("the AI card", () => {
     await screen.findByText("Cost this month");
 
     const card = cardOf("AI");
-    const [heading, body, row, costRow, ...others] = [...(card?.children ?? [])];
+    const [heading, body, aiSwitch, row, costRow, ...others] = [...(card?.children ?? [])];
     expect(heading?.textContent).toBe("AI");
     expect(body?.getAttribute("data-slot")).toBe("card-body");
     expect(textOf(body, "card-note")).toBe(model);
+    expect(textOf(aiSwitch, "setting-row-name")).toBe("Use the AI");
     expect(
       ["name", "caption", "control"].map((part) => textOf(row, `setting-row-${part}`)),
     ).toEqual(["Anthropic key", `Read from ${KEY_FILE} when Enzo starts.`, key]);
@@ -1075,6 +1117,7 @@ describe("the AI card", () => {
     );
 
     expect(rowsOf(cardOf("AI")).map((row) => textOf(row, "setting-row-name"))).toEqual([
+      "Use the AI",
       "Anthropic key",
     ]);
     expect(cardOf("Data")).not.toBeNull();

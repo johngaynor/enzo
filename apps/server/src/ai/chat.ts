@@ -15,6 +15,9 @@ import type { ChatTool } from "./tools/tool.ts";
 /** How many times one question may call the model. */
 export const MAX_ROUNDS = 6;
 
+/** What John reads when he asks while the AI is off, or turns it off during an answer. */
+export const AI_OFF_MESSAGE = "The AI is off. Turn it on in Settings.";
+
 /** What John reads when a question ends with no finished answer. */
 const ERROR_MESSAGES: Record<ChatErrorKind, string> = {
   unreachable: "Can't reach the model. The rest of Enzo works as before.",
@@ -23,6 +26,7 @@ const ERROR_MESSAGES: Record<ChatErrorKind, string> = {
   refused: "The model declined to answer that.",
   cut_off: "The answer was cut off.",
   too_many_rounds: `Enzo stopped after ${MAX_ROUNDS} rounds without reaching an answer.`,
+  ai_off: AI_OFF_MESSAGE,
   failed: "Something went wrong on the server.",
 };
 
@@ -55,6 +59,8 @@ export type AnswerOptions = {
   conversation: readonly ChatMessage[];
   question: string;
   now: Date;
+  /** Asked before each call to the model. Once it says no, the question ends in an `ai_off` error. */
+  isAiOn: () => boolean;
   /** Aborted when nobody is waiting for the answer any more. */
   signal: AbortSignal;
   log: ChatLog;
@@ -151,7 +157,7 @@ async function* playRounds(
   options: AnswerOptions,
   recorder: SafeRecorder,
 ): AsyncGenerator<ChatEvent> {
-  const { model, tools, instructions, now, signal, log } = options;
+  const { model, tools, instructions, now, isAiOn, signal, log } = options;
   const modelTools = tools.map(asModelTool);
   let conversation: readonly ModelMessage[] = [
     ...options.conversation.map(asModelMessage),
@@ -164,6 +170,10 @@ async function* playRounds(
 
   for (let round = 1; round <= MAX_ROUNDS; round += 1) {
     if (signal.aborted) {
+      return;
+    }
+    if (!isAiOn()) {
+      yield errorEvent("ai_off");
       return;
     }
     let roundText = "";

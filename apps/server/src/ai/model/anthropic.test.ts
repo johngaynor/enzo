@@ -438,6 +438,7 @@ describe("createAnthropicModel", () => {
       conversation: [],
       question: "How is it going?",
       now: TEST_NOW,
+      isAiOn: () => true,
       signal: STAYS,
       log: { error: () => {} },
       recorder: { called: () => {}, answered: () => {} },

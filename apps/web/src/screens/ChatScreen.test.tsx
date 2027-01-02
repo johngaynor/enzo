@@ -8,6 +8,7 @@ import {
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { settingQueries } from "../api/settings.ts";
 import { chatStatuses, KEY_FILE } from "../test/chatStatus.ts";
 import { createEventStream, type EventStream } from "../test/eventStream.ts";
 import { type Answers, renderApp } from "../test/renderApp.tsx";
@@ -700,6 +701,110 @@ describe("a full conversation", () => {
     await userEvent.click(within(conversation()).getByRole("button", { name: "New conversation" }));
     expect(await screen.findByText(/^Nothing asked yet\./)).toBeTruthy();
     expect(box().value).toBe("And by when?");
+  });
+});
+
+describe("with the AI off", () => {
+  const SETTINGS = "/api/settings";
+  const off = [{ name: "use-ai", value: "off" }];
+  const note = "The AI is off, so nothing can be asked.";
+  const sentence = "The AI is off. Turn it on in Settings.";
+  const noBox = () => screen.queryByRole("textbox", { name: "Ask Enzo" }) === null;
+  const askAgain = () => screen.queryByRole("button", { name: "Ask again" });
+
+  it("says so in place of the box, with a link to Settings, until it is on again", async () => {
+    const { server, queryClient } = await openChat({ [SETTINGS]: off });
+
+    expect(screen.getByText(/^Nothing asked yet\./).textContent).toBe("Nothing asked yet.");
+    expect(within(conversation()).getByText(note)).toBeTruthy();
+    const link = within(conversation()).getByRole("link", { name: "Open settings" });
+    expect(link.getAttribute("href")).toBe("/settings");
+    expect(noBox()).toBe(true);
+
+    server.answers[SETTINGS] = [{ name: "use-ai", value: "on" }];
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(box()).toBeTruthy());
+    expect(screen.queryByText(note)).toBeNull();
+    expect(screen.getByText(/^Nothing asked yet\. You can ask/)).toBeTruthy();
+  });
+
+  it.each<{ which: string; turns: SavedTurn[]; reads: string }>([
+    {
+      which: "whose last answer failed",
+      turns: [["What is left?", { text: "Two of", state: "failed", source: null }]],
+      reads: "Two of",
+    },
+    {
+      which: "that is full",
+      turns: Array.from(
+        { length: MAX_TURNS },
+        (_, index): SavedTurn => [`Question ${index + 1}`, finished(`Answer ${index + 1}`)],
+      ),
+      reads: "Answer 40",
+    },
+  ])("still shows a conversation $which, with nothing to ask", async ({ turns, reads }) => {
+    await openChat({ [SETTINGS]: off, "/api/conversations/5": saved(5, turns) }, "/chat/5");
+
+    expect(await within(conversation()).findByText(reads)).toBeTruthy();
+    expect(within(conversation()).getByText(note)).toBeTruthy();
+    expect(noBox()).toBe(true);
+    expect(askAgain()).toBeNull();
+    expect(screen.queryByText(/has reached its limit/)).toBeNull();
+    expect(within(conversation()).queryByRole("button", { name: "New conversation" })).toBeNull();
+  });
+
+  it("keeps the box while an answer is in progress, so that Stop works", async () => {
+    const { server, queryClient, givenUp, stream } = await openChat();
+    await ask("What is left?");
+    await stream().send(text("Two of"));
+
+    server.answers[SETTINGS] = off;
+    await act(() => queryClient.invalidateQueries());
+    expect(queryClient.getQueryData(settingQueries.list().queryKey)).toEqual(off);
+    expect(box()).toBeTruthy();
+    expect(screen.queryByText(note)).toBeNull();
+
+    await press("Stop the answer");
+    expect(givenUp()).toBe(true);
+    expect(screen.getByText(note)).toBeTruthy();
+    expect(noBox()).toBe(true);
+    expect(screen.getByText("Two of")).toBeTruthy();
+  });
+
+  it.each<{ how: string; answer?: Response }>([
+    {
+      how: "refuses the question",
+      answer: Response.json({ error: sentence, code: "ai_off" }, { status: 409 }),
+    },
+    { how: "ends the answer" },
+  ])("is found out when the server $how, and is past once it is on", async ({ answer }) => {
+    const { server, stream, queryClient } = await openChat(
+      answer ? { "POST /api/chat": answer } : {},
+    );
+    const reads = () => server.requests.filter(({ path }) => path === SETTINGS).length;
+    // As when John has turned it off on his other device.
+    server.answers[SETTINGS] = off;
+
+    await ask("What is left?");
+    if (!answer) {
+      await stream().send({ type: "error", kind: "ai_off", message: sentence });
+      await stream().end();
+    }
+
+    expect(await screen.findByText(note)).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe(sentence);
+    expect(screen.getByText("What is left?")).toBeTruthy();
+    expect(noBox()).toBe(true);
+    expect(askAgain()).toBeNull();
+    await waitFor(() => expect(reads()).toBe(2));
+
+    server.answers[SETTINGS] = [{ name: "use-ai", value: "on" }];
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(box()).toBeTruthy());
+    expect(screen.getByRole("alert").textContent).toBe(
+      "The AI was off, so there is no finished answer.",
+    );
+    expect(askAgain()).toBeTruthy();
   });
 });
 

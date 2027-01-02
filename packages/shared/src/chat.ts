@@ -94,6 +94,7 @@ export const ChatErrorKindSchema = z.enum([
   "refused",
   "cut_off",
   "too_many_rounds",
+  "ai_off",
   "failed",
 ]);
 export type ChatErrorKind = z.infer<typeof ChatErrorKindSchema>;

@@ -198,6 +198,7 @@ describe("createTools", () => {
       conversation: [],
       question: "How is it going?",
       now: TEST_NOW,
+      isAiOn: () => true,
       signal: new AbortController().signal,
       log: { error: (_details, message) => expect.fail(message) },
       recorder: { called: () => {}, answered: () => {} },
