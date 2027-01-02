@@ -3,6 +3,7 @@ import { z } from "zod";
 import { refuseCompleteTask, refuseReopenTask } from "../../changes/checkOffTask.ts";
 import { taskOrRefuse } from "../../changes/findTask.ts";
 import type { Queryable } from "../../db/open.ts";
+import { ConflictError } from "../../domain/errors.ts";
 import { dayCompleted } from "../../domain/tasks.ts";
 import { type ChatTool, defineChatTool, PROPOSED } from "./tool.ts";
 
@@ -22,14 +23,15 @@ const statusOf = (db: Queryable, id: number) =>
 
 /**
  * Proposes to mark a task as done, which only John's confirmation does. It takes what
- * POST /api/tasks/:id/complete takes and refuses what that refuses.
+ * POST /api/tasks/:id/complete takes and refuses what that refuses, and also a task that
+ * is done for another day already.
  */
 export function completeTaskTool(db: Queryable): ChatTool {
   const name = "complete_task";
   return defineChatTool({
     name,
     description:
-      "Proposes to mark a task as done. It changes nothing: John confirms or cancels the proposal with a button under your answer. Call it once for each task. The task counts for the day whose list it is on when that day is over, and for today otherwise. It refuses a day that is over and frozen, a day whose list doesn't have the task, and a task that isn't there.",
+      "Proposes to mark a task as done. It changes nothing: John confirms or cancels the proposal with a button under your answer. Call it once for each task. The task counts for the day whose list it is on when that day is over, and for today otherwise. It refuses a day that is over and frozen, a day whose list doesn't have the task, a task that isn't there, and one that is done for another day already, which John has to confirm a reopen of first.",
     access: "write",
     data: "plans",
     input,
@@ -37,9 +39,16 @@ export function completeTaskTool(db: Queryable): ChatTool {
     run: (given, now) => {
       const { id, day = null } = given;
       const { task } = refuseCompleteTask(db, id, day, now);
-      // One that is done already keeps the day it is done for.
-      const doneOn = weekdayDay(task.doneOn ?? dayCompleted(day, now), dayOf(now));
-      const summary = `Mark the task "${task.title}" as done for ${doneOn}`;
+      const doneOn = dayCompleted(day, now);
+      // The route leaves a done task as it is. After a reopen in the same answer, which the
+      // confirm makes first, it would count for the new day, so the summary fits neither.
+      if (task.doneOn !== null && task.doneOn !== doneOn) {
+        const doneFor = weekdayDay(task.doneOn, dayOf(now));
+        throw new ConflictError(
+          `That task is done for ${doneFor} already. John has to confirm that it is reopened before you propose another day.`,
+        );
+      }
+      const summary = `Mark the task "${task.title}" as done for ${weekdayDay(doneOn, dayOf(now))}`;
       return { text: PROPOSED, proposal: { tool: name, input: given, summary } };
     },
   });

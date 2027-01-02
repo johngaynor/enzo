@@ -42,10 +42,10 @@ it.each<[string, (db: Db) => ChatTool, Saved, Day | undefined, string]>([
     'Mark the task "Long run" as done for Wed 10 Mar',
   ],
   [
-    "today's list, when done yesterday already",
+    "yesterday's list, when done for yesterday already",
     completeTaskTool,
     { day: YESTERDAY, doneOn: YESTERDAY },
-    TODAY,
+    YESTERDAY,
     'Mark the task "Long run" as done for Tue 9 Mar',
   ],
   [

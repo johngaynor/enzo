@@ -7,6 +7,7 @@ import { readEveryTable } from "../db/export.ts";
 import type { Db } from "../db/open.ts";
 import { deliverables, goals, taskMoves, tasks } from "../db/schema.ts";
 import { setSetting } from "../db/settings.ts";
+import { saveTaskDoneOn } from "../db/tasks.ts";
 import { addTokenUse } from "../db/tokenUses.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 import { buildTestApp, openTestDatabase, TEST_NOW } from "../testApp.ts";
@@ -285,6 +286,47 @@ describe("a proposed task", () => {
       expect(answer).not.toHaveProperty("changes");
       expect(readEveryTable(db)).toMatchObject({ chatChanges: [] });
       expect(readPlans(db)).toEqual(before);
+      await app.close();
+    },
+  );
+
+  // The confirm would reopen it first, and then complete it for the other day.
+  it.each<[string, number, string | undefined, string, string]>([
+    ["today and is completed for yesterday", 2, YESTERDAY, "Stretch", "Wed 10 Mar"],
+    ["yesterday and is completed for today", 3, TODAY, "Buy shoes", "Tue 9 Mar"],
+    ["yesterday and is completed on no list", 3, undefined, "Buy shoes", "Tue 9 Mar"],
+  ])(
+    "only reopens a task that is done for %s in the same answer",
+    async (_what, id, day, title, doneFor) => {
+      const filled = databaseWithTasks();
+      // Number 2 was carried over from yesterday, so it is on the lists of both days.
+      saveTaskDoneOn(filled, 2, TODAY);
+      const { app, db, model } = await appWith(
+        [
+          requests(
+            { tool: "reopen_task", input: { id } },
+            { tool: "complete_task", input: { id, day } },
+          ),
+          SAYS_SO,
+        ],
+        undefined,
+        filled,
+      );
+      await ask(app);
+
+      expect(model.requests[1]?.conversation.at(-1)).toMatchObject({
+        results: [
+          { failed: false },
+          {
+            text: `That task is done for ${doneFor} already. John has to confirm that it is reopened before you propose another day.`,
+            failed: true,
+          },
+        ],
+      });
+      expect((await decide(app, "confirm")).json()).toEqual([
+        change(1, `Reopen the task "${title}"`, "confirmed"),
+      ]);
+      expect(readPlans(db).tasks).toContainEqual(expect.objectContaining({ id, doneOn: null }));
       await app.close();
     },
   );
