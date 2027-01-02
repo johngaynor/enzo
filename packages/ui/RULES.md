@@ -82,7 +82,7 @@ Puts the navigation around a screen: a rail on the left from 768px wide, and a t
 
 - **Every screen sits in one.** The web app's shell renders it once, around whichever screen is open.
 - **It shows the `Dial` before the word "Enzo",** at 24px in the rail and 20px in the phone's top bar. The dial revs once when the app opens, and a screen never adds another.
-- **`items` are the places John goes every day,** such as Today and Goals. Five at most, so that the tabs fit a phone.
+- **`items` are the places John goes every day,** such as Today and Goals. Five tabs on the phone, and the rail may hold one more, such as Mentals. That one has `railOnly`, which keeps it out of the tab bar, and no tab is marked while it is open.
 - **`footItems` are for the rest,** such as Settings. They sit at the foot of the rail, and on the phone as icons at the top right.
 - **A label is one word** in sentence case, and its icon is from Lucide.
 - **An app imports its icons from `@enzo/ui`,** never from `lucide-react`. Add one that is missing to `src/icons.ts` and `src/index.ts`.
