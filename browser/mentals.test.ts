@@ -11,6 +11,13 @@ it("shows a check-in saved on the phone on the Mac within 10 seconds, with no re
     await phone.setViewportSize({ width: 390, height: 844 });
     await phone.goto("/mentals");
     await phone.getByRole("button", { name: "Stress 4 of 5", exact: true }).click();
+    const press = (side: string, name: string) =>
+      phone
+        .getByRole("group", { name: side, exact: true })
+        .getByRole("button", { name, exact: true })
+        .click();
+    await press("What is adding to it", "Work");
+    await press("What is relieving it", "Training");
     await phone.getByRole("textbox", { name: "Note (optional)" }).fill("Two calls ran over");
     await phone.getByRole("button", { name: "Save check-in", exact: true }).click();
 
@@ -18,6 +25,8 @@ it("shows a check-in saved on the phone on the Mac within 10 seconds, with no re
     await row.waitFor({ timeout: 10_000 });
     await row.getByText("09:00", { exact: true }).waitFor();
     await row.getByRole("img", { name: "Stress 4 of 5", exact: true }).waitFor();
+    await row.getByText("Adding: Work", { exact: true }).waitFor();
+    await row.getByText("Relieving: Training", { exact: true }).waitFor();
     expect(await mac.getByText("No check-ins today.", { exact: true }).count()).toBe(0);
 
     const heading = mac.getByRole("heading", { name: "This week", exact: true });
@@ -49,7 +58,10 @@ it.each([
     await openFromRow("Check in");
     await page.getByRole("button", { name: "Stress 3 of 5", exact: true }).click();
     await page.getByRole("button", { name: "Save check-in", exact: true }).click();
-    await page.getByText("1 check-in", { exact: true }).waitFor();
+    // This week's card says "1 check-in" too.
+    const heading = page.getByRole("heading", { name: "Today's check-ins", exact: true });
+    const checkIns = page.locator("section").filter({ has: heading });
+    await checkIns.getByText("1 check-in", { exact: true }).waitFor();
 
     await openToday();
     await card
