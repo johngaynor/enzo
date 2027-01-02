@@ -518,13 +518,31 @@ describe("POST /api/chat", () => {
     await app.close();
   });
 
-  it.each([
+  it.each<[kind: string, step: ScriptedStep, message: string, runsOnThisMac?: boolean]>([
     [
       "unreachable",
       { error: "unreachable" },
       "Can't reach the model. The rest of Enzo works as before.",
     ],
+    [
+      "unreachable",
+      { text: ["3 of"], breaksOff: true },
+      "Can't reach the model. The rest of Enzo works as before.",
+    ],
+    [
+      "unreachable",
+      { error: "unreachable" },
+      "Can't reach the model on this Mac. Check that oMLX is running.",
+      true,
+    ],
+    [
+      "unreachable",
+      { text: ["3 of"], breaksOff: true },
+      "Can't reach the model on this Mac. Check that oMLX is running.",
+      true,
+    ],
     ["bad_key", { error: "bad_key" }, "The model didn't accept Enzo's key."],
+    ["bad_key", { error: "bad_key" }, "The model on this Mac didn't accept its key.", true],
     ["over_limit", { error: "over_limit" }, "The model's usage limit has been reached."],
     ["refused", { stop: "refused" }, "The model declined to answer that."],
     ["cut_off", { text: ["3 of"], stop: "cut_off" }, "The answer was cut off."],
@@ -534,10 +552,11 @@ describe("POST /api/chat", () => {
       "Enzo stopped after 6 rounds without reaching an answer.",
     ],
     ["failed", {}, "Something went wrong on the server."],
-  ] satisfies [string, ScriptedStep, string][])(
+  ])(
     "sends %s as its own event, and no finished answer",
-    async (kind, step, message) => {
-      const { app } = await buildTestApp({ model: createScriptedModel([step]) });
+    async (kind, step, message, runsOnThisMac = false) => {
+      const model = { ...createScriptedModel([step]), runsOnThisMac };
+      const { app } = await buildTestApp({ model });
       const response = await app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
 
       expect(response.statusCode).toBe(200);
