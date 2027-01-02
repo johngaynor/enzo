@@ -51,6 +51,7 @@ const WEEK = "/api/work-sessions/week/2027-03-08";
 const TARGETS = "/api/hours-target";
 const PUT_TARGET = `PUT ${TARGETS}`;
 const COST = "/api/chat/cost";
+const CONTRIBUTORS = "/api/stress-contributors";
 
 /** What the server answers about the chat's cost this month. */
 const cost = (dollars: number, unpricedModels: string[] = []): ChatCost => ({
@@ -84,8 +85,8 @@ async function openSettings({
   now?: Date | (() => Date);
   value?: OnOff;
   /**
-   * What the server answers besides the last backup, the setting, no key, the week, no targets
-   * and no cost, or in place of them.
+   * What the server answers besides the last backup, the setting, no key, the week, no targets,
+   * no cost and no stress contributors, or in place of them.
    */
   answers?: Answers;
 } = {}) {
@@ -99,6 +100,7 @@ async function openSettings({
       [WEEK]: weekWith(null),
       [TARGETS]: [],
       [COST]: cost(0),
+      [CONTRIBUTORS]: [],
       ...answers,
     },
   });
@@ -251,14 +253,15 @@ describe("the look", () => {
         page,
       );
       expect(values.get(key)).toBe(value);
-      // The screen reads the settings, the last backup, the chat's status and cost, the targets
-      // and the week as it opens. The look isn't sent.
+      // The screen reads the settings, the last backup, the chat's status and cost, the targets,
+      // the contributors and the week as it opens. The look isn't sent.
       expect(server.requests.map(({ method, path }) => `${method} ${path}`).sort()).toEqual([
         "GET /api/backups",
         `GET ${COST}`,
         `GET ${CHAT_STATUS}`,
         `GET ${TARGETS}`,
         "GET /api/settings",
+        `GET ${CONTRIBUTORS}`,
         `GET ${WEEK}`,
       ]);
     },
@@ -1193,19 +1196,308 @@ describe("the Mentals card", () => {
   const switchOf = (name: string) => screen.getByRole("checkbox", { name });
   const isSwitchOn = (name: string) => switchOf(name).getAttribute("aria-checked") === "true";
 
-  it("has its switch, on when the server doesn't name it, and says where the data is kept", async () => {
-    await openSettings({ answers: { [SETTINGS]: [] } });
+  const NAMED = "Stress contributors";
+  // In the order that the server gives them, which is neither by name nor by id.
+  const sleep = { id: 3, name: "Sleep" };
+  const family = { id: 5, name: "Family" };
+  const money = { id: 2, name: "Money" };
+  const train = { id: 9, name: "Commuting by train" };
 
+  const PARTS = ["setting-row", "list-row", "empty-state", "quick-add"];
+  /** The card from top to bottom: the names of its settings, and the texts of what is between them. */
+  const shown = () =>
+    [
+      ...(cardOf("Mentals")?.querySelectorAll(
+        PARTS.map((slot) => `[data-slot="${slot}"]`).join(),
+      ) ?? []),
+    ].map((part) => textOf(part, "setting-row-name") ?? part.textContent);
+  /** What `shown` gives of the field: its hidden label and its button. */
+  const FIELD = "New contributorAdd contributor";
+  const WITHOUT_LIST = ["Mentals", KEPT];
+
+  const countText = () =>
+    textOf(
+      rowsOf(cardOf("Mentals")).find((row) => textOf(row, "setting-row-name") === NAMED),
+      "setting-row-control",
+    );
+  const names = () =>
+    [...(cardOf("Mentals")?.querySelectorAll('[data-slot="list-row-title"]') ?? [])].map(
+      (title) => title.textContent,
+    );
+  const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "New contributor" });
+  const addButton = () =>
+    screen.getByRole<HTMLButtonElement>("button", { name: "Add contributor" });
+  const errors = () =>
+    [...(cardOf("Mentals")?.querySelectorAll('[data-slot="field-error"]') ?? [])].map(
+      (error) => error.textContent,
+    );
+
+  /** Opens Settings with Sleep and Family on the list. The answer to a new one waits for `answer`. */
+  async function openToAdd() {
+    const waiting = held();
+    const app = await openSettings({
+      answers: { [CONTRIBUTORS]: [sleep, family], [`POST ${CONTRIBUTORS}`]: waiting.answer },
+    });
+    await screen.findByText("2 in the list");
+    return {
+      ...app,
+      user: userEvent.setup(),
+      answer: waiting.release,
+      posts: () => app.server.requests.filter(({ method }) => method === "POST"),
+      reads: () =>
+        app.server.requests.filter(({ method, path }) => method === "GET" && path === CONTRIBUTORS)
+          .length,
+    };
+  }
+
+  it.each([
+    {
+      what: "the contributors in the server's order",
+      contributors: [sleep, family, money],
+      counted: "3 in the list",
+      list: ["Sleep", "Family", "Money"],
+    },
+    {
+      what: "that the list is empty",
+      contributors: [],
+      counted: "0 in the list",
+      list: ["No contributors in the list."],
+    },
+  ])("has its switch, on by default, $what, a field and its last row", async (row) => {
+    await openSettings({ answers: { [SETTINGS]: [], [CONTRIBUTORS]: row.contributors } });
+    await screen.findByText(NAMED);
+
+    expect(shown()).toEqual(["Mentals", NAMED, ...row.list, FIELD, KEPT]);
     const rows = rowsOf(cardOf("Mentals"));
-    expect(
-      rows.map((row) => [textOf(row, "setting-row-name"), textOf(row, "setting-row-caption")]),
-    ).toEqual([
-      ["Mentals", "Shows Mentals in the navigation and its row on Today. Enzo sends no reminders."],
-      [KEPT, "Everything in Mentals is never sent to a model."],
+    expect(rows.map((setting) => textOf(setting, "setting-row-caption"))).toEqual([
+      "Shows Mentals in the navigation and its row on Today. Enzo sends no reminders.",
+      "One list serves both sides. On each check-in, any of them can add to stress or relieve it.",
+      "Everything in Mentals is never sent to a model.",
     ]);
     expect(rows[0]?.contains(switchOf("Mentals"))).toBe(true);
     expect(isSwitchOn("Mentals")).toBe(true);
-    expect(textOf(rows[1], "status-label")).toBe("Not shared");
+    expect(countText()).toBe(row.counted);
+    expect(field().placeholder).toBe("Add a contributor");
+    expect(textOf(rows[2], "status-label")).toBe("Not shared");
+  });
+
+  it.each([
+    { when: "until the contributors are read", first: never, status: "pending" },
+    { when: "when they can't be read", first: 500, status: "error" },
+    { when: "when they can't be read again", first: [sleep], again: 500, status: "error" },
+  ])("has only its switch and where the data is kept $when", async ({ first, again, status }) => {
+    const { server, queryClient } = await openSettings({ answers: { [CONTRIBUTORS]: first } });
+    if (again) {
+      await screen.findByText("1 in the list");
+      server.answers[CONTRIBUTORS] = again;
+      await act(() => queryClient.invalidateQueries());
+    }
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(["stress-contributors", "list"])?.status).toBe(status),
+    );
+    await waitFor(() => expect(shown()).toEqual(WITHOUT_LIST));
+  });
+
+  it.each([{ by: "Enter" }, { by: "the button" }])(
+    "shows a new contributor last while it is saved, and then the server's list, by $by",
+    async ({ by }) => {
+      const { server, user, answer, posts } = await openToAdd();
+
+      await user.type(field(), `  Commuting by train ${by === "Enter" ? "{Enter}" : ""}`);
+      if (by === "the button") {
+        await user.click(addButton());
+      }
+
+      await waitFor(() => expect(names()).toEqual(["Sleep", "Family", "Commuting by train"]));
+      expect(countText()).toBe("3 in the list");
+      expect(field().value).toBe("");
+      expect(addButton().disabled).toBe(true);
+      expect(posts().map(({ path, body }) => [path, body])).toEqual([
+        [CONTRIBUTORS, { name: "Commuting by train" }],
+      ]);
+
+      // Money was added on the other device meanwhile.
+      server.answers[CONTRIBUTORS] = [sleep, money, family, train];
+      answer(Response.json(train, { status: 201 }));
+      await waitFor(() =>
+        expect(names()).toEqual(["Sleep", "Money", "Family", "Commuting by train"]),
+      );
+      expect(countText()).toBe("4 in the list");
+      await waitFor(() => expect(addButton().disabled).toBe(false));
+      expect(errors()).toEqual([]);
+      expect(posts()).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    { what: "nothing typed", typed: "" },
+    { what: "only spaces", typed: "   " },
+  ])("asks for a name and sends nothing, with $what", async ({ typed }) => {
+    const { user, posts } = await openToAdd();
+    await user.click(field());
+    await user.keyboard(`${typed}{Enter}`);
+
+    expect(errors()).toEqual(["Enter a name."]);
+    expect(posts()).toEqual([]);
+    expect(names()).toEqual(["Sleep", "Family"]);
+
+    await user.type(field(), "Commuting");
+    expect(errors()).toEqual([]);
+  });
+
+  const taken = () =>
+    Response.json(
+      { error: "Another contributor has that name.", code: "name_taken" } satisfies ApiError,
+      { status: 409 },
+    );
+
+  it.each([
+    { what: "gives the name back", since: "", left: "sLEEP" },
+    { what: "keeps what was typed since", since: "Money", left: "Money" },
+  ])("says that a name is taken, and $what", async ({ since, left }) => {
+    const { user, answer, reads } = await openToAdd();
+    await user.type(field(), "sLEEP{Enter}");
+    await waitFor(() => expect(names()).toEqual(["Sleep", "Family", "sLEEP"]));
+    if (since) {
+      await user.type(field(), since);
+    }
+    const readsBefore = reads();
+
+    answer(taken());
+
+    await waitFor(() => expect(errors()).toEqual(["Another contributor has that name."]));
+    expect(names()).toEqual(["Sleep", "Family"]);
+    expect(countText()).toBe("2 in the list");
+    expect(field().value).toBe(left);
+    expect(reads()).toBe(readsBefore + 1);
+  });
+
+  it("gives the name back after no answer, and says that it may be saved", async () => {
+    const { user, answer } = await openToAdd();
+    await user.type(field(), "Commuting by train{Enter}");
+    await waitFor(() => expect(names()).toHaveLength(3));
+    answer(new TypeError("Failed to fetch"));
+
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() => expect(field().value).toBe("Commuting by train"));
+    expect(errors()).toEqual([
+      `The server didn't answer, so "Commuting by train" may already be saved. Check the list before you add it again.`,
+    ]);
+  });
+
+  it.each([
+    {
+      what: "goes there once it is saved",
+      response: () => Response.json(train, { status: 201 }),
+      to: "/goals",
+    },
+    { what: "stays to show why it was refused", response: taken, to: "/settings" },
+  ])("holds a tap on Goals while a contributor is saved, and $what", async ({ response, to }) => {
+    const { server, router, user, answer } = await openToAdd();
+    server.answers["/api/goals"] = [];
+    await user.type(field(), "Commuting by train{Enter}");
+    await waitFor(() => expect(names()).toHaveLength(3));
+
+    await user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(router.state.location.pathname).toBe("/settings");
+
+    answer(response());
+    if (to === "/settings") {
+      await waitFor(() => expect(errors()).toEqual(["Another contributor has that name."]));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(field().value).toBe("Commuting by train");
+    }
+    await waitFor(() => expect(router.state.location.pathname).toBe(to));
+  });
+
+  const REFUSED = {
+    answered: () => refusal("The disk is full."),
+    says: "Commuting by train couldn't be added. The disk is full.",
+    fieldSays: "The disk is full.",
+  };
+  const UNANSWERED = {
+    answered: () => new TypeError("Failed to fetch"),
+    fieldSays: `The server didn't answer, so "Commuting by train" may already be saved. Check the list before you add it again.`,
+  };
+
+  it.each([
+    { when: "it is refused and the list can't be read again", turnsOff: false, ...REFUSED },
+    { when: "it is refused once Mentals is off", turnsOff: true, ...REFUSED },
+    {
+      when: "no answer came and the list can't be read again",
+      turnsOff: false,
+      ...UNANSWERED,
+      says: "The server didn't answer when you added Commuting by train, so it may already be saved.",
+    },
+    {
+      when: "no answer came once Mentals is off",
+      turnsOff: true,
+      ...UNANSWERED,
+      says: "The server didn't answer when you added Commuting by train. Turn Mentals on to see whether it was saved.",
+    },
+  ])("says above its rows why a contributor wasn't added when $when", async (row) => {
+    const left = row.turnsOff ? ["Mentals"] : WITHOUT_LIST;
+    const { server, queryClient, user, answer } = await openToAdd();
+    const setting = (value: OnOff): Setting => ({ name: "show-mentals", value });
+    server.answers["PUT /api/settings/show-mentals"] = ({ body }: StubRequest) => {
+      const saved = setting((body as { value: OnOff }).value);
+      server.answers[SETTINGS] = [saved];
+      return saved;
+    };
+    const failures = () =>
+      within(cardOf("Mentals") as HTMLElement)
+        .queryAllByRole("alert")
+        .map((alert) => alert.textContent);
+    await user.type(field(), "Commuting by train{Enter}");
+    await waitFor(() => expect(names()).toHaveLength(3));
+    if (row.turnsOff) {
+      await user.click(switchOf("Mentals"));
+      await waitFor(() => expect(shown()).toEqual(left));
+    } else {
+      server.answers[CONTRIBUTORS] = 500;
+    }
+
+    const answered = row.answered();
+    answer(answered);
+    if (answered instanceof Error) {
+      await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+      await user.click(screen.getByRole("button", { name: "Try again" }));
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+    }
+    await waitFor(() => expect(failures()).toEqual([row.says]));
+    await waitFor(() => expect(shown()).toEqual(left));
+
+    // Once the field is back, it has the name and says why itself.
+    if (row.turnsOff) {
+      await user.click(switchOf("Mentals"));
+    } else {
+      server.answers[CONTRIBUTORS] = [sleep, family];
+      await act(() => queryClient.invalidateQueries());
+    }
+    await waitFor(() => expect(errors()).toEqual([row.fieldSays]));
+    expect(field().value).toBe("Commuting by train");
+    expect(screen.queryByText(row.says)).toBeNull();
+  });
+
+  it("doesn't hold John on Settings for a contributor once Mentals is off", async () => {
+    const off: Setting = { name: "show-mentals", value: "off" };
+    const { server, router, user } = await openToAdd();
+    server.answers["/api/goals"] = [];
+    server.answers["PUT /api/settings/show-mentals"] = () => {
+      server.answers[SETTINGS] = [off];
+      return off;
+    };
+    await user.type(field(), "Commuting by train{Enter}");
+    await waitFor(() => expect(names()).toHaveLength(3));
+    await user.click(switchOf("Mentals"));
+    await waitFor(() => expect(shown()).toEqual(["Mentals"]));
+
+    await user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
   });
 
   it.each([
@@ -1215,7 +1507,7 @@ describe("the Mentals card", () => {
       name: "show-work",
       other: "Mentals",
       otherBox: "Mentals",
-      otherRows: ["Mentals", KEPT],
+      otherRows: ["Mentals", NAMED, KEPT],
     },
     {
       card: "Mentals",
@@ -1229,6 +1521,7 @@ describe("the Mentals card", () => {
     const off: Setting = { name: row.name, value: "off" };
     const { server } = await openSettings({
       answers: {
+        [CONTRIBUTORS]: [sleep, family],
         [`PUT /api/settings/${row.name}`]: () => {
           server.answers[SETTINGS] = [off];
           return off;
@@ -1236,6 +1529,7 @@ describe("the Mentals card", () => {
       },
     });
     await screen.findByText("Target history");
+    await screen.findByText("2 in the list");
 
     await userEvent.click(switchOf(row.box));
 
@@ -1245,6 +1539,10 @@ describe("the Mentals card", () => {
     await waitFor(() => expect(reads()).toBe(2));
     await act(async () => {});
     expect(rowNames(row.card)).toEqual([row.box]);
+    // The names and the field go with Mentals, and only with it.
+    expect(shown()).toEqual(
+      row.card === "Mentals" ? ["Mentals"] : ["Mentals", NAMED, "Sleep", "Family", FIELD, KEPT],
+    );
     expect(isSwitchOn(row.box)).toBe(false);
     expect(rowNames(row.other)).toEqual(row.otherRows);
     expect(isSwitchOn(row.otherBox)).toBe(true);
@@ -1261,6 +1559,7 @@ describe("the Mentals card", () => {
     });
     const links = () => screen.queryAllByRole("link", { name: "Mentals" });
     expect(links()).toHaveLength(1);
+    await screen.findByText(NAMED);
 
     await userEvent.click(switchOf("Mentals"));
     await waitFor(() => expect(rowNames("Mentals")).toEqual(["Mentals"]));
@@ -1272,7 +1571,7 @@ describe("the Mentals card", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe("The setting couldn't be saved. The disk is full.");
     expect(cardOf("Mentals")?.contains(alert)).toBe(true);
-    expect(rowNames("Mentals")).toEqual(["Mentals", KEPT]);
+    expect(rowNames("Mentals")).toEqual(["Mentals", NAMED, KEPT]);
     expect(isSwitchOn("Mentals")).toBe(true);
     expect(links()).toHaveLength(1);
   });
@@ -2468,8 +2767,8 @@ describe("the export", () => {
     giveAnswer(answer);
     await waitFor(() => expect(exportButton().disabled).toBe(false));
 
-    // The screen reads the settings, the last backup, the chat's status and cost, the targets
-    // and the week as it opens.
+    // The screen reads the settings, the last backup, the chat's status and cost, the targets,
+    // the contributors and the week as it opens.
     expect(server.requests.map(({ method, path }) => `${method} ${path}`).sort()).toEqual([
       "GET /api/backups",
       `GET ${COST}`,
@@ -2477,6 +2776,7 @@ describe("the export", () => {
       "GET /api/export",
       `GET ${TARGETS}`,
       "GET /api/settings",
+      `GET ${CONTRIBUTORS}`,
       `GET ${WEEK}`,
     ]);
     expect(saved).toEqual([{ name: "enzo-export-2027-03-12.json", url: SAVED_URL }]);

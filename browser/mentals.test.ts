@@ -49,6 +49,8 @@ it.each([
       .filter({ has: heading })
       .locator('[data-slot="setting-row"]');
     const notShared = rows.last().getByText("Not shared", { exact: true });
+    const contributorCount = rows.getByText("8 in the list", { exact: true });
+    const newContributor = page.getByRole("textbox", { name: "New contributor", exact: true });
     const navigationLink = page
       .getByRole("navigation")
       .getByRole("link", { name: "Mentals", exact: true });
@@ -63,11 +65,14 @@ it.each([
 
     await open("Settings");
     await notShared.waitFor();
-    expect(await rows.count()).toBe(2);
+    await contributorCount.waitFor();
+    expect(await rows.count()).toBe(3);
+    expect(await newContributor.count()).toBe(1);
     expect(await navigationLink.count()).toBe(linksWhileOn);
     await box.click();
     await notShared.waitFor({ state: "detached" });
     expect(await rows.count()).toBe(1);
+    expect(await newContributor.count()).toBe(0);
     expect(await navigationLink.count()).toBe(0);
     await open("Today");
     await page.getByText("No tasks planned for today.", { exact: true }).waitFor();
@@ -76,11 +81,60 @@ it.each([
     await open("Settings");
     await box.click();
     await notShared.waitFor();
+    await contributorCount.waitFor();
     expect(await navigationLink.count()).toBe(linksWhileOn);
     await open("Today");
     await onToday
       .getByText("Last stress check-in at 09:00, level 3 · 1 today", { exact: true })
       .waitFor();
+  });
+});
+
+it.each([
+  { width: 390, height: 844, side: "What is relieving it", line: "Relieving: Commuting by train" },
+  { width: 1280, height: 800, side: "What is adding to it", line: "Adding: Commuting by train" },
+])("adds a contributor in Settings to pick under $side, at $width by $height", async (row) => {
+  const { side, line, ...viewport } = row;
+  await withEnzo({ viewport }, async ({ page }) => {
+    const heading = page.getByRole("heading", { level: 2, name: "Mentals", exact: true });
+    const card = page.locator("section").filter({ has: heading });
+
+    await page.goto("/settings");
+    const count = card.getByText("8 in the list", { exact: true });
+    await count.waitFor();
+    // The count is as small and muted as the row's caption, and a hairline parts the field from the list.
+    const lookOf = (element: Element) => {
+      const { fontSize, fontWeight, color } = getComputedStyle(element);
+      return { fontSize, fontWeight, color };
+    };
+    const caption = card.getByText("One list serves both sides.");
+    expect(await count.evaluate(lookOf)).toEqual(await caption.evaluate(lookOf));
+    const foot = card.locator('[data-slot="card-body"]');
+    expect(await foot.evaluate((body) => getComputedStyle(body).borderTopWidth)).toBe("1px");
+    await card
+      .getByRole("textbox", { name: "New contributor", exact: true })
+      .fill("Commuting by train");
+    await card.getByRole("button", { name: "Add contributor", exact: true }).click();
+    await card.getByText("9 in the list", { exact: true }).waitFor();
+    await card
+      .getByRole("listitem")
+      .last()
+      .getByText("Commuting by train", { exact: true })
+      .waitFor();
+
+    // By links alone, with no reload. The phone's tab bar has no Mentals.
+    await page.getByRole("link", { name: "Today", exact: true }).click();
+    await page
+      .getByRole("region", { name: "Stress check-in", exact: true })
+      .getByRole("link", { name: "Mentals", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Stress 4 of 5", exact: true }).click();
+    await page
+      .getByRole("group", { name: side, exact: true })
+      .getByRole("button", { name: "Commuting by train", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Save check-in", exact: true }).click();
+    await page.getByRole("listitem").getByText(line, { exact: true }).waitFor();
   });
 });
 

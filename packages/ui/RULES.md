@@ -111,7 +111,7 @@ Groups a screen's content under a heading.
 - **`caption`** is a count, a date or a `FrozenMark`, such as "2 of 6 done". It may be a link to the screen that it sums up, such as "4 active" to Goals, or name where the rest of what it lists is, such as "All snapshots": a plain link element with no class, which the card gives the focus ring and an underline that always shows. It is never a button.
 - **`status`** is a `StatusLabel`, which stands after the caption, or two of them, such as a goal's status and its pace. Leave it out when the thing has no status.
 - **`actions`** is a `Menu` for the thing that the card shows, such as a goal. It keeps the top right corner at every width, and the title, caption and status wrap beside it.
-- **Text and other loose content go in a `CardBody`,** which has the card's padding.
+- **Text and other loose content go in a `CardBody`,** which has the card's padding. Below setting rows it draws a hairline above itself, as they do.
 - **A `CardNote`** is a muted paragraph in a `CardBody`, for the thing's context in John's own words, such as a goal's why in its card on Goals. Where it needs a label, use a labelled text. It may also be one plain fact about the thing, such as "Due after the goal's target date".
 - **A `CardSubheading`** names one of several lists in a card, in a word or two in sentence case, such as "Planned" and "Unplanned". It goes straight into the card with its `List` after it. Leave it out with a list that has no rows.
 - **Several cards of one kind go in a `CardGrid`,** such as the active goals. It sets them side by side where each has at least 480px, and in one column otherwise. Cards of different kinds go one under the other, without it.
@@ -276,6 +276,7 @@ Shows one setting: its name and caption on the left, and its control on the righ
 - **`caption`** is one plain sentence on what the setting does. Leave it out when the name says it all.
 - **`children`** is the one control, or a `StatusLabel` or plain text where there is nothing to change.
 - **A moment that the row states goes in a `SettingTime`,** such as "Last backup Thu 14 Jan, 02:00". Where there is none yet, the row has an en dash and the reason in plain text: "– No backup made yet".
+- **How many things the list under the row holds goes in a `SettingCount`,** such as "8 in the list". It is small and muted, as the caption is.
 - **The caller names the control for a screen reader,** since the row doesn't. A button's own label does, such as "Export data". Any other control takes the setting's name as its label.
 - **A `TextField` in a row saves on Enter and on leaving it,** with no button, and only when its value has changed. What is wrong with the value is the field's `error`. Why the server refused it goes in an `ErrorMessage` above the rows, and the field keeps what was typed.
 - **A secret, such as a key, is the exception.** The row never shows it, so it has a `SettingValue` that says "Set" or "Not set", then a `TextField` of type `password`, then a `secondary` button such as "Save key". It saves by the button or Enter, and never on leaving the field. The field is empty again once the secret is saved. Leaving the screen before that stays once, and the field says that it isn't saved, or that it may not be when the save got no answer. While the value is "Set", a `destructive` button such as "Remove key" comes last, and opens a confirmation.
@@ -466,10 +467,11 @@ Asks for an amount in dollars and cents, such as the balance of an account at th
 
 ### Quick add
 
-Adds one thing to the list below it by its title alone, such as a task on Today. It is a text field and its button, on one line at every width unless it has `controls`.
+Adds one thing to a list by its title alone, such as a task on Today. It is a text field and its button, on one line at every width unless it has `controls`.
 
 - **Use it where the title is all that is needed,** or the title and one choice that has a good first pick, such as the day of a deliverable's task. To ask for more, such as a goal's target date, use a dialog.
 - **It goes under the `PageHeader`,** above the cards, or in a `CardBody` at the top of the card that it adds to.
+- **In a card of settings that keeps a list under other rows,** such as the stress contributors in Settings, it goes in a `CardBody` under that list, and its button is `secondary`.
 - **Its button is the screen's one `primary`.** Where the screen has another, such as "Finish deliverable", set `submitVariant` to `secondary`.
 - **`controls`** is that one choice: a `Select`, with a `DatePicker` after it while "Pick a day" is picked. Each has `hideLabel`. They stand between the field and the button. On the phone, below 768px, the field has a line of its own and they go under it. On a wider window, the field and the controls share the line equally, and what doesn't fit wraps. They need no `className`.
 - **`label`** says what the field adds, such as "New task for today". Only a screen reader hears it, so **`placeholder`** says the same as an invitation: "Add a task for today".

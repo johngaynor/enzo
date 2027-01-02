@@ -24,7 +24,7 @@ export type QuickAddProps = {
    * Each control hides its label. They wrap under the field on the phone.
    */
   controls?: ReactNode;
-  /** `secondary` on a screen whose one primary button is another. */
+  /** `secondary` on a screen whose one primary button is another, and under a list in a card of settings. */
   submitVariant?: "primary" | "secondary";
 };
 

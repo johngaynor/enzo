@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TextField } from "../text-field/TextField.tsx";
-import { SettingRow, SettingTime, SettingValue } from "./SettingRow.tsx";
+import { SettingCount, SettingRow, SettingTime, SettingValue } from "./SettingRow.tsx";
 
 /** The classes of the part with this `data-slot`, or undefined when the part isn't there. */
 function classesOf(html: string, slot: string) {
@@ -74,6 +74,18 @@ describe("SettingValue", () => {
     );
     expect(html).toContain('data-slot="field"');
     expect(html).toContain('data-slot="field-error"');
+  });
+});
+
+describe("SettingCount", () => {
+  it("shows a count small and muted, and not in the type of a timestamp", () => {
+    const html = renderToStaticMarkup(<SettingCount>8 in the list</SettingCount>);
+    expect(html).toContain(">8 in the list</span>");
+    expect(classesOf(html, "setting-count")).toEqual([
+      "text-xs",
+      "font-normal",
+      "text-muted-foreground",
+    ]);
   });
 });
 
