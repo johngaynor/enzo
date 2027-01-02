@@ -41,6 +41,24 @@ it.each<{
       `The chat uses the stand-in, because the Anthropic key file can't be used: ${keyFile}\n`,
   },
   {
+    what: "ENZO_ASK_MODEL is empty and there is no key file",
+    settings: { ENZO_ASK_MODEL: "" },
+    line: (keyFile) =>
+      `There is no Anthropic key, so nothing was asked. Put one in ${keyFile}, as the README says.\n`,
+  },
+  // No case may name a local model too: the real oMLX on this Mac could then be asked.
+  {
+    what: "ENZO_LOCAL_MODEL names no model to ask",
+    settings: { ENZO_ASK_MODEL: "local" },
+    line: () =>
+      "ENZO_LOCAL_MODEL names no model, so nothing was asked. Set it to the id that oMLX lists.\n",
+  },
+  {
+    what: "ENZO_ASK_MODEL is something else",
+    settings: { ENZO_ASK_MODEL: "claude" },
+    line: () => 'ENZO_ASK_MODEL can only be "local" or empty, so nothing was asked.\n',
+  },
+  {
     what: "a setting isn't valid",
     settings: { ENZO_ANTHROPIC_KEY_FILE: "anthropic-key" },
     line: () =>
