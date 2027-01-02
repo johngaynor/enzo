@@ -353,6 +353,8 @@ describe("installAgent", () => {
       ENZO_ALLOWED_HOSTS: "studio.example-net.ts.net",
       ENZO_BACKUP_DIR: join("/", "made-up", "copies & more"),
       ENZO_LOG_LEVEL: "debug",
+      ENZO_WHISPER_BIN: join("/", "made-up", "bin", "whisper-cli"),
+      ENZO_WHISPER_MODEL: join("/", "made-up", "models", "model.bin"),
     };
     const { ENZO_HOST: _, ...withoutHost } = all;
     const installs: Array<[env: Record<string, string>, kept: Record<string, string>]> = [

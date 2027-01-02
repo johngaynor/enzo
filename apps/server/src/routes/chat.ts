@@ -54,6 +54,8 @@ export type ChatRouteOptions = {
   keyFile: string;
   /** What each of Anthropic's models costs. */
   prices: ModelPrices;
+  /** Whether a question can be dictated, as things are when it is called. */
+  canTranscribe: () => boolean;
 };
 
 /**
@@ -66,8 +68,8 @@ export type ChatRouteOptions = {
  * nothing once the month's cost has reached John's limit.
  *
  * GET /api/chat/status: which model answers, which company questions are sent to,
- * whether there is a key and where its file goes, and which models John can pick.
- * Never the key.
+ * whether there is a key and where its file goes, which models John can pick, and
+ * whether a recording can be transcribed. Never the key.
  *
  * PUT /api/chat/key: saves Anthropic's key in its file, in place of the one that is there.
  * The next question goes by it. No answer and no log line ever holds a key.
@@ -78,7 +80,7 @@ export type ChatRouteOptions = {
  * GET /api/chat/cost: what the calls of this month cost, and which models have no price.
  */
 export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, options) => {
-  const { db, now, modelInUse, configuredModel, tools, keyFile, prices } = options;
+  const { db, now, modelInUse, configuredModel, tools, keyFile, prices, canTranscribe } = options;
   const isAiOn = () => getSetting(db, "use-ai").value === "on";
 
   const costOfMonth = (moment: Date) => {
@@ -151,6 +153,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
       keyState,
       keyFile,
       models: modelChoices(configuredModel, getChatModel(db, configuredModel)),
+      canTranscribe: canTranscribe(),
     };
   });
 

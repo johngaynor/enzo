@@ -44,13 +44,14 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/ai/model/`         | `createAnthropicModel`, `createScriptedModel`, a stand-in for tests, `readKey`, `saveKey` and `removeKey`. See "The chat's model".  |
 | `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, for what the model may call, with its two marks. Copy `getDay.ts` beside it for a new tool.        |
 | `src/ai/tools/index.ts` | `createTools`, the list of every tool. Add each new one to it. `toolsFor` checks the marks and gives the tools a model may have.    |
+| `src/speech/`           | `createTranscriber`, which turns a WAV into text with whisper.cpp, one at a time, and `runProgram`, which starts and kills it.      |
 | `src/testApp.ts`        | `buildTestApp`, `openTestDatabase`, `listTables` and `TEST_NOW`, for tests. In `src`, so that tests beside the code can import it.  |
 
 The error shape, its codes and the health shape are in `packages/shared/src/api.ts`. The rules for weeks, months and quarters, such as `periodOf` and `periodFreezesAt`, are in `packages/shared/src/periods.ts`. `splitSession`, which says the day and the week that each part of a work session counts for, is in `packages/shared/src/work.ts`.
 
 ## Settings
 
-`index.ts` reads these once. Every one has a default, and an empty one counts as not set. A bad one stops the server at start with one line that names it.
+`index.ts` reads these once. Every one but the two of whisper.cpp has a default, and an empty one counts as not set. A bad one stops the server at start with one line that names it.
 
 | Setting              | Default                      | What it sets                                                                                                                                                                                                                                                   |
 | -------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -68,6 +69,11 @@ Two more set the chat's model. Neither is ever the key itself.
 | `ENZO_ANTHROPIC_KEY_FILE` | `anthropic-key` in the data folder | The file that holds Anthropic's key and nothing else, as a full path. Settings makes it. `npm run dev` clears this setting, so development never touches the real key. |
 | `ENZO_ANTHROPIC_MODEL`    | `claude-sonnet-5-6`                | Which of Anthropic's models answers when there is a key, until John picks one in Settings. It must support low effort, which the adapter always asks for.              |
 
+Two more say where whisper.cpp is. Transcription is set up when both are set and each names a file that is there, which is checked on each request. `npm run dev` takes them from the shell.
+
+- `ENZO_WHISPER_BIN` is the full path of whisper.cpp's `whisper-cli`, since macOS starts Enzo without Homebrew's folder on its `PATH`. It has no default.
+- `ENZO_WHISPER_MODEL` is the full path of the model's file, outside the repo. It has no default.
+
 The launchd agent's server gets them from the agent file. `just agent-install` writes each one that is set in the shell there, keeps the others that the installed file has, and drops one that is set to empty. `ENZO_DATA_DIR` is the exception: the agent's is always `~/.enzo`. A new setting that the agent should take goes into `KEPT_SETTINGS` in `src/agent/agentFile.ts`.
 
 ## Folders
@@ -84,13 +90,14 @@ src/
   seed/        the made-up data of the development database. cli.ts is what `just seed` runs, never in the server
   ai/          the chat. chat.ts is the loop, tools/ what the model may call, model/ one adapter per provider
                askTests/ is what `just ask-tests` asks the real model. Its cli.ts runs by hand, never in the server
+  speech/      turns a recording into text with whisper.cpp on this Mac. Not in ai/, since it calls no model provider
 ```
 
 A request moves one way: a route checks the input, calls `domain` or `db`, and returns the result. `domain` never imports from `routes` or `db`. `db` never imports from `routes`. Only files in `db/` import Drizzle or `better-sqlite3`.
 
 ## Building the app
 
-- **`buildApp` takes everything that varies as options:** the clock, the database, the backup folder, `modelInUse`, which gives the chat's model as it is now, `configuredModel`, the id of the one that answers until John picks, the key's file, the models' prices, the allowed host names, the logger setting. It reads no environment variables and never calls `listen`. That is what lets every test build its own server.
+- **`buildApp` takes everything that varies as options:** the clock, the database, the backup folder, `modelInUse`, which gives the chat's model as it is now, `configuredModel`, the id of the one that answers until John picks, the key's file, the models' prices, `whisper`, which has the paths of whisper.cpp and its model and what starts it, the allowed host names, the logger setting. It reads no environment variables and never calls `listen`. That is what lets every test build its own server.
 - **`index.ts` stays small.** It reads and checks the environment once, opens the database, runs migrations, calls `buildApp`, starts the jobs, and listens. A bad setting stops the server at start with a clear message.
 - **Pass dependencies down as plugin options, not as decorators.** `app.register(taskRoutes, { prefix: "/api/tasks", db, now })`. Options are typed without extending Fastify's types, and a test can pass its own. If something must be shared as a decorator later, wrap that plugin in `fastify-plugin`, give it a name, and read it with `getDecorator<T>()`.
 - **Register route plugins by hand in `app.ts`,** in one list. Enzo has few enough that `@fastify/autoload` would only hide the list.
@@ -119,12 +126,13 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 - **Every chat tool carries two marks:** `access`, which is `read` or `write`, and `data`, which is `plans` or `work`. `toolsFor` refuses a tool that writes, which stops the server at start, and keeps one that reads work from a model that sends data off the Mac Studio. `app.ts` passes every tool through it once at start, and the chat's route again for the model of each question.
 - **The server builds an answer's source line** from the tools that ran and didn't fail. The model never writes it.
 - **The server never sends a question to the model again by itself.** Only the client asking again does. When the client goes away, the route aborts the signal that the model was given.
-- **`GET /api/chat/status` says which model answers,** by the name that `token_uses` records and by the one for a person, which company questions are sent to, and whether they leave the Mac Studio. It also says whether the key is `present`, `missing` or `unusable`, and the full path of its file, and never the key. `models` lists the models that John can pick, each with its id and its name, also with no key. Settings and Chat both show the status.
+- **`GET /api/chat/status` says which model answers,** by the name that `token_uses` records and by the one for a person, which company questions are sent to, and whether they leave the Mac Studio. It also says whether the key is `present`, `missing` or `unusable`, and the full path of its file, and never the key. `models` lists the models that John can pick, each with its id and its name, also with no key. `canTranscribe` says whether transcription is set up. Settings and Chat both show the status.
 - **`PUT /api/chat/key` saves Anthropic's key,** in place of the one that is there, in the file that the config names and never in the database, which is backed up and exported. `saveKey` in `src/ai/model/keyFile.ts` writes a new file with mode 600 and renames it over the old one. A key is one run of 1 to 512 visible ASCII characters, `AnthropicKeySchema` in `@enzo/shared`. Saving one asks Anthropic nothing.
 - **`DELETE /api/chat/key` removes the key,** which is what "Remove key" in Settings sends. `removeKey` beside `saveKey` deletes the key's file, and a new file that a save cut short left behind. With no file it answers 204 too.
 - **A key never comes back out.** No answer and no log line holds one, in whole or in part. When a save or a removal fails, the log gets only the error's name and code.
 - **`GET /api/chat/cost` gives what the chat has cost this month,** in dollars that aren't rounded, and the ids of Anthropic's models that were called and have no price. `src/domain/chatCost.ts` works it out from `token_uses` and the prices, by the calendar month in local time. It reads a model's id out of the saved name, `Claude (<id>)`, so keep that form. Any other name, such as the stand-in's, is free. When you let another model answer, add its price to `MODEL_PRICES` in `src/config.ts`.
 - **`POST /api/chat` refuses a question once the month's cost has reached the limit that John set,** with a 409 and the code `over_monthly_limit`, before the question is saved. `checkMonthlyLimit` in `src/domain/chatCost.ts` compares the cost of `GET /api/chat/cost` with the setting `ai-monthly-limit`, which is `off` or the dollars as text. It is checked only before a question, so the last answer can go past the limit, and calls to a model with no price don't count.
+- **`POST /api/transcriptions` gives the text of a WAV recording,** which is its whole body, of at most 4 MB. The text is empty when nothing was heard. `createTranscriber` in `src/speech/transcribe.ts` runs whisper.cpp on one recording at a time, kills a run after 60 seconds, and keeps the WAV in a temporary folder only while it runs. The route stops it in a `preClose` hook, so that a server that stops leaves no recording behind. Its refusals have the codes `recording_too_large`, `not_a_wav` and `transcription_not_set_up`, and a run that fails is a 500 with `transcription_failed`.
 - **A setting that isn't on or off gets a `PUT` of its own** beside `PUT /api/settings/:name`, as `ai-monthly-limit` and `chat-model` have, since a body schema can't see the name.
 
 ## The chat's model
@@ -248,7 +256,7 @@ Enzo has no accounts, so the network is its lock. A web page open in the same br
 - **When a request carries an `Origin` header, its host and port must be the ones in the `Host` header.** So a page loaded from Enzo can call the API, and a page from another site, or from another port on the same computer, can't. In development Vite passes its own address on as the host, so this holds there too.
 - **No other site may show Enzo in a frame.** `app.ts` sends `frame-ancestors 'none'` on every answer.
 - **Don't register `@fastify/cors`.** The web app is served from the same address as the API, so nothing needs it.
-- **Accept JSON bodies only.** Remove Fastify's built-in `text/plain` parser, because a page on another site can send plain text without the browser asking first. Keep the default 1 MiB body limit.
+- **Accept JSON bodies only.** Remove Fastify's built-in `text/plain` parser, because a page on another site can send plain text without the browser asking first. Keep the default 1 MiB body limit. The one exception is `POST /api/transcriptions`, which takes only `audio/wav`, up to 4 MB. A browser asks first before it sends that from another site.
 - **Never build a file path from request input.**
 
 ## Logging and stopping
@@ -256,6 +264,7 @@ Enzo has no accounts, so the network is its lock. A web page open in the same br
 - **Use Fastify's logger, and `request.log` inside a request.** `index.ts` turns it on, and tests leave it off. No `console.log` outside `index.ts` and the files named `cli.ts`, in `agent/`, `seed/` and `ai/askTests/`.
 - **Don't log request bodies.** They hold personal data. The default request log, with the method, path, status and time taken, is enough.
 - **The chat logs no question, no answer and no tool's input.** An error's message and stack can hold them, so for an unexpected error it logs only the tool's name and the error's name and code.
+- **A transcription logs no text and no audio.** A run that fails logs its exit code and standard error, and never standard output, which is the text. An error that was thrown logs only its name and code.
 - **`index.ts` stops the server with `close-with-grace`,** which calls `app.close()` on a signal or an uncaught error. Fastify then lets requests in flight finish and runs the `onClose` hooks.
 - **Whatever starts Enzo on the Mac Studio must run `node --import tsx src/index.ts` itself,** from `apps/server`. A stop signal sent to `npm` or `just` doesn't reach the server, which would leave it running and holding the port. The launchd agent that `just agent-install` makes from `agent/enzo.plist` does this.
 
@@ -265,6 +274,7 @@ Enzo has no accounts, so the network is its lock. A web page open in the same br
 - **Test routes through `app.inject`,** and check the status and the JSON. Close the app at the end.
 - **Test `domain` and `jobs` by calling the functions,** with no server at all. Most rules should be covered there, and route tests then check the wiring: a good request, a bad input, a missing row.
 - **Pass `now` as a value.** Test midnight, noon, and a server that was off for several days.
+- **A test that transcribes passes `buildTestApp` its own `whisper`,** with two made-up files and a stand-in for `run`. Without one, transcription isn't set up.
 - **Each new route gets at least one test that sends bad input** and checks for a 400 in the error shape.
 
 ## Left out on purpose
