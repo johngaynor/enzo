@@ -13,7 +13,8 @@ it.each([
     await page.goto("/settings");
     const target = page.getByRole("textbox", { name: "Weekly hours target", exact: true });
     await target.fill("30");
-    await Promise.all([page.waitForResponse("**/api/hours-target"), target.press("Enter")]);
+    await target.press("Enter");
+    await page.getByText("30h from Mon 8 Mar", { exact: true }).waitFor();
 
     await open(page, "Work");
     await page.getByText("0h 00m of 30h", { exact: true }).waitFor();

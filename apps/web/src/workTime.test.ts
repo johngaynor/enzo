@@ -5,6 +5,7 @@ import {
   minutesBetween,
   minutesToday,
   targetBarEnd,
+  targetHistoryText,
   targetText,
   touchesToday,
   weekMinutes,
@@ -105,5 +106,68 @@ describe("an hours target", () => {
   ])("of $hours reads $text, on a bar that ends at $end", ({ hours, text, end }) => {
     expect(targetText(hours)).toBe(text);
     expect(targetBarEnd(hours)).toBe(end);
+  });
+});
+
+describe("targetHistoryText", () => {
+  it.each<{ what: string; saved: [appliesFrom: string, hours: number | null][]; text: string }>([
+    { what: "one target", saved: [["2027-01-11", 40]], text: "40h from Mon 11 Jan" },
+    {
+      what: "the newest two of three",
+      saved: [
+        ["2027-01-04", 36],
+        ["2027-01-11", 45],
+        ["2027-01-18", 40],
+      ],
+      text: "40h from Mon 18 Jan · 45h before",
+    },
+    {
+      what: "a target that was cleared",
+      saved: [
+        ["2027-01-04", 40],
+        ["2027-01-11", null],
+      ],
+      text: "No target from Mon 11 Jan · 40h before",
+    },
+    {
+      what: "one that is set again",
+      saved: [
+        ["2027-01-04", 45],
+        ["2027-01-11", null],
+        ["2027-01-18", 40],
+      ],
+      text: "40h from Mon 18 Jan · no target before",
+    },
+    { what: "none", saved: [], text: "– No target set yet" },
+    { what: "only a cleared one", saved: [["2027-01-11", null]], text: "– No target set yet" },
+    { what: "another year", saved: [["2026-12-28", 40]], text: "40h from Mon 28 Dec 2026" },
+    {
+      what: "targets that aren't whole",
+      saved: [
+        ["2027-01-04", 32.5],
+        ["2027-01-11", 37.5],
+      ],
+      text: "37h 30m from Mon 11 Jan · 32h 30m before",
+    },
+    {
+      what: "the same hours saved twice",
+      saved: [
+        ["2027-01-04", 45],
+        ["2027-01-11", 40],
+        ["2027-01-18", 40],
+      ],
+      text: "40h from Mon 11 Jan · 45h before",
+    },
+    {
+      what: "a first one with no hours",
+      saved: [
+        ["2027-01-04", null],
+        ["2027-01-11", 40],
+      ],
+      text: "40h from Mon 11 Jan",
+    },
+  ])("writes $what as '$text'", ({ saved, text }) => {
+    const targets = saved.map(([appliesFrom, hoursPerWeek]) => ({ appliesFrom, hoursPerWeek }));
+    expect(targetHistoryText(targets, "2027-01-20")).toBe(text);
   });
 });

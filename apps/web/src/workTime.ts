@@ -1,6 +1,7 @@
 import {
   type Day,
   dayOf,
+  type HoursTarget,
   localDate,
   type NewWorkSession,
   type Period,
@@ -8,6 +9,7 @@ import {
   periodOf,
   type WorkSession,
   type WorkWeek,
+  weekdayDay,
 } from "@enzo/shared";
 import { dayAndTime, momentAt, timeOf } from "./days.ts";
 
@@ -88,6 +90,32 @@ export function weekMinutes(
 export function targetText(hours: number): string {
   const minutes = Math.round(hours * 60);
   return minutes % 60 === 0 ? `${minutes / 60}h` : lengthText(minutes);
+}
+
+/**
+ * Since when the newest hours target applies and what it was before, such as "40h from
+ * Mon 11 Jan · 45h before". The targets are in order of the day they apply from. One with
+ * the same hours as the one before it changed nothing, and neither did a first one with none.
+ */
+export function targetHistoryText(
+  targets: readonly Pick<HoursTarget, "hoursPerWeek" | "appliesFrom">[],
+  today: Day,
+): string {
+  const changes: Pick<HoursTarget, "hoursPerWeek" | "appliesFrom">[] = [];
+  for (const target of targets) {
+    if (target.hoursPerWeek !== (changes.at(-1)?.hoursPerWeek ?? null)) {
+      changes.push(target);
+    }
+  }
+  const current = changes.at(-1);
+  if (!current) {
+    return "– No target set yet";
+  }
+  const hoursOr = (hours: number | null, none: string) =>
+    hours === null ? none : targetText(hours);
+  const since = `${hoursOr(current.hoursPerWeek, "No target")} from ${weekdayDay(current.appliesFrom, today)}`;
+  const before = changes.at(-2);
+  return before ? `${since} · ${hoursOr(before.hoursPerWeek, "no target")} before` : since;
 }
 
 /** What was worked in a week, such as "29h 35m of 40h". With no target it is "29h 35m", or "–" for nothing. */

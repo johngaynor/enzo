@@ -44,7 +44,8 @@ const count = (value: OnOff): Setting => ({ name: "show-carry-over-count", value
 const settings = (value: OnOff) => [count(value)];
 
 const WEEK = "/api/work-sessions/week/2027-03-08";
-const PUT_TARGET = "PUT /api/hours-target";
+const TARGETS = "/api/hours-target";
+const PUT_TARGET = `PUT ${TARGETS}`;
 
 /** What the server answers about a week of March 2027 with no work, by the date of its Monday. */
 function weekWith(hoursTarget: number | null, monday = 8): WorkWeek {
@@ -71,7 +72,7 @@ async function openSettings({
   lastBackupAt?: string | null;
   now?: Date | (() => Date);
   value?: OnOff;
-  /** What the server answers besides the last backup, the setting and the week, or in place of them. */
+  /** What the server answers besides the last backup, the setting, the week and no targets, or in place of them. */
   answers?: Answers;
 } = {}) {
   const app = renderApp({
@@ -81,6 +82,7 @@ async function openSettings({
       "/api/backups": { lastBackupAt },
       [SETTINGS]: settings(value),
       [WEEK]: weekWith(null),
+      [TARGETS]: [],
       ...answers,
     },
   });
@@ -232,9 +234,11 @@ describe("the look", () => {
         page,
       );
       expect(values.get(key)).toBe(value);
-      // The screen reads the settings, the last backup and the week as it opens. The look isn't sent.
+      // The screen reads the settings, the last backup, the targets and the week as it opens.
+      // The look isn't sent.
       expect(server.requests.map(({ method, path }) => `${method} ${path}`).sort()).toEqual([
         "GET /api/backups",
+        `GET ${TARGETS}`,
         "GET /api/settings",
         `GET ${WEEK}`,
       ]);
@@ -474,6 +478,7 @@ describe("days and weeks", () => {
 
 describe("the weekly target", () => {
   const TARGET = "Weekly hours target";
+  const HISTORY = "Target history";
   const WRONG = "Enter a number of hours above 0, up to 168, or leave it empty.";
 
   const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: TARGET });
@@ -527,11 +532,15 @@ describe("the weekly target", () => {
     { target: null, value: "" },
   ])("shows a target of $target in the first card", async ({ target, value }) => {
     await openTarget(target);
+    await screen.findByText(HISTORY);
 
     const rows = rowsOf(cardOf("Work"));
     expect(
       rows.map((row) => [textOf(row, "setting-row-name"), textOf(row, "setting-row-caption")]),
-    ).toEqual([[TARGET, "Shown beside the hours worked each week. Leave it empty for no target."]]);
+    ).toEqual([
+      [TARGET, "Shown beside the hours worked each week. Leave it empty for no target."],
+      [HISTORY, "A past week keeps the target it had then."],
+    ]);
     expect(rows[0]?.contains(field())).toBe(true);
     expect(field().value).toBe(value);
     expect(description()).toEqual(["hours a week"]);
@@ -864,6 +873,46 @@ describe("the weekly target", () => {
     expect(sent()).toEqual([35]);
   });
 
+  /** What the row of the target's history says, if it is there. */
+  const historyText = () =>
+    textOf(
+      rowsOf(cardOf("Work")).find((row) => textOf(row, "setting-row-name") === HISTORY),
+      "setting-row-control",
+    );
+
+  it("says what the target was before, once the targets are there", async () => {
+    const answer = held();
+    await openTarget(40, { [TARGETS]: answer.answer });
+    expect(field().value).toBe("40");
+    expect(historyText()).toBeUndefined();
+
+    answer.release([
+      { id: 1, hoursPerWeek: 36, appliesFrom: "2027-02-15" },
+      { id: 2, hoursPerWeek: 45, appliesFrom: "2027-02-22" },
+      { id: 3, hoursPerWeek: 40, appliesFrom: "2027-03-08" },
+    ]);
+    await waitFor(() => expect(historyText()).toBe("40h from Mon 8 Mar · 45h before"));
+  });
+
+  it.each([
+    { what: "are read again", readAgain: true },
+    { what: "can't be read again", readAgain: false },
+  ])("changes the history after a save when the targets $what", async ({ readAgain }) => {
+    const before = { id: 1, hoursPerWeek: 36, appliesFrom: "2027-03-01" };
+    const saved = { id: 2, hoursPerWeek: 30, appliesFrom: "2027-03-08" };
+    const { server, user } = await openTarget(36, { [TARGETS]: [before], [PUT_TARGET]: saved });
+    await waitFor(() => expect(historyText()).toBe("36h from Mon 1 Mar"));
+
+    server.answers[TARGETS] = readAgain ? [before, saved] : 500;
+    await type(user, "30");
+    await user.keyboard("{Enter}");
+
+    const reads = () =>
+      server.requests.filter(({ method, path }) => method === "GET" && path === TARGETS).length;
+    await waitFor(() => expect(reads()).toBe(2));
+    await waitFor(() => expect(historyText()).toBe("30h from Mon 8 Mar · 36h before"));
+  });
+
   it("has no card until the week is there", async () => {
     const answer = held();
     await openSettings({ answers: { [WEEK]: answer.answer } });
@@ -1056,10 +1105,11 @@ describe("the export", () => {
     giveAnswer(answer);
     await waitFor(() => expect(exportButton().disabled).toBe(false));
 
-    // The screen reads the settings, the last backup and the week as it opens.
+    // The screen reads the settings, the last backup, the targets and the week as it opens.
     expect(server.requests.map(({ method, path }) => `${method} ${path}`).sort()).toEqual([
       "GET /api/backups",
       "GET /api/export",
+      `GET ${TARGETS}`,
       "GET /api/settings",
       `GET ${WEEK}`,
     ]);

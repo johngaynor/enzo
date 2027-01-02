@@ -10,6 +10,20 @@ const WEDNESDAY = new Date(2027, 2, 10, 9, 0);
 const FRIDAY = new Date(2027, 2, 12, 17, 0);
 const LAST_WEEK = { id: 1, hoursPerWeek: 40, appliesFrom: "2027-03-01" };
 
+describe("GET /api/hours-target", () => {
+  it("answers every saved target, also a cleared one, by the day it applies from", async () => {
+    const { app, db } = await buildTestApp({ now: () => WEDNESDAY });
+    const cleared = { id: 2, hoursPerWeek: null, appliesFrom: "2027-03-08" };
+    const oldest = { id: 3, hoursPerWeek: 37.5, appliesFrom: "2026-12-28" };
+    db.insert(hoursTargets).values([LAST_WEEK, cleared, oldest]).run();
+    const response = await app.inject({ method: "GET", url: ROUTE });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual([oldest, LAST_WEEK, cleared]);
+    await app.close();
+  });
+});
+
 describe("PUT /api/hours-target", () => {
   it("saves one target a week, from its Monday on, and keeps those of earlier weeks", async () => {
     let now = WEDNESDAY;
