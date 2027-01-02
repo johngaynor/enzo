@@ -13,3 +13,7 @@ it("makes room for the phone's tab bar: its tabs, and the home indicator below t
     "calc(var(--tabbar-height) + env(safe-area-inset-bottom))",
   ]);
 });
+
+it.each(["top", "right", "bottom", "left"])("gives a script the phone's %s inset", (side) => {
+  expect(valuesOf(`inset-${side}`)).toEqual([`env(safe-area-inset-${side})`]);
+});

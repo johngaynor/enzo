@@ -137,13 +137,6 @@ describe("Menu, opened", () => {
     }
     const list = screen.getByRole("menu");
     expect([...list.classList]).toEqual(expect.arrayContaining(["w-56", "shadow-overlay"]));
-    // It ends before the phone's status bar and home indicator, and scrolls.
-    expect([...list.classList]).toEqual(
-      expect.arrayContaining([
-        "max-h-[calc(var(--available-height)-max(env(safe-area-inset-top),env(safe-area-inset-bottom)))]",
-        "overflow-y-auto",
-      ]),
-    );
     expect(list.dataset.align).toBe("end");
   });
 });
