@@ -45,7 +45,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, with the two marks. Copy `getDay.ts` beside it for a new tool, or `goalChanges.ts` to propose.     |
 | `src/ai/tools/index.ts` | `createTools`, the list of every tool. Add each new one to it. `toolsFor` gives the tools that a model may have.                    |
 | `src/db/chatChanges.ts` | The changes that the chat proposed: `addChatChanges`, `listChatChanges` and `decideChatChanges`, and their undo records.            |
-| `src/changes/`          | The writes, such as `goals.ts` and `editTask.ts`, `applyChange.ts` for a confirmed one, and `recordWrite.ts` for undo.             |
+| `src/changes/`          | The writes, such as `goals.ts` and `editTask.ts`, `applyChange.ts` for a confirmed one, and `recordWrite.ts` for undo.              |
 | `src/speech/`           | `createTranscriber`, which turns a WAV into text with whisper.cpp, one at a time, and `runProgram`, which starts and kills it.      |
 | `src/testApp.ts`        | `buildTestApp`, `openTestDatabase`, `listTables` and `TEST_NOW`, for tests. In `src`, so that tests beside the code can import it.  |
 
