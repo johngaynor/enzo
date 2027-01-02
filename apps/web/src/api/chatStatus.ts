@@ -31,3 +31,13 @@ export function useSaveAnthropicKey() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: chatStatusQueries.all() }),
   });
 }
+
+/** Deletes Anthropic's key, and reads the status again. */
+export function useRemoveAnthropicKey() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => sendJson("/api/chat/key", z.void(), { method: "DELETE" }),
+    // Also after a failure, since a removal with no answer may have reached the server.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: chatStatusQueries.all() }),
+  });
+}

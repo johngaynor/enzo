@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { Download, Trash2 } from "lucide-react";
 import type { GalleryEntry } from "../../gallery/entry.ts";
 import { Button } from "../button/Button.tsx";
 import { Card } from "../card/Card.tsx";
@@ -57,6 +57,10 @@ export const settingRowGallery: GalleryEntry = {
               <SettingValue>Set</SettingValue>
               <TextField label="Anthropic key" hideLabel type="password" autoComplete="off" />
               <Button>Save key</Button>
+              <Button variant="destructive">
+                <Trash2 />
+                Remove key
+              </Button>
             </SettingRow>
             <SettingRow name="Spare key" caption="Saved on the Mac Studio.">
               <SettingValue>Not set</SettingValue>

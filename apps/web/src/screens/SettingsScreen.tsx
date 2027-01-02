@@ -15,6 +15,7 @@ import {
   CardNote,
   CardStack,
   Checkbox,
+  Confirmation,
   Download,
   ErrorMessage,
   PageHeader,
@@ -25,13 +26,15 @@ import {
   Tabs,
   type TabsOption,
   TextField,
+  Trash2,
 } from "@enzo/ui";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, useBlocker } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { backupQueries } from "../api/backups.ts";
 import { chatCostQueries } from "../api/chatCost.ts";
-import { useChatStatus, useSaveAnthropicKey } from "../api/chatStatus.ts";
+import { useChatStatus, useRemoveAnthropicKey, useSaveAnthropicKey } from "../api/chatStatus.ts";
+import { useReachable } from "../api/connection.ts";
 import { useExportData } from "../api/export.ts";
 import { hoursTargetQueries, useSetHoursTarget } from "../api/hoursTarget.ts";
 import { HttpError, UnreachableError } from "../api/http.ts";
@@ -351,9 +354,15 @@ function keyCaption({ keyState, keyFile }: ChatStatus): string {
 /** A key that was typed, and whether it is saved, once that is known. */
 type KeySave = { key: string; isSaved: Promise<boolean> };
 
-/** A new key as it is typed, how to save it, and why that failed. It is never read back. */
-function useNewKey() {
+/**
+ * A new key as it is typed, how to save it, how to remove the one that is saved, and why either
+ * failed. A key is never read back.
+ */
+function useKey() {
   const saveKey = useSaveAnthropicKey();
+  const removeKey = useRemoveAnthropicKey();
+  // One waits for the other, so that the row shows what the last press did.
+  const isBusy = saveKey.isPending || removeKey.isPending;
   const [typed, setTyped] = useState("");
   // What the field says about what was typed: that it can't be a key, or why John stayed.
   const [error, setError] = useState<string>();
@@ -361,7 +370,7 @@ function useNewKey() {
   const newest = useRef<KeySave>({ key: "", isSaved: Promise.resolve(true) });
   const lastSent = useRef<KeySave | null>(null);
   // The keys that may be in the file: the last one that was saved here, and each one sent since
-  // that got no answer.
+  // that got no answer. A removal empties it.
   const maybeInFile = useRef(new Set<string>());
   const hasStayed = useRef(false);
 
@@ -393,7 +402,7 @@ function useNewKey() {
   return {
     typed,
     error,
-    isSaving: saveKey.isPending,
+    isBusy,
     type: (text: string) => {
       setTyped(text);
       setError(undefined);
@@ -406,7 +415,7 @@ function useNewKey() {
       hasStayed.current = false;
     },
     save: () => {
-      if (saveKey.isPending) {
+      if (isBusy) {
         return;
       }
       const checked = AnthropicKeySchema.safeParse(typed.trim());
@@ -417,6 +426,7 @@ function useNewKey() {
       const key = checked.data;
       setError(undefined);
       hasStayed.current = false;
+      removeKey.reset();
       const saving = saveKey.mutateAsync(
         { key },
         // Another key that was typed while it was on its way stays.
@@ -437,25 +447,55 @@ function useNewKey() {
       lastSent.current = { key, isSaved };
       newest.current = lastSent.current;
     },
-    failures: saveKey.error
-      ? [
-          whyFailed(
-            saveKey.error,
-            "The server didn't answer when you saved the key, so it may not be saved. Save it again.",
-          ),
-        ]
-      : [],
+    /** What is typed stays, and isn't saved any more, whatever became of it before. */
+    remove: () => {
+      if (isBusy) {
+        return;
+      }
+      setError(undefined);
+      hasStayed.current = false;
+      lastSent.current = null;
+      const key = typed.trim();
+      newest.current = { key, isSaved: Promise.resolve(key === "") };
+      saveKey.reset();
+      removeKey.mutateAsync().then(
+        () => maybeInFile.current.clear(),
+        // `failures` says why, and the key may still be there.
+        () => {},
+      );
+    },
+    failures: [
+      ...(saveKey.error
+        ? [
+            whyFailed(
+              saveKey.error,
+              "The server didn't answer when you saved the key, so it may not be saved. Save it again.",
+            ),
+          ]
+        : []),
+      ...(removeKey.error
+        ? [
+            whyFailed(
+              removeKey.error,
+              "The server didn't answer when you removed the key. Its row shows whether it is still set.",
+            ),
+          ]
+        : []),
+    ],
   };
 }
 
 /**
  * Which model answers in Chat and where questions are sent, whether the chat may send anything to
- * a model, which the server keeps, whether there is a key and a field to save one, what the chat has
- * cost this month, and how much it may cost. The cost's row is there while the cost can be read.
+ * a model, which the server keeps, whether there is a key, a field to save one and a button to remove
+ * it, what the chat has cost this month, and how much it may cost. The cost's row is there while the
+ * cost can be read.
  */
 function AiCard() {
   const status = useChatStatus();
-  const newKey = useNewKey();
+  const key = useKey();
+  const [isRemoving, setIsRemoving] = useState(false);
+  const reachable = useReachable();
   const { isOn, turn, failures } = useOnOffSetting("use-ai");
   const { now } = useNow();
   const connection = root.useRouteContext({ select: (context) => context.connection });
@@ -520,80 +560,99 @@ function AiCard() {
   const costRead = cost.isSuccess ? cost.data : undefined;
 
   return (
-    <Card title="AI">
-      <CardBody>
-        <CardNote>
-          {status.provider === null
-            ? "No model is set up, so answers are scripted and nothing is sent."
-            : `${status.displayName}, at ${status.provider}. Your question, the conversation and what Enzo looked up are sent there.`}
-        </CardNote>
-      </CardBody>
-      <SettingFailures failures={[...failures, ...newKey.failures, ...limitFailures]} />
-      <SettingRow
-        name={useAiLabel}
-        caption="When it is off, nothing is sent to a model and the Chat screen can't be used."
-      >
-        <Checkbox label={useAiLabel} checked={isOn} onCheckedChange={turn} />
-      </SettingRow>
-      <SettingRow name={keyLabel} caption={keyCaption(status)}>
-        <SettingValue>{status.keyState === "present" ? "Set" : "Not set"}</SettingValue>
-        <TextField
-          label={keyLabel}
-          hideLabel
-          type="password"
-          autoComplete="off"
-          value={newKey.typed}
-          onValueChange={newKey.type}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.repeat) {
-              newKey.save();
-            }
-          }}
-          error={newKey.error}
-        />
-        <Button disabled={newKey.isSaving} onClick={newKey.save}>
-          Save key
-        </Button>
-      </SettingRow>
-      {costRead ? (
-        <SettingRow name="Cost this month" caption={costCaption(costRead.unpricedModels)}>
-          {dollarsText(costRead.dollars)}
+    <>
+      <Card title="AI">
+        <CardBody>
+          <CardNote>
+            {status.provider === null
+              ? "No model is set up, so answers are scripted and nothing is sent."
+              : `${status.displayName}, at ${status.provider}. Your question, the conversation and what Enzo looked up are sent there.`}
+          </CardNote>
+        </CardBody>
+        <SettingFailures failures={[...failures, ...key.failures, ...limitFailures]} />
+        <SettingRow
+          name={useAiLabel}
+          caption="When it is off, nothing is sent to a model and the Chat screen can't be used."
+        >
+          <Checkbox label={useAiLabel} checked={isOn} onCheckedChange={turn} />
         </SettingRow>
-      ) : null}
-      <SettingRow
-        name={monthlyLimitLabel}
-        caption={limitCaption(costRead ? costRead.unpricedModels : [])}
+        <SettingRow name={keyLabel} caption={keyCaption(status)}>
+          <SettingValue>{status.keyState === "present" ? "Set" : "Not set"}</SettingValue>
+          <TextField
+            label={keyLabel}
+            hideLabel
+            type="password"
+            autoComplete="off"
+            value={key.typed}
+            onValueChange={key.type}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.repeat) {
+                key.save();
+              }
+            }}
+            error={key.error}
+          />
+          <Button disabled={key.isBusy} onClick={key.save}>
+            Save key
+          </Button>
+          {status.keyState === "present" ? (
+            <Button variant="destructive" disabled={key.isBusy} onClick={() => setIsRemoving(true)}>
+              <Trash2 />
+              Remove key
+            </Button>
+          ) : null}
+        </SettingRow>
+        {costRead ? (
+          <SettingRow name="Cost this month" caption={costCaption(costRead.unpricedModels)}>
+            {dollarsText(costRead.dollars)}
+          </SettingRow>
+        ) : null}
+        <SettingRow
+          name={monthlyLimitLabel}
+          caption={limitCaption(costRead ? costRead.unpricedModels : [])}
+        >
+          <TextField
+            label={monthlyLimitLabel}
+            hideLabel
+            unit="dollars a month"
+            inputMode="decimal"
+            autoComplete="off"
+            value={text}
+            onValueChange={(typed) => {
+              setDraft(typed);
+              setIsWrong(false);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.repeat) {
+                save();
+              }
+            }}
+            onBlur={() => {
+              // The unreachable screen hides the field, which also leaves it. John hasn't then.
+              if (connection.isReachable()) {
+                save();
+              }
+            }}
+            error={
+              isWrong
+                ? "Enter an amount above 0 with at most two decimals, or leave it empty."
+                : undefined
+            }
+          />
+        </SettingRow>
+      </Card>
+      <Confirmation
+        // It shows over the whole page, so it makes way for the unreachable screen.
+        open={isRemoving && reachable}
+        onOpenChange={setIsRemoving}
+        title="Remove the Anthropic key?"
+        confirmLabel="Remove key"
+        onConfirm={key.remove}
       >
-        <TextField
-          label={monthlyLimitLabel}
-          hideLabel
-          unit="dollars a month"
-          inputMode="decimal"
-          autoComplete="off"
-          value={text}
-          onValueChange={(typed) => {
-            setDraft(typed);
-            setIsWrong(false);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.repeat) {
-              save();
-            }
-          }}
-          onBlur={() => {
-            // The unreachable screen hides the field, which also leaves it. John hasn't then.
-            if (connection.isReachable()) {
-              save();
-            }
-          }}
-          error={
-            isWrong
-              ? "Enter an amount above 0 with at most two decimals, or leave it empty."
-              : undefined
-          }
-        />
-      </SettingRow>
-    </Card>
+        The key's file will be deleted, and the chat plays a scripted answer until you save another
+        key.
+      </Confirmation>
+    </>
   );
 }
 
