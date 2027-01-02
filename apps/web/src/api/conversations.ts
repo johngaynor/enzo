@@ -1,8 +1,8 @@
 import {
   type ConversationDetail,
   ConversationDetailSchema,
+  type ConversationMessage,
   ConversationSummarySchema,
-  type SavedMessage,
 } from "@enzo/shared";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
@@ -47,7 +47,11 @@ export function savedConversation({ id, messages }: ConversationDetail): ChatCon
   };
 }
 
-function savedTurn(turn: number, question: string, answer: SavedMessage | undefined): ChatTurn {
+function savedTurn(
+  turn: number,
+  question: string,
+  answer: ConversationMessage | undefined,
+): ChatTurn {
   const state = answer?.state ?? "stopped";
   return {
     id: `saved ${turn}`,
@@ -55,6 +59,7 @@ function savedTurn(turn: number, question: string, answer: SavedMessage | undefi
     question,
     answer: answer?.text ?? "",
     source: answer?.source ?? undefined,
+    changes: answer?.changes,
     state,
     failure: state === "failed" ? NOT_FINISHED : undefined,
   };
@@ -74,9 +79,26 @@ export function endedEarly({ state }: ChatTurn): boolean {
 }
 
 /**
+ * A live turn, with what became of each change that it proposed once the server's copy has that.
+ * A change that still waits there may be cancelled here already, when the copy is the older.
+ */
+function withDecisions(turn: ChatTurn, saved: ChatConversation | undefined): ChatTurn {
+  const number = turn.numbers.at(-1);
+  if (!turn.changes || number === undefined) {
+    return turn;
+  }
+  const copies = saved?.turns.find(({ numbers }) => numbers.includes(number))?.changes ?? [];
+  const decided = new Map(
+    copies.filter(({ state }) => state !== "waiting").map((change) => [change.id, change]),
+  );
+  return { ...turn, changes: turn.changes.map((change) => decided.get(change.id) ?? change) };
+}
+
+/**
  * The live conversation, with the server's answer in place of each that ended early here and that
- * the server has finished, in any of its tries. The server goes on with an answer when it doesn't
- * see that the connection is lost, as when a phone sleeps.
+ * the server has finished, in any of its tries, and with what became of the changes that the
+ * others proposed. The server goes on with an answer when it doesn't see that the connection is
+ * lost, as when a phone sleeps.
  */
 export function withFinishedAnswers(
   live: ChatConversation,
@@ -84,7 +106,7 @@ export function withFinishedAnswers(
 ): ChatConversation {
   const turns = live.turns.map((turn) => {
     if (!endedEarly(turn)) {
-      return turn;
+      return withDecisions(turn, saved);
     }
     const whole = saved?.turns.find(
       ({ numbers, state }) =>

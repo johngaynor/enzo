@@ -40,7 +40,7 @@ function Example({ side }: Pick<ChatLayoutProps, "side">) {
             onValueChange={setValue}
             onSend={() => setValue("")}
             onStop={() => {}}
-            note="Enzo can read your data and can't change it."
+            note="Enzo changes your data only after you confirm."
           />
         }
       >

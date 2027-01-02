@@ -82,7 +82,7 @@ Enzo keeps the key in the file `~/.enzo/anthropic-key` on the Mac, which only yo
 
 #### Checking Claude's answers
 
-Run `just ask-tests` before a change to the chat's instructions, its tools or its model is accepted. It asks Claude 20 questions about made-up data, and prints PASS or FAIL with the answer for each, then the tokens used. `just test` never runs it.
+Run `just ask-tests` before a change to the chat's instructions, its tools or its model is accepted. It asks Claude 21 questions about made-up data, and prints PASS or FAIL with the answer for each, then the tokens used. `just test` never runs it.
 
 - **It needs the key,** and asks nothing without one. Each run is billed to that key, and sends the questions and the made-up data to Anthropic. It never opens Enzo's own data.
 - **To try another model,** run `ENZO_ANTHROPIC_MODEL=<model> just ask-tests`. It takes the key file and the model from the shell or their defaults, and doesn't read the settings that `just agent-install` saved.

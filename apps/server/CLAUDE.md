@@ -42,8 +42,10 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/ai/chat.ts`        | `answerQuestion`, the chat's loop. It takes the model, tools, instructions, `now` and a recorder, and knows no HTTP or database.    |
 | `src/ai/model/model.ts` | `ChatModel`, which every provider supplies, Enzo's shapes for a conversation and a tool request, and `ModelError`.                  |
 | `src/ai/model/`         | `createAnthropicModel`, `createScriptedModel`, the stand-in for tests, and `readKey` and `saveKey`. See "The chat's model".         |
-| `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, for what the model may call, with its two marks. Copy `getDay.ts` beside it for a new tool.        |
-| `src/ai/tools/index.ts` | `createTools`, the list of every tool. Add each new one to it. `toolsFor` checks the marks and gives the tools a model may have.    |
+| `src/ai/tools/tool.ts`  | `ChatTool`, with its two marks. For a new tool copy `getDay.ts` beside it, or `createTask.ts` for one that proposes a change.       |
+| `src/ai/tools/index.ts` | `createTools`, the list of every tool. Add each new one to it. `toolsFor` gives the tools that a model may have.                    |
+| `src/db/chatChanges.ts` | The changes that the chat proposed: `addChatChanges`, `listChatChanges`, and `decideChatChanges`, which confirms or cancels them.   |
+| `src/changes/`          | `createTask.ts`, which makes or refuses a new task, and `applyChange.ts`, which makes a proposed change once John confirmed it.     |
 | `src/testApp.ts`        | `buildTestApp`, `openTestDatabase`, `listTables` and `TEST_NOW`, for tests. In `src`, so that tests beside the code can import it.  |
 
 The error shape, its codes and the health shape are in `packages/shared/src/api.ts`. The rules for weeks, months and quarters, such as `periodOf` and `periodFreezesAt`, are in `packages/shared/src/periods.ts`. `splitSession`, which says the day and the week that each part of a work session counts for, is in `packages/shared/src/work.ts`.
@@ -78,6 +80,7 @@ src/
   app.ts       buildApp(options): builds the whole server and returns it without listening
   routes/      one file per resource, each a Fastify plugin: goals.ts, tasks.ts, ...
   domain/      rules as plain functions: no Fastify, no Drizzle, no clock of their own
+  changes/     what an API route and a confirmed proposal of the chat both write, in the caller's transaction
   db/          the connection, the Drizzle schema, the queries, and migrations/
   jobs/        what runs on the clock, as plain functions that take `now` and the database
   agent/       what makes macOS run the server by itself. cli.ts runs by hand, never in the server
@@ -114,8 +117,11 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 - **The chat's conversations are saved, and the client never sends them.** It sends a question and the id of its conversation, or none to start one, and the stream's first event is that id with the turn that the question was saved as. The question is saved before the stream begins, and the answer however it ends, as `finished`, `stopped` or `failed`. `src/db/conversations.ts` has the queries, and `src/domain/conversations.ts` refuses a question after the 40th and says what the model is given of earlier turns, which is always all of them. The limit itself is `MAX_TURNS` in `@enzo/shared`, since the Chat screen shows it too.
 - **With the setting `use-ai` off, no question reaches a model.** `POST /api/chat` reads it first and answers 409 with the code `ai_off`, before anything is saved. The loop asks again before each call to the model, through `isAiOn`, so turning it off during an answer ends that answer with an `ai_off` event. A call that has begun is not cut short.
 - **Every call to the model gets a row in `token_uses`,** also one that failed, with its counts empty. Only `just ask-tests` saves none: it prints the tokens it used.
-- **`POST /api/chat` calls `runCatchUp` once, before it asks the model,** since a day's tasks depend on carry-over. No tool calls it, so nothing that the model asks for writes. What the model is told first, with today's date, is `chatInstructions` in `src/ai/instructions.ts`.
-- **Every chat tool carries two marks:** `access`, which is `read` or `write`, and `data`, which is `plans` or `work`. `toolsFor` refuses a tool that writes, which stops the server at start, and keeps one that reads work from a model that sends data off the Mac Studio. `app.ts` passes every tool through it once at start, and the chat's route again for the model of each question.
+- **`POST /api/chat` calls `runCatchUp` once, before it asks the model,** since a day's tasks depend on carry-over. No tool calls it. What the model is told first, with today's date, is `chatInstructions` in `src/ai/instructions.ts`.
+- **Every chat tool carries two marks:** `access`, which is `read` or `write`, and `data`, which is `plans` or `work`. `toolsFor` keeps one of `work` from a model that sends data off the Mac Studio. The chat's route calls it for the model of each question.
+- **The chat changes data only after John confirms.** A tool with `access: "write"` checks its input as the API route for that change does, hands back a `proposal`, and never writes. Its proposals are saved in `chat_changes` with the answer once that is finished, and an answer that stopped or failed saves none. To add such a tool, put what the route writes in a function in `src/changes/`, call that from the route, and give the tool its case in `applyChange`.
+- **`POST /api/chat/changes/confirm` and `/cancel` decide on all that one answer proposed,** given the conversation and the turn. Confirming calls `runCatchUp` first and then makes every change in one transaction, or none when one is refused, which is a 409, and all of them still wait. With nothing waiting both answer 409. Neither asks the model, so both work with the AI off and over the monthly limit.
+- **A new question cancels what still waits in its conversation,** in the transaction that saves the question. An answer that ends after a later question was saved has its proposals saved as cancelled. `earlierTurns` in `src/domain/conversations.ts` tells the model what became of each.
 - **The server builds an answer's source line** from the tools that ran and didn't fail. The model never writes it.
 - **The server never sends a question to the model again by itself.** Only the client asking again does. When the client goes away, the route aborts the signal that the model was given.
 - **`GET /api/chat/status` says which model answers,** by the name that `token_uses` records and by the one for a person, which company questions are sent to, and whether they leave the Mac Studio. It also says whether the key is `present`, `missing` or `unusable`, and the full path of its file, and never the key. Settings and Chat both show it.

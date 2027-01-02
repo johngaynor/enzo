@@ -49,7 +49,7 @@ export const chatBoxGallery: GalleryEntry = {
     { label: "Empty", render: () => <Example /> },
     {
       label: "With a note",
-      render: () => <Example note="Enzo can read your data and can't change it." />,
+      render: () => <Example note="Enzo changes your data only after you confirm." />,
     },
     { label: "Answer in progress", render: () => <Example busy /> },
     { label: "Try it", render: () => <TryIt /> },

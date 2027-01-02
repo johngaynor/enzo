@@ -1,0 +1,25 @@
+import type { GalleryEntry } from "../../gallery/entry.ts";
+import { ChatProposal, type ChatProposalProps } from "./ChatProposal.tsx";
+
+const physio = { id: 1, text: 'Add the task "Book the physio" on Wed 6 Jan' };
+const shoes = { id: 2, text: 'Add the task "Buy running shoes" with no day' };
+
+function Example(props: Partial<ChatProposalProps>) {
+  return <ChatProposal changes={[physio]} onConfirm={() => {}} onCancel={() => {}} {...props} />;
+}
+
+export const chatProposalGallery: GalleryEntry = {
+  name: "ChatProposal",
+  summary: "What an answer in a chat would change, to confirm or cancel.",
+  examples: [
+    { label: "Waiting", render: () => <Example /> },
+    { label: "Several changes", render: () => <Example changes={[physio, shoes]} /> },
+    { label: "Busy", render: () => <Example busy /> },
+    {
+      label: "Refused",
+      render: () => <Example error="Enzo's proposal couldn't be confirmed. That day is frozen." />,
+    },
+    { label: "Confirmed", render: () => <Example outcome="Confirmed" /> },
+    { label: "Cancelled", render: () => <Example outcome="Cancelled" /> },
+  ],
+};

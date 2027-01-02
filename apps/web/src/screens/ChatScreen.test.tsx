@@ -1,9 +1,11 @@
 import {
+  type ChatChange,
   type ChatEvent,
   type ConversationDetail,
+  type ConversationMessage,
   type ConversationSummary,
   MAX_TURNS,
-  type SavedMessage,
+  type TaskWithHistory,
 } from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -11,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { settingQueries } from "../api/settings.ts";
 import { chatStatuses } from "../test/chatStatus.ts";
 import { createEventStream, type EventStream } from "../test/eventStream.ts";
-import { type Answers, renderApp } from "../test/renderApp.tsx";
+import { type Answers, renderApp, type StubRequest } from "../test/renderApp.tsx";
 
 const answers = {
   "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
@@ -76,10 +78,20 @@ const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Ask 
 const ask = (question: string) => userEvent.type(box(), `${question}{Enter}`);
 const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
 const text = (written: string): ChatEvent => ({ type: "text", text: written });
-const done = (written: string, source?: string): ChatEvent => ({
+const done = (written: string, source?: string, changes?: ChatChange[]): ChatEvent => ({
   type: "done",
-  message: { from: "enzo", text: written, source },
+  message: { from: "enzo", text: written, source, changes },
 });
+
+/** Goes to another screen through the navigation. */
+async function goTo(name: string) {
+  const [link] = screen.getAllByRole("link", { name });
+  if (!link) {
+    throw new Error(`no link to ${name}`);
+  }
+  await userEvent.click(link);
+  await screen.findByRole("heading", { level: 1, name });
+}
 
 /** A row of the list, started this morning unless it says when. */
 const row = (
@@ -89,7 +101,10 @@ const row = (
 ): ConversationSummary => ({ id, firstQuestion, startedAt: startedAt.toISOString() });
 
 /** An answer with how it ended, or none when Enzo never got to one. */
-type SavedTurn = [question: string, answer?: Pick<SavedMessage, "text" | "state" | "source">];
+type SavedTurn = [
+  question: string,
+  answer?: Pick<ConversationMessage, "text" | "state" | "source" | "changes">,
+];
 const finished = (written: string) => ({ text: written, state: "finished", source: null }) as const;
 
 /** A conversation as the API gives it alone. */
@@ -97,7 +112,7 @@ function saved(id: number, turns: SavedTurn[]): ConversationDetail {
   return {
     id,
     startedAt: new Date(2027, 2, 10, 8, 0).toISOString(),
-    messages: turns.flatMap(([question, answer], index): SavedMessage[] => {
+    messages: turns.flatMap(([question, answer], index): ConversationMessage[] => {
       const own = { conversationId: id, turn: index + 1 };
       const asked = { from: "john", text: question, source: null, state: null } as const;
       return [
@@ -151,7 +166,7 @@ describe("the Chat screen", () => {
   it.each([
     {
       status: chatStatuses.present,
-      note: "Enzo can read your data and can't change it. Questions go to Claude Sonnet 5.6 at Anthropic.",
+      note: "Enzo changes your data only after you confirm. Questions go to Claude Sonnet 5.6 at Anthropic.",
     },
     {
       status: chatStatuses.missing,
@@ -321,14 +336,6 @@ describe("the conversation", () => {
 
   it("is kept while John is on another screen, and goes on, until the page is reloaded", async () => {
     const { stream, unmount } = await openChat();
-    const goTo = async (name: string) => {
-      const [link] = screen.getAllByRole("link", { name });
-      if (!link) {
-        throw new Error(`no link to ${name}`);
-      }
-      await userEvent.click(link);
-      await screen.findByRole("heading", { level: 1, name });
-    };
     await ask("What is left?");
     await stream().send(text("Two deliverables"));
 
@@ -344,6 +351,208 @@ describe("the conversation", () => {
     unmount();
     await openChat();
     expect(screen.getByText(/^Nothing asked yet\./)).toBeTruthy();
+  });
+});
+
+describe("a proposed change", () => {
+  const CONFIRM = "POST /api/chat/changes/confirm";
+  const CANCEL = "POST /api/chat/changes/cancel";
+  const question = "Add Book the physio for today";
+  const answer = "I propose one new task.";
+  const summary = 'Add the task "Book the physio" on Wed 10 Mar';
+  const change = (state: ChatChange["state"], id = 1): ChatChange => ({ id, summary, state });
+  /** The conversation as the server has it, with its one answer's change in this state. */
+  const savedAs = (state: ChatChange["state"]) =>
+    saved(7, [[question, { ...finished(answer), changes: [change(state)] }]]);
+
+  /** Asks for a task, and gets an answer that proposes it. */
+  async function propose(more: Answers = {}) {
+    const app = await openChat(more);
+    await ask(question);
+    app.server.answers["/api/conversations/7"] = savedAs("waiting");
+    await app.stream().send({ type: "conversation", id: 7, turn: 1 });
+    await app.stream().send(done(answer, undefined, [change("waiting")]));
+    await app.stream().end();
+    await waitFor(() => expect(app.address()).toBe("/chat/7"));
+    return app;
+  }
+
+  /** What shows of each proposal: its changes, its buttons with whether each works, and its outcome. */
+  const proposals = () =>
+    within(conversation())
+      .queryAllByRole("list", { name: "Proposed changes" })
+      .map((list) => {
+        const proposal = within(list.parentElement ?? list);
+        return {
+          changes: within(list)
+            .getAllByRole("listitem")
+            .map((item) => item.textContent),
+          buttons: proposal
+            .queryAllByRole<HTMLButtonElement>("button")
+            .map(({ textContent, disabled }) => [textContent, !disabled]),
+          outcome: proposal.queryByText(/^(Confirmed|Cancelled)$/)?.textContent,
+        };
+      });
+  const both = (work: boolean) => [
+    ["Confirm", work],
+    ["Cancel", work],
+  ];
+  const waiting = { changes: [summary], buttons: both(true), outcome: undefined };
+  const decided = (outcome: string) => ({ changes: [summary], buttons: [], outcome });
+
+  it("is made once John confirms it, and Today then has the task", async () => {
+    const physio: TaskWithHistory = {
+      id: 9,
+      title: "Book the physio",
+      day: "2027-03-10",
+      deliverableId: null,
+      doneOn: null,
+      position: 0,
+      carryOverCount: 0,
+      movedFrom: null,
+    };
+    let tasks: TaskWithHistory[] = [];
+    const { server, stream } = await openChat({
+      "/api/tasks": ({ search }: StubRequest) => (search === "?day=2027-03-10" ? tasks : []),
+      "/api/deliverables": [],
+      "/api/goals": [],
+    });
+    server.answers[CONFIRM] = () => {
+      tasks = [physio];
+      server.answers["/api/conversations/7"] = savedAs("confirmed");
+      return [change("confirmed")];
+    };
+    const reads = () =>
+      server.requests.filter(
+        ({ path, search }) => path === "/api/tasks" && search === "?day=2027-03-10",
+      ).length;
+    await goTo("Today");
+    expect(reads()).toBe(1);
+
+    await goTo("Chat");
+    await ask(question);
+    server.answers["/api/conversations/7"] = savedAs("waiting");
+    await stream().send({ type: "conversation", id: 7, turn: 1 });
+    await stream().send(done(answer, undefined, [change("waiting")]));
+    expect(proposals()).toEqual([waiting]);
+
+    await press("Confirm");
+
+    await waitFor(() => expect(proposals()).toEqual([decided("Confirmed")]));
+    expect(server.requests.filter(({ path }) => path.startsWith("/api/chat/changes"))).toEqual([
+      expect.objectContaining({
+        path: "/api/chat/changes/confirm",
+        body: { conversationId: 7, turn: 1 },
+      }),
+    ]);
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await goTo("Today");
+    expect(await screen.findByRole("checkbox", { name: physio.title })).toBeTruthy();
+    expect(reads()).toBe(2);
+  });
+
+  it("is dropped once John cancels it", async () => {
+    const { server } = await propose();
+    server.answers[CANCEL] = () => {
+      server.answers["/api/conversations/7"] = savedAs("cancelled");
+      return [change("cancelled")];
+    };
+
+    await press("Cancel");
+
+    await waitFor(() => expect(proposals()).toEqual([decided("Cancelled")]));
+    expect(server.requests.find(({ path }) => path === "/api/chat/changes/cancel")?.body).toEqual({
+      conversationId: 7,
+      turn: 1,
+    });
+  });
+
+  it.each([
+    { name: "Confirm", address: CONFIRM, state: "confirmed", outcome: "Confirmed" },
+    { name: "Cancel", address: CANCEL, state: "cancelled", outcome: "Cancelled" },
+  ] as const)("can't be answered twice while $name is carried out", async (row) => {
+    const late = lateAnswer();
+    const { server } = await propose({ [row.address]: late.answer });
+
+    await press(row.name);
+    expect(proposals()).toEqual([{ ...waiting, buttons: both(false) }]);
+
+    server.answers["/api/conversations/7"] = savedAs(row.state);
+    late.give([change(row.state)]);
+    await waitFor(() => expect(proposals()).toEqual([decided(row.outcome)]));
+  });
+
+  it.each([
+    {
+      name: "Confirm",
+      address: CONFIRM,
+      says: "Enzo's proposal couldn't be confirmed. That day is frozen.",
+    },
+    {
+      name: "Cancel",
+      address: CANCEL,
+      says: "Enzo's proposal couldn't be cancelled. That day is frozen.",
+    },
+  ])("says why when the server refuses $name, and can be answered again", async (row) => {
+    const refusal = { error: "That day is frozen.", code: "day_frozen" };
+    const { server } = await propose({ [row.address]: Response.json(refusal, { status: 409 }) });
+
+    await press(row.name);
+
+    expect((await screen.findByRole("alert")).textContent).toBe(row.says);
+    await waitFor(() => expect(proposals()).toEqual([waiting]));
+
+    server.answers[CANCEL] = () => {
+      server.answers["/api/conversations/7"] = savedAs("cancelled");
+      return [change("cancelled")];
+    };
+    await press("Cancel");
+    await waitFor(() => expect(proposals()).toEqual([decided("Cancelled")]));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("is cancelled by the next question, once the server has that", async () => {
+    const { stream } = await propose();
+
+    await ask("What is left?");
+    expect(proposals()).toEqual([waiting]);
+    await stream().send({ type: "conversation", id: 7, turn: 2 });
+
+    expect(proposals()).toEqual([decided("Cancelled")]);
+  });
+
+  it("shows what John answered on the other device", async () => {
+    const { server, queryClient } = await propose();
+
+    server.answers["/api/conversations/7"] = savedAs("confirmed");
+    await act(() => queryClient.invalidateQueries());
+
+    await waitFor(() => expect(proposals()).toEqual([decided("Confirmed")]));
+  });
+
+  it("shows in a saved conversation with what became of it, and can be confirmed there", async () => {
+    const turns = (last: ChatChange["state"]): SavedTurn[] =>
+      (["confirmed", "cancelled", last] as const).map((state, index) => [
+        `Question ${index + 1}`,
+        { ...finished(answer), changes: [change(state, index + 1)] },
+      ]);
+    const { server } = await openChat(
+      { "/api/conversations/5": saved(5, turns("waiting")) },
+      "/chat/5",
+    );
+    expect(proposals()).toEqual([decided("Confirmed"), decided("Cancelled"), waiting]);
+
+    server.answers[CONFIRM] = () => {
+      server.answers["/api/conversations/5"] = saved(5, turns("confirmed"));
+      return [change("confirmed", 3)];
+    };
+    await press("Confirm");
+    await waitFor(() => expect(proposals().at(-1)).toEqual(decided("Confirmed")));
+    expect(server.requests.find(({ method }) => method === "POST")?.body).toEqual({
+      conversationId: 5,
+      turn: 3,
+    });
   });
 });
 

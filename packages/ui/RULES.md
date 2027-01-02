@@ -594,6 +594,17 @@ Shows Enzo's answer to a chat question, as plain text on the page with no bubble
 - **`source`** is one small line under the answer that says what it was made from: "From: your goals, and the deliverables of Run a half marathon". Leave it out when the answer was made from nothing of John's.
 - While an answer is in progress, a chat status says what is being done.
 
+### Chat proposal
+
+Lists what a chat answer would change, with "Confirm" and "Cancel" for all of it at once. It goes straight under its `ChatAnswer`.
+
+- **`changes`** each say in one short line what would happen, with no full stop, such as "Add the task "Book the physio" on Wed 6 Jan".
+- **Confirm is `secondary`,** since the chat box has the screen's `primary`. Cancel is `ghost`.
+- **`busy`** disables both buttons while either press is carried out.
+- **`outcome`** is "Confirmed" or "Cancelled", and takes the place of the buttons for good.
+- **`error`** is one sentence on why the last press came to nothing. It goes with the next press.
+- For a question that must be answered before anything else, use a confirmation.
+
 ### Chat status
 
 Says in one line what is being done while an answer is in progress, such as "Reading Run a half marathon".
@@ -612,7 +623,7 @@ Asks for a question in a chat. It is a text area with one button, which sends th
 - **`label`** says what the box is for, such as "Ask Enzo". Only a screen reader hears it, so **`placeholder`** invites: "Ask about your goals and tasks". Keep that short enough for one line on a phone.
 - **The screen holds the `value`,** and empties it in `onSend`, which gets the text as it was typed.
 - **`busy`** is for while an answer is in progress. The next question can be typed already, but Return does nothing, and only the button calls `onStop`.
-- **`note`** is one or two small, plain sentences under the box on what John should know before he asks, such as "Enzo can read your data and can't change it." A long path in it wraps. Leave it out when there is nothing to say.
+- **`note`** is one or two small, plain sentences under the box on what John should know before he asks, such as "Enzo changes your data only after you confirm." A long path in it wraps. Leave it out when there is nothing to say.
 - **It starts at one line,** grows with the text to six, and then scrolls. For a few sentences in a form, use a text area.
 
 ### Chat layout

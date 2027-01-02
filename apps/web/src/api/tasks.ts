@@ -60,9 +60,10 @@ export const taskQueries = {
 
 /**
  * Reads again what a task write changes, at the end of the last write that
- * waits. It gives back the read of the tasks, and that of everything.
+ * waits. It gives back the read of the tasks, and that of everything. A write
+ * outside this file that calls it has the `mutationKey` and the `scope` of these.
  */
-function readAfterLastWrite(queryClient: QueryClient) {
+export function readAfterLastWrite(queryClient: QueryClient) {
   // A list read while another write waits would take that one off the screen. The last one reads it.
   if (queryClient.isMutating({ mutationKey: taskQueries.all() }) > 1) {
     return { tasks: undefined, everything: undefined };
