@@ -3,7 +3,7 @@ import { z } from "zod";
 import { refuseNewTask } from "../../changes/createTask.ts";
 import { findDeliverable } from "../../db/deliverables.ts";
 import type { Queryable } from "../../db/open.ts";
-import { type ChatTool, defineChatTool, type Proposal } from "./tool.ts";
+import { type ChatTool, defineChatTool, PROPOSED, type Proposal } from "./tool.ts";
 
 const NAME = "create_task";
 
@@ -43,7 +43,7 @@ export function createTaskTool(db: Queryable): ChatTool {
     }),
     status: () => "Proposing a new task",
     run: (input, now) => ({
-      text: "Proposed. Nothing is changed until John confirms it.",
+      text: PROPOSED,
       proposal: proposeTask(db, input, now),
     }),
   });
