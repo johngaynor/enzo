@@ -1524,6 +1524,65 @@ describe("the AI card", () => {
       ]);
     });
 
+    it.each<{ how: string; ends: unknown; says?: string }>([
+      { how: "goes once it is removed", ends: 204 },
+      {
+        how: "stays once to say that it couldn't be removed",
+        ends: refusal("The key couldn't be removed."),
+        says: "The key couldn't be removed.",
+      },
+      {
+        how: "stays once to say that no answer came",
+        ends: new TypeError("Failed to fetch"),
+        says: "The server didn't answer when you removed the key. Its row shows whether it is still set.",
+      },
+    ])("$how, when John leaves while its removal is on its way", async ({ ends, says }) => {
+      const answer = held();
+      const { server, router, user } = await openKey({
+        "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+        [CHAT_STATUS]: chatStatuses.present,
+        [DELETE_KEY]: answer.answer,
+        "/api/goals": [],
+      });
+      await removeKey(user);
+      void router.navigate({ to: "/goals" });
+      await waitFor(() => expect(removals(server.requests)).toHaveLength(1));
+      await act(async () => {});
+      expect(router.state.location.pathname).toBe("/settings");
+
+      answer.release(ends);
+      if (says !== undefined) {
+        if (ends instanceof Error) {
+          await user.click(await screen.findByRole("button", { name: "Try again" }));
+          await screen.findByRole("heading", { level: 1, name: "Settings" });
+        }
+        await waitFor(() => expect(keyAlerts()).toEqual([says]));
+        expect(router.state.location.pathname).toBe("/settings");
+        void router.navigate({ to: "/goals" });
+      }
+      await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    });
+
+    it("is judged by its removal when John leaves while that is on its way", async () => {
+      const answer = held();
+      const { server, router, user } = await openKey({
+        [CHAT_STATUS]: chatStatuses.present,
+        [DELETE_KEY]: answer.answer,
+        "/api/goals": [],
+      });
+      await saveAs("no answer", KEY, user, server.answers);
+      await removeKey(user);
+      void router.navigate({ to: "/goals" });
+      await waitFor(() => expect(removals(server.requests)).toHaveLength(1));
+      await act(async () => {});
+      expect(screen.queryByText(MAYBE)).toBeNull();
+
+      answer.release(204);
+      await screen.findByText(UNSAVED);
+      expect(screen.queryByText(MAYBE)).toBeNull();
+      expect(router.state.location.pathname).toBe("/settings");
+    });
+
     it.each<{ what: string; ending: Ending; warnedBefore: boolean }>([
       { what: "was saved, removed and typed again", ending: "saved", warnedBefore: false },
       {

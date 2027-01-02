@@ -361,8 +361,11 @@ type KeySave = { key: string; isSaved: Promise<boolean> };
 function useKey() {
   const saveKey = useSaveAnthropicKey();
   const removeKey = useRemoveAnthropicKey();
+  // Whether a removal is on its way. Not read from the mutation, since John can leave before the
+  // screen has rendered that it is pending.
+  const [isRemoving, setIsRemoving] = useState(false);
   // One waits for the other, so that the row shows what the last press did.
-  const isBusy = saveKey.isPending || removeKey.isPending;
+  const isBusy = saveKey.isPending || isRemoving;
   const [typed, setTyped] = useState("");
   // What the field says about what was typed: that it can't be a key, or why John stayed.
   const [error, setError] = useState<string>();
@@ -372,31 +375,40 @@ function useKey() {
   // The keys that may be in the file: the last one that was saved here, and each one sent since
   // that got no answer. A removal empties it.
   const maybeInFile = useRef(new Set<string>());
+  // Whether the last removal, if any since the last save, worked, once that is known.
+  const isRemoved = useRef(Promise.resolve(true));
   const hasStayed = useRef(false);
 
-  // Going to another screen never saves the key, but waits for a save that is on its way. When the
-  // key isn't saved, or may not be, John stays once, to see that. Going again leaves it so.
+  // Going to another screen never saves the key, but waits for a save or a removal that is on its
+  // way. When the key isn't saved, or may not be, or couldn't be removed, John stays once, to see
+  // that, since it would be gone with the screen. Going again leaves it so.
   useBlocker({
     shouldBlockFn: async () => {
       // Read before the wait: each press made during it is called off, not just the first.
       const hadStayed = hasStayed.current;
       const asked = newest.current;
+      // First, since what is typed may be in the file until then.
+      const hasRemoved = await isRemoved.current;
       await asked.isSaved;
       // What was typed meanwhile counts as well, and he hasn't been told about that yet.
       const { key, isSaved } = newest.current;
       const hasChanged = asked !== newest.current;
-      if ((await isSaved) || (hadStayed && !hasChanged)) {
+      const hasSaved = await isSaved;
+      if ((hasRemoved && hasSaved) || (hadStayed && !hasChanged)) {
         return false;
       }
       hasStayed.current = true;
-      setError(
-        maybeInFile.current.has(key)
-          ? "This key may not be saved. Save it again, or leave again to go on without checking."
-          : "This key isn't saved. Save it, or leave again to drop it.",
-      );
+      // Why a removal failed stands in the card.
+      if (!hasSaved) {
+        setError(
+          maybeInFile.current.has(key)
+            ? "This key may not be saved. Save it again, or leave again to go on without checking."
+            : "This key isn't saved. Save it, or leave again to drop it.",
+        );
+      }
       return true;
     },
-    disabled: typed.trim() === "",
+    disabled: typed.trim() === "" && !isRemoving,
   });
 
   return {
@@ -427,6 +439,7 @@ function useKey() {
       setError(undefined);
       hasStayed.current = false;
       removeKey.reset();
+      isRemoved.current = Promise.resolve(true);
       const saving = saveKey.mutateAsync(
         { key },
         // Another key that was typed while it was on its way stays.
@@ -458,11 +471,18 @@ function useKey() {
       const key = typed.trim();
       newest.current = { key, isSaved: Promise.resolve(key === "") };
       saveKey.reset();
-      removeKey.mutateAsync().then(
-        () => maybeInFile.current.clear(),
-        // `failures` says why, and the key may still be there.
-        () => {},
-      );
+      setIsRemoving(true);
+      isRemoved.current = removeKey
+        .mutateAsync()
+        .then(
+          () => {
+            maybeInFile.current.clear();
+            return true;
+          },
+          // `failures` says why, and the key may still be there.
+          () => false,
+        )
+        .finally(() => setIsRemoving(false));
     },
     failures: [
       ...(saveKey.error
