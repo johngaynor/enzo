@@ -230,16 +230,22 @@ describe("DayBars", () => {
     renderToStaticMarkup(<DayBars label="Savings rate" {...props} />);
 
   it.each([
-    { size: "default", name: "Dec", gaps: ["gap-1.5", "md:gap-3"] },
+    { size: "default", name: "Dec", gaps: ["gap-1.5", "md:gap-3"], tracking: [] },
     {
       size: "small",
       name: 'D<span class="hidden md:inline">ec</span>',
       gaps: ["gap-0.5", "md:gap-1.5"],
+      tracking: ["max-md:tracking-[-0.03em]"],
     },
-  ] as const)("names a month without its year, at size $size", ({ size, name, gaps }) => {
+  ] as const)("names a month without its year, at size $size", (row) => {
+    const { size, name, gaps, tracking } = row;
     const html = renderMonths({ size, days: [{ day: "2026-12", amount: 33, text: "33%" }] });
     const [, shown] = html.match(/data-slot="day-bars-name"[^>]*>(.*)<\/span><\/div>/) ?? [];
     expect(shown).toBe(name);
+    for (const slot of ["count", "name"]) {
+      const { classes } = part(html, slot);
+      expect(classes.filter((each) => each.includes("tracking"))).toEqual(tracking);
+    }
 
     const [, classes = ""] = html.match(/^<div[^>]*class="([^"]*)"/) ?? [];
     expect(classes.split(" ").filter((each) => each.includes("gap-"))).toEqual(gaps);

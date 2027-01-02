@@ -135,6 +135,8 @@ export function DayBars({ label, days, today, size = "default", className }: Day
         const smallText = cn(
           "text-xs",
           isToday ? "font-medium text-foreground" : "text-muted-foreground",
+          // Twelve small months have the least room on a phone, so their letters stand closer.
+          size === "small" && isMonth(day) && "max-md:tracking-[-0.03em]",
         );
 
         return (
