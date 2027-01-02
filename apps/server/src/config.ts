@@ -57,6 +57,14 @@ const EnvSchema = z.object({
     .refine(isAbsolute, "must be a full path, starting from the top folder")
     .optional(),
   ENZO_ANTHROPIC_MODEL: z.string().default("claude-sonnet-5-6"),
+  ENZO_WHISPER_BIN: z
+    .string()
+    .refine(isAbsolute, "must be a full path, starting from the top folder")
+    .optional(),
+  ENZO_WHISPER_MODEL: z
+    .string()
+    .refine(isAbsolute, "must be a full path, starting from the top folder")
+    .optional(),
 });
 
 export type Config = {
@@ -76,6 +84,10 @@ export type Config = {
   anthropicKeyFile: string;
   /** The model of Anthropic's that answers the chat when there is a key, until John picks one in Settings. */
   anthropicModel: string;
+  /** whisper.cpp's `whisper-cli`. Undefined when it isn't set, and it need not exist. */
+  whisperBin: string | undefined;
+  /** The file of the model that whisper.cpp uses. Undefined when it isn't set, and it need not exist. */
+  whisperModel: string | undefined;
 };
 
 /**
@@ -112,5 +124,7 @@ export function readConfig(env: Record<string, string | undefined>, home: string
     logLevel: settings.ENZO_LOG_LEVEL,
     anthropicKeyFile: settings.ENZO_ANTHROPIC_KEY_FILE ?? join(dataDir, "anthropic-key"),
     anthropicModel: settings.ENZO_ANTHROPIC_MODEL,
+    whisperBin: settings.ENZO_WHISPER_BIN,
+    whisperModel: settings.ENZO_WHISPER_MODEL,
   };
 }

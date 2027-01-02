@@ -9,6 +9,7 @@ import { openDatabase } from "./db/open.ts";
 import { getChatModel } from "./db/settings.ts";
 import { createJobs } from "./jobs/index.ts";
 import { runJobs, startScheduler } from "./jobs/scheduler.ts";
+import { runProgram } from "./speech/runProgram.ts";
 
 // This is the only file that listens or starts the clock. It reads the environment
 // and prints, as only agent/cli.ts, seed/cli.ts and ai/askTests/cli.ts do beside it.
@@ -40,6 +41,7 @@ const app = await buildApp({
   configuredModel: config.anthropicModel,
   keyFile: config.anthropicKeyFile,
   prices: MODEL_PRICES,
+  whisper: { bin: config.whisperBin, model: config.whisperModel, run: runProgram },
   webRoot,
   allowedHosts: config.allowedHosts,
   logger: { level: config.logLevel },
