@@ -100,6 +100,7 @@ describe("seed", () => {
     expect(saved.settings).toEqual([
       { name: "show-carry-over-count", value: "on" },
       { name: "use-ai", value: "on" },
+      { name: "show-work", value: "on" },
       { name: "ai-monthly-limit", value: "5" },
     ]);
 

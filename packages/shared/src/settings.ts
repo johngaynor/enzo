@@ -14,7 +14,7 @@ export const SetSettingSchema = z.object({
 export type SetSetting = z.infer<typeof SetSettingSchema>;
 
 /** The name of every setting that is a yes or a no. */
-export const OnOffSettingNameSchema = z.enum(["show-carry-over-count", "use-ai"]);
+export const OnOffSettingNameSchema = z.enum(["show-carry-over-count", "use-ai", "show-work"]);
 export type OnOffSettingName = z.infer<typeof OnOffSettingNameSchema>;
 
 /** The name of every setting there is. */
@@ -55,5 +55,6 @@ export type SetMonthlyLimit = z.infer<typeof SetMonthlyLimitSchema>;
 export const SETTING_DEFAULTS: Record<SettingName, string> = {
   "show-carry-over-count": "on",
   "use-ai": "on",
+  "show-work": "on",
   "ai-monthly-limit": "off",
 };

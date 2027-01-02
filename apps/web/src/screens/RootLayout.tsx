@@ -10,9 +10,11 @@ import {
   Target,
   ToastProvider,
 } from "@enzo/ui";
+import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, type StaticDataRouteOption, useMatches } from "@tanstack/react-router";
 import { useLastOpenConversation } from "../api/chat.ts";
 import { useReachable } from "../api/connection.ts";
+import { isSettingOn, settingQueries } from "../api/settings.ts";
 import { UnreachableScreen } from "./UnreachableScreen.tsx";
 
 /** An item whose id a route can name in its `staticData`. */
@@ -79,7 +81,8 @@ function footItems(conversationId: number | undefined): NavigationItem[] {
 
 /**
  * Wraps every screen in the page layout and its navigation, and marks the item
- * that the open route names in its `staticData`.
+ * that the open route names in its `staticData`. Work is left out while John has
+ * turned the Work area off.
  *
  * While the server can't be reached, the whole page is hidden, navigation
  * included, and the unreachable screen shows in its place, so nothing stale is
@@ -89,6 +92,12 @@ function footItems(conversationId: number | undefined): NavigationItem[] {
 export function RootLayout() {
   const reachable = useReachable();
   const lastOpen = useLastOpenConversation();
+  // No screen waits for the settings here. Until they are read, each has its default. After a
+  // failed read the last answer still counts, as it does for the clock on Today.
+  const { data: settings = [] } = useQuery(settingQueries.list());
+  const shownItems = isSettingOn(settings, "show-work")
+    ? items
+    : items.filter(({ id }) => id !== "work");
   const current = useMatches({
     select: (matches) =>
       // An address that matches no route can still match a part of one, such as
@@ -101,7 +110,7 @@ export function RootLayout() {
   return (
     <ToastProvider>
       <div hidden={!reachable}>
-        <PageLayout items={items} footItems={footItems(lastOpen)} current={current}>
+        <PageLayout items={shownItems} footItems={footItems(lastOpen)} current={current}>
           <Outlet />
         </PageLayout>
       </div>
