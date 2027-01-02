@@ -395,7 +395,8 @@ export function ChatScreen() {
           confirmLabel="Delete conversation"
           onConfirm={() => deleting.picked && deleteConversation(deleting.picked)}
         >
-          {`"${deleting.picked.firstQuestion}" will be deleted, with every question and answer in it.`}
+          <p>{`"${deleting.picked.firstQuestion}" will be deleted, with every question and answer in it.`}</p>
+          {deleting.picked.hasConfirmedChange ? <p>Its changes can no longer be undone.</p> : null}
         </Confirmation>
       ) : null}
     </>

@@ -68,6 +68,11 @@ describe("earlierTurns", () => {
       "Answer 1\n\n[Proposed: Add 0. John cancelled it.]",
     ],
     [
+      "one with a change that was undone",
+      [proposed("undone")],
+      "Answer 1\n\n[Proposed: Add 0. John confirmed it, and then undid it.]",
+    ],
+    [
       "one with two changes that were confirmed",
       [proposed("confirmed", "confirmed")],
       "Answer 1\n\n[Proposed: Add 0. John confirmed it.]\n[Proposed: Add 1. John confirmed it.]",

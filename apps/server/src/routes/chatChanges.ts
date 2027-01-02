@@ -3,12 +3,21 @@ import {
   AnswerChangesSchema,
   type ChatChange,
   ChatChangeSchema,
+  type RecordedRow,
   type SavedChatChange,
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { applyChange } from "../changes/applyChange.ts";
-import { asChatChange, decideChatChanges, listChatChanges } from "../db/chatChanges.ts";
+import { recordWrite, undoWrite } from "../changes/recordWrite.ts";
+import {
+  addUndoRecord,
+  decideChatChanges,
+  findUndoRecord,
+  listAnswerChanges,
+  listChatChanges,
+  markChatChangesUndone,
+} from "../db/chatChanges.ts";
 import { findConversation, listMessages } from "../db/conversations.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import { AppError, ConflictError, NotFoundError } from "../domain/errors.ts";
@@ -26,14 +35,18 @@ const decision = {
 };
 
 /**
- * /api/chat/changes: confirm or cancel all that one answer proposed. Only confirming
- * applies a change of the chat. Both answer with the answer's changes as they are now,
- * and with 409 when none of them waits. Neither calls the model, so both work while the
- * AI is off and over the monthly limit.
+ * /api/chat/changes: confirm or cancel all that one answer proposed, or undo it once it
+ * is confirmed. Only confirming applies a change of the chat. Each answers with the
+ * answer's changes as they are now, and with 409 when none of them waits, or for undoing
+ * when there is nothing to undo. None calls the model, so all work while the AI is off and
+ * over the monthly limit.
  *
  * Confirming first catches up on what is due, outside its own transaction, and then
  * applies every change that waits, in order. When one is refused, none is applied and
- * all of them still wait.
+ * all of them still wait. It records every row that this touched.
+ *
+ * Undoing catches up too, and then puts those rows back as they were. It is refused, and
+ * puts nothing back, when that would lose something done since.
  */
 export const chatChangeRoutes: FastifyPluginAsyncZod<ChatChangeRouteOptions> = async (
   app,
@@ -46,9 +59,13 @@ export const chatChangeRoutes: FastifyPluginAsyncZod<ChatChangeRouteOptions> = a
     runCatchUp(db, moment);
     return hidingSurprises(log, "A proposed change couldn't be saved", () =>
       inTransaction(db, (tx) => {
-        for (const change of waitingOrRefuse(tx, body)) {
-          applyOrConflict(tx, change, moment);
-        }
+        const waiting = waitingOrRefuse(tx, body);
+        const rows = recordWrite(tx, () => {
+          for (const change of waiting) {
+            applyOrConflict(tx, change, moment);
+          }
+        });
+        addUndoRecord(tx, body.conversationId, body.turn, rows);
         return decide(tx, body, "confirmed", moment);
       }),
     );
@@ -62,10 +79,22 @@ export const chatChangeRoutes: FastifyPluginAsyncZod<ChatChangeRouteOptions> = a
       }),
     ),
   );
+
+  app.post("/undo", { schema: decision }, async ({ body, log }) => {
+    runCatchUp(db, now());
+    return hidingSurprises(log, "A confirmed change couldn't be undone", () =>
+      inTransaction(db, (tx) => {
+        const { conversationId, turn } = body;
+        undoWrite(tx, recordOrRefuse(tx, body));
+        markChatChangesUndone(tx, conversationId, turn);
+        return listAnswerChanges(tx, conversationId, turn);
+      }),
+    );
+  });
 };
 
-/** The changes of an answer that wait, in order, or a refusal when there are none. */
-function waitingOrRefuse(
+/** The changes of an answer, in order. Refuses a conversation or a turn that isn't there. */
+function changesOrRefuse(
   db: Queryable,
   { conversationId, turn }: AnswerChanges,
 ): SavedChatChange[] {
@@ -75,12 +104,26 @@ function waitingOrRefuse(
   if (!listMessages(db, conversationId).some((message) => message.turn === turn)) {
     throw new NotFoundError("There is no question with that number in this conversation.");
   }
-  const changes = listChatChanges(db, conversationId, turn);
-  const waiting = changes.filter(({ state }) => state === "waiting");
+  return listChatChanges(db, conversationId, turn);
+}
+
+/** The changes of an answer that wait, in order, or a refusal when there are none. */
+function waitingOrRefuse(db: Queryable, answer: AnswerChanges): SavedChatChange[] {
+  const waiting = changesOrRefuse(db, answer).filter(({ state }) => state === "waiting");
   if (waiting.length === 0) {
     throw new ConflictError("Nothing is waiting for your answer.");
   }
   return waiting;
+}
+
+/** The rows that confirming an answer touched, or a refusal when it isn't confirmed or has no record. */
+function recordOrRefuse(db: Queryable, answer: AnswerChanges): RecordedRow[] {
+  const isConfirmed = changesOrRefuse(db, answer).some(({ state }) => state === "confirmed");
+  const rows = isConfirmed ? findUndoRecord(db, answer.conversationId, answer.turn) : undefined;
+  if (!rows) {
+    throw new ConflictError("There is nothing to undo.");
+  }
+  return rows;
 }
 
 /** Applies a change. Whatever rule refuses it, the change can't be made as things stand now. */
@@ -102,5 +145,5 @@ function decide(
   now: Date,
 ): ChatChange[] {
   decideChatChanges(tx, conversationId, turn, state, now.toISOString());
-  return listChatChanges(tx, conversationId, turn).map(asChatChange);
+  return listAnswerChanges(tx, conversationId, turn);
 }

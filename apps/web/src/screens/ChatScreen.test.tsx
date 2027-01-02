@@ -98,7 +98,13 @@ const row = (
   id: number,
   firstQuestion: string,
   startedAt = new Date(2027, 2, 10, 8, 0),
-): ConversationSummary => ({ id, firstQuestion, startedAt: startedAt.toISOString() });
+  hasConfirmedChange = false,
+): ConversationSummary => ({
+  id,
+  firstQuestion,
+  startedAt: startedAt.toISOString(),
+  hasConfirmedChange,
+});
 
 /** An answer with how it ended, or none when Enzo never got to one. */
 type SavedTurn = [
@@ -357,6 +363,7 @@ describe("the conversation", () => {
 describe("a proposed change", () => {
   const CONFIRM = "POST /api/chat/changes/confirm";
   const CANCEL = "POST /api/chat/changes/cancel";
+  const UNDO = "POST /api/chat/changes/undo";
   const question = "Add Book the physio for today";
   const answer = "I propose one new task.";
   const summary = 'Add the task "Book the physio" on Wed 10 Mar';
@@ -390,7 +397,7 @@ describe("a proposed change", () => {
           buttons: proposal
             .queryAllByRole<HTMLButtonElement>("button")
             .map(({ textContent, disabled }) => [textContent, !disabled]),
-          outcome: proposal.queryByText(/^(Confirmed|Cancelled)$/)?.textContent,
+          outcome: proposal.queryByText(/^(Confirmed|Cancelled|Undone)$/)?.textContent,
         };
       });
   const both = (work: boolean) => [
@@ -450,6 +457,88 @@ describe("a proposed change", () => {
     await goTo("Today");
     expect(await screen.findByRole("checkbox", { name: physio.title })).toBeTruthy();
     expect(reads()).toBe(2);
+  });
+
+  /** The conversation with its change confirmed, which has a record. */
+  const savedAsUndoable = saved(7, [
+    [question, { ...finished(answer), changes: [{ ...change("confirmed"), canUndo: true }] }],
+  ]);
+  const undoable = (works: boolean) => ({ ...decided("Confirmed"), buttons: [["Undo", works]] });
+
+  it("can be undone once it is confirmed, and Today's tasks are then asked for again", async () => {
+    const late = lateAnswer();
+    const { server } = await openChat({
+      "/api/tasks": [],
+      "/api/deliverables": [],
+      "/api/goals": [],
+      "/api/conversations": [row(7, question, undefined, true)],
+      "/api/conversations/7": savedAsUndoable,
+      [UNDO]: late.answer,
+    });
+    const reads = () =>
+      server.requests.filter(
+        ({ path, search }) => path === "/api/tasks" && search === "?day=2027-03-10",
+      ).length;
+    await goTo("Today");
+    expect(reads()).toBe(1);
+
+    await goTo("Chat");
+    await userEvent.click(await within(side()).findByRole("link", { name: question }));
+    await waitFor(() => expect(proposals()).toEqual([undoable(true)]));
+
+    await press("Undo");
+    expect(proposals()).toEqual([undoable(false)]);
+
+    server.answers["/api/conversations/7"] = savedAs("undone");
+    late.give([change("undone")]);
+    await waitFor(() => expect(proposals()).toEqual([decided("Undone")]));
+    expect(server.requests.find(({ path }) => path === "/api/chat/changes/undo")?.body).toEqual({
+      conversationId: 7,
+      turn: 1,
+    });
+
+    await goTo("Today");
+    await waitFor(() => expect(reads()).toBe(2));
+  });
+
+  it("can be undone right after it is confirmed in the live conversation", async () => {
+    const { server } = await propose();
+    server.answers[CONFIRM] = () => {
+      server.answers["/api/conversations/7"] = savedAsUndoable;
+      return [{ ...change("confirmed"), canUndo: true }];
+    };
+    await press("Confirm");
+    await waitFor(() => expect(proposals()).toEqual([undoable(true)]));
+
+    server.answers[UNDO] = () => {
+      server.answers["/api/conversations/7"] = savedAs("undone");
+      return [change("undone")];
+    };
+    await press("Undo");
+    await waitFor(() => expect(proposals()).toEqual([decided("Undone")]));
+  });
+
+  it("says why when the server refuses to undo it, until it is undone elsewhere", async () => {
+    const error = `Can't undo: the task "Book the physio" has changed since.`;
+    const { server, queryClient } = await openChat(
+      {
+        "/api/conversations/7": savedAsUndoable,
+        [UNDO]: Response.json({ error, code: "conflict" }, { status: 409 }),
+      },
+      "/chat/7",
+    );
+
+    await press("Undo");
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      `Enzo's changes couldn't be undone. ${error}`,
+    );
+    await waitFor(() => expect(proposals()).toEqual([undoable(true)]));
+
+    server.answers["/api/conversations/7"] = savedAs("undone");
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(proposals()).toEqual([decided("Undone")]));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("is dropped once John cancels it", async () => {
@@ -787,6 +876,20 @@ describe("deleting a conversation", () => {
     expect(await screen.findByText(/^Nothing asked yet\./)).toBeTruthy();
     expect(box().value).toBe("");
     await waitFor(() => expect(rows()).toEqual([["What are my goals?", "Today"]]));
+  });
+
+  it.each([
+    { has: "a confirmed change", hasConfirmedChange: true },
+    { has: "none", hasConfirmedChange: false },
+  ])("says what can't be undone any more when it has $has", async ({ hasConfirmedChange }) => {
+    await openChat({
+      "/api/conversations": [row(5, "How close am I?", undefined, hasConfirmedChange)],
+    });
+
+    const dialog = await pressBin("How close am I?");
+
+    const says = within(dialog).queryByText("Its changes can no longer be undone.");
+    expect(says !== null).toBe(hasConfirmedChange);
   });
 
   it("leads to an empty one also when John asked in another before, which goes on", async () => {

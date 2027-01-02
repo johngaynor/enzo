@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { ApiErrorSchema } from "@enzo/shared";
 import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
-import { createScriptedModel } from "../ai/model/scripted.ts";
+import { createScriptedModel, type ScriptedStep } from "../ai/model/scripted.ts";
 import { runMigrations } from "../db/migrate.ts";
 import { openDatabase } from "../db/open.ts";
 import { buildTestApp, TEST_NOW } from "../testApp.ts";
@@ -13,6 +13,23 @@ import { buildTestApp, TEST_NOW } from "../testApp.ts";
 async function ask(app: FastifyInstance, question: string, conversationId?: number) {
   const payload = { question, conversationId };
   const response = await app.inject({ method: "POST", url: "/api/chat", payload });
+  expect(response.statusCode).toBe(200);
+}
+
+/** An answer that proposes a task. */
+const PROPOSES_A_TASK: ScriptedStep[] = [
+  { toolRequests: [{ id: "a", tool: "create_task", input: { title: "Book the physio" } }] },
+  { text: ["It waits for your yes."] },
+];
+
+/** Confirms what the first answer of the first conversation proposed. */
+async function confirmFirst(app: FastifyInstance) {
+  const payload = { conversationId: 1, turn: 1 };
+  const response = await app.inject({
+    method: "POST",
+    url: "/api/chat/changes/confirm",
+    payload,
+  });
   expect(response.statusCode).toBe(200);
 }
 
@@ -48,35 +65,39 @@ describe("/api/conversations", () => {
     await app.close();
   });
 
-  it("lists every conversation, newest first, with its first question and date", async () => {
+  it("lists every conversation, newest first, with its first question, its date and whether a change is confirmed", async () => {
     let now = TEST_NOW;
-    const { app } = await buildTestApp({ now: () => now });
+    const model = createScriptedModel([
+      ...PROPOSES_A_TASK,
+      ...Array.from({ length: 3 }, () => ({ text: ["Two."] })),
+    ]);
+    const { app } = await buildTestApp({ now: () => now, model });
     expect(await read(app, "/api/conversations")).toEqual([]);
 
     await ask(app, "How close am I?");
+    await confirmFirst(app);
     await ask(app, "What is on my list?");
     now = new Date(2027, 2, 11, 9, 0);
     await ask(app, "What are my goals?");
     await ask(app, "What is left?", 1);
 
     const first = TEST_NOW.toISOString();
+    const none = { hasConfirmedChange: false };
     expect(await read(app, "/api/conversations")).toEqual([
-      { id: 3, startedAt: now.toISOString(), firstQuestion: "What are my goals?" },
-      { id: 2, startedAt: first, firstQuestion: "What is on my list?" },
-      { id: 1, startedAt: first, firstQuestion: "How close am I?" },
+      { id: 3, startedAt: now.toISOString(), firstQuestion: "What are my goals?", ...none },
+      { id: 2, startedAt: first, firstQuestion: "What is on my list?", ...none },
+      { id: 1, startedAt: first, firstQuestion: "How close am I?", hasConfirmedChange: true },
     ]);
     await app.close();
   });
 
-  it("deletes a conversation with its messages and changes, and keeps its token records", async () => {
-    const input = { title: "Book the physio" };
-    const model = createScriptedModel([
-      { toolRequests: [{ id: "a", tool: "create_task", input }] },
-      { text: ["It waits for your yes."] },
-    ]);
+  it("deletes a conversation with its messages, changes and undo record, and keeps its token records", async () => {
+    const model = createScriptedModel(PROPOSES_A_TASK);
     const { app, db } = await buildTestApp({ model });
     await ask(app, "How close am I?");
+    await confirmFirst(app);
     await ask(app, "What is on my list?");
+    expect(db.$client.prepare("select turn from chat_undo_records").pluck().all()).toEqual([1]);
 
     const response = await app.inject({ method: "DELETE", url: "/api/conversations/1" });
 
@@ -86,6 +107,7 @@ describe("/api/conversations", () => {
     const column = (sql: string) => db.$client.prepare(sql).pluck().all();
     expect(column("select conversation_id from conversation_messages")).toEqual([2, 2]);
     expect(column("select conversation_id from chat_changes")).toEqual([2]);
+    expect(column("select conversation_id from chat_undo_records")).toEqual([]);
     expect(column("select id from token_uses")).toEqual([1, 2, 3, 4]);
     await app.close();
   });

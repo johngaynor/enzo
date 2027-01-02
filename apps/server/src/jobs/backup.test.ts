@@ -70,7 +70,7 @@ describe("runBackup", () => {
     const copy = openDatabase(join(backupDir, marchName(9)));
     expect(getMeta(copy, "made-up")).toBe("kept");
     expect(listConversations(copy)).toEqual([
-      { id, startedAt: at, firstQuestion: "What is left?" },
+      { id, startedAt: at, firstQuestion: "What is left?", hasConfirmedChange: false },
     ]);
     expect(readEveryTable(copy).tokenUses).toEqual([
       { id: 1, calledAt: at, model: "Made up", tokensIn: 1200, tokensOut: 34 },

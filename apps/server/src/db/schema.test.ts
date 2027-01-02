@@ -1,4 +1,5 @@
 import {
+  ChatUndoRecordSchema,
   ConversationSchema,
   DeliverableDateChangeSchema,
   DeliverableSchema,
@@ -23,6 +24,7 @@ import { openTestDatabase } from "../testApp.ts";
 import { closeDatabase, type Db } from "./open.ts";
 import {
   chatChanges,
+  chatUndoRecords,
   conversationMessages,
   conversations,
   deliverableDateChanges,
@@ -179,6 +181,10 @@ function addChatChange(
   return db.insert(chatChanges).values(row).returning().get().id;
 }
 
+function addUndoRecord(conversationId: number, turn = 1): number {
+  return db.insert(chatUndoRecords).values({ conversationId, turn, rows: [] }).returning().get().id;
+}
+
 function addTokenUse(more: Partial<typeof tokenUses.$inferInsert> = {}): number {
   const row = { calledAt: MOMENT, model: "Made up", tokensIn: 1200, tokensOut: 34, ...more };
   return db.insert(tokenUses).values(row).returning().get().id;
@@ -213,6 +219,7 @@ function readEverything() {
     conversations: db.select().from(conversations).all(),
     conversationMessages: db.select().from(conversationMessages).all(),
     chatChanges: db.select().from(chatChanges).all(),
+    chatUndoRecords: db.select().from(chatUndoRecords).all(),
     tokenUses: db.select().from(tokenUses).all(),
     settings: db.select().from(settings).all(),
   };
@@ -345,6 +352,12 @@ describe("the tables", () => {
       state: "confirmed" as const,
       decidedAt: MOMENT,
     };
+    const undoRecord = {
+      id: 1,
+      conversationId: 1,
+      turn: 1,
+      rows: [{ table: "tasks" as const, id: 2, before: null, after: emptyTask }],
+    };
     const counted = { id: 1, calledAt: MOMENT, model: "Made up", tokensIn: 1200, tokensOut: 34 };
     const uncounted = { ...counted, id: 2, tokensIn: null, tokensOut: null };
     const setting = { name: "week-starts-on", value: "monday" };
@@ -365,6 +378,7 @@ describe("the tables", () => {
       conversations: [conversation],
       conversationMessages: [question, answer],
       chatChanges: [waitingChange, confirmedChange],
+      chatUndoRecords: [undoRecord],
       tokenUses: [counted, uncounted],
       settings: [setting],
     };
@@ -385,6 +399,7 @@ describe("the tables", () => {
     db.insert(conversations).values(saved.conversations).run();
     db.insert(conversationMessages).values(saved.conversationMessages).run();
     db.insert(chatChanges).values(saved.chatChanges).run();
+    db.insert(chatUndoRecords).values(saved.chatUndoRecords).run();
     db.insert(tokenUses).values(saved.tokenUses).run();
     db.insert(settings).values(saved.settings).run();
 
@@ -413,6 +428,7 @@ describe("the tables", () => {
       conversations: ConversationSchema.array().parse(rows.conversations),
       conversationMessages: SavedMessageSchema.array().parse(rows.conversationMessages),
       chatChanges: SavedChatChangeSchema.array().parse(rows.chatChanges),
+      chatUndoRecords: ChatUndoRecordSchema.array().parse(rows.chatUndoRecords),
       tokenUses: TokenUseSchema.array().parse(rows.tokenUses),
       settings: SettingSchema.array().parse(rows.settings),
     }).toStrictEqual(saved);
@@ -652,6 +668,20 @@ describe("the database's own checks", () => {
       "UNIQUE constraint failed: chat_changes.conversation_id, chat_changes.turn, chat_changes.place",
     ],
     [
+      "an undo record of turn 0",
+      () => addUndoRecord(addConversation(), 0),
+      "CHECK constraint failed: chat_undo_records_turn",
+    ],
+    [
+      "a second undo record of the same answer",
+      () => {
+        const conversationId = addConversation();
+        addUndoRecord(conversationId);
+        addUndoRecord(conversationId);
+      },
+      "UNIQUE constraint failed: chat_undo_records.conversation_id, chat_undo_records.turn",
+    ],
+    [
       "only one count of tokens",
       () => addTokenUse({ tokensOut: null }),
       "CHECK constraint failed: token_uses_counts",
@@ -730,6 +760,7 @@ describe("the id of a deleted row", () => {
     ["conversations", () => addConversation()],
     ["conversation_messages", () => addMessage(addConversation())],
     ["chat_changes", () => addChatChange(addConversation())],
+    ["chat_undo_records", () => addUndoRecord(addConversation())],
     ["token_uses", () => addTokenUse()],
   ])("is never handed out again in %s", (table, add) => {
     addGoalWithEverything();

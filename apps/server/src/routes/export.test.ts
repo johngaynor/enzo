@@ -85,6 +85,10 @@ function addRowsToEveryTable(db: Db): void {
     ...[1, 1, 0, "create_task", '{"title":"Run 5 km"}', "Add a task", "confirmed", at],
   );
   add(
+    "insert into chat_undo_records (conversation_id, turn, rows) values (?, ?, ?)",
+    ...[1, 1, '[{"table":"tasks","id":1,"before":null,"after":{"id":1,"day":null}}]'],
+  );
+  add(
     "insert into token_uses (called_at, model, tokens_in, tokens_out) values (?, ?, ?, ?)",
     ...[at, "Made up", 1200, 34],
   );
@@ -265,6 +269,14 @@ describe("GET /api/export", () => {
           decidedAt: MOMENT,
         },
       ],
+      chatUndoRecords: [
+        {
+          id: 1,
+          conversationId: 1,
+          turn: 1,
+          rows: [{ table: "tasks", id: 1, before: null, after: { id: 1, day: null } }],
+        },
+      ],
       tokenUses: [{ id: 1, calledAt: MOMENT, model: "Made up", tokensIn: 1200, tokensOut: 34 }],
       settings: [{ name: "week-starts-on", value: "monday" }],
       appMeta: [{ key: "carried-over-through", value: "2027-03-09" }],
@@ -311,6 +323,7 @@ describe("GET /api/export", () => {
       conversations: [],
       conversationMessages: [],
       chatChanges: [],
+      chatUndoRecords: [],
       tokenUses: [],
       settings: [],
       appMeta: [],
@@ -319,6 +332,7 @@ describe("GET /api/export", () => {
     expect(missingFromExport(db, body)).toEqual([
       "appMeta has no row",
       "chatChanges has no row",
+      "chatUndoRecords has no row",
       "conversationMessages has no row",
       "conversations has no row",
       "deliverableDateChanges has no row",

@@ -10,7 +10,7 @@ function Example(props: Partial<ChatProposalProps>) {
 
 export const chatProposalGallery: GalleryEntry = {
   name: "ChatProposal",
-  summary: "What an answer in a chat would change, to confirm or cancel.",
+  summary: "What an answer in a chat would change, to confirm or cancel, and then to undo.",
   examples: [
     { label: "Waiting", render: () => <Example /> },
     { label: "Several changes", render: () => <Example changes={[physio, shoes]} /> },
@@ -21,5 +21,19 @@ export const chatProposalGallery: GalleryEntry = {
     },
     { label: "Confirmed", render: () => <Example outcome="Confirmed" /> },
     { label: "Cancelled", render: () => <Example outcome="Cancelled" /> },
+    { label: "Can be undone", render: () => <Example outcome="Confirmed" onUndo={() => {}} /> },
+    {
+      label: "Undo refused",
+      render: () => (
+        <Example
+          outcome="Confirmed"
+          onUndo={() => {}}
+          error={
+            "Enzo's changes couldn't be undone. Can't undo: the task \"Book the physio\" has changed since."
+          }
+        />
+      ),
+    },
+    { label: "Undone", render: () => <Example outcome="Undone" /> },
   ],
 };

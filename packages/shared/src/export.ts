@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MomentSchema } from "./api.ts";
 import {
+  ChatUndoRecordSchema,
   ConversationSchema,
   SavedChatChangeSchema,
   SavedMessageSchema,
@@ -44,6 +45,7 @@ export const ExportSchema = z.object({
   conversations: z.array(ConversationSchema),
   conversationMessages: z.array(SavedMessageSchema),
   chatChanges: z.array(SavedChatChangeSchema),
+  chatUndoRecords: z.array(ChatUndoRecordSchema),
   tokenUses: z.array(TokenUseSchema),
   settings: z.array(SettingSchema),
   appMeta: z.array(AppMetaSchema),

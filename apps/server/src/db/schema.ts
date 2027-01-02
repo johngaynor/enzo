@@ -1,6 +1,6 @@
 // drizzle-kit loads this file by itself to write a migration, so it imports
 // only types from @enzo/shared.
-import type { Day } from "@enzo/shared";
+import type { Day, RecordedRow } from "@enzo/shared";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -326,8 +326,8 @@ export const chatChanges = sqliteTable(
     input: text("input", { mode: "json" }).$type<unknown>().notNull(),
     summary: text("summary").notNull(),
     // ChatChangeSchema in @enzo/shared lists these too.
-    state: text("state", { enum: ["waiting", "confirmed", "cancelled"] }).notNull(),
-    /** When it was confirmed or cancelled. Empty while it waits. */
+    state: text("state", { enum: ["waiting", "confirmed", "cancelled", "undone"] }).notNull(),
+    /** When it was confirmed or cancelled. Empty while it waits, and kept when it is undone. */
     decidedAt: moment("decided_at"),
   },
   (table) => [
@@ -337,8 +337,32 @@ export const chatChanges = sqliteTable(
       "chat_changes_place_whole",
       sql`${table.place} >= 0 and typeof(${table.place}) = 'integer'`,
     ),
-    check("chat_changes_state", sql`${table.state} in ('waiting', 'confirmed', 'cancelled')`),
+    check(
+      "chat_changes_state",
+      sql`${table.state} in ('waiting', 'confirmed', 'cancelled', 'undone')`,
+    ),
     check("chat_changes_decided", sql`(${table.state} = 'waiting') = (${table.decidedAt} is null)`),
+  ],
+);
+
+/**
+ * Every row that confirming one answer's changes added, changed or removed, as it was before
+ * and after. Undoing goes by it. One row for each confirmed answer, which stays once it is undone.
+ */
+export const chatUndoRecords = sqliteTable(
+  "chat_undo_records",
+  {
+    id: id(),
+    conversationId: integer("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    /** The turn of the answer, from 1. */
+    turn: integer("turn").notNull(),
+    rows: text("rows", { mode: "json" }).$type<RecordedRow[]>().notNull(),
+  },
+  (table) => [
+    uniqueIndex("chat_undo_records_answer").on(table.conversationId, table.turn),
+    check("chat_undo_records_turn", sql`${table.turn} >= 1 and typeof(${table.turn}) = 'integer'`),
   ],
 );
 
