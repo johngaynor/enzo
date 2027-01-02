@@ -2,7 +2,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
-import { createStandIn } from "./ai/model/choose.ts";
+import type { AnthropicOptions } from "./ai/model/anthropic.ts";
+import { chooseModel, createStandIn } from "./ai/model/choose.ts";
+import type { ChatModel } from "./ai/model/model.ts";
 import { type AppOptions, buildApp } from "./app.ts";
 import { MODEL_PRICES } from "./config.ts";
 import { runMigrations } from "./db/migrate.ts";
@@ -31,31 +33,46 @@ export function listTables(db: Db): string[] {
 /** The time in a test that doesn't pass its own: 9 in the morning on March 10, 2027. */
 export const TEST_NOW = new Date(2027, 2, 10, 9, 0);
 
+export type TestAppOptions = Partial<AppOptions> & {
+  /** Answers every question, whatever the key. */
+  model?: ChatModel;
+  /** Stands in for the network once there is a key. It throws when left out. */
+  fetch?: AnthropicOptions["fetch"];
+};
+
 /**
  * The real app on a throwaway database, with an empty temporary backup folder,
- * the stand-in for a model that the server uses with no key, the server's own
- * prices, and a clock that stands still at TEST_NOW, unless the test passes its
- * own. It looks for no key file, so no test can call a real model by accident.
- * The path that it shows for one is made up.
+ * the path of a key file in a temporary folder, the server's own prices, and a
+ * clock that stands still at TEST_NOW, unless the test passes its own. As in the
+ * server, the stand-in answers until there is a key, and then Claude does, but
+ * through the test's `fetch`, so no test can call a real model by accident.
  * For tests. Close the app at the end of the test, which closes the database
  * too.
  */
-export async function buildTestApp(
-  options: Partial<AppOptions> = {},
-): Promise<{ app: FastifyInstance; db: Db }> {
+export async function buildTestApp({
+  model,
+  fetch = async () => {
+    throw new Error("A test that asks Claude passes its own fetch");
+  },
+  ...options
+}: TestAppOptions = {}): Promise<{ app: FastifyInstance; db: Db; keyFile: string }> {
   const db = options.db ?? openTestDatabase();
   const backupDir = options.backupDir ?? mkdtempSync(join(tmpdir(), "enzo-backups-"));
-  const model = options.model ?? createStandIn({ pauseMs: 0 });
-  const prices = options.prices ?? MODEL_PRICES;
+  const keyFile =
+    options.keyFile ?? join(mkdtempSync(join(tmpdir(), "enzo-key-")), "anthropic-key");
+  const modelInUse = () => {
+    const choice = chooseModel({ keyFile, model: "claude-sonnet-5-6", fetch });
+    const chosen = choice.isStandIn ? createStandIn({ pauseMs: 0 }) : choice.model;
+    return { model: model ?? chosen, keyState: choice.keyState };
+  };
   const app = await buildApp({
     now: () => TEST_NOW,
-    keyState: "missing",
-    keyFile: "/made-up/enzo/anthropic-key",
+    modelInUse,
+    prices: MODEL_PRICES,
     ...options,
     db,
     backupDir,
-    model,
-    prices,
+    keyFile,
   });
-  return { app, db };
+  return { app, db, keyFile };
 }

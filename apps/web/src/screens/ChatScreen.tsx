@@ -53,12 +53,12 @@ const PAST = "Past conversations";
 const READ_AGAIN_MS = 2_000;
 
 /** Where a question goes, or why the answer is scripted and how to change that. */
-function noteOf({ displayName, provider, keyState, keyFile }: ChatModelStatus): string {
+function noteOf({ displayName, provider, keyState }: ChatModelStatus): string {
   if (provider !== null) {
     return `Enzo can read your data and can't change it. Questions go to ${displayName} at ${provider}.`;
   }
   const why = keyState === "unusable" ? "The key file can't be used" : "No key is set up";
-  return `${why}, so answers are scripted. Put an Anthropic key in ${keyFile}, then restart Enzo.`;
+  return `${why}, so answers are scripted. Enter an Anthropic key in Settings.`;
 }
 
 /** What the server's sentences on a refusal speak of, as it is now. */

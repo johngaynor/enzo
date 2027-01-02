@@ -123,9 +123,19 @@ export const ChatEventSchema = z.discriminatedUnion("type", [
 ]);
 export type ChatEvent = z.infer<typeof ChatEventSchema>;
 
-/** Whether the file of the provider's key was there as Enzo started, and could be used. */
+/** Whether the file of the provider's key is there, and can be used. */
 export const KeyStateSchema = z.enum(["present", "missing", "unusable"]);
 export type KeyState = z.infer<typeof KeyStateSchema>;
+
+/** What John reads when what he typed can't be a key. */
+export const KEY_RULE = "Enter the key as one run of letters, digits and signs, with no spaces.";
+
+/** A key of Anthropic's: one run of visible ASCII, which a header can hold. */
+export const AnthropicKeySchema = z.string().regex(/^[\x21-\x7e]{1,512}$/, KEY_RULE);
+
+/** What is sent to save Anthropic's key. It only ever goes to the server, and never comes back. */
+export const SaveKeySchema = z.object({ key: AnthropicKeySchema });
+export type SaveKey = z.infer<typeof SaveKeySchema>;
 
 /**
  * Which model answers, whether a question leaves the Mac Studio on its way to it,

@@ -40,11 +40,32 @@ export function SettingRow({ name, caption, children, className, ...props }: Set
       </div>
       <div
         data-slot="setting-row-control"
-        className="flex min-w-0 items-center gap-2 text-ui font-medium"
+        className={cn(
+          "flex min-w-0 items-center gap-2 text-ui font-medium",
+          // A field beside a value keeps its width when an error that is wider shows under it,
+          // and the value and the button then stay beside the field itself.
+          "has-data-[slot=setting-value]:*:data-[slot=field]:w-56 has-data-[slot=field-error]:items-start",
+        )}
       >
         {children}
       </div>
     </div>
+  );
+}
+
+export type SettingValueProps = ComponentProps<"span">;
+
+/** How a setting is now, in a word or two, in front of the field that changes it. As high as the field. */
+export function SettingValue({ className, ...props }: SettingValueProps) {
+  return (
+    <span
+      data-slot="setting-value"
+      className={cn(
+        "flex h-(--control-h) shrink-0 items-center whitespace-nowrap pointer-coarse:min-h-11",
+        className,
+      )}
+      {...props}
+    />
   );
 }
 

@@ -111,6 +111,8 @@ export {
   type SettingRowProps,
   SettingTime,
   type SettingTimeProps,
+  SettingValue,
+  type SettingValueProps,
 } from "./components/setting-row/SettingRow.tsx";
 export {
   SortableList,

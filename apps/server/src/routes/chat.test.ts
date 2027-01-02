@@ -1,6 +1,15 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   ApiErrorSchema,
   type ChatCost,
@@ -13,7 +22,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { chatInstructions } from "../ai/instructions.ts";
 import { createAnthropicModel } from "../ai/model/anthropic.ts";
-import { chooseModel } from "../ai/model/choose.ts";
 import type { ChatModel, ModelRequest } from "../ai/model/model.ts";
 import { createScriptedModel, type ScriptedStep } from "../ai/model/scripted.ts";
 import { defineChatTool } from "../ai/tools/tool.ts";
@@ -49,6 +57,17 @@ function eventsIn(body: string): ChatEvent[] {
     return ChatEventSchema.parse(JSON.parse(block.slice("data: ".length)));
   });
 }
+
+/** A tool that no model that sends data out may have. */
+const readHours = defineChatTool({
+  name: "read_hours",
+  description: "Reads made-up hours.",
+  access: "read",
+  data: "work",
+  input: z.strictObject({}),
+  status: () => "Reading your hours",
+  run: () => ({ text: "40", source: "your hours" }),
+});
 
 describe("POST /api/chat", () => {
   it("streams the stand-in's answer when no model is set up", async () => {
@@ -112,15 +131,6 @@ describe("POST /api/chat", () => {
     ["offers a tool that reads work to a model on the Mac Studio", false, ["read_hours"]],
     ["keeps a tool that reads work from a model that sends data out", true, []],
   ])("%s", async (_what, sendsDataOut, offered) => {
-    const readHours = defineChatTool({
-      name: "read_hours",
-      description: "Reads made-up hours.",
-      access: "read",
-      data: "work",
-      input: z.strictObject({}),
-      status: () => "Reading your hours",
-      run: () => ({ text: "40", source: "your hours" }),
-    });
     const scripted = createScriptedModel([{ text: ["Two."] }]);
     const { app } = await buildTestApp({
       model: { ...scripted, sendsDataOut },
@@ -670,16 +680,212 @@ describe("GET /api/chat/status", () => {
     if (row.inFile !== undefined) {
       writeFileSync(keyFile, row.inFile);
     }
-    const { model, keyState } = chooseModel({ keyFile, model: "claude-sonnet-5-6" });
-    const answer = () => {
-      throw new Error("Asking for the status never calls the model");
-    };
-    const { app } = await buildTestApp({ model: { ...model, answer }, keyState, keyFile });
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const { app } = await buildTestApp({ keyFile, fetch });
     const response = await app.inject({ method: "GET", url: "/api/chat/status" });
 
     expect(response.statusCode).toBe(200);
+    expect(fetch).not.toHaveBeenCalled();
     // The whole answer, so it holds nothing of what is in the file.
     expect(response.json()).toEqual({ ...row.says, keyState: row.keyState, keyFile });
+    await app.close();
+  });
+});
+
+describe("PUT /api/chat/key", () => {
+  const KEY = "sk-ant-made-up-key";
+
+  const save = (app: FastifyInstance, key: unknown) =>
+    app.inject({ method: "PUT", url: "/api/chat/key", payload: { key } });
+
+  const ask = (app: FastifyInstance) =>
+    app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
+
+  /** The key that a call to Anthropic was made with. */
+  const keySentIn = (init: RequestInit | undefined) =>
+    new Headers(init?.headers as Record<string, string>)
+      .get("authorization")
+      ?.replace(/^Bearer /, "");
+
+  /** What Anthropic streams for an answer of one block. The shapes are its own, with made-up content. */
+  function streamed(block: object, stopReason: string): Response {
+    const events = [
+      { type: "message_start", message: { usage: { input_tokens: 1, output_tokens: 1 } } },
+      { type: "content_block_start", index: 0, content_block: block },
+      { type: "content_block_stop", index: 0 },
+      { type: "message_delta", delta: { stop_reason: stopReason }, usage: { output_tokens: 1 } },
+      { type: "message_stop" },
+    ];
+    return new Response(
+      events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  }
+
+  const saysTwo = () => streamed({ type: "text", text: "Two." }, "end_turn");
+
+  const wideFile = (path: string) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, "sk-ant-made-up-key-that-is-older-and-longer\n");
+    chmodSync(path, 0o644);
+  };
+
+  it.each<{ what: string; prepare: (keyFile: string) => void }>([
+    { what: "there is no file", prepare: (keyFile) => mkdirSync(dirname(keyFile)) },
+    { what: "there is no folder either", prepare: () => {} },
+    { what: "the file is there for all to read", prepare: wideFile },
+    { what: "half a save was left behind", prepare: (keyFile) => wideFile(`${keyFile}.new`) },
+  ])("saves the key for John alone when $what", async ({ prepare }) => {
+    const keyFile = join(mkdtempSync(join(tmpdir(), "enzo-key-")), "keys", "anthropic-key");
+    prepare(keyFile);
+    const { app } = await buildTestApp({ keyFile });
+    const response = await save(app, KEY);
+
+    expect(response.statusCode).toBe(204);
+    expect(response.body).toBe("");
+    expect(readFileSync(keyFile, "utf8")).toBe(KEY);
+    expect(statSync(keyFile).mode & 0o777).toBe(0o600);
+    expect(readdirSync(dirname(keyFile))).toEqual(["anthropic-key"]);
+    await app.close();
+  });
+
+  it.each([
+    ["an empty key", ""],
+    ["a space inside", "sk-ant made-up-key"],
+    ["a space before it", ` ${KEY}`],
+    ["a line break after it", `${KEY}\n`],
+    ["a letter that isn't ASCII", `${KEY}-ø`],
+    ["513 characters", "k".repeat(513)],
+    ["a number", 7],
+  ])("refuses %s, and leaves the file as it was", async (_what, key) => {
+    const { app, keyFile } = await buildTestApp();
+    writeFileSync(keyFile, "sk-ant-made-up-old-key");
+    const response = await save(app, key);
+
+    expect(response.statusCode).toBe(400);
+    const { code, issues } = ApiErrorSchema.parse(response.json());
+    expect(code).toBe("invalid_input");
+    expect(issues?.map(({ path }) => path)).toEqual(["/key"]);
+    expect(readFileSync(keyFile, "utf8")).toBe("sk-ant-made-up-old-key");
+    expect(readdirSync(dirname(keyFile))).toEqual(["anthropic-key"]);
+    await app.close();
+  });
+
+  it("says that the key couldn't be saved, and leaves no copy of it behind", async () => {
+    const { app, keyFile } = await buildTestApp();
+    mkdirSync(keyFile);
+    const response = await save(app, KEY);
+
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toEqual({ error: "The key couldn't be saved.", code: "internal" });
+    expect(readdirSync(dirname(keyFile))).toEqual(["anthropic-key"]);
+    await app.close();
+  });
+
+  it("answers the next question with Claude and only the tools it may have, with no restart", async () => {
+    const calls: { key: string | undefined; body: unknown }[] = [];
+    const { app } = await buildTestApp({
+      tools: [readHours],
+      fetch: async (_url, init) => {
+        calls.push({ key: keySentIn(init), body: JSON.parse(String(init?.body)) });
+        return saysTwo();
+      },
+    });
+    expect((await ask(app)).body).toContain("This is a scripted answer.");
+    expect(calls).toEqual([]);
+
+    expect((await save(app, KEY)).statusCode).toBe(204);
+
+    const status = await app.inject({ method: "GET", url: "/api/chat/status" });
+    expect(status.json()).toMatchObject({
+      displayName: "Claude Sonnet 5.6",
+      sendsDataOut: true,
+      keyState: "present",
+    });
+    expect(eventsIn((await ask(app)).body).at(-1)).toEqual({
+      type: "done",
+      message: { from: "enzo", text: "Two." },
+    });
+    expect(calls.map(({ key }) => key)).toEqual([KEY]);
+    expect(calls[0]?.body).not.toHaveProperty("tools");
+    await app.close();
+  });
+
+  it("keeps the key that a question started with until its answer has ended", async () => {
+    const keys: (string | undefined)[] = [];
+    let duringFirstCall = async () => {};
+    const { app } = await buildTestApp({
+      fetch: async (_url, init) => {
+        keys.push(keySentIn(init));
+        if (keys.length > 1) {
+          return saysTwo();
+        }
+        await duringFirstCall();
+        return streamed({ type: "tool_use", id: "a", name: "list_goals", input: {} }, "tool_use");
+      },
+    });
+    duringFirstCall = async () => {
+      expect((await save(app, "made-up-key-b")).statusCode).toBe(204);
+    };
+    await save(app, "made-up-key-a");
+
+    for (const _question of ["during the save", "after it"]) {
+      expect(eventsIn((await ask(app)).body).at(-1)?.type).toBe("done");
+    }
+    expect(keys).toEqual(["made-up-key-a", "made-up-key-a", "made-up-key-b"]);
+    await app.close();
+  });
+
+  it("never gives a key back, in an answer or in the log", async () => {
+    // Nothing else says any 6 characters of these.
+    const saved = "Zq7vXw-41-Lm0Kp9";
+    const refused = "Rt5bNc 83-Hj2Gd6";
+    const unreadable = "Wf9kYs-27-Pv4Bx8";
+    const unsaved = "Ux3mQz-65-Ct1Nj7";
+    const sent: (string | undefined)[] = [];
+    let logged = "";
+    const write = (line: string) => {
+      logged += line;
+    };
+    const { app, keyFile } = await buildTestApp({
+      logger: { level: "trace", stream: { write } },
+      fetch: async (_url, init) => {
+        const key = keySentIn(init);
+        sent.push(key);
+        const error = { type: "authentication_error", message: `Made up, with ${key} in it.` };
+        return Response.json({ type: "error", error }, { status: 401 });
+      },
+    });
+
+    const answers = [
+      await save(app, saved),
+      await save(app, refused),
+      // JSON.parse quotes what it can't read in its error.
+      await app.inject({
+        method: "PUT",
+        url: "/api/chat/key",
+        headers: { "content-type": "application/json" },
+        payload: unreadable,
+      }),
+      await app.inject({ method: "GET", url: "/api/chat/status" }),
+      await app.inject({ method: "GET", url: "/api/chat/cost" }),
+      await ask(app),
+    ];
+    rmSync(keyFile);
+    mkdirSync(keyFile);
+    answers.push(await save(app, unsaved));
+
+    expect(answers.map(({ statusCode }) => statusCode)).toEqual([
+      204, 400, 400, 200, 200, 200, 500,
+    ]);
+    expect(sent).toEqual([saved]);
+    expect(logged).toContain("/api/chat/key");
+    expect(logged).toContain('"errorCode":"EISDIR"');
+    const everything = [logged, ...answers.map(({ body }) => body)].join("\n");
+    const parts = [saved, refused, unreadable, unsaved].flatMap((key) =>
+      Array.from({ length: key.length - 5 }, (_, start) => key.slice(start, start + 6)),
+    );
+    expect(parts.filter((part) => everything.includes(part))).toEqual([]);
     await app.close();
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  AnthropicKeySchema,
   ChatEventSchema,
   ChatMessageSchema,
   ChatQuestionSchema,
@@ -89,6 +90,14 @@ describe("TokenUseSchema", () => {
     ["a count below 0", { ...USE, tokensIn: -1, tokensOut: 0 }, false],
   ])("with %s is checked", (_what, input, fits) => {
     expect(TokenUseSchema.safeParse(input).success).toBe(fits);
+  });
+});
+
+describe("AnthropicKeySchema", () => {
+  // The route's own test has the keys that are refused.
+  it.each([1, 512])("accepts a key of %i characters", (length) => {
+    const key = "!~".repeat(length).slice(0, length);
+    expect(AnthropicKeySchema.parse(key)).toBe(key);
   });
 });
 

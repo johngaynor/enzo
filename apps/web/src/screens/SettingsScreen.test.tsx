@@ -1051,11 +1051,23 @@ describe("the AI card", () => {
       status: chatStatuses.present,
       model:
         "Claude Sonnet 5.6, at Anthropic. Your question, the conversation and what Enzo looked up are sent there.",
-      key: "Present",
+      key: "Set",
+      caption: `Kept in ${KEY_FILE}.`,
     },
-    { status: chatStatuses.missing, model: SCRIPTED, key: "– No key yet" },
-    { status: chatStatuses.unusable, model: SCRIPTED, key: "– The key file can't be used" },
-  ])("says where questions go when the key is $status.keyState", async ({ status, model, key }) => {
+    {
+      status: chatStatuses.missing,
+      model: SCRIPTED,
+      key: "Not set",
+      caption: `Saved to ${KEY_FILE} on the Mac Studio.`,
+    },
+    {
+      status: chatStatuses.unusable,
+      model: SCRIPTED,
+      key: "Not set",
+      caption: `The file ${KEY_FILE} can't be used. Save a key to replace it.`,
+    },
+  ])("says where questions go when the key is $status.keyState", async (expected) => {
+    const { status, model, key, caption } = expected;
     await openSettings({ answers: { [CHAT_STATUS]: status } });
     await screen.findByText("Cost this month");
 
@@ -1067,15 +1079,17 @@ describe("the AI card", () => {
     expect(body?.getAttribute("data-slot")).toBe("card-body");
     expect(textOf(body, "card-note")).toBe(model);
     expect(textOf(aiSwitch, "setting-row-name")).toBe("Use the AI");
+    // The field's own label, which only a screen reader gets, comes after the value.
     expect(
       ["name", "caption", "control"].map((part) => textOf(row, `setting-row-${part}`)),
-    ).toEqual(["Anthropic key", `Read from ${KEY_FILE} when Enzo starts.`, key]);
+    ).toEqual(["Anthropic key", caption, `${key}Anthropic keySave key`]);
+    expect(screen.getByLabelText<HTMLInputElement>("Anthropic key").type).toBe("password");
     expect(textOf(costRow, "setting-row-name")).toBe("Cost this month");
     expect(textOf(limitRow, "setting-row-name")).toBe("Monthly limit");
     expect(others).toEqual([]);
   });
 
-  it("follows a restart with a new key while it is open", async () => {
+  it("follows a key that is saved on the other device while it is open", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { server } = await openSettings();
     expect(textOf(cardOf("AI") ?? undefined, "card-note")).toBe(SCRIPTED);
@@ -1084,7 +1098,141 @@ describe("the AI card", () => {
     await act(() => vi.advanceTimersByTimeAsync(10_000));
 
     await screen.findByText(/^Claude Sonnet 5\.6, at Anthropic\./);
-    expect(screen.getByText("Present")).toBeDefined();
+    expect(screen.getByText("Set")).toBeDefined();
+  });
+
+  describe("the key", () => {
+    const PUT_KEY = "PUT /api/chat/key";
+    const KEY = "sk-ant-made-up-key";
+    const WRONG = "Enter the key as one run of letters, digits and signs, with no spaces.";
+
+    const field = () => screen.getByLabelText<HTMLInputElement>("Anthropic key");
+    const button = () => screen.getByRole<HTMLButtonElement>("button", { name: "Save key" });
+    const keyAlerts = () =>
+      within(cardOf("AI") as HTMLElement)
+        .queryAllByRole("alert")
+        .map((alert) => alert.textContent);
+
+    async function openKey(answers?: Answers) {
+      const app = await openSettings({ answers });
+      return {
+        ...app,
+        user: userEvent.setup(),
+        /** What was sent to be saved, in order. */
+        sent: () =>
+          app.server.requests
+            .filter(({ method, path }) => `${method} ${path}` === PUT_KEY)
+            .map(({ body }) => body),
+      };
+    }
+
+    it.each(["the button", "Enter"])("is replaced by %s, which empties the field", async (by) => {
+      const answer = held();
+      const { user, sent } = await openKey({
+        [CHAT_STATUS]: chatStatuses.present,
+        [PUT_KEY]: answer.answer,
+      });
+      await user.type(field(), KEY);
+      await (by === "Enter" ? user.keyboard("{Enter}") : user.click(button()));
+      await waitFor(() => expect(sent()).toEqual([{ key: KEY }]));
+      expect(button().disabled).toBe(true);
+      await user.type(field(), "{Enter}");
+      expect(field().value).toBe(KEY);
+
+      answer.release(204);
+      await waitFor(() => expect(field().value).toBe(""));
+      expect(button().disabled).toBe(false);
+      expect(sent()).toHaveLength(1);
+      expect(keyAlerts()).toEqual([]);
+    });
+
+    it("has the card name Claude at once after the first save", async () => {
+      const { server, user } = await openKey({ [PUT_KEY]: 204 });
+      expect(screen.getByText("Not set")).toBeDefined();
+      await user.type(field(), KEY);
+      server.answers[CHAT_STATUS] = chatStatuses.present;
+      await user.click(button());
+
+      // Less than the 5 seconds after which the screen asks again by itself.
+      await screen.findByText(/^Claude Sonnet 5\.6, at Anthropic\./, {}, { timeout: 2_000 });
+      expect(screen.getByText("Set")).toBeDefined();
+    });
+
+    it("isn't saved by leaving the field", async () => {
+      const { user, sent } = await openKey({ [PUT_KEY]: 204 });
+      await user.type(field(), KEY);
+      await user.click(document.body);
+
+      expect(document.activeElement).not.toBe(field());
+      expect(field().value).toBe(KEY);
+      expect(sent()).toEqual([]);
+    });
+
+    it("is sent without the spaces that were pasted around it", async () => {
+      const { user, sent } = await openKey({ [PUT_KEY]: 204 });
+      await user.click(field());
+      await user.paste(`  ${KEY} \n`);
+      await user.click(button());
+
+      await waitFor(() => expect(sent()).toEqual([{ key: KEY }]));
+      await waitFor(() => expect(field().value).toBe(""));
+    });
+
+    it.each([
+      ["nothing", ""],
+      ["a space inside", "sk-ant made-up-key"],
+      ["513 characters", "k".repeat(513)],
+    ])("isn't sent when it is %s, and the field says what to enter", async (_what, typed) => {
+      const { user, sent } = await openKey({ [PUT_KEY]: 204 });
+      await user.click(field());
+      if (typed !== "") {
+        await user.paste(typed);
+      }
+      await user.click(button());
+
+      expect(screen.getByText(WRONG)).toBeDefined();
+      expect(field().value).toBe(typed);
+      expect(sent()).toEqual([]);
+
+      await user.type(field(), "k");
+      expect(screen.queryByText(WRONG)).toBeNull();
+    });
+
+    it("says that it couldn't be saved and keeps what was typed, until it is sent again", async () => {
+      const { server, user, sent } = await openKey({
+        [PUT_KEY]: refusal("The key couldn't be saved."),
+      });
+      await user.type(field(), KEY);
+      await user.click(button());
+
+      await waitFor(() => expect(keyAlerts()).toEqual(["The key couldn't be saved."]));
+      // Under the heading and the note on where questions go, and above the rows.
+      const [, , body, row] = [...(cardOf("AI")?.children ?? [])];
+      expect(body?.textContent).toBe("The key couldn't be saved.");
+      expect(row?.getAttribute("data-slot")).toBe("setting-row");
+      expect(field().value).toBe(KEY);
+
+      server.answers[PUT_KEY] = never;
+      await user.click(button());
+      await waitFor(() => expect(sent()).toHaveLength(2));
+      expect(keyAlerts()).toEqual([]);
+    });
+
+    it("says that it may not be saved when no answer came, and keeps what was typed", async () => {
+      const { user } = await openKey({
+        "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+        [PUT_KEY]: new TypeError("Failed to fetch"),
+      });
+      await user.type(field(), KEY);
+      await user.click(button());
+      await user.click(await screen.findByRole("button", { name: "Try again" }));
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+
+      expect(keyAlerts()).toEqual([
+        "The server didn't answer when you saved the key, so it may not be saved. Save it again.",
+      ]);
+      expect(field().value).toBe(KEY);
+    });
   });
 
   const CAPTION =
