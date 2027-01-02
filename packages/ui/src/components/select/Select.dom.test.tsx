@@ -60,6 +60,19 @@ describe("Select, opened", () => {
     ).toEqual([false, true, false]);
   });
 
+  it("has a list that ends before the phone's status bar and home indicator, and scrolls", async () => {
+    const { user } = renderSelect();
+    await openByKeyboard(user);
+
+    const list = document.querySelector('[data-slot="select-list"]');
+    expect([...(list?.classList ?? [])]).toEqual(
+      expect.arrayContaining([
+        "max-h-[calc(var(--available-height)-max(env(safe-area-inset-top),env(safe-area-inset-bottom)))]",
+        "overflow-y-auto",
+      ]),
+    );
+  });
+
   it("has options that suit a finger and show the focus ring", async () => {
     const { user } = renderSelect();
     await openByKeyboard(user);

@@ -49,7 +49,9 @@ export function Menu({ label, items }: MenuProps) {
           <MenuPrimitive.Popup
             data-slot="menu-list"
             className={cn(
-              "max-h-(--available-height) w-56 max-w-(--available-width) overflow-y-auto",
+              // The height there is reaches under the phone's status bar and home indicator.
+              "max-h-[calc(var(--available-height)-max(env(safe-area-inset-top),env(safe-area-inset-bottom)))]",
+              "w-56 max-w-(--available-width) overflow-y-auto",
               "rounded-lg bg-popover p-1 text-popover-foreground shadow-overlay outline-none",
               "transition-opacity duration-(--duration-fast) data-ending-style:opacity-0 data-starting-style:opacity-0",
             )}
