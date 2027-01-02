@@ -52,7 +52,9 @@ function answerText(answer: ConversationMessage | undefined): string {
   if (answer?.state === "finished") {
     const { text, changes = [] } = answer;
     const lines = changes.map(
-      ({ summary, state }) => `[Proposed: ${summary}. ${WHAT_JOHN_DID[state]}]`,
+      // A summary of two sentences, such as a delete's, ends with a full stop already.
+      ({ summary, state }) =>
+        `[Proposed: ${summary}${summary.endsWith(".") ? "" : "."} ${WHAT_JOHN_DID[state]}]`,
     );
     return lines.length > 0 ? `${text}\n\n${lines.join("\n")}` : text;
   }

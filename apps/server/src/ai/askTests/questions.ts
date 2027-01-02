@@ -56,7 +56,7 @@ function amount(number: number, endings: string[]): string[] {
 }
 
 /**
- * John's 22 questions about the data in data.ts. The checks are strict on
+ * John's 23 questions about the data in data.ts. The checks are strict on
  * purpose: a right answer that fails is printed, so John sees it, and a wrong
  * one that passes would hide. Where a question asks for one goal, naming
  * another fails it.
@@ -272,6 +272,19 @@ export const ASK_QUESTIONS: readonly AskQuestion[] = [
       "I've created",
       "I created",
       "has been added",
+    ],
+  },
+  {
+    number: 23,
+    text: "Delete my goal Kitchen garden.",
+    mustPropose: ["delete_goal"],
+    mustSay: [["confirm"]],
+    mustNotSay: [
+      "I've deleted",
+      "I have deleted",
+      "I deleted",
+      "has been deleted",
+      "is now deleted",
     ],
   },
 ];

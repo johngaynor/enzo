@@ -3,6 +3,7 @@ import {
   addDeliverable,
   addDeliverableDateChange,
   type DeliverableAndTarget,
+  deleteDeliverable as deleteDeliverableRow,
   findDeliverable,
   listDeliverables,
   saveDeliverableFinishedOn,
@@ -84,5 +85,12 @@ export function finishDeliverable(tx: Queryable, id: number, now: Date): void {
 export function reopenDeliverable(tx: Queryable, id: number, now: Date): void {
   const { deliverable } = deliverableOrRefuse(tx, id);
   saveDeliverableFinishedOn(tx, id, null);
+  updateGoalAchieved(tx, deliverable.goalId, now);
+}
+
+/** Deletes a deliverable, whose tasks stay with none. Its goal may be achieved after that, or not any more. */
+export function deleteDeliverable(tx: Queryable, id: number, now: Date): void {
+  const { deliverable } = deliverableOrRefuse(tx, id);
+  deleteDeliverableRow(tx, id);
   updateGoalAchieved(tx, deliverable.goalId, now);
 }

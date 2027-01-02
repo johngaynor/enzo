@@ -13,14 +13,16 @@ import { z } from "zod";
 import type { Queryable } from "../db/open.ts";
 import { completeTask, reopenTask } from "./checkOffTask.ts";
 import { createTask } from "./createTask.ts";
+import { deleteTask } from "./deleteTask.ts";
 import {
   createDeliverable,
+  deleteDeliverable,
   editDeliverable,
   finishDeliverable,
   reopenDeliverable,
 } from "./deliverables.ts";
 import { editTask } from "./editTask.ts";
-import { createGoal, dropGoal, editGoal, restoreGoal } from "./goals.ts";
+import { createGoal, deleteGoal, dropGoal, editGoal, restoreGoal } from "./goals.ts";
 
 const WithId = z.object({ id: IdSchema });
 const SavedEditSchema = EditTaskSchema.extend({ id: IdSchema });
@@ -49,6 +51,9 @@ export function applyChange(
     case "restore_goal":
       restoreGoal(tx, idOf());
       return;
+    case "delete_goal":
+      deleteGoal(tx, idOf());
+      return;
     case "create_deliverable":
       createDeliverable(tx, NewDeliverableSchema.parse(input), now);
       return;
@@ -60,6 +65,9 @@ export function applyChange(
       return;
     case "reopen_deliverable":
       reopenDeliverable(tx, idOf(), now);
+      return;
+    case "delete_deliverable":
+      deleteDeliverable(tx, idOf(), now);
       return;
     case "create_task":
       createTask(tx, NewTaskSchema.parse(input), now);
@@ -79,6 +87,9 @@ export function applyChange(
       reopenTask(tx, id, day, now);
       return;
     }
+    case "delete_task":
+      deleteTask(tx, idOf());
+      return;
     default:
       throw new Error(`No change is made for the tool ${tool}.`);
   }

@@ -10,6 +10,7 @@ import {
   type TokenUse,
 } from "@enzo/shared";
 import { proposeTask } from "../ai/tools/createTask.ts";
+import { proposeGoalDelete } from "../ai/tools/deletes.ts";
 import { createTask } from "../changes/createTask.ts";
 import { recordWrite, undoWrite } from "../changes/recordWrite.ts";
 import {
@@ -322,6 +323,8 @@ type SeedTurn = {
   model?: string;
   /** The new task that the answer proposed, on a day or on none, and what became of it. */
   proposed?: { title: string; day: number | null; state: ChatChange["state"] };
+  /** The title of the goal that the answer proposed to delete, which waits. */
+  proposedDelete?: string;
 };
 
 /** The days that the full conversation asks about, one in each question. */
@@ -458,6 +461,22 @@ const CONVERSATIONS: { on: number; turns: SeedTurn[] }[] = [
       },
     ],
   },
+  {
+    // A delete that waits, whose Confirm looks different.
+    on: 0,
+    turns: [
+      {
+        question: "Delete the goal Read six novels.",
+        answer: {
+          text: 'I proposed to delete the goal "Read six novels". Confirm it to delete it.',
+          source: "From: your goals",
+          state: "finished",
+        },
+        used: { tokensIn: 4200, tokensOut: 90 },
+        proposedDelete: "Read six novels",
+      },
+    ],
+  },
 ];
 
 /** The ids of the goals and the deliverables made so far, by title, and of the contributors, by name. */
@@ -572,7 +591,7 @@ export function seed(db: Db, now: Date): SeedCounts {
     setSetting(tx, "ai-monthly-limit", "5");
     setSetting(tx, "chat-model", "claude-sonnet-5-6");
     for (const conversation of CONVERSATIONS) {
-      seedConversation(tx, conversation, now);
+      seedConversation(tx, conversation, ids, now);
     }
 
     const { goals, deliverables, tasks, snapshots } = readEveryTable(tx);
@@ -760,6 +779,7 @@ function moveTask(tx: Queryable, task: Task, day: Day, moment: Date): void {
 function seedConversation(
   tx: Queryable,
   { on, turns }: { on: number; turns: SeedTurn[] },
+  ids: SeedIds,
   now: Date,
 ): void {
   // This evening may be still to come, and nothing is saved later than now.
@@ -768,11 +788,15 @@ function seedConversation(
   const moment = asked.toISOString();
   const { id } = addConversation(tx, moment);
   for (const [index, seedTurn] of turns.entries()) {
-    const { question, answer, used, model = SEED_MODEL, proposed } = seedTurn;
+    const { question, answer, used, model = SEED_MODEL, proposed, proposedDelete } = seedTurn;
     const turn = index + 1;
     addQuestion(tx, id, turn, question);
     addTokenUse(tx, { calledAt: moment, model, ...used });
     addAnswer(tx, id, turn, answer);
+    if (proposedDelete !== undefined) {
+      const input = { id: idOf(ids.goals, proposedDelete) };
+      addChatChanges(tx, id, turn, [proposeGoalDelete(tx, input)], null);
+    }
     if (proposed) {
       const { title, state } = proposed;
       const input = { title, day: proposed.day === null ? null : dayAt(now, proposed.day) };

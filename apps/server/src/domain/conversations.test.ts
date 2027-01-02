@@ -77,6 +77,11 @@ describe("earlierTurns", () => {
       [proposed("confirmed", "confirmed")],
       "Answer 1\n\n[Proposed: Add 0. John confirmed it.]\n[Proposed: Add 1. John confirmed it.]",
     ],
+    [
+      "one with a change whose summary ends with a full stop",
+      [answer(1, { changes: [{ id: 1, summary: "Delete A. B stays.", state: "confirmed" }] })],
+      "Answer 1\n\n[Proposed: Delete A. B stays. John confirmed it.]",
+    ],
   ])("gives every turn when an answer is %s", (_what, first, text) => {
     expect(earlierTurns([question(1), ...first, question(2), answer(2)])).toEqual([
       { from: "john", text: "Question 1" },

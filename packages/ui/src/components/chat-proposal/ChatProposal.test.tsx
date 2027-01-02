@@ -11,12 +11,11 @@ const render = (props: Partial<ChatProposalProps> = {}) =>
     <ChatProposal changes={[physio]} onConfirm={() => {}} onCancel={() => {}} {...props} />,
   );
 
-/** Each button, as its text and whether it is disabled. */
+/** Each button, as its text, which an icon may stand before, and whether it is disabled. */
 const buttonsOf = (html: string) =>
-  [...html.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)].map(([, attributes = "", text]) => ({
-    text,
-    disabled: / disabled=/.test(attributes),
-  }));
+  [...html.matchAll(/<button\b([^>]*)>(?:<svg\b.*?<\/svg>)?([^<]*)<\/button>/g)].map(
+    ([, attributes = "", text]) => ({ text, disabled: / disabled=/.test(attributes) }),
+  );
 
 describe("ChatProposal", () => {
   it("lists each change in order, parted by hairlines", () => {
@@ -39,6 +38,15 @@ describe("ChatProposal", () => {
       { text: "Confirm", disabled: true },
       { text: "Cancel", disabled: true },
     ]);
+  });
+
+  it("has the bin and the destructive colour on Confirm, and only there, when it deletes", () => {
+    const html = render({ destructive: true });
+    const [confirm, cancel] = [...html.matchAll(/<button\b.*?<\/button>/g)].map(([each]) => each);
+    expect(buttonsOf(html).map(({ text }) => text)).toEqual(["Confirm", "Cancel"]);
+    expect(confirm).toMatch(/\btext-destructive\b.*<svg[^>]*aria-hidden="true"/);
+    expect(cancel).not.toMatch(/\btext-destructive\b|<svg/);
+    expect(render()).not.toMatch(/\btext-destructive\b|<svg/);
   });
 
   it("says what became of it in place of the buttons", () => {
@@ -81,6 +89,7 @@ describe("ChatProposal", () => {
     expect(shown).toEqual([
       { label: "Waiting", changes: 1, ...waits },
       { label: "Several changes", changes: 2, ...waits },
+      { label: "Delete", changes: 1, ...waits },
       { label: "Busy", changes: 1, ...waits, disabled: [true, true] },
       { label: "Refused", changes: 1, ...waits, error: true },
       { label: "Confirmed", changes: 1, disabled: [], outcome: "Confirmed", error: false },

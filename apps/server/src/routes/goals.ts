@@ -12,9 +12,16 @@ import {
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
-import { createGoal, dropGoal, editGoal, goalOrRefuse, restoreGoal } from "../changes/goals.ts";
+import {
+  createGoal,
+  deleteGoal,
+  dropGoal,
+  editGoal,
+  goalOrRefuse,
+  restoreGoal,
+} from "../changes/goals.ts";
 import { listDeliverables } from "../db/deliverables.ts";
-import { deleteGoal, listGoalDateChanges, listGoals } from "../db/goals.ts";
+import { listGoalDateChanges, listGoals } from "../db/goals.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import { withState } from "../domain/deliverables.ts";
 import { withStatus } from "../domain/goals.ts";
@@ -128,7 +135,7 @@ export const goalRoutes: FastifyPluginAsyncZod<GoalRouteOptions> = async (app, o
     { schema: { params: GoalParams, response: { 204: z.undefined() } } },
     async (request, reply) => {
       runCatchUp(db, now());
-      inTransaction(db, (tx) => deleteGoal(tx, goalOrRefuse(tx, request.params.id).id));
+      inTransaction(db, (tx) => deleteGoal(tx, request.params.id));
       reply.code(204);
     },
   );

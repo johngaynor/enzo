@@ -55,6 +55,7 @@ export function ProposedChanges({ answer, changes }: ProposedChangesProps) {
   return (
     <ChatProposal
       changes={changes.map(({ id, summary }) => ({ id, text: summary }))}
+      destructive={changes.some((change) => change.state === "waiting" && change.deletes === true)}
       outcome={OUTCOMES[state]}
       busy={confirm.isPending || cancel.isPending || undo.isPending}
       error={failure()}

@@ -62,7 +62,7 @@ Starts an action.
 - **One `primary` per screen,** for the thing the screen is for, such as "Add task". A screen may have none. An open dialog has one of its own, and so has a confirmation that isn't a delete.
 - **`secondary` is the default,** for every other action.
 - **`outline`** sits beside a `secondary` button when the two need telling apart. It is also a confirmation's other way out, such as "Drop goal". **`ghost`** is for quiet actions inside a row or a toolbar, and for "Cancel".
-- **`destructive`** is for deleting. It shows its label in the `destructive` colour and has no fill. On a screen it opens a confirmation and never deletes at once. The one inside the confirmation is the one that does delete.
+- **`destructive`** is for deleting. It shows its label in the `destructive` colour and has no fill. On a screen it opens a confirmation and never deletes at once. The one inside the confirmation is the one that does delete. A chat proposal is such a confirmation itself, so its Confirm deletes at once.
 - **`size="icon"`** is a square button holding one icon, and needs an `aria-label`.
 - The label is a verb with its object. A button never holds a value, a date or a count.
 - To go somewhere, use a link. A button does something.
@@ -671,8 +671,9 @@ Shows Enzo's answer to a chat question, as plain text on the page with no bubble
 
 Lists what a chat answer would change, with "Confirm" and "Cancel" for all of it at once, and then "Undo". It goes straight under its `ChatAnswer`.
 
-- **`changes`** each say in one short line what would happen, with no full stop, such as "Add the task "Book the physio" on Wed 6 Jan".
+- **`changes`** each say in one short line what would happen, with no full stop, such as "Add the task "Book the physio" on Wed 6 Jan". A delete may have a second sentence on what stays, and then both end with one: "Delete the deliverable "Run 10 km". Its 4 tasks stay, under no deliverable."
 - **Confirm is `secondary`,** since the chat box has the screen's `primary`. Cancel is `ghost`.
+- **`destructive`** makes Confirm a `destructive` button with a bin, and its label stays "Confirm". Give it when any of the `changes` deletes something.
 - **`busy`** disables every button while a press is carried out.
 - **`outcome`** is "Confirmed", "Cancelled" or "Undone", and takes the place of Confirm and Cancel for good.
 - **`onUndo`** puts a `ghost` button "Undo" beside "Confirmed". Give it only when what was confirmed can be undone, and never with another `outcome`.

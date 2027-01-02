@@ -51,7 +51,7 @@ const question = (number: number, more: Partial<AskQuestion> = {}): AskQuestion 
 });
 
 describe("askAll", () => {
-  it("asks each of the 22 once, in order, and the follow-up after number 3 and its answer", async () => {
+  it("asks each of the 23 once, in order, and the follow-up after number 3 and its answer", async () => {
     const model = createScriptedModel(
       ASK_QUESTIONS.map(({ number }) => ({ text: [`A${number}`] })),
     );
@@ -60,7 +60,7 @@ describe("askAll", () => {
     expect(results.map(({ question, answer }) => [question.number, answer])).toEqual(
       ASK_QUESTIONS.map(({ number }) => [number, `A${number}`]),
     );
-    expect(end).toMatchObject({ passed: 0, total: 22 });
+    expect(end).toMatchObject({ passed: 0, total: 23 });
     expect(model.requests.map(({ conversation }) => conversation)).toEqual(
       ASK_QUESTIONS.map(({ number, text }) => [
         ...(number === 16
@@ -82,14 +82,17 @@ describe("askAll", () => {
       "edit_goal",
       "drop_goal",
       "restore_goal",
+      "delete_goal",
       "create_deliverable",
       "edit_deliverable",
       "finish_deliverable",
       "reopen_deliverable",
+      "delete_deliverable",
       "create_task",
       "edit_task",
       "complete_task",
       "reopen_task",
+      "delete_task",
     ]);
   });
 
@@ -272,9 +275,10 @@ describe("pickToAsk", () => {
         keys.push(new Headers(init?.headers as Record<string, string>).get("authorization"));
         sent.push(body);
         if (body.messages.at(-1).content === ASK_QUESTIONS.at(-1)?.text) {
-          const input = { title: "Read 12 books", targetDate: "2027-12-31" };
+          // Kitchen garden, the third goal that fillAskData adds.
+          const input = { id: 3 };
           return streamed(
-            { type: "tool_use", id: "a", name: "create_goal", input: {} },
+            { type: "tool_use", id: "a", name: "delete_goal", input: {} },
             { type: "input_json_delta", partial_json: JSON.stringify(input) },
             "tool_use",
           );
@@ -292,11 +296,11 @@ describe("pickToAsk", () => {
     expect(sent.slice(0, -1).map(({ messages }) => messages.at(-1)?.content)).toEqual(
       ASK_QUESTIONS.map(({ text }) => text),
     );
-    expect(sent).toHaveLength(23);
+    expect(sent).toHaveLength(24);
     expect(urls).toEqual(new Set([row.asked]));
-    expect(keys).toEqual(Array(23).fill(`Bearer ${row.key}`));
+    expect(keys).toEqual(Array(24).fill(`Bearer ${row.key}`));
     expect(new Set(sent.map(({ model }) => model))).toEqual(new Set(["made-up/id"]));
-    expect(results.at(-1)).toMatchObject({ question: { number: 22 }, passed: true });
+    expect(results.at(-1)).toMatchObject({ question: { number: 23 }, passed: true });
     expect(end && endLines(end).at(-1)).toMatch(/ with Local \(made-up\/id\)\.$/);
   });
 });

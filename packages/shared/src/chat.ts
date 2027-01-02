@@ -63,11 +63,13 @@ export const ChatChangeSchema = z.object({
   state: z.enum(["waiting", "confirmed", "cancelled", "undone"]),
   /** Only on a confirmed change that has a record of the rows it touched, which undoing needs. */
   canUndo: z.literal(true).optional(),
+  /** Only on a change that deletes something, whatever its state. */
+  deletes: z.literal(true).optional(),
 });
 export type ChatChange = z.infer<typeof ChatChangeSchema>;
 
 /** A proposed change with all that is saved of it. */
-export const SavedChatChangeSchema = ChatChangeSchema.omit({ canUndo: true })
+export const SavedChatChangeSchema = ChatChangeSchema.omit({ canUndo: true, deletes: true })
   .extend({
     conversationId: IdSchema,
     turn: z.number().int().positive(),
