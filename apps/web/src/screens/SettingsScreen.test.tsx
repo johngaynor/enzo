@@ -1054,6 +1054,7 @@ describe("the AI card", () => {
         "Claude Sonnet 5.6, at Anthropic. Your question, the conversation and what Enzo looked up are sent there.",
       key: "Set",
       caption: `Kept in ${KEY_FILE}.`,
+      removes: "Remove key",
     },
     {
       status: chatStatuses.missing,
@@ -1068,7 +1069,7 @@ describe("the AI card", () => {
       caption: `The file ${KEY_FILE} can't be used. Save a key to replace it.`,
     },
   ])("says where questions go when the key is $status.keyState", async (expected) => {
-    const { status, model, key, caption } = expected;
+    const { status, model, key, caption, removes = "" } = expected;
     const saved = { name: "chat-model", value: "claude-opus-5-6" };
     await openSettings({ answers: { [CHAT_STATUS]: status, [SETTINGS]: [saved] } });
     await screen.findByText("Cost this month");
@@ -1084,7 +1085,7 @@ describe("the AI card", () => {
     // The field's own label, which only a screen reader gets, comes after the value.
     expect(
       ["name", "caption", "control"].map((part) => textOf(row, `setting-row-${part}`)),
-    ).toEqual(["Anthropic key", caption, `${key}Anthropic keySave key`]);
+    ).toEqual(["Anthropic key", caption, `${key}Anthropic keySave key${removes}`]);
     expect(screen.getByLabelText<HTMLInputElement>("Anthropic key").type).toBe("password");
     expect(["name", "caption"].map((part) => textOf(modelRow, `setting-row-${part}`))).toEqual([
       "Model",
@@ -1538,6 +1539,205 @@ describe("the AI card", () => {
       answer.release(refusal("The key couldn't be saved."));
       await screen.findByText(UNSAVED);
       expect(keyAlerts()).toEqual(["The key couldn't be saved."]);
+      expect(router.state.location.pathname).toBe("/settings");
+      expect(field().value).toBe(KEY);
+
+      void router.navigate({ to: "/goals" });
+      await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    });
+
+    const DELETE_KEY = "DELETE /api/chat/key";
+    const removeButton = () =>
+      screen.queryByRole<HTMLButtonElement>("button", { name: "Remove key" });
+
+    /** Opens the question of whether to remove the key. */
+    async function askToRemove(user: User) {
+      await user.click(removeButton() as HTMLElement);
+      return screen.findByRole("alertdialog", { name: "Remove the Anthropic key?" });
+    }
+
+    async function removeKey(user: User) {
+      const question = await askToRemove(user);
+      await user.click(within(question).getByRole("button", { name: "Remove key" }));
+    }
+
+    const removals = (requests: StubRequest[]) =>
+      requests.filter(({ method, path }) => `${method} ${path}` === DELETE_KEY);
+
+    it("stays when John cancels its removal", async () => {
+      const { server, user } = await openKey({
+        [CHAT_STATUS]: chatStatuses.present,
+        [DELETE_KEY]: 204,
+      });
+      const question = await askToRemove(user);
+      expect(question.querySelector('[data-slot="confirmation-text"]')?.textContent).toBe(
+        "The key's file will be deleted, and the chat plays a scripted answer until you save another key.",
+      );
+      await user.click(within(question).getByRole("button", { name: "Cancel" }));
+
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(removals(server.requests)).toEqual([]);
+      expect(screen.getByText("Set")).toBeDefined();
+      expect(removeButton()).not.toBeNull();
+    });
+
+    it("is removed once John confirms, and Settings and Chat then say so", async () => {
+      const answer = held();
+      const { server, router, user, sent } = await openKey({
+        [CHAT_STATUS]: chatStatuses.present,
+        [DELETE_KEY]: answer.answer,
+        "/api/conversations": [],
+      });
+      await removeKey(user);
+      await waitFor(() => expect(removals(server.requests)).toHaveLength(1));
+      // Neither is sent while the other is on its way.
+      expect(button().disabled).toBe(true);
+      await waitFor(() => expect(removeButton()?.disabled).toBe(true));
+      await user.type(field(), `${KEY}{Enter}`);
+      expect(sent()).toEqual([]);
+      await user.clear(field());
+
+      server.answers[CHAT_STATUS] = chatStatuses.missing;
+      answer.release(204);
+
+      // Less than the 5 seconds after which the screen asks again by itself.
+      await screen.findByText(SCRIPTED, {}, { timeout: 2_000 });
+      expect(screen.getByText("Not set")).toBeDefined();
+      expect(removeButton()).toBeNull();
+      expect(removals(server.requests)).toHaveLength(1);
+      expect(keyAlerts()).toEqual([]);
+
+      void router.navigate({
+        to: "/chat/{-$conversationId}",
+        params: { conversationId: undefined },
+      });
+      await screen.findByText(
+        "No key is set up, so answers are scripted. Enter an Anthropic key in Settings.",
+      );
+    });
+
+    it("is still set when it can't be removed, and the card says so once, until a save", async () => {
+      const { server, user, sent } = await openKey({
+        [CHAT_STATUS]: chatStatuses.present,
+        [PUT_KEY]: refusal("The key couldn't be saved."),
+        [DELETE_KEY]: refusal("The key couldn't be removed."),
+      });
+      await user.type(field(), `${KEY}{Enter}`);
+      await waitFor(() => expect(keyAlerts()).toEqual(["The key couldn't be saved."]));
+
+      await removeKey(user);
+      await waitFor(() => expect(keyAlerts()).toEqual(["The key couldn't be removed."]));
+      expect(screen.getByText("Set")).toBeDefined();
+      expect(field().value).toBe(KEY);
+
+      server.answers[PUT_KEY] = never;
+      await user.click(button());
+      await waitFor(() => expect(sent()).toHaveLength(2));
+      expect(keyAlerts()).toEqual([]);
+    });
+
+    it("may be removed when no answer came, and the card says where that shows", async () => {
+      const { user } = await openKey({
+        "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+        [CHAT_STATUS]: chatStatuses.present,
+        [DELETE_KEY]: new TypeError("Failed to fetch"),
+      });
+      await removeKey(user);
+      await user.click(await screen.findByRole("button", { name: "Try again" }));
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+
+      expect(keyAlerts()).toEqual([
+        "The server didn't answer when you removed the key. Its row shows whether it is still set.",
+      ]);
+    });
+
+    it.each<{ how: string; ends: unknown; says?: string }>([
+      { how: "goes once it is removed", ends: 204 },
+      {
+        how: "stays once to say that it couldn't be removed",
+        ends: refusal("The key couldn't be removed."),
+        says: "The key couldn't be removed.",
+      },
+      {
+        how: "stays once to say that no answer came",
+        ends: new TypeError("Failed to fetch"),
+        says: "The server didn't answer when you removed the key. Its row shows whether it is still set.",
+      },
+    ])("$how, when John leaves while its removal is on its way", async ({ ends, says }) => {
+      const answer = held();
+      const { server, router, user } = await openKey({
+        "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+        [CHAT_STATUS]: chatStatuses.present,
+        [DELETE_KEY]: answer.answer,
+        "/api/goals": [],
+      });
+      await removeKey(user);
+      void router.navigate({ to: "/goals" });
+      await waitFor(() => expect(removals(server.requests)).toHaveLength(1));
+      await act(async () => {});
+      expect(router.state.location.pathname).toBe("/settings");
+
+      answer.release(ends);
+      if (says !== undefined) {
+        if (ends instanceof Error) {
+          await user.click(await screen.findByRole("button", { name: "Try again" }));
+          await screen.findByRole("heading", { level: 1, name: "Settings" });
+        }
+        await waitFor(() => expect(keyAlerts()).toEqual([says]));
+        expect(router.state.location.pathname).toBe("/settings");
+        void router.navigate({ to: "/goals" });
+      }
+      await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    });
+
+    it("is judged by its removal when John leaves while that is on its way", async () => {
+      const answer = held();
+      const { server, router, user } = await openKey({
+        [CHAT_STATUS]: chatStatuses.present,
+        [DELETE_KEY]: answer.answer,
+        "/api/goals": [],
+      });
+      await saveAs("no answer", KEY, user, server.answers);
+      await removeKey(user);
+      void router.navigate({ to: "/goals" });
+      await waitFor(() => expect(removals(server.requests)).toHaveLength(1));
+      await act(async () => {});
+      expect(screen.queryByText(MAYBE)).toBeNull();
+
+      answer.release(204);
+      await screen.findByText(UNSAVED);
+      expect(screen.queryByText(MAYBE)).toBeNull();
+      expect(router.state.location.pathname).toBe("/settings");
+    });
+
+    it.each<{ what: string; ending: Ending; warnedBefore: boolean }>([
+      { what: "was saved, removed and typed again", ending: "saved", warnedBefore: false },
+      {
+        what: "may have been saved, and was then removed",
+        ending: "no answer",
+        warnedBefore: true,
+      },
+    ])("stays once to say that it isn't saved when it $what", async (row) => {
+      const { server, router, user } = await openKey({
+        [CHAT_STATUS]: chatStatuses.present,
+        [DELETE_KEY]: 204,
+        "/api/goals": [],
+      });
+      await saveAs(row.ending, KEY, user, server.answers);
+      if (row.warnedBefore) {
+        void router.navigate({ to: "/goals" });
+        await screen.findByText(MAYBE);
+      }
+      await removeKey(user);
+      await waitFor(() => expect(removals(server.requests)).toHaveLength(1));
+      await waitFor(() => expect(button().disabled).toBe(false));
+      expect(screen.queryByText(MAYBE)).toBeNull();
+      if (!row.warnedBefore) {
+        await user.type(field(), KEY);
+      }
+
+      void router.navigate({ to: "/goals" });
+      await screen.findByText(UNSAVED);
       expect(router.state.location.pathname).toBe("/settings");
       expect(field().value).toBe(KEY);
 
