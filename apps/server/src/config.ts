@@ -76,6 +76,10 @@ const EnvSchema = z.object({
     )
     .transform((url) => new URL(url).origin)
     .default("http://127.0.0.1:8000"),
+  ENZO_LOCAL_MODEL_KEY_FILE: z
+    .string()
+    .refine(isAbsolute, "must be a full path, starting from the top folder")
+    .optional(),
   ENZO_WHISPER_BIN: z
     .string()
     .refine(isAbsolute, "must be a full path, starting from the top folder")
@@ -150,6 +154,7 @@ export function readConfig(env: Record<string, string | undefined>, home: string
           id: settings.ENZO_LOCAL_MODEL,
           name: settings.ENZO_LOCAL_MODEL_NAME ?? settings.ENZO_LOCAL_MODEL,
           address: settings.ENZO_LOCAL_MODEL_URL,
+          keyFile: settings.ENZO_LOCAL_MODEL_KEY_FILE ?? join(dataDir, "local-model-key"),
         }
       : undefined,
     whisperBin: settings.ENZO_WHISPER_BIN,

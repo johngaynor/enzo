@@ -230,7 +230,7 @@ export const ModelChoiceSchema = z.object({
   id: z.string(),
   /** What a person calls the model, or its id when it has no such name. */
   name: z.string(),
-  /** Only on the model that runs on the Mac Studio, which needs no key. */
+  /** Only on the model that runs on the Mac Studio, which needs no Anthropic key. */
   runsOnThisMac: z.literal(true).optional(),
 });
 export type ModelChoice = z.infer<typeof ModelChoiceSchema>;
