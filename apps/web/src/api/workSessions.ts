@@ -6,9 +6,10 @@ import {
   WorkSessionSchema,
   WorkWeekSchema,
 } from "@enzo/shared";
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { getJson, sendJson } from "./http.ts";
+import { refreshSnapshots } from "./snapshots.ts";
 
 export const workSessionQueries = {
   all: () => ["work-sessions"] as const,
@@ -31,6 +32,16 @@ export const workSessionQueries = {
 };
 
 /**
+ * Reads again what a write of a session changes, and gives back the read of the sessions
+ * and their weeks. The snapshots have the hours too, but no write waits for those, since a
+ * slow one would hold the clock's button off.
+ */
+function readAfterWrite(queryClient: QueryClient) {
+  void refreshSnapshots(queryClient);
+  return queryClient.invalidateQueries({ queryKey: workSessionQueries.all() });
+}
+
+/**
  * Starts a session now. It stays pending until the sessions on the screen are up to
  * date, also when the server refuses, since another device may have been first.
  */
@@ -39,7 +50,7 @@ export function useClockIn() {
   return useMutation({
     mutationFn: () =>
       sendJson("/api/work-sessions/clock-in", WorkSessionSchema, { method: "POST" }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: workSessionQueries.all() }),
+    onSettled: () => readAfterWrite(queryClient),
   });
 }
 
@@ -49,7 +60,7 @@ export function useAddWorkSession() {
   return useMutation({
     mutationFn: (input: NewWorkSession) =>
       sendJson("/api/work-sessions", WorkSessionSchema, { method: "POST", body: input }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: workSessionQueries.all() }),
+    onSettled: () => readAfterWrite(queryClient),
   });
 }
 
@@ -59,7 +70,7 @@ export function useEditWorkSession() {
   return useMutation({
     mutationFn: ({ id, ...times }: EditWorkSession & { id: number }) =>
       sendJson(`/api/work-sessions/${id}`, WorkSessionSchema, { method: "PATCH", body: times }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: workSessionQueries.all() }),
+    onSettled: () => readAfterWrite(queryClient),
   });
 }
 
@@ -69,7 +80,7 @@ export function useDeleteWorkSession() {
   return useMutation({
     mutationFn: (id: number) =>
       sendJson(`/api/work-sessions/${id}`, z.void(), { method: "DELETE" }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: workSessionQueries.all() }),
+    onSettled: () => readAfterWrite(queryClient),
   });
 }
 
@@ -79,6 +90,6 @@ export function useClockOut() {
   return useMutation({
     mutationFn: () =>
       sendJson("/api/work-sessions/clock-out", WorkSessionSchema, { method: "POST" }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: workSessionQueries.all() }),
+    onSettled: () => readAfterWrite(queryClient),
   });
 }

@@ -29,7 +29,7 @@ apps/web/src/
     __root.tsx       renders screens/RootLayout.tsx, the navigation around every screen
   screens/           what each route renders, built from @enzo/ui
   api/               the fetch helper, the query client, and one file per resource
-  test/              renderApp, stubServer and createEventStream, for tests
+  test/              renderApp, stubServer, createEventStream and textOf, for tests
 ```
 
 - **A route file exports only `Route`.** Anything else exported from it lands in the main bundle and breaks code splitting. The screen component lives in `screens/`.
@@ -116,7 +116,7 @@ export const Route = createFileRoute("/goals/$goalId")({
 - **Use `queryClient.query(...)` in loaders.** `ensureQueryData`, `fetchQuery` and `prefetchQuery` are deprecated in Query 5.
 - **A loader of a list adds `staleTime: "static"`,** so that a list the cache holds shows at once, and the screen then asks for it again if it is out of date. A loader of one item that can be deleted, as above, leaves it out. It then waits for the answer when the item is out of date, and a deleted one shows the not found screen and not its old copy.
 - **Data a screen can show without is started and not awaited:** `void queryClient.query(options).catch(noop)`, then read with `useQuery`. Today's loader does wait for the work sessions, and catches their failure, since the clock's row stands first and would push the page down if it came later.
-- **`RootLayout` reads the settings on every screen,** to leave Work out of the navigation while the setting `show-work` is off. Nothing waits for them, so Work shows until they are read.
+- **`RootLayout` reads the settings on every screen,** to leave Work out of the navigation while the setting `show-work` is off. Nothing waits for them there, so Work shows until they are read. The loader of a weekly snapshot does wait for them, and catches their failure, so that its Work section never shows for a moment while the setting is off.
 - **Pass `signal` to `fetch`,** so a cancelled navigation cancels the request.
 - **The `QueryClient` reaches routes through router context,** never a module import. `main.tsx` creates one, and each test creates its own.
 - **The clock is in router context too,** as `now: () => Date`. A loader reads `context.now()`. A screen reads `getRouteApi("/goals/$goalId").useRouteContext({ select: (c) => c.now })`. One that must change with the time while it is open, such as at noon, uses `useNow()` instead, and its `look()` for a write that goes by the time, since the screen's own time can be a minute old. A screen that must show each new minute as it comes passes a shorter time to `useNow`, as Work does. So does the clock on Today, in a component of its own, so that the rest of Today doesn't render each second. Never call `new Date()` for the current time, so that tests can pass their own.
@@ -154,7 +154,7 @@ export function useCreateGoal() {
 
 - **Every write is a hook named `use<Verb><Thing>`,** defined beside its resource in `api/`, that wraps `useMutation`. It gets the query client from `useQueryClient()`.
 - **After a write, invalidate by key prefix and return the promise,** as above. The mutation then stays pending until the screen is right.
-- **A write also invalidates what it changes elsewhere.** Checking off a task changes its deliverable, its goal's progress and the current snapshots.
+- **A write also invalidates what it changes elsewhere.** Checking off a task changes its deliverable, its goal's progress and the current snapshots. A write of a work session or of the weekly target changes the current snapshots too, and doesn't wait for them, so that a slow one never holds the clock's button off.
 - **Checking off, reordering and moving a task, and changing a setting, update the cache first,** in `onMutate`: cancel the queries, keep the old value, set the new one, and put the old one back in `onError`.
 - **A write that changes a list of tasks goes through `useTaskWrite` in `api/tasks.ts`,** which takes those steps. It sends the writes one at a time, in order, and reads the lists again after the last. A hook gives it `changes`: one `listChange` for each list that the write shows in, from the list's key and a function that gives the list with the write in it, in the shape that its own query holds. Moving a task changes two lists. So does checking one off on yesterday's list, since the list it is on now loses it. Checking off or reopening a task that has a deliverable also changes that deliverable's list. Deleting one gives no `changes`, since its row goes only once the server has answered. When a write fails, it takes back only that one, from each of its lists, and keeps the later ones that still wait.
 - **Editing a task goes through `useTaskWrite` too, with no `changes`.** It takes its turn among the other writes, and the lists show it only once the server has saved it.
