@@ -27,7 +27,7 @@ function found<T>(thing: T | undefined): T {
 }
 
 const undo = (db: Db, rows: RecordedRow[]) =>
-  inTransaction(db, (tx) => undoWrite(tx, rows, TEST_NOW));
+  inTransaction(db, (tx) => undoWrite(tx, rows, { writtenAt: TEST_NOW, now: TEST_NOW }));
 
 describe("undoing a recorded write", () => {
   it.each<{ write: string; touches: string[]; run: (tx: Queryable) => void }>([

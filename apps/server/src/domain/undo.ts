@@ -1,4 +1,4 @@
-import type { PlanRow, RecordedRow } from "@enzo/shared";
+import { type Deliverable, dayOf, type PlanRow, type RecordedRow } from "@enzo/shared";
 import { ConflictError } from "./errors.ts";
 
 type Table = RecordedRow["table"];
@@ -156,6 +156,27 @@ export function refuseUndo(rows: readonly RecordedRow[], tables: PlanTables): vo
       );
     }
   }
+}
+
+/**
+ * Whether the achieved day that undoing puts back on a recorded goal still holds, given the
+ * goal's deliverables as they are then. It doesn't when one was finished since the write, on a
+ * later day than that one: without the write, the goal would have been achieved anew. The goal
+ * doesn't show this itself, since what the write did to it kept it from being achieved.
+ */
+export function keepsAchievedDay(
+  { before, after }: RecordedRow,
+  deliverables: readonly Pick<Deliverable, "finishedOn">[],
+  writtenAt: Date,
+): boolean {
+  const day = before?.achievedOn;
+  if (!day || !after || after.achievedOn === day) {
+    return true;
+  }
+  // Days written as YYYY-MM-DD sort as text.
+  return !deliverables.some(
+    ({ finishedOn }) => finishedOn !== null && finishedOn > day && finishedOn >= dayOf(writtenAt),
+  );
 }
 
 function refusal(why: string): ConflictError {

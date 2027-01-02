@@ -771,7 +771,7 @@ function seedConversation(
         addUndoRecord(tx, id, turn, rows);
         decideChatChanges(tx, id, turn, "confirmed", moment);
         if (state === "undone") {
-          undoWrite(tx, rows, asked);
+          undoWrite(tx, rows, { writtenAt: asked, now: asked });
           markChatChangesUndone(tx, id, turn);
         }
       }

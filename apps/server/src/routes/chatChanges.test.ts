@@ -706,6 +706,8 @@ describe("POST /api/chat/changes/undo", () => {
     await app.close();
   });
 
+  const TOMORROW = "2027-03-11";
+  const TOMORROW_AT_9 = new Date(2027, 2, 11, 9, 0);
   const SWIM = { title: "Swim 1 km", startDate: TODAY, dueDate: "2027-05-01" };
   const added = (goalId: number): [string, object] => ["/api/deliverables", { ...SWIM, goalId }];
   const finished = (id: number): [string, object] => [`/api/deliverables/${id}/finish`, {}];
@@ -717,9 +719,47 @@ describe("POST /api/chat/changes/undo", () => {
     first: [string, object][];
     tool: string;
     input: object;
+    /** What John does by hand after the confirm, and then undoes at `at`, or on the same day. */
     later: [string, object][];
+    at?: Date;
     achieved: (string | null)[];
   }>([
+    {
+      what: "a new deliverable of an achieved goal a day later",
+      first: [],
+      tool: "create_deliverable",
+      input: { ...SWIM, goalId: 2 },
+      later: [],
+      at: TOMORROW_AT_9,
+      achieved: [null, TODAY],
+    },
+    {
+      what: "a new deliverable of an achieved goal, once the other one is finished again",
+      first: [],
+      tool: "create_deliverable",
+      input: { ...SWIM, goalId: 2 },
+      later: [reopened(2), finished(2)],
+      at: TOMORROW_AT_9,
+      achieved: [null, TOMORROW],
+    },
+    {
+      what: "a reopening, once the other deliverable is finished again",
+      first: [added(2), finished(3)],
+      tool: "reopen_deliverable",
+      input: { id: 2 },
+      later: [reopened(3), finished(3)],
+      at: TOMORROW_AT_9,
+      achieved: [null, TOMORROW],
+    },
+    {
+      what: "a move to an achieved goal, once the other one there is finished again",
+      first: [],
+      tool: "edit_deliverable",
+      input: { id: 1, goalId: 2 },
+      later: [reopened(2), finished(2)],
+      at: TOMORROW_AT_9,
+      achieved: [null, TOMORROW],
+    },
     {
       what: "a finish, once the other deliverable is finished too",
       first: [added(1)],
@@ -761,9 +801,10 @@ describe("POST /api/chat/changes/undo", () => {
       achieved: [null, TODAY],
     },
   ])("leaves the achieved days that fit the deliverables after undoing $what", async (row) => {
+    let now = TEST_NOW;
     const { app, db } = await appWith(
       [calls(row.tool, row.input), SAYS_SO],
-      undefined,
+      () => now,
       goalsDatabase(),
     );
     const send = async (requests: [string, object][]) => {
@@ -774,6 +815,7 @@ describe("POST /api/chat/changes/undo", () => {
     await send(row.first);
     await ask(app);
     await decide(app, "confirm");
+    now = row.at ?? now;
     await send(row.later);
 
     expect((await decide(app, "undo")).statusCode).toBe(200);
