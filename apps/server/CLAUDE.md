@@ -42,8 +42,9 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/ai/chat.ts`        | `answerQuestion`, the chat's loop. It takes the model, tools, instructions, `now` and a recorder, and knows no HTTP or database.    |
 | `src/ai/model/model.ts` | `ChatModel`, which every provider supplies, Enzo's shapes for a conversation and a tool request, and `ModelError`.                  |
 | `src/ai/model/`         | `createAnthropicModel`, `createScriptedModel`, a stand-in for tests, `readKey`, `saveKey` and `removeKey`. See "The chat's model".  |
+| `src/ai/model/local.ts` | `createLocalModel`, the model that oMLX serves. `LocalModel` and the pick `local:<id>` come from `src/domain/chatModel.ts`.         |
 | `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, with the two marks. Copy `getDay.ts` beside it for a new tool, or `createTask.ts` to propose.      |
-| `src/ai/tools/index.ts` | `createTools`, the list of every tool. Add each new one to it. `toolsFor` gives the tools that a model may have.                    |
+| `src/ai/tools/index.ts` | `createTools`, the list of every tool, such as `list_deadlines`. Add each new one to it. `toolsFor` gives a model's tools.          |
 | `src/db/chatChanges.ts` | The changes that the chat proposed: `addChatChanges`, `listChatChanges` and `decideChatChanges`, and their undo records.            |
 | `src/changes/`          | `createTask.ts`, `editTask.ts` and `checkOffTask.ts`, which refuse or write, `applyChange.ts` for a confirm, `recordWrite.ts`.      |
 | `src/speech/`           | `createTranscriber`, which turns a WAV into text with whisper.cpp, one at a time, and `runProgram`, which starts and kills it.      |
@@ -53,7 +54,7 @@ The error shape, its codes and the health shape are in `packages/shared/src/api.
 
 ## Settings
 
-`index.ts` reads these once. Every one but the two of whisper.cpp has a default, and an empty one counts as not set. A bad one stops the server at start with one line that names it.
+`index.ts` reads these once. Every one but `ENZO_LOCAL_MODEL` and the two of whisper.cpp has a default, and an empty one counts as not set. A bad one stops the server at start with one line that names it.
 
 | Setting              | Default                      | What it sets                                                                                                                                                                                                                                                   |
 | -------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -70,6 +71,8 @@ Two more set the chat's model. Neither is ever the key itself.
 | ------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ENZO_ANTHROPIC_KEY_FILE` | `anthropic-key` in the data folder | The file that holds Anthropic's key and nothing else, as a full path. Settings makes it. `npm run dev` clears this setting, so development never touches the real key. |
 | `ENZO_ANTHROPIC_MODEL`    | `claude-sonnet-5-6`                | Which of Anthropic's models answers when there is a key, until John picks one in Settings. It must support low effort, which the adapter always asks for.              |
+
+`ENZO_LOCAL_MODEL` is the id of a model that oMLX serves on this Mac, as oMLX lists it. It has no default. Only `just ask-tests` uses it so far. `readConfig` gives it as the object `localModel`, which is undefined without it, so pass that on whole.
 
 Two more say where whisper.cpp is. Transcription is set up when both are set and each names a file that is there, which is checked on each request. `npm run dev` takes them from the shell.
 
@@ -144,14 +147,15 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 
 ## The chat's model
 
-- **`chooseModel` in `ai/model/choose.ts` picks the model, and reads the key's file each time it is called.** With a usable file it is Claude, and otherwise `createStandIn()`, which plays a scripted answer. It also gives the key's state, and never the key itself. A file that can't be used never stops the server. `index.ts` logs a warning at start that names the file.
+- **`chooseModel` in `ai/model/choose.ts` picks the model, and reads the key's file each time it is called.** When the pick is `local:<id>` of the `localModel` that it is given, it is that model, with or without a key. For any other pick it is Claude with a usable file, and otherwise `createStandIn()`, which plays a scripted answer. The server passes no `localModel` yet. It also gives the key's state, and never the key itself. A file that can't be used never stops the server. `index.ts` logs a warning at start that names the file.
 - **Ask `modelInUse` for the model, and keep none.** `index.ts` passes it to `buildApp`, and it calls `chooseModel` with the model of `getChatModel`. `GET /api/chat/status` asks it on each request, and `POST /api/chat` once for each question. So a saved key, a removed key or a new pick counts from the next question, and a question that is being answered keeps the model that it started with.
 - **John picks the model in Settings,** which saves its id as the setting `chat-model` with `PUT /api/settings/chat-model`. `getChatModel` in `src/db/settings.ts` gives his pick, and until there is one the model of `ENZO_ANTHROPIC_MODEL`, which `GET /api/settings` then gives too. It has no entry in `SETTING_DEFAULTS`, since only the server knows that model.
 - **The choices are `modelChoices` in `ai/model/anthropic.ts`:** the three that have a name there, then the model of `ENZO_ANTHROPIC_MODEL` and the saved pick where they are others, by their ids. Any other id is a 400, whose answer doesn't quote it. To offer another model, add its name there and its price to `MODEL_PRICES`.
 - **Only `ai/model/anthropic.ts` imports `@anthropic-ai/sdk`,** and everything particular to Claude stays in it: the names of its models for a person, the length limit, the effort, the stop reasons, the errors, and the thinking that must go back with a tool's results.
+- **The local model goes through the same adapter,** with its own options from `ai/model/local.ts`: oMLX's address on this Mac, and thinking with a budget in place of low effort. It is the only model with `runsOnThisMac`, which is how to tell it from the stand-in, since both have no provider. It refuses a redirect, and sends four fixed headers in place of the SDK's, so that nothing from an `ANTHROPIC_` setting of the shell goes along.
 - **No error of the SDK's leaves the adapter,** not even as a `cause`, since its message can quote the question or the key.
 - **A test of the adapter passes its own `fetch`,** and plays recorded shapes with made-up content. So does a test that saves a key and then asks something. Every other test uses a scripted model. `buildTestApp` gives each app the path of a key file in a temporary folder, where there is none yet, so `createStandIn()` answers unless the test passes a `model` or saves a key. Its `fetch` throws unless the test passes one.
-- **Only `just ask-tests` asks the real model about made-up data, by hand.** It asks the questions in `ai/askTests/questions.ts` about the data in `data.ts` beside them, which shares nothing with `seed/`. It asks the model of `ENZO_ANTHROPIC_MODEL`, and not John's pick, since it never opens the database of the settings. It refuses to run on the stand-in, which `chooseModel` marks with `isStandIn`. When you change that data, change the checks with it: each question must keep one right answer.
+- **Only `just ask-tests` asks the real model about made-up data, by hand.** It asks the questions in `ai/askTests/questions.ts` about the data in `data.ts` beside them, which shares nothing with `seed/`. It asks the model of `ENZO_ANTHROPIC_MODEL`, or with `ENZO_ASK_MODEL=local` that of `ENZO_LOCAL_MODEL`, and not John's pick, since it never opens the database of the settings. `ENZO_ASK_MODEL` is read only by its `cli.ts` and isn't in `readConfig`. No test may start that file with both set, since it could reach the real oMLX. It refuses to run on the stand-in, which `chooseModel` marks with `isStandIn`. When you change that data, change the checks with it: each question must keep one right answer.
 
 ## How a feature fits together
 
