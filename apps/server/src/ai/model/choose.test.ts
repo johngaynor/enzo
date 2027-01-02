@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { chooseModel, createStandIn } from "./choose.ts";
 
 const CLAUDE = "Claude (made-up-model)";
+const LOCAL = "Local (made-up/id)";
 const STAND_IN = "Scripted stand-in";
 
 describe("chooseModel", () => {
@@ -36,12 +37,33 @@ describe("chooseModel", () => {
     expect(model.name).toBe(name);
     expect(isStandIn).toBe(name === STAND_IN);
     expect(model.sendsDataOut).toBe(name === CLAUDE);
+    expect(model.runsOnThisMac).toBe(false);
     // The whole warning, so it holds nothing of what is in the file.
     expect(warning).toBe(
       keyState === "unusable"
         ? `The chat uses the stand-in, because the Anthropic key file can't be used: ${keyFile}`
         : undefined,
     );
+  });
+
+  it.each<{ inFile: string | undefined; pick: string; name: string; keyState: KeyState }>([
+    { inFile: "sk-ant-made-up-key", pick: "local:made-up/id", name: LOCAL, keyState: "present" },
+    { inFile: undefined, pick: "local:made-up/id", name: LOCAL, keyState: "missing" },
+    { inFile: "", pick: "local:made-up/id", name: LOCAL, keyState: "unusable" },
+    { inFile: "sk-ant-made-up-key", pick: "made-up-model", name: CLAUDE, keyState: "present" },
+  ])("gives $name for the pick $pick when the key is $keyState", (row) => {
+    const keyFile = join(mkdtempSync(join(tmpdir(), "enzo-key-")), "anthropic-key");
+    if (row.inFile !== undefined) {
+      writeFileSync(keyFile, row.inFile);
+    }
+
+    const choice = chooseModel({ keyFile, model: row.pick, localModel: { id: "made-up/id" } });
+
+    expect(choice).toEqual({
+      model: expect.objectContaining({ name: row.name, runsOnThisMac: row.name === LOCAL }),
+      isStandIn: false,
+      keyState: row.keyState,
+    });
   });
 });
 

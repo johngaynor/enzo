@@ -1,6 +1,7 @@
 import { isAbsolute, join } from "node:path";
 import { z } from "zod";
 import type { ModelPrices } from "./domain/chatCost.ts";
+import type { LocalModel } from "./domain/chatModel.ts";
 import { LOCAL_HOSTS, normalizeHostName } from "./hostCheck.ts";
 
 const EVERY_ADDRESS = ["0.0.0.0", "::", "[::]"];
@@ -57,6 +58,7 @@ const EnvSchema = z.object({
     .refine(isAbsolute, "must be a full path, starting from the top folder")
     .optional(),
   ENZO_ANTHROPIC_MODEL: z.string().default("claude-sonnet-5-6"),
+  ENZO_LOCAL_MODEL: z.string().optional(),
   ENZO_WHISPER_BIN: z
     .string()
     .refine(isAbsolute, "must be a full path, starting from the top folder")
@@ -84,6 +86,8 @@ export type Config = {
   anthropicKeyFile: string;
   /** The model of Anthropic's that answers the chat when there is a key, until John picks one in Settings. */
   anthropicModel: string;
+  /** The model that oMLX serves on this Mac. Undefined when none is named. */
+  localModel: LocalModel | undefined;
   /** whisper.cpp's `whisper-cli`. Undefined when it isn't set, and it need not exist. */
   whisperBin: string | undefined;
   /** The file of the model that whisper.cpp uses. Undefined when it isn't set, and it need not exist. */
@@ -124,6 +128,7 @@ export function readConfig(env: Record<string, string | undefined>, home: string
     logLevel: settings.ENZO_LOG_LEVEL,
     anthropicKeyFile: settings.ENZO_ANTHROPIC_KEY_FILE ?? join(dataDir, "anthropic-key"),
     anthropicModel: settings.ENZO_ANTHROPIC_MODEL,
+    localModel: settings.ENZO_LOCAL_MODEL ? { id: settings.ENZO_LOCAL_MODEL } : undefined,
     whisperBin: settings.ENZO_WHISPER_BIN,
     whisperModel: settings.ENZO_WHISPER_MODEL,
   };

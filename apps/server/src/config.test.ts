@@ -59,6 +59,14 @@ describe("readConfig", () => {
     );
   });
 
+  it.each([
+    { set: "made-up/local-model", localModel: { id: "made-up/local-model" } },
+    { set: undefined, localModel: undefined },
+    { set: " ", localModel: undefined },
+  ])("gives the local model $localModel for the setting '$set'", ({ set, localModel }) => {
+    expect(readConfig({ ENZO_LOCAL_MODEL: set }, home).localModel).toEqual(localModel);
+  });
+
   it("takes the paths of whisper.cpp and its model, which have no default", () => {
     const bin = join("/", "made-up", "bin", "whisper-cli");
     const model = join("/", "made-up", "models", "model.bin");

@@ -7,12 +7,13 @@ import { chooseModel } from "../model/choose.ts";
 import type { ChatModel } from "../model/model.ts";
 import { ASK_NOW, fillAskData } from "./data.ts";
 import { ASK_QUESTIONS } from "./questions.ts";
-import { askAll, endLines, resultLines } from "./run.ts";
+import { askAll, endLines, pickToAsk, resultLines } from "./run.ts";
 
-// What `just ask-tests` runs, by hand and never in a test with a key. Like index.ts,
-// agent/cli.ts and seed/cli.ts, it reads the real computer and prints. It finds the
-// key as index.ts does. It never opens the database of the settings, so it asks the
-// model of ENZO_ANTHROPIC_MODEL, whatever John picked in Settings.
+// What `just ask-tests` runs, by hand and never in a test that has a model to ask. Like
+// index.ts, agent/cli.ts and seed/cli.ts, it reads the real computer and prints. It finds
+// the key as index.ts does. It never opens the database of the settings, so whatever John
+// picked in Settings, it asks the model of ENZO_ANTHROPIC_MODEL, or that of
+// ENZO_LOCAL_MODEL when ENZO_ASK_MODEL is "local". That one is no setting of the server.
 
 /** Asks every question about the made-up data, in a database in memory, and says whether all passed. */
 async function askAndPrint(model: ChatModel): Promise<boolean> {
@@ -47,8 +48,10 @@ async function askAndPrint(model: ChatModel): Promise<boolean> {
 }
 
 try {
-  const { anthropicKeyFile: keyFile, anthropicModel } = readConfig(process.env, homedir());
-  const { model, isStandIn, warning } = chooseModel({ keyFile, model: anthropicModel });
+  const config = readConfig(process.env, homedir());
+  const { anthropicKeyFile: keyFile, localModel } = config;
+  const pick = pickToAsk(process.env.ENZO_ASK_MODEL, config);
+  const { model, isStandIn, warning } = chooseModel({ keyFile, model: pick, localModel });
   if (isStandIn) {
     throw new Error(
       warning ??
