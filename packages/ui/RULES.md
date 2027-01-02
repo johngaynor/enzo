@@ -479,12 +479,13 @@ Asks for a time of day, such as when a work session started. It is the device's 
 
 ### Rating row
 
-Asks for a rating from 1 to 5, such as stress at clock-out. Five buttons, with at most one pressed.
+Asks for a rating from 1 to 5, such as stress right now. Five buttons, with at most one pressed.
 
 - **`label`** always shows. It says what is rated and which end is which: "Stress right now, from 1 (lowest) to 5 (highest)".
 - **`name`** is what is rated, in a word, such as "Stress". A screen reader hears it in each button: "Stress 4 of 5".
 - **`value`** is `null` until a number is pressed. A rating can be changed, but not cleared.
 - **The pressed button is `primary`,** whichever number it is. No rating is good or bad.
+- **`disabled`** is for a rating that can't be changed right now, such as while it is being saved. All five fade and none can be pressed, and the pressed one still shows.
 - **A press saves nothing.** It gives `onValueChange` the number, and the screen saves it with a button of its own.
 - Below 768px the five share the full width.
 
