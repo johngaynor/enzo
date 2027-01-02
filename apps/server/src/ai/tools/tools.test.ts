@@ -149,6 +149,22 @@ describe("createTools", () => {
     },
   );
 
+  // The summary that John confirms names the text and doesn't show it, and no tool reads it.
+  it.each([
+    ["create_goal", "The proposal doesn't show the why, so write it in your answer."],
+    ["create_deliverable", "The proposal doesn't show the notes, so write them in your answer."],
+    [
+      "edit_goal",
+      "You can't read the why that is there, and a new one replaces all of it. The proposal doesn't show either, so write the new one in your answer, and say that the old one goes.",
+    ],
+    [
+      "edit_deliverable",
+      "You can't read the notes that are there, and new ones replace all of them. The proposal doesn't show either, so write the new ones in your answer, and say that the old ones go.",
+    ],
+  ])("has the model show John the text that %s writes", (name, says) => {
+    expect(toolNamed(openTestDatabase(), name).description).toContain(says);
+  });
+
   it("gives the same facts as the API", async () => {
     const { app, db } = await buildTestApp();
     addRows(db);

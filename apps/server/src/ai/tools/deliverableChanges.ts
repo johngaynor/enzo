@@ -63,7 +63,7 @@ export function createDeliverableTool(db: Queryable): ChatTool {
   return defineChatTool({
     name,
     description:
-      "Proposes a new deliverable under a goal that is there already. It changes nothing: John confirms or cancels the proposal with a button under your answer. Call it once for each deliverable. It refuses a goal that isn't there, and a due date before the start date.",
+      "Proposes a new deliverable under a goal that is there already. It changes nothing: John confirms or cancels the proposal with a button under your answer. Call it once for each deliverable. The proposal doesn't show the notes, so write them in your answer. It refuses a goal that isn't there, and a due date before the start date.",
     access: "write",
     data: "plans",
     input: z.strictObject({
@@ -92,7 +92,7 @@ export function editDeliverableTool(db: Queryable): ChatTool {
   return defineChatTool({
     name,
     description:
-      "Proposes an edit of a deliverable: its title, its goal, its dates or its notes. It changes nothing: John confirms or cancels the proposal with a button under your answer. Give only the fields to change. It refuses a deliverable or a goal that isn't there, a due date before the start date, and an edit that changes nothing.",
+      "Proposes an edit of a deliverable: its title, its goal, its dates or its notes. It changes nothing: John confirms or cancels the proposal with a button under your answer. Give only the fields to change. You can't read the notes that are there, and new ones replace all of them. The proposal doesn't show either, so write the new ones in your answer, and say that the old ones go. It refuses a deliverable or a goal that isn't there, a due date before the start date, and an edit that changes nothing.",
     access: "write",
     data: "plans",
     input: z.strictObject({

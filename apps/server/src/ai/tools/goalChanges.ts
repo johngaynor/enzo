@@ -48,7 +48,7 @@ export function createGoalTool(): ChatTool {
   return defineChatTool({
     name,
     description:
-      "Proposes a new goal. It changes nothing: John confirms or cancels the proposal with a button under your answer. Call it once for each goal.",
+      "Proposes a new goal. It changes nothing: John confirms or cancels the proposal with a button under your answer. Call it once for each goal. The proposal doesn't show the why, so write it in your answer.",
     access: "write",
     data: "plans",
     input: z.strictObject({
@@ -71,7 +71,7 @@ export function editGoalTool(db: Queryable): ChatTool {
   return defineChatTool({
     name,
     description:
-      "Proposes an edit of a goal: its title, its target date or why it matters. It changes nothing: John confirms or cancels the proposal with a button under your answer. Give only the fields to change. It refuses a goal that isn't there, and an edit that changes nothing.",
+      "Proposes an edit of a goal: its title, its target date or why it matters. It changes nothing: John confirms or cancels the proposal with a button under your answer. Give only the fields to change. You can't read the why that is there, and a new one replaces all of it. The proposal doesn't show either, so write the new one in your answer, and say that the old one goes. It refuses a goal that isn't there, and an edit that changes nothing.",
     access: "write",
     data: "plans",
     input: z.strictObject({
