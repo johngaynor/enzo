@@ -83,6 +83,8 @@ function WorkCard() {
   const sentEdits = useRef(0);
   // Whether what was typed could not be saved, once that is known.
   const isUnsaved = useRef(Promise.resolve(false));
+  // Whether the last write failed, once that is known.
+  const lastSave = useRef(Promise.resolve(false));
   const hasStayed = useRef(false);
 
   const target = week ? week.hoursTarget : lastTarget;
@@ -99,6 +101,9 @@ function WorkCard() {
     const isPending = lastSent.current?.hasFailed === false;
     const isLastSent = lastSent.current?.hoursPerWeek === hoursPerWeek;
     if (isPending && isLastSent) {
+      // What is typed now is what that save sent, also when something else was typed between.
+      sentEdits.current = edits.current;
+      isUnsaved.current = lastSave.current;
       return;
     }
     if (!isPending && hoursPerWeek === target) {
@@ -128,10 +133,11 @@ function WorkCard() {
         lastSent.current = { hoursPerWeek, hasFailed: true };
       },
     });
-    isUnsaved.current = saving.then(
+    lastSave.current = saving.then(
       () => false,
       () => true,
     );
+    isUnsaved.current = lastSave.current;
   };
 
   // Going to another screen saves what was typed and waits for it. When it can't be saved, John

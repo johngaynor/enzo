@@ -705,7 +705,11 @@ describe("the weekly target", () => {
     await waitFor(() => expect(sent()).toEqual([30, 30]));
   });
 
-  it("stays when the save fails after another screen was asked for twice", async () => {
+  it.each([
+    { what: "30", before: [] },
+    { what: "30 twice", before: ["30"] },
+    { what: "30, a wrong value and 30", before: ["30", "abc"] },
+  ])("stays once when the save of $what fails after two presses on a link", async ({ before }) => {
     const answer = held();
     const { router, user, sent } = await openTarget(40, {
       [PUT_TARGET]: answer.answer,
@@ -713,6 +717,10 @@ describe("the weekly target", () => {
     });
     const press = () =>
       user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+    for (const typed of before) {
+      await type(user, typed);
+      await user.tab();
+    }
     await type(user, "30");
     await press();
     await press();
