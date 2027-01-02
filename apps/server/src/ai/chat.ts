@@ -37,6 +37,12 @@ const ERROR_MESSAGES: Record<ChatErrorKind, string> = {
   failed: "Something went wrong on the server.",
 };
 
+/** What he reads in their place when the model runs on this Mac, where oMLX serves it. */
+const LOCAL_ERROR_MESSAGES: Partial<typeof ERROR_MESSAGES> = {
+  unreachable: "Can't reach the model on this Mac. Check that oMLX is running.",
+  bad_key: "The model on this Mac didn't accept its key.",
+};
+
 /** Never give it a question, an answer, a tool's input, or an error's message, which can hold them. */
 export type ChatLog = {
   error: (details: object, message: string) => void;
@@ -162,7 +168,7 @@ async function* playUntilEnd(
   recorder: SafeRecorder,
   proposals: Proposal[],
 ): AsyncGenerator<ChatEvent> {
-  const { signal, log } = options;
+  const { model, signal, log } = options;
   try {
     yield* playRounds(options, recorder, proposals);
   } catch (error) {
@@ -170,7 +176,7 @@ async function* playUntilEnd(
       return;
     }
     if (error instanceof ModelError) {
-      yield errorEvent(error.kind);
+      yield errorEvent(error.kind, model.runsOnThisMac);
       return;
     }
     log.error(factsOf(error), "The chat failed");
@@ -178,8 +184,9 @@ async function* playUntilEnd(
   }
 }
 
-export function errorEvent(kind: ChatErrorKind): ChatEvent {
-  return { type: "error", kind, message: ERROR_MESSAGES[kind] };
+export function errorEvent(kind: ChatErrorKind, runsOnThisMac = false): ChatEvent {
+  const localMessage = runsOnThisMac ? LOCAL_ERROR_MESSAGES[kind] : undefined;
+  return { type: "error", kind, message: localMessage ?? ERROR_MESSAGES[kind] };
 }
 
 /** Plays the rounds, and adds what the tools propose to `proposals`. */
@@ -256,7 +263,7 @@ async function* playRounds(
 
     if (!end) {
       // The stream stopped in the middle, as it does when the connection is lost.
-      yield errorEvent("unreachable");
+      yield errorEvent("unreachable", model.runsOnThisMac);
       return;
     }
     if (end.stop === "refused" || end.stop === "cut_off") {
