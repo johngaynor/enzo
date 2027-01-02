@@ -9,7 +9,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { settingQueries } from "../api/settings.ts";
-import { chatStatuses, KEY_FILE } from "../test/chatStatus.ts";
+import { chatStatuses } from "../test/chatStatus.ts";
 import { createEventStream, type EventStream } from "../test/eventStream.ts";
 import { type Answers, renderApp } from "../test/renderApp.tsx";
 
@@ -155,11 +155,11 @@ describe("the Chat screen", () => {
     },
     {
       status: chatStatuses.missing,
-      note: `No key is set up, so answers are scripted. Put an Anthropic key in ${KEY_FILE}, then restart Enzo.`,
+      note: "No key is set up, so answers are scripted. Enter an Anthropic key in Settings.",
     },
     {
       status: chatStatuses.unusable,
-      note: `The key file can't be used, so answers are scripted. Put an Anthropic key in ${KEY_FILE}, then restart Enzo.`,
+      note: "The key file can't be used, so answers are scripted. Enter an Anthropic key in Settings.",
     },
   ])("says where questions go when the key is $status.keyState, and answers", async (row) => {
     const { stream } = await openChat({ "/api/chat/status": row.status });
@@ -172,7 +172,7 @@ describe("the Chat screen", () => {
     expect(screen.getByText("A made-up answer.")).toBeTruthy();
   });
 
-  it("says where questions go after a restart with a new key while it is open", async () => {
+  it("says where questions go once a key is saved on the other device", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { server } = await openChat();
     expect(screen.getByText(/^No key is set up/)).toBeTruthy();

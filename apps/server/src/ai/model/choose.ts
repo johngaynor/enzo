@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
 import type { KeyState } from "@enzo/shared";
-import { createAnthropicModel } from "./anthropic.ts";
+import { type AnthropicOptions, createAnthropicModel } from "./anthropic.ts";
+import { readKey } from "./keyFile.ts";
 import type { ChatModel } from "./model.ts";
 import { createScriptedModel } from "./scripted.ts";
 
@@ -17,6 +17,8 @@ export type ModelSettings = {
   keyFile: string;
   /** Which of Anthropic's models answers when there is a key. */
   model: string;
+  /** Stands in for the network in tests, so that none calls Anthropic. */
+  fetch?: AnthropicOptions["fetch"];
 };
 
 /**
@@ -30,11 +32,15 @@ export type ModelChoice = {
   warning?: string;
 };
 
+/** Gives the model that answers and how its key is, as they are when it is called. */
+export type ModelInUse = () => Pick<ModelChoice, "model" | "keyState">;
+
 /**
  * The one place that picks the model. With a key it is Claude, and with none it
- * is the stand-in. It reads the file once, so a new key needs a restart.
+ * is the stand-in. It reads the file each time, so the server asks it again for
+ * each question, and a new key counts from the next one.
  */
-export function chooseModel({ keyFile, model }: ModelSettings): ModelChoice {
+export function chooseModel({ keyFile, model, fetch }: ModelSettings): ModelChoice {
   const key = readKey(keyFile);
   if (key === "none") {
     return { model: createStandIn(), isStandIn: true, keyState: "missing" };
@@ -48,7 +54,7 @@ export function chooseModel({ keyFile, model }: ModelSettings): ModelChoice {
     };
   }
   return {
-    model: createAnthropicModel({ apiKey: key.text, model }),
+    model: createAnthropicModel({ apiKey: key.text, model, fetch }),
     isStandIn: false,
     keyState: "present",
   };
@@ -76,17 +82,4 @@ export function createStandIn({ pauseMs = 300 }: StandInOptions = {}): ChatModel
     ],
     { keepsRequests: false },
   );
-}
-
-function readKey(keyFile: string): { text: string } | "none" | "unusable" {
-  let text: string;
-  try {
-    text = readFileSync(keyFile, "utf8").trim();
-  } catch (error) {
-    const isMissing = error instanceof Error && "code" in error && error.code === "ENOENT";
-    return isMissing ? "none" : "unusable";
-  }
-  // One run of visible ASCII. A key that no header can hold would be quoted in
-  // the error that fetch throws.
-  return /^[\x21-\x7e]+$/.test(text) ? { text } : "unusable";
 }

@@ -25,16 +25,14 @@ const jobs = createJobs({ backupDir: config.backupDir });
 const db = openDatabase(config.databasePath);
 runMigrations(db);
 
-const { model, keyState, warning } = chooseModel({
-  keyFile: config.anthropicKeyFile,
-  model: config.anthropicModel,
-});
+const modelInUse = () =>
+  chooseModel({ keyFile: config.anthropicKeyFile, model: config.anthropicModel });
+const { warning } = modelInUse();
 const app = await buildApp({
   db,
   now,
   backupDir: config.backupDir,
-  model,
-  keyState,
+  modelInUse,
   keyFile: config.anthropicKeyFile,
   prices: MODEL_PRICES,
   webRoot,

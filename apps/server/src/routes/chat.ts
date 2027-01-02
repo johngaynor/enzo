@@ -8,7 +8,7 @@ import {
   type ChatQuestion,
   ChatQuestionSchema,
   ChatStatusSchema,
-  type KeyState,
+  SaveKeySchema,
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
@@ -21,7 +21,9 @@ import {
   factsOf,
 } from "../ai/chat.ts";
 import { chatInstructions } from "../ai/instructions.ts";
-import type { ChatModel } from "../ai/model/model.ts";
+import type { ModelInUse } from "../ai/model/choose.ts";
+import { saveKey } from "../ai/model/keyFile.ts";
+import { toolsFor } from "../ai/tools/index.ts";
 import type { ChatTool } from "../ai/tools/tool.ts";
 import {
   addAnswer,
@@ -41,10 +43,10 @@ import { runCatchUp } from "../jobs/catchUp.ts";
 export type ChatRouteOptions = {
   db: Db;
   now: () => Date;
-  model: ChatModel;
-  /** What the model may call, as `toolsFor` gives it. */
+  /** Asked once for each question, which keeps the model that it started with. */
+  modelInUse: ModelInUse;
+  /** Every tool of the chat. `toolsFor` says which of them the model in use may call. */
   tools: readonly ChatTool[];
-  keyState: KeyState;
   /** The path of the key's file, never what is in it. */
   keyFile: string;
   /** What each of Anthropic's models costs. */
@@ -63,10 +65,13 @@ export type ChatRouteOptions = {
  * GET /api/chat/status: which model answers, which company questions are sent to, and
  * whether there is a key and where its file goes. Never the key.
  *
+ * PUT /api/chat/key: saves Anthropic's key in its file, in place of the one that is there.
+ * The next question goes by it. No answer and no log line ever holds a key.
+ *
  * GET /api/chat/cost: what the calls of this month cost, and which models have no price.
  */
 export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, options) => {
-  const { db, now, model, tools, keyState, keyFile, prices } = options;
+  const { db, now, modelInUse, tools, keyFile, prices } = options;
   const isAiOn = () => getSetting(db, "use-ai").value === "on";
 
   const costOfMonth = (moment: Date) => {
@@ -86,6 +91,8 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
       // Before the question is saved, so that a failure here leaves none unanswered.
       runCatchUp(db, moment);
       checkMonthlyLimit(costOfMonth(moment).dollars, getSetting(db, "ai-monthly-limit").value);
+      const { model } = modelInUse();
+      const modelTools = toolsFor(model, tools);
       const { conversationId, turn, earlier } = saveQuestion(db, request.body, moment, log);
       // Nobody reads the rest once the client has gone, so the model stops too.
       const client = new AbortController();
@@ -98,7 +105,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
       };
       const events = answerQuestion({
         model,
-        tools,
+        tools: modelTools,
         instructions: chatInstructions(moment),
         conversation: earlier,
         question: request.body.question,
@@ -127,14 +134,31 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
     },
   );
 
-  app.get("/status", { schema: { response: { 200: ChatStatusSchema } } }, async () => ({
-    name: model.name,
-    displayName: model.displayName,
-    provider: model.provider,
-    sendsDataOut: model.sendsDataOut,
-    keyState,
-    keyFile,
-  }));
+  app.get("/status", { schema: { response: { 200: ChatStatusSchema } } }, async () => {
+    const { model, keyState } = modelInUse();
+    return {
+      name: model.name,
+      displayName: model.displayName,
+      provider: model.provider,
+      sendsDataOut: model.sendsDataOut,
+      keyState,
+      keyFile,
+    };
+  });
+
+  app.put(
+    "/key",
+    { schema: { body: SaveKeySchema, response: { 204: z.undefined() } } },
+    async (request, reply) => {
+      try {
+        saveKey(keyFile, request.body.key);
+      } catch (error) {
+        request.log.error(factsOf(error), "The key couldn't be saved");
+        throw new AppError(500, API_ERROR_CODES.internal, "The key couldn't be saved.");
+      }
+      reply.code(204);
+    },
+  );
 
   app.get("/cost", { schema: { response: { 200: ChatCostSchema } } }, async () =>
     costOfMonth(now()),

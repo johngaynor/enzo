@@ -13,6 +13,7 @@ export {
 } from "./api.ts";
 export { type LastBackup, LastBackupSchema } from "./backups.ts";
 export {
+  AnthropicKeySchema,
   type ChatCost,
   ChatCostSchema,
   type ChatErrorKind,
@@ -31,11 +32,14 @@ export {
   ConversationSchema,
   type ConversationSummary,
   ConversationSummarySchema,
+  KEY_RULE,
   type KeyState,
   KeyStateSchema,
   MAX_TURNS,
   type SavedMessage,
   SavedMessageSchema,
+  type SaveKey,
+  SaveKeySchema,
   type TokenUse,
   TokenUseSchema,
 } from "./chat.ts";

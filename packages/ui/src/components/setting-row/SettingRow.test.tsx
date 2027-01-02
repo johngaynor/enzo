@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { SettingRow, SettingTime } from "./SettingRow.tsx";
+import { TextField } from "../text-field/TextField.tsx";
+import { SettingRow, SettingTime, SettingValue } from "./SettingRow.tsx";
 
 /** The classes of the part with this `data-slot`, or undefined when the part isn't there. */
 function classesOf(html: string, slot: string) {
@@ -47,6 +48,30 @@ describe("SettingRow", () => {
     expect(classesOf(html, "setting-row-text")).toEqual(
       expect.arrayContaining(["min-w-0", "grow", "basis-65", "wrap-anywhere"]),
     );
+  });
+});
+
+describe("SettingValue", () => {
+  it("keeps to one line, as high as the field beside it, which has a width of its own", () => {
+    const html = renderToStaticMarkup(
+      <SettingRow name="Key">
+        <SettingValue>Not set</SettingValue>
+        <TextField label="Key" hideLabel type="password" error="Enter the key." />
+      </SettingRow>,
+    );
+    expect(html).toContain(">Not set</span>");
+    expect(classesOf(html, "setting-value")).toEqual(
+      expect.arrayContaining(["h-(--control-h)", "shrink-0", "whitespace-nowrap"]),
+    );
+    // Both go by what is in the row, which a string render can't work out.
+    expect(classesOf(html, "setting-row-control")).toEqual(
+      expect.arrayContaining([
+        "has-data-[slot=setting-value]:*:data-[slot=field]:w-56",
+        "has-data-[slot=field-error]:items-start",
+      ]),
+    );
+    expect(html).toContain('data-slot="field"');
+    expect(html).toContain('data-slot="field-error"');
   });
 });
 

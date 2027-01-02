@@ -170,7 +170,7 @@ export function useCreateGoal() {
 
 - **Test a screen with `renderApp({ path, answers, now })` from `src/test/renderApp.tsx`.** It renders the real router at an address, with its own cache, a fixed clock and a stubbed server. To move the clock partway through a test, pass `now` as a function that returns a `Date`.
 - **`answers` maps a request to made-up data** that matches the shared schemas. A key is a path, which answers a GET, or a method and a path such as `"POST /api/goals"`. Anything that isn't listed answers 404. Don't mock route files or Query.
-- **An answer can also be** a number for a status with no body (`204`), a `Response` for an error with a body, an `Error` for no answer at all, or a function of the request.
+- **An answer can also be** a number for a status with no body (`204`), a `Response` for an error with a body, an `Error` for no answer at all, or a function of the request. A promise that never settles is a server that never answers. Such a request fails at its time limit during its test, and never after it.
 - **`renderApp` returns `server`.** Change `server.answers` partway through a test, such as after a POST, and assert on what was sent with `server.requests`.
 - **Wait for loaders with `findBy...`,** and assert navigation on `router.state.location`.
 - **Test query options and mutations as plain functions** where there's logic worth testing.

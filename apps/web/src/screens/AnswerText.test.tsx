@@ -25,8 +25,8 @@ describe("an answer's text", () => {
         "**Done**",
         "- Run 5 km at an easy pace",
         "- Water the plants",
-        "**Open**",
-        "- Mend the kitchen stool (carried over 3 times)",
+        "## Open",
+        "* Mend the kitchen stool (carried over 3 times)",
       ].join("\n"),
     );
 
@@ -53,6 +53,8 @@ describe("an answer's text", () => {
     "`code`",
     "<b>x</b>",
     "-",
+    "####### Open",
+    "#Open",
   ])("shows %j as it is written", (text) => {
     const answer = answerOf(text);
 
@@ -89,6 +91,29 @@ describe("an answer's text", () => {
       what: "an indented row",
       text: "- Run\n  - Rest",
       html: "<ul><li>Run</li><li>Rest</li></ul>",
+    },
+    {
+      what: "rows with a number, which they keep",
+      text: "1. First\n2) Second",
+      html: "<ul><li>1. First</li><li>2) Second</li></ul>",
+    },
+    {
+      what: "rows with each marker as one list",
+      text: "- Run\n* Rest\n• Read",
+      html: "<ul><li>Run</li><li>Rest</li><li>Read</li></ul>",
+    },
+    { what: "a heading with one #", text: "# Open", html: "<p><strong>Open</strong></p>" },
+    { what: "a heading with six #", text: "###### Open", html: "<p><strong>Open</strong></p>" },
+    { what: "a bold heading", text: "## **Open**", html: "<p><strong>Open</strong></p>" },
+    {
+      what: "a heading with a bold part and a ** with no partner",
+      text: "## **Open:** now **or",
+      html: "<p><strong>Open: now **or</strong></p>",
+    },
+    {
+      what: "a heading with a colon, which it keeps",
+      text: "## Open:",
+      html: "<p><strong>Open:</strong></p>",
     },
   ])("shows $what", ({ text, html }) => {
     expect(answerOf(text).innerHTML).toBe(html);

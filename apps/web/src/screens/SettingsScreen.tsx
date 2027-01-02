@@ -1,7 +1,9 @@
 import {
+  AnthropicKeySchema,
+  type ChatStatus,
   dayOf,
   dollarsText,
-  type KeyState,
+  KEY_RULE,
   MonthlyLimitAmountSchema,
   type OnOffSettingName,
   SetHoursTargetSchema,
@@ -18,6 +20,7 @@ import {
   PageHeader,
   SettingRow,
   SettingTime,
+  SettingValue,
   StatusLabel,
   Tabs,
   type TabsOption,
@@ -28,7 +31,7 @@ import { getRouteApi, useBlocker } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { backupQueries } from "../api/backups.ts";
 import { chatCostQueries } from "../api/chatCost.ts";
-import { useChatStatus } from "../api/chatStatus.ts";
+import { useChatStatus, useSaveAnthropicKey } from "../api/chatStatus.ts";
 import { useExportData } from "../api/export.ts";
 import { hoursTargetQueries, useSetHoursTarget } from "../api/hoursTarget.ts";
 import { HttpError, UnreachableError } from "../api/http.ts";
@@ -45,7 +48,7 @@ import { currentLook, type Density, type Mode, saveDensity, saveMode } from "../
 import { useNewDay } from "../useNewDay.ts";
 import { useNow } from "../useNow.ts";
 import { targetHistoryText } from "../workTime.ts";
-import { failureLine } from "./writeFailed.ts";
+import { failureLine, whyFailed } from "./writeFailed.ts";
 
 const root = getRouteApi("__root__");
 
@@ -333,19 +336,126 @@ function readLimit(typed: string): string | undefined {
 
 const useAiLabel = "Use the AI";
 
-const keyStates: Record<KeyState, string> = {
-  present: "Present",
-  missing: "– No key yet",
-  unusable: "– The key file can't be used",
-};
+const keyLabel = "Anthropic key";
+
+/** Where the key is or will be kept, or that what is there is no use. */
+function keyCaption({ keyState, keyFile }: ChatStatus): string {
+  if (keyState === "present") {
+    return `Kept in ${keyFile}.`;
+  }
+  return keyState === "missing"
+    ? `Saved to ${keyFile} on the Mac Studio.`
+    : `The file ${keyFile} can't be used. Save a key to replace it.`;
+}
+
+/** A key that was typed, and whether it is saved, once that is known. */
+type KeySave = { key: string; isSaved: Promise<boolean> };
+
+/** A new key as it is typed, how to save it, and why that failed. It is never read back. */
+function useNewKey() {
+  const saveKey = useSaveAnthropicKey();
+  const [typed, setTyped] = useState("");
+  // What the field says about what was typed: that it can't be a key, or why John stayed.
+  const [error, setError] = useState<string>();
+  // What is typed now, and whether it is saved, once that is known. Nothing typed needs no save.
+  const newest = useRef<KeySave>({ key: "", isSaved: Promise.resolve(true) });
+  const lastSent = useRef<KeySave | null>(null);
+  // The keys that may be in the file: the last one that was saved here, and each one sent since
+  // that got no answer.
+  const maybeInFile = useRef(new Set<string>());
+  const hasStayed = useRef(false);
+
+  // Going to another screen never saves the key, but waits for a save that is on its way. When the
+  // key isn't saved, or may not be, John stays once, to see that. Going again leaves it so.
+  useBlocker({
+    shouldBlockFn: async () => {
+      // Read before the wait: each press made during it is called off, not just the first.
+      const hadStayed = hasStayed.current;
+      const asked = newest.current;
+      await asked.isSaved;
+      // What was typed meanwhile counts as well, and he hasn't been told about that yet.
+      const { key, isSaved } = newest.current;
+      const hasChanged = asked !== newest.current;
+      if ((await isSaved) || (hadStayed && !hasChanged)) {
+        return false;
+      }
+      hasStayed.current = true;
+      setError(
+        maybeInFile.current.has(key)
+          ? "This key may not be saved. Save it again, or leave again to go on without checking."
+          : "This key isn't saved. Save it, or leave again to drop it.",
+      );
+      return true;
+    },
+    disabled: typed.trim() === "",
+  });
+
+  return {
+    typed,
+    error,
+    isSaving: saveKey.isPending,
+    type: (text: string) => {
+      setTyped(text);
+      setError(undefined);
+      const key = text.trim();
+      // Typed again as it was sent, it is as saved as that save makes it.
+      newest.current =
+        lastSent.current?.key === key
+          ? lastSent.current
+          : { key, isSaved: Promise.resolve(key === "") };
+      hasStayed.current = false;
+    },
+    save: () => {
+      if (saveKey.isPending) {
+        return;
+      }
+      const checked = AnthropicKeySchema.safeParse(typed.trim());
+      if (!checked.success) {
+        setError(KEY_RULE);
+        return;
+      }
+      const key = checked.data;
+      setError(undefined);
+      hasStayed.current = false;
+      const saving = saveKey.mutateAsync(
+        { key },
+        // Another key that was typed while it was on its way stays.
+        { onSuccess: () => setTyped((now) => (now.trim() === key ? "" : now)) },
+      );
+      const isSaved = saving.then(
+        () => {
+          maybeInFile.current = new Set([key]);
+          return true;
+        },
+        (failure) => {
+          if (failure instanceof UnreachableError) {
+            maybeInFile.current.add(key);
+          }
+          return false;
+        },
+      );
+      lastSent.current = { key, isSaved };
+      newest.current = lastSent.current;
+    },
+    failures: saveKey.error
+      ? [
+          whyFailed(
+            saveKey.error,
+            "The server didn't answer when you saved the key, so it may not be saved. Save it again.",
+          ),
+        ]
+      : [],
+  };
+}
 
 /**
  * Which model answers in Chat and where questions are sent, whether the chat may send anything to
- * a model, which the server keeps, whether there is a key, what the chat has cost this month, and
- * how much it may cost. The cost's row is there while the cost can be read.
+ * a model, which the server keeps, whether there is a key and a field to save one, what the chat has
+ * cost this month, and how much it may cost. The cost's row is there while the cost can be read.
  */
 function AiCard() {
   const status = useChatStatus();
+  const newKey = useNewKey();
   const { isOn, turn, failures } = useOnOffSetting("use-ai");
   const { now } = useNow();
   const connection = root.useRouteContext({ select: (context) => context.connection });
@@ -418,15 +528,32 @@ function AiCard() {
             : `${status.displayName}, at ${status.provider}. Your question, the conversation and what Enzo looked up are sent there.`}
         </CardNote>
       </CardBody>
-      <SettingFailures failures={[...failures, ...limitFailures]} />
+      <SettingFailures failures={[...failures, ...newKey.failures, ...limitFailures]} />
       <SettingRow
         name={useAiLabel}
         caption="When it is off, nothing is sent to a model and the Chat screen can't be used."
       >
         <Checkbox label={useAiLabel} checked={isOn} onCheckedChange={turn} />
       </SettingRow>
-      <SettingRow name="Anthropic key" caption={`Read from ${status.keyFile} when Enzo starts.`}>
-        {keyStates[status.keyState]}
+      <SettingRow name={keyLabel} caption={keyCaption(status)}>
+        <SettingValue>{status.keyState === "present" ? "Set" : "Not set"}</SettingValue>
+        <TextField
+          label={keyLabel}
+          hideLabel
+          type="password"
+          autoComplete="off"
+          value={newKey.typed}
+          onValueChange={newKey.type}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.repeat) {
+              newKey.save();
+            }
+          }}
+          error={newKey.error}
+        />
+        <Button disabled={newKey.isSaving} onClick={newKey.save}>
+          Save key
+        </Button>
       </SettingRow>
       {costRead ? (
         <SettingRow name="Cost this month" caption={costCaption(costRead.unpricedModels)}>

@@ -4,7 +4,8 @@ import { Button } from "../button/Button.tsx";
 import { Card } from "../card/Card.tsx";
 import { Checkbox } from "../checkbox/Checkbox.tsx";
 import { StatusLabel } from "../status-label/StatusLabel.tsx";
-import { SettingRow, SettingTime } from "./SettingRow.tsx";
+import { TextField } from "../text-field/TextField.tsx";
+import { SettingRow, SettingTime, SettingValue } from "./SettingRow.tsx";
 
 /** A long name, which the row shows and its checkbox takes as its label. */
 const carriedOver =
@@ -42,6 +43,32 @@ export const settingRowGallery: GalleryEntry = {
             </SettingRow>
             <SettingRow name={carriedOver} caption="A small plain number beside the task.">
               <Checkbox label={carriedOver} defaultChecked />
+            </SettingRow>
+          </Card>
+        </div>
+      ),
+    },
+    {
+      label: "A secret, and one with an error",
+      render: () => (
+        <div className="w-full">
+          <Card title="AI">
+            <SettingRow name="Anthropic key" caption="Kept on the Mac Studio.">
+              <SettingValue>Set</SettingValue>
+              <TextField label="Anthropic key" hideLabel type="password" autoComplete="off" />
+              <Button>Save key</Button>
+            </SettingRow>
+            <SettingRow name="Spare key" caption="Saved on the Mac Studio.">
+              <SettingValue>Not set</SettingValue>
+              <TextField
+                label="Spare key"
+                hideLabel
+                type="password"
+                autoComplete="off"
+                defaultValue="made up"
+                error="Enter the key as one run of letters, digits and signs, with no spaces."
+              />
+              <Button>Save key</Button>
             </SettingRow>
           </Card>
         </div>
