@@ -82,8 +82,8 @@ it("gives one goal's deliverables in every state, with only the open tasks under
         finishedOn: null,
         state: "in_progress",
         openTasks: [
-          { title: "Run 8 miles", day },
-          { title: "Book a massage", day: null },
+          { id: 1, title: "Run 8 miles", day },
+          { id: 3, title: "Book a massage", day: null },
         ],
       },
       {
