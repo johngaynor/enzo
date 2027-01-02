@@ -39,7 +39,10 @@ describe("ChatBox", () => {
   it("shows a small note under the box, which describes the text area", () => {
     const html = show({ note: "Enzo can read your data." });
     expect(html).toMatch(/>Enzo can read your data.<\/p><\/div>$/);
-    expect(classesOf(html, "field-hint")).toContain("text-xs");
+    // A long path in it wraps on a phone.
+    expect(classesOf(html, "field-hint")).toEqual(
+      expect.arrayContaining(["text-xs", "wrap-anywhere"]),
+    );
     expect(attr(html, "field-hint", "id")).toBeTruthy();
     expect(attr(html, "chat-box-text", "aria-describedby")).toBe(attr(html, "field-hint", "id"));
 

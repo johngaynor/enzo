@@ -16,6 +16,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { taskQueries } from "../api/tasks.ts";
+import { chatStatuses } from "../test/chatStatus.ts";
 import { renderApp } from "../test/renderApp.tsx";
 
 type Own = Partial<GoalWithStatus> & Pick<GoalWithStatus, "id" | "title">;
@@ -68,6 +69,7 @@ async function openGoals(goals: GoalWithStatus[], deliverables: DeliverableWithS
       // One test goes on to Settings.
       "/api/settings": [],
       "/api/backups": { lastBackupAt: null },
+      "/api/chat/status": chatStatuses.missing,
     },
   });
   await screen.findByRole("heading", { level: 1, name: "Goals" });

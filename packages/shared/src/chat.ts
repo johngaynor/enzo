@@ -123,8 +123,26 @@ export const ChatEventSchema = z.discriminatedUnion("type", [
 ]);
 export type ChatEvent = z.infer<typeof ChatEventSchema>;
 
-/** Which model answers, and whether a question leaves the Mac Studio on its way to it. */
-export const ChatStatusSchema = z.object({ name: z.string(), sendsDataOut: z.boolean() });
+/** Whether the file of the provider's key was there as Enzo started, and could be used. */
+export const KeyStateSchema = z.enum(["present", "missing", "unusable"]);
+export type KeyState = z.infer<typeof KeyStateSchema>;
+
+/**
+ * Which model answers, whether a question leaves the Mac Studio on its way to it,
+ * and how its key is. It never holds the key.
+ */
+export const ChatStatusSchema = z.object({
+  /** The model's name in the token records. */
+  name: z.string(),
+  /** What a person calls the model. */
+  displayName: z.string(),
+  /** The company that questions are sent to, or `null` for the stand-in. */
+  provider: z.string().nullable(),
+  sendsDataOut: z.boolean(),
+  keyState: KeyStateSchema,
+  /** The full path of the key's file, which need not exist. */
+  keyFile: z.string(),
+});
 export type ChatStatus = z.infer<typeof ChatStatusSchema>;
 
 /** What the chat has cost this month, worked out from the tokens that its calls used. */

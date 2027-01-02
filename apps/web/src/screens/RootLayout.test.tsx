@@ -1,6 +1,7 @@
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { chatStatuses } from "../test/chatStatus.ts";
 import { renderApp } from "../test/renderApp.tsx";
 
 const answers = {
@@ -39,6 +40,7 @@ const answers = {
   "/api/days/2027-03-09": { day: "2027-03-09", isOpen: true, tasks: [] },
   "/api/work-sessions": [],
   "/api/backups": { lastBackupAt: null },
+  "/api/chat/status": chatStatuses.missing,
   "/api/conversations": [],
   "/api/conversations/7": { id: 7, startedAt: "2027-03-10T08:00:00.000Z", messages: [] },
 };

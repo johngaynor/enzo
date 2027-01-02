@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   ApiErrorSchema,
   type ChatCost,
@@ -10,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { chatInstructions } from "../ai/instructions.ts";
 import { createAnthropicModel } from "../ai/model/anthropic.ts";
+import { chooseModel } from "../ai/model/choose.ts";
 import type { ChatModel, ModelRequest } from "../ai/model/model.ts";
 import { createScriptedModel, type ScriptedStep } from "../ai/model/scripted.ts";
 import { defineChatTool } from "../ai/tools/tool.ts";
@@ -568,23 +572,39 @@ describe("GET /api/chat/cost", () => {
 });
 
 describe("GET /api/chat/status", () => {
-  const claude = createAnthropicModel({
-    apiKey: "sk-ant-made-up-key",
-    model: "made-up-model",
-    fetch: async () => {
-      throw new Error("Asking for the status never calls the model");
-    },
-  });
+  const KEY = "sk-ant-made-up-key";
+  const standIn = {
+    name: "Scripted stand-in",
+    displayName: "Scripted stand-in",
+    provider: null,
+    sendsDataOut: false,
+  };
+  const claude = {
+    name: "Claude (claude-sonnet-5-6)",
+    displayName: "Claude Sonnet 5.6",
+    provider: "Anthropic",
+    sendsDataOut: true,
+  };
 
   it.each([
-    ["the stand-in", undefined, { name: "Scripted stand-in", sendsDataOut: false }],
-    ["Claude", claude, { name: "Claude (made-up-model)", sendsDataOut: true }],
-  ])("says that %s answers, and nothing else", async (_what, model, status) => {
-    const { app } = await buildTestApp({ model });
+    { keyState: "present", inFile: KEY, says: claude },
+    { keyState: "missing", inFile: undefined, says: standIn },
+    { keyState: "unusable", inFile: `${KEY}\nmade-up-note`, says: standIn },
+  ])("says which model answers with a key that is $keyState, and never the key", async (row) => {
+    const keyFile = join(mkdtempSync(join(tmpdir(), "enzo-key-")), "anthropic-key");
+    if (row.inFile !== undefined) {
+      writeFileSync(keyFile, row.inFile);
+    }
+    const { model, keyState } = chooseModel({ keyFile, model: "claude-sonnet-5-6" });
+    const answer = () => {
+      throw new Error("Asking for the status never calls the model");
+    };
+    const { app } = await buildTestApp({ model: { ...model, answer }, keyState, keyFile });
     const response = await app.inject({ method: "GET", url: "/api/chat/status" });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual(status);
+    // The whole answer, so it holds nothing of what is in the file.
+    expect(response.json()).toEqual({ ...row.says, keyState: row.keyState, keyFile });
     await app.close();
   });
 });

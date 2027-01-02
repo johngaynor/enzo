@@ -1,4 +1,9 @@
-import { type ConversationSummary, dayOf, MAX_TURNS } from "@enzo/shared";
+import {
+  type ChatStatus as ChatModelStatus,
+  type ConversationSummary,
+  dayOf,
+  MAX_TURNS,
+} from "@enzo/shared";
 import {
   Button,
   buttonVariants,
@@ -21,6 +26,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { type ChatTurn, EMPTY, useChat } from "../api/chat.ts";
+import { useChatStatus } from "../api/chatStatus.ts";
 import { useReachable } from "../api/connection.ts";
 import {
   conversationQueries,
@@ -43,6 +49,15 @@ const PAST = "Past conversations";
 
 /** How often the server is asked what became of an answer that was cut off here. */
 const READ_AGAIN_MS = 2_000;
+
+/** Where a question goes, or why the answer is scripted and how to change that. */
+function noteOf({ displayName, provider, keyState, keyFile }: ChatModelStatus): string {
+  if (provider !== null) {
+    return `Enzo can read your data and can't change it. Questions go to ${displayName} at ${provider}.`;
+  }
+  const why = keyState === "unusable" ? "The key file can't be used" : "No key is set up";
+  return `${why}, so answers are scripted. Put an Anthropic key in ${keyFile}, then restart Enzo.`;
+}
 
 type TurnProps = {
   turn: ChatTurn;
@@ -116,6 +131,7 @@ export function ChatScreen() {
   const { conversationId } = route.useParams();
   const { chat, conversation, gone } = useConversation(conversationId);
   const { data: conversations } = useSuspenseQuery(conversationQueries.list());
+  const status = useChatStatus();
   const { data: settings } = useSuspenseQuery(settingQueries.list());
   const navigate = useNavigate();
   const router = useRouter();
@@ -249,7 +265,7 @@ export function ChatScreen() {
               }}
               onStop={chat.stop}
               busy={busy}
-              note="Enzo can read your data and can't change it."
+              note={noteOf(status)}
             />
           ) : undefined
         }

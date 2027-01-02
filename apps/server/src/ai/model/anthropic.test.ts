@@ -132,9 +132,14 @@ async function play(model: ChatModel, request = HELLO) {
 }
 
 describe("createAnthropicModel", () => {
-  it("says what it is, and that questions leave the Mac Studio", () => {
-    const { model } = modelWith();
-    expect(model.name).toBe("Claude (made-up-model)");
+  it.each([
+    { id: "claude-sonnet-5-6", displayName: "Claude Sonnet 5.6" },
+    { id: MODEL, displayName: MODEL },
+  ])("says that $id is $displayName, and that questions go to Anthropic", (row) => {
+    const model = createAnthropicModel({ apiKey: KEY, model: row.id });
+    expect(model.name).toBe(`Claude (${row.id})`);
+    expect(model.displayName).toBe(row.displayName);
+    expect(model.provider).toBe("Anthropic");
     expect(model.sendsDataOut).toBe(true);
   });
 

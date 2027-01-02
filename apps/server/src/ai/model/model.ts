@@ -4,8 +4,12 @@
  * nothing outside the folder knows a provider's shapes.
  */
 export type ChatModel = {
-  /** What a person calls it. */
+  /** What `token_uses` records, so it stays the same for a model. */
   readonly name: string;
+  /** What a person calls it, such as "Claude Sonnet 5.6". */
+  readonly displayName: string;
+  /** The company that questions are sent to, or `null` when they stay on the Mac Studio. */
+  readonly provider: string | null;
   /** Whether a question leaves the Mac Studio when this model answers it. */
   readonly sendsDataOut: boolean;
   /**

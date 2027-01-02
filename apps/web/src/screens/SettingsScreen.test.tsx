@@ -13,6 +13,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Density, type Mode, saveDensity, saveMode, startLook } from "../look.ts";
+import { chatStatuses, KEY_FILE } from "../test/chatStatus.ts";
 import { type Answers, renderApp, type StubRequest } from "../test/renderApp.tsx";
 
 const html = document.documentElement;
@@ -44,6 +45,7 @@ const PUT_COUNT = "PUT /api/settings/show-carry-over-count";
 const count = (value: OnOff): Setting => ({ name: "show-carry-over-count", value });
 const settings = (value: OnOff) => [count(value)];
 
+const CHAT_STATUS = "/api/chat/status";
 const WEEK = "/api/work-sessions/week/2027-03-08";
 const TARGETS = "/api/hours-target";
 const PUT_TARGET = `PUT ${TARGETS}`;
@@ -81,8 +83,8 @@ async function openSettings({
   now?: Date | (() => Date);
   value?: OnOff;
   /**
-   * What the server answers besides the last backup, the setting, the week, no targets and no
-   * cost, or in place of them.
+   * What the server answers besides the last backup, the setting, no key, the week, no targets
+   * and no cost, or in place of them.
    */
   answers?: Answers;
 } = {}) {
@@ -92,6 +94,7 @@ async function openSettings({
     answers: {
       "/api/backups": { lastBackupAt },
       [SETTINGS]: settings(value),
+      [CHAT_STATUS]: chatStatuses.missing,
       [WEEK]: weekWith(null),
       [TARGETS]: [],
       [COST]: cost(0),
@@ -129,6 +132,7 @@ beforeEach(() => {
 
 // `look.ts` keeps the choice in memory, so it would reach the next test.
 afterEach(() => {
+  vi.useRealTimers();
   saveMode("dark");
   saveDensity("compact");
 });
@@ -246,11 +250,12 @@ describe("the look", () => {
         page,
       );
       expect(values.get(key)).toBe(value);
-      // The screen reads the settings, the last backup, the cost, the targets and the week as it
-      // opens. The look isn't sent.
+      // The screen reads the settings, the last backup, the chat's status and cost, the targets
+      // and the week as it opens. The look isn't sent.
       expect(server.requests.map(({ method, path }) => `${method} ${path}`).sort()).toEqual([
         "GET /api/backups",
         `GET ${COST}`,
+        `GET ${CHAT_STATUS}`,
         `GET ${TARGETS}`,
         "GET /api/settings",
         `GET ${WEEK}`,
@@ -1022,20 +1027,57 @@ describe("the weekly target", () => {
 });
 
 describe("the AI card", () => {
-  afterEach(() => {
-    vi.useRealTimers();
+  /** What the rows under the switch's and the key's say, which are the cost's, once it is there. */
+  async function costRows() {
+    await screen.findByText("Cost this month");
+    return rowsOf(cardOf("AI"))
+      .slice(2)
+      .map((row) => ({
+        name: textOf(row, "setting-row-name"),
+        caption: textOf(row, "setting-row-caption"),
+        value: textOf(row, "setting-row-control"),
+      }));
+  }
+
+  const SCRIPTED = "No model is set up, so answers are scripted and nothing is sent.";
+
+  it.each([
+    {
+      status: chatStatuses.present,
+      model:
+        "Claude Sonnet 5.6, at Anthropic. Your question, the conversation and what Enzo looked up are sent there.",
+      key: "Present",
+    },
+    { status: chatStatuses.missing, model: SCRIPTED, key: "– No key yet" },
+    { status: chatStatuses.unusable, model: SCRIPTED, key: "– The key file can't be used" },
+  ])("says where questions go when the key is $status.keyState", async ({ status, model, key }) => {
+    await openSettings({ answers: { [CHAT_STATUS]: status } });
+    await screen.findByText("Cost this month");
+
+    const card = cardOf("AI");
+    const [heading, body, aiSwitch, row, costRow, ...others] = [...(card?.children ?? [])];
+    expect(heading?.textContent).toBe("AI");
+    expect(body?.getAttribute("data-slot")).toBe("card-body");
+    expect(textOf(body, "card-note")).toBe(model);
+    expect(textOf(aiSwitch, "setting-row-name")).toBe("Use the AI");
+    expect(
+      ["name", "caption", "control"].map((part) => textOf(row, `setting-row-${part}`)),
+    ).toEqual(["Anthropic key", `Read from ${KEY_FILE} when Enzo starts.`, key]);
+    expect(textOf(costRow, "setting-row-name")).toBe("Cost this month");
+    expect(others).toEqual([]);
   });
 
-  /** What the card's rows below the switch say, once the cost is there. */
-  async function aiRows() {
-    await screen.findByText("Cost this month");
-    const [, ...below] = rowsOf(cardOf("AI"));
-    return below.map((row) => ({
-      name: textOf(row, "setting-row-name"),
-      caption: textOf(row, "setting-row-caption"),
-      value: textOf(row, "setting-row-control"),
-    }));
-  }
+  it("follows a restart with a new key while it is open", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { server } = await openSettings();
+    expect(textOf(cardOf("AI") ?? undefined, "card-note")).toBe(SCRIPTED);
+
+    server.answers[CHAT_STATUS] = chatStatuses.present;
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+    await screen.findByText(/^Claude Sonnet 5\.6, at Anthropic\./);
+    expect(screen.getByText("Present")).toBeDefined();
+  });
 
   const CAPTION =
     "Worked out from the tokens used. An answer that was stopped or failed may be missing.";
@@ -1063,12 +1105,12 @@ describe("the AI card", () => {
   ])("shows a cost of $dollars as $value, with no price for $unpriced", async (row) => {
     await openSettings({ answers: { [COST]: cost(row.dollars, row.unpriced) } });
 
-    expect(await aiRows()).toEqual([
+    expect(await costRows()).toEqual([
       { name: "Cost this month", caption: `${CAPTION}${row.adds}`, value: row.value },
     ]);
   });
 
-  it("keeps the switch and leaves the cost out when the cost can't be read", async () => {
+  it("has no cost row when the cost can't be read, and the rest of Settings is there", async () => {
     const { queryClient } = await openSettings({ answers: { [COST]: 500 } });
     await waitFor(() =>
       expect(queryClient.getQueryState(["chat-cost", "this-month"])?.status).toBe("error"),
@@ -1076,6 +1118,7 @@ describe("the AI card", () => {
 
     expect(rowsOf(cardOf("AI")).map((row) => textOf(row, "setting-row-name"))).toEqual([
       "Use the AI",
+      "Anthropic key",
     ]);
     expect(cardOf("Data")).not.toBeNull();
   });
@@ -1090,7 +1133,7 @@ describe("the AI card", () => {
       now: () => clock,
       answers: { [COST]: cost(1.24) },
     });
-    const value = async () => (await aiRows())[0]?.value;
+    const value = async () => (await costRows())[0]?.value;
     expect(await value()).toBe("$1.24");
     const passMinute = async () => {
       clock = new Date(clock.getTime() + 60_000);
@@ -1247,10 +1290,12 @@ describe("the export", () => {
     giveAnswer(answer);
     await waitFor(() => expect(exportButton().disabled).toBe(false));
 
-    // The screen reads the settings, the last backup, the cost, the targets and the week as it opens.
+    // The screen reads the settings, the last backup, the chat's status and cost, the targets
+    // and the week as it opens.
     expect(server.requests.map(({ method, path }) => `${method} ${path}`).sort()).toEqual([
       "GET /api/backups",
       `GET ${COST}`,
+      `GET ${CHAT_STATUS}`,
       "GET /api/export",
       `GET ${TARGETS}`,
       "GET /api/settings",
@@ -1408,7 +1453,12 @@ describe("the data", () => {
     };
     renderApp({
       path: "/goals/12",
-      answers: { "/api/goals/12": goal, "/api/backups": noAnswer, [SETTINGS]: [] },
+      answers: {
+        "/api/goals/12": goal,
+        "/api/backups": noAnswer,
+        [SETTINGS]: [],
+        [CHAT_STATUS]: chatStatuses.missing,
+      },
     });
     await screen.findByRole("heading", { level: 1, name: goal.title });
 
