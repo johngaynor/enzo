@@ -34,7 +34,7 @@ function goalOrRefuse(db: Queryable, { id, name = "" }: IdOrName): Goal {
   }
   if (others.length > 0) {
     throw new ConflictError(
-      `"${name}" fits more than one goal: ${titlesOf([goal, ...others])}. No goal was read. Ask John which one he means, and say nothing about any of them until he answers.`,
+      `"${name}" fits more than one goal: ${titlesOf([goal, ...others])}. No goal was read. Ask John which one he means, and say nothing about any of them until he answers. Then read that goal by its id, which list_goals gives.`,
     );
   }
   return goal;
@@ -51,7 +51,7 @@ function openTasks(db: Queryable, deliverableId: number) {
 export function getGoalTool(db: Queryable): ChatTool {
   return defineChatTool({
     name: "get_goal",
-    description: `Reads one goal, by its id or by its name as John says it. Give exactly one of the two. When a name fits more than one goal, it reads none and says which ones fit. It has the goal's id, title, status, targetDate, targetFromToday, progress and pace, as in list_goals, then unfinished, the titles of the deliverables that are left, and deliverables, which has every deliverable. Both lists are in order of start date. Each deliverable has an id, title, startDate, dueDate, dueDay (the due date with its weekday), dueFromToday (how far the due date is from today, such as in 2 days), finishedOn (null until it is finished), state (upcoming, in_progress, overdue or finished) and openTasks, its unfinished tasks. Each of those has a title and a day, which is null when it isn't planned for one. ${PACE_NOTE}`,
+    description: `Reads one goal, by its id or by its name as John says it. Give exactly one of the two. When a name fits more than one goal, it reads none and says which ones fit. An id always works, also where a name doesn't. It has the goal's id, title, status, targetDate, targetFromToday, progress and pace, as in list_goals, then unfinished, the titles of the deliverables that are left, and deliverables, which has every deliverable. Both lists are in order of start date. Each deliverable has an id, title, startDate, dueDate, dueDay (the due date with its weekday), dueFromToday (how far the due date is from today, such as in 2 days), finishedOn (null until it is finished), state (upcoming, in_progress, overdue or finished) and openTasks, its unfinished tasks. Each of those has a title and a day, which is null when it isn't planned for one. ${PACE_NOTE}`,
     access: "read",
     data: "plans",
     input: z

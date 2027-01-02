@@ -73,6 +73,12 @@ it("gives the unfinished deliverables of the active goals, each in one group by 
   });
 });
 
+it("tells the model that a goal's own target date isn't here, and where it is", () => {
+  expect(listDeadlinesTool(openTestDatabase()).description).toContain(
+    "It doesn't have the target dates of the goals themselves, which list_goals gives.",
+  );
+});
+
 it("gives empty groups and no next deadline when there are no goals", async () => {
   const { text } = await listDeadlinesTool(openTestDatabase()).run({}, TEST_NOW);
 

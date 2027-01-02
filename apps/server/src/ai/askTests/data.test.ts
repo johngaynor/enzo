@@ -137,7 +137,7 @@ describe("the data that the test questions are about", () => {
   it.each([
     [
       "kitchen",
-      `"kitchen" fits more than one goal: "Kitchen refit", "Kitchen garden". No goal was read. Ask John which one he means, and say nothing about any of them until he answers.`,
+      `"kitchen" fits more than one goal: "Kitchen refit", "Kitchen garden". No goal was read. Ask John which one he means, and say nothing about any of them until he answers. Then read that goal by its id, which list_goals gives.`,
     ],
     [
       "boat",

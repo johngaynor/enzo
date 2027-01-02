@@ -12,7 +12,7 @@ export function listDeadlinesTool(db: Queryable): ChatTool {
   return defineChatTool({
     name: "list_deadlines",
     description:
-      "Lists every unfinished deliverable of the active goals, each once, by due date: overdue, thisWeek (due from today to Sunday) and later. One that is due today isn't overdue. nextDeadline is the first that isn't overdue, or null when there is none, and it is in its group too. Each has a title, goal (the title of its goal), dueDate, dueDay (the due date with its weekday) and dueFromToday (how far the due date is from today, such as in 2 days). Use it for what is due, overdue or next across all goals. It has nothing of a goal that is achieved, missed or dropped.",
+      "Lists every unfinished deliverable of the active goals, each once, by due date: overdue, thisWeek (due from today to Sunday) and later. One that is due today isn't overdue. nextDeadline is the first that isn't overdue, or null when there is none, and it is in its group too. Each has a title, goal (the title of its goal), dueDate, dueDay (the due date with its weekday) and dueFromToday (how far the due date is from today, such as in 2 days). Use it for which deliverables are due, overdue or next across all goals. It doesn't have the target dates of the goals themselves, which list_goals gives. It has nothing of a goal that is achieved, missed or dropped.",
     access: "read",
     data: "plans",
     input: z.strictObject({}),
