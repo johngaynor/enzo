@@ -22,6 +22,7 @@ packages/ui/
         Button.test.tsx
         Button.gallery.tsx
       field/             the label, hint and error that controls share; not exported
+      clear-of-edges/    the phone's insets, for what a menu, select or date picker opens; not exported
       dialog-frame/      the scrim, box, title and actions that dialogs share; not exported
       dial-ticks/        the ticks that the Loader and the Dial share; not exported
       slip/              how far a date moved, as rows, lists and tables show it; not exported

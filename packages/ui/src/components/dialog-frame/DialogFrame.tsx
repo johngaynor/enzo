@@ -51,13 +51,15 @@ export function DialogFrame({ title, children, actions, form, initialFocus }: Di
       />
       <DialogPrimitive.Viewport
         data-slot="dialog-viewport"
-        className="fixed inset-0 z-50 flex items-end justify-center pt-8 md:items-center md:p-8"
+        className="fixed inset-0 z-50 flex items-end justify-center pt-[calc(--spacing(8)+env(safe-area-inset-top))] md:items-center md:p-8"
       >
         <DialogPrimitive.Popup
           data-slot="dialog"
           initialFocus={initialFocus}
           className={cn(
-            "flex max-h-full w-full flex-col gap-3 rounded-t-xl py-5 md:max-w-md md:rounded-xl",
+            "flex max-h-full w-full flex-col gap-3 rounded-t-xl md:max-w-md md:rounded-xl",
+            // The sheet's buttons keep clear of the phone's home indicator.
+            "pt-5 pb-[calc(--spacing(5)+env(safe-area-inset-bottom))] md:pb-5",
             "bg-popover text-popover-foreground shadow-overlay outline-none",
             fade,
           )}
