@@ -518,6 +518,35 @@ describe("the work clock on Today", () => {
   });
 
   it.each([clockIn, clockOut])(
+    "has the button on again after $press while the week's snapshot doesn't answer",
+    async (row) => {
+      const { server } = await openToday(
+        [task({ id: 1, title: "Call the dentist" })],
+        at(14, 42),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        marchWeek(5),
+        row.before,
+      );
+      await screen.findByRole("heading", { level: 2, name: "This week" });
+      server.answers[row.write] = () => {
+        server.answers[sessionsPath] = row.after;
+        return row.after.at(-1);
+      };
+      server.answers[weekPath] = never;
+
+      await userEvent.click(clockButton());
+
+      await waitFor(() => expect(clockButton().textContent).toBe(row.next));
+      await waitFor(() => expect(clockButton().disabled).toBe(false));
+      // The week was asked for again, and still is.
+      expect(server.requests.filter(({ path }) => path === weekPath)).toHaveLength(2);
+    },
+  );
+
+  it.each([clockIn, clockOut])(
     "takes a double press of $press as one, for half a second after it is saved",
     async (row) => {
       const { server, queryClient } = await openWithClock(row.before);

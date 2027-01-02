@@ -5,7 +5,6 @@ import {
   Card,
   CardBody,
   Columns,
-  DayBars,
   EmptyState,
   ErrorMessage,
   Figure,
@@ -17,7 +16,6 @@ import {
   Pencil,
   Play,
   Plus,
-  ProgressBar,
   Square,
   StatusLabel,
   TimeClock,
@@ -29,7 +27,6 @@ import { workSessionQueries } from "../api/workSessions.ts";
 import { dayRange, weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
 import {
-  dayLengthText,
   lengthText,
   minutesBetween,
   minutesToday,
@@ -37,7 +34,6 @@ import {
   readClock,
   sessionCount,
   sessionTitle,
-  targetBarEnd,
   weekMinutes,
   workedMinutes,
   workedText,
@@ -45,6 +41,7 @@ import {
 import { AddSession } from "./AddSession.tsx";
 import { useClock } from "./useClock.ts";
 import { useSessionActions } from "./useSessionActions.tsx";
+import { HoursBar, HoursByDay } from "./WorkHours.tsx";
 
 /** How often the screen asks for the sessions again, for a press on another device. */
 const ASK_EVERY_MS = 5_000;
@@ -88,21 +85,6 @@ function SessionRow({ session, now, onEdit, onDelete }: SessionRowProps) {
   );
 }
 
-type HoursBarProps = { label: string; minutes: number; hoursTarget: number };
-
-/** What was worked in a week, as a bar with a mark at its target. */
-function HoursBar({ label, minutes, hoursTarget }: HoursBarProps) {
-  return (
-    <ProgressBar
-      label={label}
-      done={minutes}
-      target={hoursTarget * 60}
-      total={targetBarEnd(hoursTarget) * 60}
-      valueText={workedText(minutes, hoursTarget)}
-    />
-  );
-}
-
 /**
  * The hours of the week that holds today, in all and on each day, beside its target if
  * it has one. Today's are the clock's own, so that the two always say the same.
@@ -123,16 +105,7 @@ function WeekCard({ week, current }: { week: WorkWeek; current: { today: Day; mi
         {hoursTarget === null ? null : (
           <HoursBar label="Hours worked this week" minutes={total} hoursTarget={hoursTarget} />
         )}
-        <DayBars
-          size="small"
-          label="Hours worked"
-          days={days.map(({ day, minutes }) => ({
-            day,
-            amount: minutes,
-            text: dayLengthText(minutes),
-          }))}
-          today={today}
-        />
+        <HoursByDay days={days} today={today} />
       </CardBody>
     </Card>
   );
