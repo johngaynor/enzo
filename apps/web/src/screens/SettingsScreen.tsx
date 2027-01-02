@@ -17,8 +17,12 @@ import {
   Checkbox,
   Confirmation,
   Download,
+  EmptyState,
   ErrorMessage,
+  List,
+  ListRow,
   PageHeader,
+  QuickAdd,
   Select,
   SettingRow,
   SettingTime,
@@ -47,12 +51,14 @@ import {
   settingQueries,
   useSetSetting,
 } from "../api/settings.ts";
+import { stressContributorQueries } from "../api/stressContributors.ts";
 import { workSessionQueries } from "../api/workSessions.ts";
 import { dayAndTime } from "../days.ts";
 import { currentLook, type Density, type Mode, saveDensity, saveMode } from "../look.ts";
 import { useNewDay } from "../useNewDay.ts";
 import { useNow } from "../useNow.ts";
 import { targetHistoryText } from "../workTime.ts";
+import { useAddContributor } from "./useAddContributor.ts";
 import { failureLine, whyFailed } from "./writeFailed.ts";
 
 const root = getRouteApi("__root__");
@@ -273,9 +279,20 @@ function WorkCard() {
 
 const mentalsLabel = "Mentals";
 
-/** Whether Enzo shows Mentals, and while it does, where its data is kept. Turning it off only hides it. */
+/**
+ * Whether Enzo shows Mentals, and while it does, the stress contributors, a field to add one, and
+ * where its data is kept. The contributors and the field are there while the list can be read.
+ * Turning Mentals off only hides them: what was typed and a save that is on its way stay.
+ */
 function MentalsCard() {
   const { isOn, turn, failures } = useOnOffSetting("show-mentals");
+  const list = useQuery(stressContributorQueries.list());
+  // After a failed read a query still holds its old answer, so go by its status.
+  const contributors = isOn && list.isSuccess ? list.data : undefined;
+  const { draft, setDraft, add, error, adding } = useAddContributor({
+    isShown: contributors !== undefined,
+  });
+  const count = (contributors?.length ?? 0) + (adding === undefined ? 0 : 1);
 
   return (
     <Card title="Mentals">
@@ -286,6 +303,39 @@ function MentalsCard() {
       >
         <Checkbox label={mentalsLabel} checked={isOn} onCheckedChange={turn} />
       </SettingRow>
+      {contributors ? (
+        <>
+          <SettingRow
+            name="Stress contributors"
+            caption="One list serves both sides. On each check-in, any of them can add to stress or relieve it."
+          >
+            {`${count} in the list`}
+          </SettingRow>
+          {count > 0 ? (
+            <List>
+              {contributors.map(({ id, name }) => (
+                <ListRow key={id} title={name} />
+              ))}
+              {adding === undefined ? null : <ListRow key="adding" title={adding} />}
+            </List>
+          ) : (
+            <EmptyState>No contributors in the list.</EmptyState>
+          )}
+          <CardBody>
+            <QuickAdd
+              label="New contributor"
+              placeholder="Add a contributor"
+              submitLabel="Add contributor"
+              submitVariant="secondary"
+              value={draft}
+              onValueChange={setDraft}
+              onSubmit={add}
+              error={error}
+              pending={adding !== undefined}
+            />
+          </CardBody>
+        </>
+      ) : null}
       {isOn ? (
         <SettingRow
           name="Kept on the Mac Studio"

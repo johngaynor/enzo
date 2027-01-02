@@ -6,6 +6,17 @@ export function whyFailed(error: Error, unanswered: string): string {
   return error instanceof UnreachableError ? unanswered : error.message;
 }
 
+/**
+ * Why what was added to a list by its name wasn't added, or may not have been, as one
+ * sentence or two. It gives the name, since the field may hold another one by then.
+ */
+export function addingFailed(error: Error, name: string): string {
+  return whyFailed(
+    error,
+    `The server didn't answer, so "${name}" may already be saved. Check the list before you add it again.`,
+  );
+}
+
 /** What shows whether a write with no answer was saved: a part of the screen, or what it links to. */
 type ShownBy = "list" | "box" | "field" | "row" | "daily snapshot";
 
