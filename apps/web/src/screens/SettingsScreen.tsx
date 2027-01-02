@@ -78,6 +78,9 @@ function WorkCard() {
   // The last hours that were sent, until they are saved. Not read from the mutation, since the
   // field can be left before the screen has rendered that it is pending.
   const lastSent = useRef<{ hoursPerWeek: number | null; hasFailed: boolean } | null>(null);
+  // How many times the text has changed, and how many of those were before the last send.
+  const edits = useRef(0);
+  const sentEdits = useRef(0);
   // Whether what was typed could not be saved, once that is known.
   const isUnsaved = useRef(Promise.resolve(false));
   const hasStayed = useRef(false);
@@ -105,13 +108,14 @@ function WorkCard() {
       setHoursTarget.reset();
       return;
     }
-    // Enter tries again.
-    if (by === "leaving" && isLastSent) {
+    // Enter tries again, and so does leaving the field once it was typed in again.
+    if (by === "leaving" && isLastSent && edits.current === sentEdits.current) {
       return;
     }
     // The server goes by the time, and the week on the screen can be over by now.
     look();
     lastSent.current = { hoursPerWeek, hasFailed: false };
+    sentEdits.current = edits.current;
     hasStayed.current = false;
     // Only the callbacks of the last write are called.
     const saving = setHoursTarget.mutateAsync(hours.data, {
@@ -132,10 +136,18 @@ function WorkCard() {
 
   // Going to another screen saves what was typed and waits for it. When it can't be saved, John
   // stays once, to see why, since that would be gone with the screen. Going again drops it.
+  // He also stays when he has typed something else meanwhile.
   useBlocker({
     shouldBlockFn: async () => {
       save("leaving");
-      if (!(await isUnsaved.current) || hasStayed.current) {
+      // Both are read before the wait: each press made during it is called off, not just the first.
+      const hadStayed = hasStayed.current;
+      const editsBefore = edits.current;
+      const hasFailed = await isUnsaved.current;
+      if (edits.current !== editsBefore) {
+        return true;
+      }
+      if (!hasFailed || hadStayed) {
         return false;
       }
       hasStayed.current = true;
@@ -169,6 +181,7 @@ function WorkCard() {
           onValueChange={(typed) => {
             setDraft(typed);
             setIsWrong(false);
+            edits.current += 1;
             hasStayed.current = false;
           }}
           onKeyDown={(event) => {

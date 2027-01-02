@@ -681,6 +681,82 @@ describe("the weekly target", () => {
     expect(field().value).toBe("30");
   });
 
+  it.each([
+    { when: "after the save has failed", early: false },
+    { when: "while the save is on its way", early: true },
+  ])("sends a value again on leaving when it was typed again $when", async ({ early }) => {
+    const answer = held();
+    const { user, sent } = await openTarget(40, { [PUT_TARGET]: answer.answer });
+    await type(user, "30");
+    await user.tab();
+    await waitFor(() => expect(sent()).toEqual([30]));
+
+    if (early) {
+      await type(user, "30");
+    }
+    answer.release(refusal("The disk is full."));
+    await waitFor(() => expect(workAlerts()).toHaveLength(1));
+    if (!early) {
+      await type(user, "30");
+    }
+    expect(sent()).toEqual([30]);
+
+    await user.tab();
+    await waitFor(() => expect(sent()).toEqual([30, 30]));
+  });
+
+  it("stays when the save fails after another screen was asked for twice", async () => {
+    const answer = held();
+    const { router, user, sent } = await openTarget(40, {
+      [PUT_TARGET]: answer.answer,
+      "/api/goals": [],
+    });
+    const press = () =>
+      user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+    await type(user, "30");
+    await press();
+    await press();
+    await waitFor(() => expect(sent()).toEqual([30]));
+    expect(router.state.location.pathname).toBe("/settings");
+
+    answer.release(refusal("The disk is full."));
+    await waitFor(() =>
+      expect(workAlerts()).toEqual(["The target couldn't be saved. The disk is full."]),
+    );
+    await act(async () => {});
+    expect(router.state.location.pathname).toBe("/settings");
+    expect(field().value).toBe("30");
+
+    await press();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    expect(sent()).toEqual([30]);
+  });
+
+  it("stays when another value is typed while another screen waits for the save", async () => {
+    const answer = held();
+    const { server, router, user, sent } = await openTarget(40, {
+      [PUT_TARGET]: answer.answer,
+      "/api/goals": [],
+    });
+    await type(user, "30");
+    void router.navigate({ to: "/goals" });
+    await waitFor(() => expect(sent()).toEqual([30]));
+    await type(user, "35");
+
+    server.answers[WEEK] = weekWith(30);
+    answer.release(savedAs(30));
+    const reads = () => server.requests.filter(({ path }) => path === WEEK).length;
+    await waitFor(() => expect(reads()).toBe(2));
+    await act(async () => {});
+    expect(router.state.location.pathname).toBe("/settings");
+    expect(field().value).toBe("35");
+
+    server.answers[PUT_TARGET] = savedAs(35);
+    void router.navigate({ to: "/goals" });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    expect(sent()).toEqual([30, 35]);
+  });
+
   it("goes to another screen once what was typed is saved", async () => {
     const answer = held();
     const { server, router, user, sent } = await openTarget(40, {
