@@ -27,15 +27,18 @@ import { fullPageMessageGallery } from "../components/full-page-message/FullPage
 import { labelledTextGallery } from "../components/labelled-text/LabelledText.gallery.tsx";
 import { levelMeterGallery } from "../components/level-meter/LevelMeter.gallery.tsx";
 import { levelRowGallery } from "../components/level-row/LevelRow.gallery.tsx";
+import { lineChartGallery } from "../components/line-chart/LineChart.gallery.tsx";
 import { listRowGallery } from "../components/list-row/ListRow.gallery.tsx";
 import { loaderGallery } from "../components/loader/Loader.gallery.tsx";
 import { menuGallery } from "../components/menu/Menu.gallery.tsx";
+import { moneyFieldGallery } from "../components/money-field/MoneyField.gallery.tsx";
 import { noteGallery } from "../components/note/Note.gallery.tsx";
 import { pageHeaderGallery } from "../components/page-header/PageHeader.gallery.tsx";
 import { pageLayoutGallery } from "../components/page-layout/PageLayout.gallery.tsx";
 import { progressBarGallery } from "../components/progress-bar/ProgressBar.gallery.tsx";
 import { quickAddGallery } from "../components/quick-add/QuickAdd.gallery.tsx";
 import { ratingRowGallery } from "../components/rating-row/RatingRow.gallery.tsx";
+import { sectionNavGallery } from "../components/section-nav/SectionNav.gallery.tsx";
 import { selectGallery } from "../components/select/Select.gallery.tsx";
 import { settingRowGallery } from "../components/setting-row/SettingRow.gallery.tsx";
 import { sortableListGallery } from "../components/sortable-list/SortableList.gallery.tsx";
@@ -77,6 +80,7 @@ export const entries: GalleryEntry[] = [
   frozenRecordGallery,
   timelineGallery,
   dayBarsGallery,
+  lineChartGallery,
   figureGallery,
   timeClockGallery,
   factListGallery,
@@ -85,6 +89,7 @@ export const entries: GalleryEntry[] = [
   detailListGallery,
   labelledTextGallery,
   textFieldGallery,
+  moneyFieldGallery,
   quickAddGallery,
   textAreaGallery,
   selectGallery,
@@ -95,6 +100,7 @@ export const entries: GalleryEntry[] = [
   errorMessageGallery,
   menuGallery,
   tabsGallery,
+  sectionNavGallery,
   stepperGallery,
   toolbarGallery,
   dialogGallery,

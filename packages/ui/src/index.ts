@@ -88,6 +88,12 @@ export {
 export { LevelMeter, type LevelMeterProps } from "./components/level-meter/LevelMeter.tsx";
 export { LevelRow, type LevelRowProps } from "./components/level-row/LevelRow.tsx";
 export {
+  LineChart,
+  type LineChartPeriod,
+  type LineChartProps,
+  type LineChartScaleLine,
+} from "./components/line-chart/LineChart.tsx";
+export {
   List,
   type ListProps,
   ListRow,
@@ -97,6 +103,7 @@ export {
 } from "./components/list-row/ListRow.tsx";
 export { Loader, type LoaderProps } from "./components/loader/Loader.tsx";
 export { Menu, type MenuItem, type MenuProps } from "./components/menu/Menu.tsx";
+export { MoneyField, type MoneyFieldProps } from "./components/money-field/MoneyField.tsx";
 export { Note, type NoteProps } from "./components/note/Note.tsx";
 export {
   PageHeader,
@@ -112,8 +119,15 @@ export {
 export { ProgressBar, type ProgressBarProps } from "./components/progress-bar/ProgressBar.tsx";
 export { QuickAdd, type QuickAddProps } from "./components/quick-add/QuickAdd.tsx";
 export { RatingRow, type RatingRowProps } from "./components/rating-row/RatingRow.tsx";
+export {
+  SectionNav,
+  type SectionNavItem,
+  type SectionNavProps,
+} from "./components/section-nav/SectionNav.tsx";
 export { Select, type SelectProps } from "./components/select/Select.tsx";
 export {
+  SettingCount,
+  type SettingCountProps,
   SettingRow,
   type SettingRowProps,
   SettingTime,
@@ -152,6 +166,7 @@ export {
 } from "./components/toast/Toast.tsx";
 export { Toolbar, type ToolbarProps } from "./components/toolbar/Toolbar.tsx";
 export {
+  Activity,
   ArrowRight,
   Ban,
   Calendar,

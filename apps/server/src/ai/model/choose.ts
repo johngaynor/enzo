@@ -26,8 +26,8 @@ export type ModelSettings = {
 };
 
 /**
- * The model, whether it is only the stand-in, how the key is, and what to log
- * when there is a key file that is no use.
+ * The model, whether it is only the stand-in, how Anthropic's key is, and what to log
+ * when the key file of the model that is picked is there and is no use.
  */
 export type ModelChoice = {
   model: ChatModel;
@@ -36,22 +36,32 @@ export type ModelChoice = {
   warning?: string;
 };
 
-/** Gives the model that answers and how its key is, as they are when it is called. */
+/** Gives the model that answers and how Anthropic's key is, as they are when it is called. */
 export type ModelInUse = () => Pick<ModelChoice, "model" | "keyState">;
 
 /**
- * The one place that picks the model. A pick of the local model needs no key. For any
- * other it is Claude with a key, and the stand-in with none. It reads the file each
- * time, so the server asks it again for each question, and a new key counts from the
- * next one.
+ * The one place that picks the model. A pick of the local model needs no key of
+ * Anthropic's, and is asked with oMLX's own key if its file holds one. For any other it
+ * is Claude with a key, and the stand-in with none. It reads the files each time, so the
+ * server asks it again for each question, and a new key counts from the next one.
  */
 export function chooseModel({ keyFile, model, localModel, fetch }: ModelSettings): ModelChoice {
   const key = readKey(keyFile);
   if (localModel && model === localModelPick(localModel.id)) {
+    const localKey = readKey(localModel.keyFile);
     return {
-      model: createLocalModel(localModel, fetch),
+      model: createLocalModel(
+        localModel,
+        fetch,
+        typeof localKey === "string" ? undefined : localKey.text,
+      ),
       isStandIn: false,
       keyState: key === "none" ? "missing" : key === "unusable" ? "unusable" : "present",
+      ...(localKey === "unusable"
+        ? {
+            warning: `The model on this Mac is asked with no key, because its key file can't be used: ${localModel.keyFile}`,
+          }
+        : {}),
     };
   }
   if (key === "none") {

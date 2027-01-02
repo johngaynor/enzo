@@ -10,6 +10,7 @@ import {
   type OnOff,
   periodFreezesAt,
   periodOf,
+  type StressRatingWithContributors,
   type TaskWithHistory,
   type WeeklySnapshot,
   type WorkSession,
@@ -68,6 +69,7 @@ const taskLists = (tasks: unknown, unplanned: unknown) => (request: StubRequest)
 const weekPath = "/api/snapshots/weekly/2027-03-08";
 
 const sessionsPath = "/api/work-sessions";
+const ratingsPath = "/api/stress-ratings";
 
 async function openToday(
   tasks: unknown,
@@ -82,6 +84,9 @@ async function openToday(
   /** Left out, the work sessions can't be read, and Today has no Work clock card. */
   sessions?: Answer,
   showWork: OnOff = "on",
+  /** Left out, the stress check-ins can't be read, and Today has no Mentals row. */
+  ratings?: Answer,
+  showMentals: OnOff = "on",
 ) {
   const app = renderApp({
     path: "/",
@@ -92,10 +97,12 @@ async function openToday(
       "/api/settings": [
         { name: "show-carry-over-count", value: showCount },
         { name: "show-work", value: showWork },
+        { name: "show-mentals", value: showMentals },
       ],
       "/api/goals": goals,
       [weekPath]: thisWeek,
       [sessionsPath]: sessions,
+      [ratingsPath]: ratings,
     },
   });
   await screen.findByRole("heading", { level: 1, name: "Today" });
@@ -241,8 +248,10 @@ describe("the Today screen", () => {
       "Today",
     ]);
     expect(screen.getAllByRole("main")).toHaveLength(1);
-    // The work sessions can't be read here, so they are asked for more than once.
-    const asked = server.requests.filter(({ path }) => path !== sessionsPath);
+    // The work sessions and the check-ins can't be read here, so they are asked for more than once.
+    const asked = server.requests.filter(
+      ({ path }) => path !== sessionsPath && path !== ratingsPath,
+    );
     expect(asked.map((request) => request.path).sort()).toEqual([
       "/api/deliverables",
       "/api/goals",
@@ -660,6 +669,139 @@ describe("the work clock on Today", () => {
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(clock()).toMatchObject([{ title: refusedIn.title, button: refusedIn.next }]);
     expect(alerts()).toEqual([refusedIn.says]);
+  });
+});
+
+describe("the Mentals row on Today", () => {
+  /** A made-up check-in with only a level. */
+  const checkIn = (id: number, ratedAt: Date, level: number): StressRatingWithContributors => ({
+    id,
+    level,
+    ratedAt: ratedAt.toISOString(),
+    note: null,
+    adding: [],
+    relieving: [],
+  });
+  // Newest first, as the API gives them.
+  const three = [checkIn(3, at(14, 20), 3), checkIn(2, at(11, 30), 4), checkIn(1, at(7, 5), 2)];
+  const saysThree = "Last stress check-in at 14:20, level 3 · 3 today";
+  const running = session(1, at(13, 5));
+
+  /** Opens Today at 14:42 with these check-ins, a running session and one task. */
+  const openWithCheckIns = (
+    ratings: StressRatingWithContributors[],
+    showWork?: OnOff,
+    showMentals?: OnOff,
+  ) =>
+    openToday(
+      [task({ id: 1, title: "Call the dentist" })],
+      at(14, 42),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      [running],
+      showWork,
+      ratings,
+      showMentals,
+    );
+
+  const clockCard = () => screen.queryByRole("region", { name: "Work clock" });
+  const mentalsCard = () => screen.queryByRole("region", { name: "Stress check-in" });
+  const detail = () => texts("list-row-detail", mentalsCard() ?? document.createElement("i"))[0];
+  const mainColumn = () => [
+    ...(document.querySelector('[data-slot="columns"]')?.firstElementChild?.children ?? []),
+  ];
+
+  it.each([
+    { state: "the last of three check-ins", ratings: three, says: saysThree },
+    { state: "that there are none", ratings: [], says: "No stress check-ins today" },
+  ])("says $state, with two links to Mentals", async ({ ratings, says }) => {
+    await openWithCheckIns(ratings);
+
+    const card = screen.getByRole("region", { name: "Stress check-in" });
+    expect(all("list-row", card)).toHaveLength(1);
+    expect(detail()).toBe(says);
+    const links = within(card).getAllByRole("link");
+    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["Mentals", "/mentals"],
+      ["Check in", "/mentals"],
+    ]);
+    expect(links[1]?.classList).toContain("bg-secondary");
+  });
+
+  it("stands under the work clock, above the field for a new task", async () => {
+    await openWithCheckIns(three);
+
+    expect(mentalsCard()).not.toBeNull();
+    expect(mainColumn()).toEqual([
+      clockCard(),
+      mentalsCard(),
+      field().closest("form"),
+      cardCalled("Tasks"),
+    ]);
+  });
+
+  it("stands there while the Work area is off too", async () => {
+    await openWithCheckIns(three, "off");
+
+    expect(clockCard()).toBeNull();
+    expect(detail()).toBe(saysThree);
+  });
+
+  it("isn't there while Mentals is off, and the work clock stays", async () => {
+    await openWithCheckIns(three, "on", "off");
+
+    expect(mainColumn()).toEqual([clockCard(), field().closest("form"), cardCalled("Tasks")]);
+    expect(clockCard()).not.toBeNull();
+    expect(mentalsCard()).toBeNull();
+  });
+
+  it("shows a check-in on another device within 10 seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { server } = await openWithCheckIns([]);
+    expect(detail()).toBe("No stress check-ins today");
+
+    server.answers[ratingsPath] = three;
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+    expect(detail()).toBe(saysThree);
+  });
+
+  it("goes when the check-ins can't be read again, and keeps the rest", async () => {
+    const { server, queryClient } = await openWithCheckIns(three);
+    expect(mentalsCard()).not.toBeNull();
+
+    server.answers[ratingsPath] = 500;
+    await act(() => queryClient.invalidateQueries());
+
+    await waitFor(() => expect(mentalsCard()).toBeNull());
+    expect(clockCard()).not.toBeNull();
+    expect(rows().map(({ title }) => title)).toEqual(["Call the dentist"]);
+  });
+
+  it("stays as it was when John clocks out, with no dialog and no toast", async () => {
+    const { server } = await openWithCheckIns(three);
+    const before = mentalsCard()?.outerHTML;
+    expect(detail()).toBe(saysThree);
+    const ended = session(1, at(13, 5), at(14, 42));
+    server.answers[`POST ${sessionsPath}/clock-out`] = () => {
+      server.answers[sessionsPath] = [ended];
+      return ended;
+    };
+
+    await userEvent.click(screen.getByRole("button", { name: "Clock out" }));
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "Clock in" }).disabled).toBe(
+        false,
+      ),
+    );
+
+    expect(mentalsCard()?.outerHTML).toBe(before);
+    // A toast has the role of a dialog too.
+    expect(screen.queryAllByRole("dialog")).toEqual([]);
+    expect(all("toast")).toEqual([]);
   });
 });
 

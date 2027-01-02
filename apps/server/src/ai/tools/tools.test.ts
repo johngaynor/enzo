@@ -19,6 +19,14 @@ const INPUTS: Record<string, unknown> = {
   get_goal: { id: 1 },
   list_deadlines: {},
   get_day: { day: TODAY },
+  create_goal: { title: "Read 12 books", targetDate: "2027-12-31" },
+  edit_goal: { id: 1, targetDate: "2027-07-01" },
+  drop_goal: { id: 1 },
+  restore_goal: { id: 3 },
+  create_deliverable: { title: "Join a club", goalId: 2, startDate: TODAY, dueDate: "2027-05-01" },
+  edit_deliverable: { id: 2, dueDate: "2027-04-01" },
+  finish_deliverable: { id: 2 },
+  reopen_deliverable: { id: 1 },
   create_task: { title: "Book the physio", day: TODAY, deliverableId: 2 },
   edit_task: { id: 2, title: "Run 9 km", day: "2027-03-11", deliverableId: null },
   complete_task: { id: 2, day: TODAY },
@@ -31,6 +39,7 @@ function addRows(db: Db): void {
     .values([
       { title: "Run a half marathon", why: "To feel strong", targetDate: "2027-06-01" },
       { title: "Learn to sail", targetDate: "2027-03-01" },
+      { title: "Learn the ukulele", targetDate: "2027-09-01", droppedAt: TEST_NOW.toISOString() },
     ])
     .run();
   const startDate = "2027-02-01";
@@ -83,7 +92,7 @@ const READERS = namesOf("read");
 const WRITERS = namesOf("write");
 
 describe("createTools", () => {
-  it("has four tools that read and four that write, all about plans", () => {
+  it("has four tools that read and twelve that write, all about plans", () => {
     const marks = createTools(openTestDatabase()).map(({ name, access, data }) => ({
       name,
       access,
@@ -95,6 +104,14 @@ describe("createTools", () => {
       { name: "get_goal", access: "read", data: "plans" },
       { name: "list_deadlines", access: "read", data: "plans" },
       { name: "get_day", access: "read", data: "plans" },
+      { name: "create_goal", access: "write", data: "plans" },
+      { name: "edit_goal", access: "write", data: "plans" },
+      { name: "drop_goal", access: "write", data: "plans" },
+      { name: "restore_goal", access: "write", data: "plans" },
+      { name: "create_deliverable", access: "write", data: "plans" },
+      { name: "edit_deliverable", access: "write", data: "plans" },
+      { name: "finish_deliverable", access: "write", data: "plans" },
+      { name: "reopen_deliverable", access: "write", data: "plans" },
       { name: "create_task", access: "write", data: "plans" },
       { name: "edit_task", access: "write", data: "plans" },
       { name: "complete_task", access: "write", data: "plans" },
@@ -141,6 +158,22 @@ describe("createTools", () => {
     },
   );
 
+  // The summary that John confirms names the text and doesn't show it, and no tool reads it.
+  it.each([
+    ["create_goal", "The proposal doesn't show the why, so write it in your answer."],
+    ["create_deliverable", "The proposal doesn't show the notes, so write them in your answer."],
+    [
+      "edit_goal",
+      "You can't read the why that is there, and a new one replaces all of it. The proposal doesn't show either, so write the new one in your answer, and say that the old one goes.",
+    ],
+    [
+      "edit_deliverable",
+      "You can't read the notes that are there, and new ones replace all of them. The proposal doesn't show either, so write the new ones in your answer, and say that the old ones go.",
+    ],
+  ])("has the model show John the text that %s writes", (name, says) => {
+    expect(toolNamed(openTestDatabase(), name).description).toContain(says);
+  });
+
   it("gives the same facts as the API", async () => {
     const { app, db } = await buildTestApp();
     addRows(db);
@@ -176,13 +209,16 @@ describe("createTools", () => {
     const goal: GoalDetail = await get("/api/goals/1");
     expect(await resultOf(db, "get_goal")).toMatchObject({
       ...asFacts(goal),
-      deliverables: goal.deliverables.map(({ title, startDate, dueDate, finishedOn, state }) => ({
-        title,
-        startDate,
-        dueDate,
-        finishedOn,
-        state,
-      })),
+      deliverables: goal.deliverables.map(
+        ({ id, title, startDate, dueDate, finishedOn, state }) => ({
+          id,
+          title,
+          startDate,
+          dueDate,
+          finishedOn,
+          state,
+        }),
+      ),
     });
     await app.close();
   });
@@ -200,7 +236,7 @@ describe("createTools", () => {
       "a name that no goal has",
       "get_goal",
       { name: "boat" },
-      /^No goal fits "boat"\. The goals are: "Learn to sail", "Run a half marathon"\.$/,
+      /^No goal fits "boat"\. The goals are: "Learn to sail", "Run a half marathon", "Learn the ukulele"\.$/,
     ],
     [
       "both an id and a name",

@@ -223,10 +223,15 @@ export type SaveKey = z.infer<typeof SaveKeySchema>;
 
 /** A model that John can pick to answer the chat. */
 export const ModelChoiceSchema = z.object({
-  /** The model's id, as Anthropic has it. The setting `chat-model` holds it. */
+  /**
+   * The model's id as Anthropic has it, or `local:` and its id for the one on this Mac.
+   * The setting `chat-model` holds it.
+   */
   id: z.string(),
   /** What a person calls the model, or its id when it has no such name. */
   name: z.string(),
+  /** Only on the model that runs on the Mac Studio, which needs no Anthropic key. */
+  runsOnThisMac: z.literal(true).optional(),
 });
 export type ModelChoice = z.infer<typeof ModelChoiceSchema>;
 
@@ -240,9 +245,11 @@ export const ChatStatusSchema = z.object({
   name: z.string(),
   /** What a person calls the model. */
   displayName: z.string(),
-  /** The company that questions are sent to, or `null` for the stand-in. */
+  /** The company that questions are sent to, or `null` for the stand-in and for a model on this Mac. */
   provider: z.string().nullable(),
   sendsDataOut: z.boolean(),
+  /** Whether a real model on the Mac Studio answers. It is false for the stand-in, which is no model. */
+  runsOnThisMac: z.boolean(),
   keyState: KeyStateSchema,
   /** The full path of the key's file, which need not exist. */
   keyFile: z.string(),

@@ -3,34 +3,27 @@ import {
   DeliverableDetailSchema,
   DeliverableWithStateSchema,
   EditDeliverableSchema,
-  type Goal,
   IdSchema,
   NewDeliverableSchema,
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import {
-  addDeliverable,
-  addDeliverableDateChange,
-  type DeliverableAndTarget,
+  createDeliverable,
+  deliverableOrRefuse,
+  editDeliverable,
+  finishDeliverable,
+  reopenDeliverable,
+  updateGoalAchieved,
+} from "../changes/deliverables.ts";
+import {
   deleteDeliverable,
-  findDeliverable,
   listDeliverableDateChanges,
   listDeliverables,
-  saveDeliverableFinishedOn,
-  updateDeliverable,
 } from "../db/deliverables.ts";
-import { findGoal, saveGoalAchievedOn } from "../db/goals.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import { listDeliverableTasks } from "../db/tasks.ts";
-import {
-  dayFinished,
-  dueDateChange,
-  refuseDueBeforeStart,
-  withState,
-} from "../domain/deliverables.ts";
-import { NotFoundError } from "../domain/errors.ts";
-import { dayAchieved } from "../domain/goals.ts";
+import { withState } from "../domain/deliverables.ts";
 import { withHistory } from "../domain/tasks.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 
@@ -47,35 +40,12 @@ const oneDeliverable = {
   response: { 200: DeliverableDetailSchema },
 };
 
-function goalOrRefuse(db: Queryable, id: number): Goal {
-  const goal = findGoal(db, id);
-  if (!goal) {
-    throw new NotFoundError("There is no goal with that number.");
-  }
-  return goal;
-}
-
-function deliverableOrRefuse(db: Queryable, id: number): DeliverableAndTarget {
-  const found = findDeliverable(db, id);
-  if (!found) {
-    throw new NotFoundError("There is no deliverable with that number.");
-  }
-  return found;
-}
-
 /** One deliverable as every route that answers with a single deliverable gives it. */
 function readDeliverable(db: Queryable, id: number, now: Date): DeliverableDetail {
   const { deliverable, goalTargetDate } = deliverableOrRefuse(db, id);
   const dateChanges = listDeliverableDateChanges(db, id);
   const tasks = listDeliverableTasks(db, id).map(({ task, moves }) => withHistory(task, moves));
   return { ...withState(deliverable, goalTargetDate, dateChanges, now), dateChanges, tasks };
-}
-
-/** Brings a goal's achieved day in line with its deliverables, after a change to them. */
-function updateGoalAchieved(tx: Queryable, goalId: number, now: Date): void {
-  const goal = goalOrRefuse(tx, goalId);
-  const deliverables = listDeliverables(tx, goalId).map(({ deliverable }) => deliverable);
-  saveGoalAchievedOn(tx, goalId, dayAchieved(goal, deliverables, now));
 }
 
 /**
@@ -101,12 +71,9 @@ export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> =
       const moment = now();
       runCatchUp(db, moment);
       reply.code(201);
-      return inTransaction(db, (tx) => {
-        const goal = goalOrRefuse(tx, request.body.goalId);
-        const added = addDeliverable(tx, request.body);
-        updateGoalAchieved(tx, goal.id, moment);
-        return readDeliverable(tx, added.id, moment);
-      });
+      return inTransaction(db, (tx) =>
+        readDeliverable(tx, createDeliverable(tx, request.body, moment), moment),
+      );
     },
   );
 
@@ -138,23 +105,10 @@ export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> =
     { schema: { ...oneDeliverable, body: EditDeliverableSchema } },
     async (request) => {
       const moment = now();
-      const edit = request.body;
       runCatchUp(db, moment);
       return inTransaction(db, (tx) => {
-        const { deliverable } = deliverableOrRefuse(tx, request.params.id);
-        const goalId =
-          edit.goalId === undefined ? deliverable.goalId : goalOrRefuse(tx, edit.goalId).id;
-        refuseDueBeforeStart(deliverable, edit);
-        const change = dueDateChange(deliverable, edit, moment);
-        updateDeliverable(tx, deliverable.id, edit);
-        if (change) {
-          addDeliverableDateChange(tx, deliverable.id, change);
-        }
-        if (goalId !== deliverable.goalId) {
-          updateGoalAchieved(tx, deliverable.goalId, moment);
-          updateGoalAchieved(tx, goalId, moment);
-        }
-        return readDeliverable(tx, deliverable.id, moment);
+        editDeliverable(tx, request.params.id, request.body, moment);
+        return readDeliverable(tx, request.params.id, moment);
       });
     },
   );
@@ -163,10 +117,8 @@ export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> =
     const moment = now();
     runCatchUp(db, moment);
     return inTransaction(db, (tx) => {
-      const { deliverable } = deliverableOrRefuse(tx, request.params.id);
-      saveDeliverableFinishedOn(tx, deliverable.id, dayFinished(deliverable, moment));
-      updateGoalAchieved(tx, deliverable.goalId, moment);
-      return readDeliverable(tx, deliverable.id, moment);
+      finishDeliverable(tx, request.params.id, moment);
+      return readDeliverable(tx, request.params.id, moment);
     });
   });
 
@@ -174,10 +126,8 @@ export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> =
     const moment = now();
     runCatchUp(db, moment);
     return inTransaction(db, (tx) => {
-      const { deliverable } = deliverableOrRefuse(tx, request.params.id);
-      saveDeliverableFinishedOn(tx, deliverable.id, null);
-      updateGoalAchieved(tx, deliverable.goalId, moment);
-      return readDeliverable(tx, deliverable.id, moment);
+      reopenDeliverable(tx, request.params.id, moment);
+      return readDeliverable(tx, request.params.id, moment);
     });
   });
 

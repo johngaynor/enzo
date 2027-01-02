@@ -5,6 +5,7 @@ import { deliverableQueries } from "../api/deliverables.ts";
 import { goalQueries } from "../api/goals.ts";
 import { settingQueries } from "../api/settings.ts";
 import { snapshotQueries } from "../api/snapshots.ts";
+import { stressRatingQueries } from "../api/stressRatings.ts";
 import { taskQueries } from "../api/tasks.ts";
 import { workSessionQueries } from "../api/workSessions.ts";
 import { TodayScreen } from "../screens/TodayScreen.tsx";
@@ -23,8 +24,9 @@ export const Route = createFileRoute("/")({
       queryClient.query({ ...taskQueries.unplanned(), staleTime: "static" }),
       queryClient.query({ ...deliverableQueries.list(), staleTime: "static" }),
       queryClient.query({ ...settingQueries.list(), staleTime: "static" }),
-      // The screen shows without the clock too, but its row would push the page down if it came later.
+      // The screen shows without the clock and the check-ins too, but their rows would push the page down if they came later.
       queryClient.query({ ...workSessionQueries.day(today), staleTime: "static" }).catch(noop),
+      queryClient.query({ ...stressRatingQueries.day(today), staleTime: "static" }).catch(noop),
     ]);
   },
   component: TodayScreen,

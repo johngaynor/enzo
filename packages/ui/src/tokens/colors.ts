@@ -29,6 +29,7 @@ export const colorTokens: { group: string; names: string[] }[] = [
     group: "Sidebar and phone tab bar",
     names: ["sidebar", "sidebar-foreground", "sidebar-accent", "sidebar-border"],
   },
+  { group: "Behind the phone's status bar", names: ["status-bar"] },
   { group: "Brand", names: ["brand", "brand-foreground", "brand-subtle"] },
   {
     group: "Feedback after an action",

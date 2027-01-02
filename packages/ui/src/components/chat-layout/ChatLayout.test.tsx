@@ -31,7 +31,7 @@ describe("ChatLayout", () => {
   it("keeps the box in view after the conversation, above the phone's tab bar", () => {
     const { box } = renderClasses();
     expect(box).toEqual(
-      expect.arrayContaining(["sticky", "bottom-(--tabbar-height)", "md:bottom-0"]),
+      expect.arrayContaining(["sticky", "bottom-(--tabbar-space)", "md:bottom-0"]),
     );
     // It covers the text that scrolls under it, down to the edge of the screen.
     expect(box).toEqual(

@@ -150,6 +150,11 @@ describe("CardBody", () => {
     // React escapes the & of the class name.
     expect(html).toContain("[[data-slot=card-header]+&amp;]:pt-0");
   });
+
+  it("has a hairline above it only below setting rows", () => {
+    const html = renderToStaticMarkup(<CardBody>Not yet frozen.</CardBody>);
+    expect(html.match(/[^" ]*border[^" ]*/g)).toEqual(["[[data-slot=setting-row]~&amp;]:border-t"]);
+  });
 });
 
 describe("CardNote", () => {

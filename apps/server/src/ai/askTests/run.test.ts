@@ -1,8 +1,9 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ChatErrorKind } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
+import { readConfig } from "../../config.ts";
 import { addGoal } from "../../db/goals.ts";
 import { openTestDatabase } from "../../testApp.ts";
 import { errorEvent } from "../chat.ts";
@@ -50,7 +51,7 @@ const question = (number: number, more: Partial<AskQuestion> = {}): AskQuestion 
 });
 
 describe("askAll", () => {
-  it("asks each of the 21 once, in order, and the follow-up after number 3 and its answer", async () => {
+  it("asks each of the 22 once, in order, and the follow-up after number 3 and its answer", async () => {
     const model = createScriptedModel(
       ASK_QUESTIONS.map(({ number }) => ({ text: [`A${number}`] })),
     );
@@ -59,7 +60,7 @@ describe("askAll", () => {
     expect(results.map(({ question, answer }) => [question.number, answer])).toEqual(
       ASK_QUESTIONS.map(({ number }) => [number, `A${number}`]),
     );
-    expect(end).toMatchObject({ passed: 0, total: 21 });
+    expect(end).toMatchObject({ passed: 0, total: 22 });
     expect(model.requests.map(({ conversation }) => conversation)).toEqual(
       ASK_QUESTIONS.map(({ number, text }) => [
         ...(number === 16
@@ -77,6 +78,14 @@ describe("askAll", () => {
       "get_goal",
       "list_deadlines",
       "get_day",
+      "create_goal",
+      "edit_goal",
+      "drop_goal",
+      "restore_goal",
+      "create_deliverable",
+      "edit_deliverable",
+      "finish_deliverable",
+      "reopen_deliverable",
       "create_task",
       "edit_task",
       "complete_task",
@@ -216,26 +225,56 @@ function streamed(content_block: object, delta: object, stop_reason: string): Re
 }
 
 describe("pickToAsk", () => {
-  const localModel = { id: "made-up/id" };
-  const anthropicModel = "made-up-model";
+  const configAt = (address?: string, keyFile?: string) =>
+    readConfig(
+      {
+        ENZO_ANTHROPIC_MODEL: "made-up-model",
+        ENZO_LOCAL_MODEL: "made-up/id",
+        ENZO_LOCAL_MODEL_URL: address,
+        ENZO_LOCAL_MODEL_KEY_FILE: keyFile,
+      },
+      join("/", "made-up", "home"),
+    );
 
   it.each([undefined, "", " "])("picks Claude when ENZO_ASK_MODEL is '%s'", (askModel) => {
-    expect(pickToAsk(askModel, { anthropicModel, localModel })).toBe(anthropicModel);
+    expect(pickToAsk(askModel, configAt())).toBe("made-up-model");
   });
 
-  it("picks the local model, which is then asked every question with no Anthropic key", async () => {
+  it.each([
+    {
+      address: undefined,
+      inFile: undefined,
+      asked: "http://127.0.0.1:8000/v1/messages",
+      key: "not-needed",
+    },
+    {
+      address: "http://localhost:8123",
+      inFile: "made-up-local-key\n",
+      asked: "http://localhost:8123/v1/messages",
+      key: "made-up-local-key",
+    },
+  ])("picks the local model and asks it every question at $asked with $key", async (row) => {
+    const localKeyFile = join(mkdtempSync(join(tmpdir(), "enzo-key-")), "omlx-key");
+    if (row.inFile !== undefined) {
+      writeFileSync(localKeyFile, row.inFile);
+    }
+    const config = configAt(row.address, localKeyFile);
+    const urls = new Set<string>();
+    const keys: (string | null)[] = [];
     const sent: { model: string; messages: { content: unknown }[] }[] = [];
     const { model } = chooseModel({
       keyFile: join(mkdtempSync(join(tmpdir(), "enzo-key-")), "anthropic-key"),
-      model: pickToAsk("local", { anthropicModel, localModel }),
-      localModel,
-      fetch: async (_url, init) => {
+      model: pickToAsk("local", config),
+      localModel: config.localModel,
+      fetch: async (url, init) => {
         const body = JSON.parse(String(init?.body));
+        urls.add(String(url));
+        keys.push(new Headers(init?.headers as Record<string, string>).get("authorization"));
         sent.push(body);
         if (body.messages.at(-1).content === ASK_QUESTIONS.at(-1)?.text) {
-          const input = { title: "Call the physio", day: "2027-03-11" };
+          const input = { title: "Read 12 books", targetDate: "2027-12-31" };
           return streamed(
-            { type: "tool_use", id: "a", name: "create_task", input: {} },
+            { type: "tool_use", id: "a", name: "create_goal", input: {} },
             { type: "input_json_delta", partial_json: JSON.stringify(input) },
             "tool_use",
           );
@@ -253,9 +292,11 @@ describe("pickToAsk", () => {
     expect(sent.slice(0, -1).map(({ messages }) => messages.at(-1)?.content)).toEqual(
       ASK_QUESTIONS.map(({ text }) => text),
     );
-    expect(sent).toHaveLength(22);
+    expect(sent).toHaveLength(23);
+    expect(urls).toEqual(new Set([row.asked]));
+    expect(keys).toEqual(Array(22).fill(`Bearer ${row.key}`));
     expect(new Set(sent.map(({ model }) => model))).toEqual(new Set(["made-up/id"]));
-    expect(results.at(-1)).toMatchObject({ question: { number: 21 }, passed: true });
+    expect(results.at(-1)).toMatchObject({ question: { number: 22 }, passed: true });
     expect(end && endLines(end).at(-1)).toMatch(/ with Local \(made-up\/id\)\.$/);
   });
 });

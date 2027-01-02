@@ -303,6 +303,13 @@ const STRESS: SeedStress[] = [
   { level: 2, note: null, adding: ["Training", REMOVED_CONTRIBUTOR], relieving: ["Health"] },
 ];
 
+/** The ratings made shortly before now, and how long ago. All are today after 03:00. */
+const STRESS_TODAY: (SeedStress & { madeMinutesAgo: number })[] = [
+  { madeMinutesAgo: 170, level: 2, note: null },
+  { madeMinutesAgo: 95, level: 4, note: "Two calls ran over" },
+  { madeMinutesAgo: 20, level: 3, note: null, adding: ["Work"], relieving: ["Training"] },
+];
+
 /** The name of the model that most made-up calls went to. It has a price, so Settings shows a cost. */
 const SEED_MODEL = "Claude (claude-sonnet-5-6)";
 
@@ -551,9 +558,16 @@ export function seed(db: Db, now: Date): SeedCounts {
       endedAt: minutesAgo(FINISHED_TO_MINUTES_AGO),
     });
     addWorkSession(tx, { startedAt: minutesAgo(RUNNING_FOR_MINUTES), endedAt: null });
+    for (const { madeMinutesAgo, ...content } of STRESS_TODAY) {
+      const stress = stressOfDay(content, ids, 0);
+      if (stress) {
+        addStressRating(tx, stress, minutesAgo(madeMinutesAgo));
+      }
+    }
     setSetting(tx, "show-carry-over-count", "on");
     setSetting(tx, "use-ai", "on");
     setSetting(tx, "show-work", "on");
+    setSetting(tx, "show-mentals", "on");
     // Above what the made-up conversations cost, so that the chat answers.
     setSetting(tx, "ai-monthly-limit", "5");
     setSetting(tx, "chat-model", "claude-sonnet-5-6");
@@ -771,7 +785,7 @@ function seedConversation(
         addUndoRecord(tx, id, turn, rows);
         decideChatChanges(tx, id, turn, "confirmed", moment);
         if (state === "undone") {
-          undoWrite(tx, rows);
+          undoWrite(tx, rows, { writtenAt: asked, now: asked });
           markChatChangesUndone(tx, id, turn);
         }
       }

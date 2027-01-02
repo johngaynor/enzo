@@ -2,6 +2,7 @@ import { Popover } from "@base-ui/react/popover";
 import { Calendar } from "lucide-react";
 import { useRef, useState } from "react";
 import { cn } from "../../lib/cn.ts";
+import { ClearOfEdges } from "../clear-of-edges/ClearOfEdges.tsx";
 import { Field, type FieldProps, fieldEdge } from "../field/Field.tsx";
 import { isDay, openingDay, showDay } from "./days.ts";
 import { ignoreHeldEnter, Month } from "./Month.tsx";
@@ -75,30 +76,39 @@ export function DatePicker({
             />
           </Popover.Trigger>
           <Popover.Portal>
-            <Popover.Positioner align="start" sideOffset={4} className="isolate z-50">
-              <Popover.Popup
-                data-slot="date-picker-popup"
-                aria-label={label}
-                initialFocus={dayRef}
-                className={cn(
-                  "rounded-xl bg-popover p-3 text-popover-foreground shadow-overlay outline-none",
-                  "transition-opacity duration-(--duration-fast)",
-                  "data-starting-style:opacity-0 data-ending-style:opacity-0",
-                )}
-              >
-                <Month
-                  today={today}
-                  value={value}
-                  at={at}
-                  onAtChange={setAt}
-                  onPick={(day) => {
-                    onValueChange(day);
-                    setOpen(false);
-                  }}
-                  dayRef={dayRef}
-                />
-              </Popover.Popup>
-            </Popover.Positioner>
+            <ClearOfEdges>
+              {(room) => (
+                <Popover.Positioner
+                  align="start"
+                  sideOffset={4}
+                  collisionPadding={room}
+                  className="isolate z-50"
+                >
+                  <Popover.Popup
+                    data-slot="date-picker-popup"
+                    aria-label={label}
+                    initialFocus={dayRef}
+                    className={cn(
+                      "rounded-xl bg-popover p-3 text-popover-foreground shadow-overlay outline-none",
+                      "transition-opacity duration-(--duration-fast)",
+                      "data-starting-style:opacity-0 data-ending-style:opacity-0",
+                    )}
+                  >
+                    <Month
+                      today={today}
+                      value={value}
+                      at={at}
+                      onAtChange={setAt}
+                      onPick={(day) => {
+                        onValueChange(day);
+                        setOpen(false);
+                      }}
+                      dayRef={dayRef}
+                    />
+                  </Popover.Popup>
+                </Popover.Positioner>
+              )}
+            </ClearOfEdges>
           </Popover.Portal>
         </Popover.Root>
       )}

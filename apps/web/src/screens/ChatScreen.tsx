@@ -55,9 +55,13 @@ const PAST = "Past conversations";
 const READ_AGAIN_MS = 2_000;
 
 /** Where a question goes, or why the answer is scripted and how to change that. */
-function noteOf({ displayName, provider, keyState }: ChatModelStatus): string {
+function noteOf({ displayName, provider, runsOnThisMac, keyState }: ChatModelStatus): string {
+  const confirm = "Enzo changes your data only after you confirm.";
+  if (runsOnThisMac) {
+    return `${confirm} ${displayName} answers on this Mac, and nothing leaves it.`;
+  }
   if (provider !== null) {
-    return `Enzo changes your data only after you confirm. Questions go to ${displayName} at ${provider}.`;
+    return `${confirm} Questions go to ${displayName} at ${provider}.`;
   }
   const why = keyState === "unusable" ? "The key file can't be used" : "No key is set up";
   return `${why}, so answers are scripted. Enter an Anthropic key in Settings.`;

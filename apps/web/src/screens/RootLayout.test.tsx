@@ -39,6 +39,7 @@ const answers = {
   },
   "/api/days/2027-03-09": { day: "2027-03-09", isOpen: true, tasks: [] },
   "/api/work-sessions": [],
+  "/api/stress-ratings": [],
   "/api/backups": { lastBackupAt: null },
   "/api/chat/status": chatStatuses.missing,
   "/api/conversations": [],
@@ -92,27 +93,40 @@ describe("the navigation", () => {
     await screen.findByRole("heading", { level: 1 });
 
     const names = (name: Part) => links(name).map((link) => link.textContent);
-    const main = ["Today", "Goals", "Timeline", "Work", "Snapshots"];
-    expect(names("rail")).toEqual([...main, "Chat", "Settings"]);
-    expect(names("tabBar")).toEqual(main);
+    const main = ["Today", "Goals", "Timeline", "Work"];
+    expect(names("rail")).toEqual([...main, "Mentals", "Snapshots", "Chat", "Settings"]);
+    expect(names("tabBar")).toEqual([...main, "Snapshots"]);
     expect(names("topBar")).toEqual(["Chat", "Settings"]);
   });
 
-  it("has no Work while that is off, also when the settings can't be read again", async () => {
+  it.each([
+    {
+      item: "Work",
+      setting: "show-work",
+      rail: ["Today", "Goals", "Timeline", "Mentals", "Snapshots", "Chat", "Settings"],
+      tabBar: ["Today", "Goals", "Timeline", "Snapshots"],
+    },
+    {
+      item: "Mentals",
+      setting: "show-mentals",
+      rail: ["Today", "Goals", "Timeline", "Work", "Snapshots", "Chat", "Settings"],
+      tabBar: ["Today", "Goals", "Timeline", "Work", "Snapshots"],
+    },
+  ])("has no $item while that is off, also when the settings can't be read again", async (row) => {
     const { server, queryClient } = renderApp({
       path: "/goals",
-      answers: { ...answers, "/api/settings": [{ name: "show-work", value: "off" }] },
+      answers: { ...answers, "/api/settings": [{ name: row.setting, value: "off" }] },
     });
     await screen.findByRole("heading", { level: 1, name: "Goals" });
 
     const names = (name: Part) => links(name).map((link) => link.textContent);
-    const main = ["Today", "Goals", "Timeline", "Snapshots"];
-    await vi.waitFor(() => expect(names("tabBar")).toEqual(main));
-    expect(names("rail")).toEqual([...main, "Chat", "Settings"]);
+    await vi.waitFor(() => expect(names("rail")).toEqual(row.rail));
+    expect(names("tabBar")).toEqual(row.tabBar);
 
     server.answers["/api/settings"] = 500;
     await act(() => queryClient.invalidateQueries());
-    expect(names("tabBar")).toEqual(main);
+    expect(names("rail")).toEqual(row.rail);
+    expect(names("tabBar")).toEqual(row.tabBar);
   });
 
   it.each<{ from: Part; item: string; path: string }>([
@@ -120,6 +134,7 @@ describe("the navigation", () => {
     { from: "rail", item: "Goals", path: "/goals" },
     { from: "rail", item: "Timeline", path: "/timeline" },
     { from: "rail", item: "Work", path: "/work" },
+    { from: "rail", item: "Mentals", path: "/mentals" },
     { from: "rail", item: "Snapshots", path: "/snapshots" },
     { from: "rail", item: "Chat", path: "/chat" },
     { from: "rail", item: "Settings", path: "/settings" },
@@ -154,6 +169,11 @@ describe("the navigation", () => {
     { path: "/deliverables/abc", title: "Not found", expected: mainItem("Goals") },
     { path: "/timeline", title: "Timeline", expected: mainItem("Timeline") },
     { path: "/work", title: "Work", expected: mainItem("Work") },
+    {
+      path: "/mentals",
+      title: "Mentals",
+      expected: { rail: ["Mentals"], tabBar: [], topBar: [] },
+    },
     { path: "/snapshots", title: "Snapshots", expected: mainItem("Snapshots") },
     {
       path: "/chat",

@@ -60,11 +60,56 @@ describe("readConfig", () => {
   });
 
   it.each([
-    { set: "made-up/local-model", localModel: { id: "made-up/local-model" } },
-    { set: undefined, localModel: undefined },
-    { set: " ", localModel: undefined },
-  ])("gives the local model $localModel for the setting '$set'", ({ set, localModel }) => {
-    expect(readConfig({ ENZO_LOCAL_MODEL: set }, home).localModel).toEqual(localModel);
+    { id: "made-up/id", name: "Gemma", called: "Gemma" },
+    { id: "made-up/id", name: undefined, called: "made-up/id" },
+    { id: "made-up/id", name: " ", called: "made-up/id" },
+    { id: undefined, name: undefined, called: undefined },
+    { id: " ", name: "Gemma", called: undefined },
+  ])("calls the local model $called for the id '$id' and the name '$name'", (row) => {
+    const env = { ENZO_LOCAL_MODEL: row.id, ENZO_LOCAL_MODEL_NAME: row.name };
+    expect(readConfig(env, home).localModel?.name).toBe(row.called);
+  });
+
+  it.each([
+    { set: "made-up/id", url: undefined, address: "http://127.0.0.1:8000" },
+    { set: "made-up/id", url: " ", address: "http://127.0.0.1:8000" },
+    { set: "made-up/id", url: "http://localhost:8123/v1/", address: "http://localhost:8123" },
+    { set: "made-up/id", url: "http://[::1]:8123", address: "http://[::1]:8123" },
+    { set: "made-up/id", url: "https://localhost:8123", address: "https://localhost:8123" },
+    { set: undefined, url: undefined, address: undefined },
+    { set: " ", url: undefined, address: undefined },
+    { set: undefined, url: "http://localhost:8123", address: undefined },
+  ])("gives the local model '$set' at '$url' the address $address", ({ set, url, address }) => {
+    const config = readConfig({ ENZO_LOCAL_MODEL: set, ENZO_LOCAL_MODEL_URL: url }, home);
+
+    const keyFile = join(home, ".enzo", "local-model-key");
+    expect(config.localModel).toEqual(address && { id: set, name: set, address, keyFile });
+  });
+
+  it.each([
+    { what: "nothing is set", env: {}, keyFile: join(home, ".enzo", "local-model-key") },
+    {
+      what: "the setting is empty",
+      env: { ENZO_LOCAL_MODEL_KEY_FILE: " " },
+      keyFile: join(home, ".enzo", "local-model-key"),
+    },
+    {
+      what: "only the data folder is set",
+      env: { ENZO_DATA_DIR: join("/", "made-up", "data") },
+      keyFile: join("/", "made-up", "data", "local-model-key"),
+    },
+    {
+      what: "the file is named",
+      env: {
+        ENZO_DATA_DIR: join("/", "made-up", "data"),
+        ENZO_LOCAL_MODEL_KEY_FILE: join("/", "made-up", "keys", "omlx"),
+      },
+      keyFile: join("/", "made-up", "keys", "omlx"),
+    },
+  ])("looks for the local model's key in $keyFile when $what", ({ env, keyFile }) => {
+    const config = readConfig({ ENZO_LOCAL_MODEL: "made-up/id", ...env }, home);
+
+    expect(config.localModel?.keyFile).toBe(keyFile);
   });
 
   it("takes the paths of whisper.cpp and its model, which have no default", () => {
@@ -97,7 +142,7 @@ describe("readConfig", () => {
       readFileSync(new URL("../package.json", import.meta.url), "utf8"),
     ) as { scripts: { dev: string } };
     // Runs the real script, with a `tsx` that only prints the settings it was given.
-    const fakeTsx = `tsx() { printf '%s\\n' "$ENZO_DATA_DIR" "$ENZO_BACKUP_DIR" "$ENZO_HOST" "$ENZO_PORT" "$ENZO_ANTHROPIC_KEY_FILE"; }`;
+    const fakeTsx = `tsx() { printf '%s\\n' "$ENZO_DATA_DIR" "$ENZO_BACKUP_DIR" "$ENZO_HOST" "$ENZO_PORT" "$ENZO_ANTHROPIC_KEY_FILE" "$ENZO_LOCAL_MODEL_KEY_FILE"; }`;
     const printed = execFileSync("/bin/sh", ["-c", `${fakeTsx}\n${scripts.dev}`], {
       encoding: "utf8",
       env: {
@@ -107,18 +152,35 @@ describe("readConfig", () => {
         ENZO_HOST: "100.64.0.7",
         ENZO_PORT: "8080",
         ENZO_ANTHROPIC_KEY_FILE: join("/", "made-up", "real-key"),
+        ENZO_LOCAL_MODEL_KEY_FILE: join("/", "made-up", "real-local-key"),
       },
     });
-    const [ENZO_DATA_DIR, ENZO_BACKUP_DIR, ENZO_HOST, ENZO_PORT, ENZO_ANTHROPIC_KEY_FILE] =
-      printed.split("\n");
+    const [
+      ENZO_DATA_DIR,
+      ENZO_BACKUP_DIR,
+      ENZO_HOST,
+      ENZO_PORT,
+      ENZO_ANTHROPIC_KEY_FILE,
+      ENZO_LOCAL_MODEL_KEY_FILE,
+    ] = printed.split("\n");
     const config = readConfig(
-      { ENZO_DATA_DIR, ENZO_BACKUP_DIR, ENZO_HOST, ENZO_PORT, ENZO_ANTHROPIC_KEY_FILE },
+      {
+        ENZO_DATA_DIR,
+        ENZO_BACKUP_DIR,
+        ENZO_HOST,
+        ENZO_PORT,
+        ENZO_ANTHROPIC_KEY_FILE,
+        ENZO_LOCAL_MODEL_KEY_FILE,
+        // Without a local model the config has no path for its key.
+        ENZO_LOCAL_MODEL: "made-up/id",
+      },
       home,
     );
 
     expect(config.databasePath).toBe(join(home, ".enzo-dev", "enzo.db"));
     expect(config.backupDir).toBe(join(home, ".enzo-dev", "backups"));
     expect(config.anthropicKeyFile).toBe(join(home, ".enzo-dev", "anthropic-key"));
+    expect(config.localModel?.keyFile).toBe(join(home, ".enzo-dev", "local-model-key"));
     expect(config.host).toBe("127.0.0.1");
     expect(config.port).toBe(4318);
 
@@ -179,6 +241,14 @@ describe("readConfig", () => {
       ["ENZO_BACKUP_DIR", "backups"],
       ["ENZO_BACKUP_DIR", "~/backups"],
       ["ENZO_ANTHROPIC_KEY_FILE", "~/anthropic-key"],
+      ["ENZO_LOCAL_MODEL_KEY_FILE", "~/local-model-key"],
+      ["ENZO_LOCAL_MODEL_URL", "http://example.com"],
+      ["ENZO_LOCAL_MODEL_URL", "http://127.0.0.1@example.com"],
+      ["ENZO_LOCAL_MODEL_URL", "http://localhost.example.com"],
+      ["ENZO_LOCAL_MODEL_URL", "http://0.0.0.0:8000"],
+      ["ENZO_LOCAL_MODEL_URL", "ftp://localhost"],
+      ["ENZO_LOCAL_MODEL_URL", "localhost:8123"],
+      ["ENZO_LOCAL_MODEL_URL", "8123"],
       ["ENZO_WHISPER_BIN", "whisper-cli"],
       ["ENZO_WHISPER_MODEL", "~/models/model.bin"],
       ["ENZO_ALLOWED_HOSTS", "studio:4317"],

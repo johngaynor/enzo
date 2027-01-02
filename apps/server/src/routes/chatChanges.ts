@@ -81,11 +81,13 @@ export const chatChangeRoutes: FastifyPluginAsyncZod<ChatChangeRouteOptions> = a
   );
 
   app.post("/undo", { schema: decision }, async ({ body, log }) => {
-    runCatchUp(db, now());
+    const moment = now();
+    runCatchUp(db, moment);
     return hidingSurprises(log, "A confirmed change couldn't be undone", () =>
       inTransaction(db, (tx) => {
         const { conversationId, turn } = body;
-        undoWrite(tx, recordOrRefuse(tx, body));
+        const { rows, writtenAt } = recordOrRefuse(tx, body);
+        undoWrite(tx, rows, { writtenAt, now: moment });
         markChatChangesUndone(tx, conversationId, turn);
         return listAnswerChanges(tx, conversationId, turn);
       }),
@@ -116,14 +118,17 @@ function waitingOrRefuse(db: Queryable, answer: AnswerChanges): SavedChatChange[
   return waiting;
 }
 
-/** The rows that confirming an answer touched, or a refusal when it isn't confirmed or has no record. */
-function recordOrRefuse(db: Queryable, answer: AnswerChanges): RecordedRow[] {
-  const isConfirmed = changesOrRefuse(db, answer).some(({ state }) => state === "confirmed");
-  const rows = isConfirmed ? findUndoRecord(db, answer.conversationId, answer.turn) : undefined;
-  if (!rows) {
+/** The rows that confirming an answer touched, and when, or a refusal when it isn't confirmed or has no record. */
+function recordOrRefuse(
+  db: Queryable,
+  answer: AnswerChanges,
+): { rows: RecordedRow[]; writtenAt: Date } {
+  const confirmed = changesOrRefuse(db, answer).find(({ state }) => state === "confirmed");
+  const rows = confirmed && findUndoRecord(db, answer.conversationId, answer.turn);
+  if (!rows || !confirmed.decidedAt) {
     throw new ConflictError("There is nothing to undo.");
   }
-  return rows;
+  return { rows, writtenAt: new Date(confirmed.decidedAt) };
 }
 
 /** Applies a change. Whatever rule refuses it, the change can't be made as things stand now. */

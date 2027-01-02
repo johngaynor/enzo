@@ -1,4 +1,13 @@
-import { Ban, Check, Circle, CircleCheck, type LucideIcon, TriangleAlert, X } from "lucide-react";
+import {
+  Ban,
+  Check,
+  Circle,
+  CircleCheck,
+  Lock,
+  type LucideIcon,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { entries } from "../../gallery/entries.ts";
@@ -24,6 +33,7 @@ const rows: Row[] = [
   { status: "missed", word: "Missed", icon: X, color: "text-state-done" },
   { status: "dropped", word: "Dropped", icon: Ban, color: "text-state-skipped" },
   { status: "connected", word: "Connected", icon: CircleCheck, color: "text-success" },
+  { status: "not-shared", word: "Not shared", icon: Lock, color: "text-muted-foreground" },
   { status: "clocked-in", word: "Clocked in", icon: null, color: "text-foreground" },
   { status: "running", word: "Running", icon: null, color: "text-foreground" },
 ];

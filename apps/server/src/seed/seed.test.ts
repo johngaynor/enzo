@@ -102,6 +102,7 @@ describe("seed", () => {
       { name: "show-carry-over-count", value: "on" },
       { name: "use-ai", value: "on" },
       { name: "show-work", value: "on" },
+      { name: "show-mentals", value: "on" },
       { name: "ai-monthly-limit", value: "5" },
       { name: "chat-model", value: "claude-sonnet-5-6" },
     ]);
@@ -243,7 +244,13 @@ describe("seed", () => {
     const db = openTestDatabase();
     // A Thursday. The day 90 days before it is a Friday, and the one 10 days before it a Monday.
     seed(db, new Date(2027, 3, 1, 9, 0));
-    const { workSessions, stressRatings, hoursTargets } = readEveryTable(db);
+    const {
+      workSessions,
+      stressRatings,
+      stressContributors,
+      stressRatingContributors,
+      hoursTargets,
+    } = readEveryTable(db);
 
     const sessions: { startedAt: string; endedAt: string | null }[] = [];
     const ratedAt: string[] = [];
@@ -261,6 +268,7 @@ describe("seed", () => {
       new Date(2027, 3, 1, hour, minute).toISOString();
     sessions.push({ startedAt: today(5, 30), endedAt: today(7, 0) });
     sessions.push({ startedAt: today(7, 45), endedAt: null });
+    ratedAt.push(today(6, 10), today(7, 25), today(8, 40));
     expect(workSessions.map(({ startedAt, endedAt }) => ({ startedAt, endedAt }))).toEqual(
       sessions,
     );
@@ -268,6 +276,21 @@ describe("seed", () => {
     expect(new Set(stressRatings.map(({ level }) => level))).toEqual(new Set([1, 2, 3, 4, 5]));
     expect(stressRatings.some(({ note }) => note !== null)).toBe(true);
     expect(stressRatings.some(({ note }) => note === null)).toBe(true);
+    // Today's: one with only a level, one with a note, and one with a contributor on each side.
+    const nameOf = (id: number) => stressContributors.find((one) => one.id === id)?.name;
+    expect(
+      stressRatings.slice(-3).map(({ id, level, note }) => ({
+        level,
+        note,
+        contributors: stressRatingContributors
+          .filter(({ ratingId }) => ratingId === id)
+          .map(({ side, contributorId }) => `${side} ${nameOf(contributorId)}`),
+      })),
+    ).toEqual([
+      { level: 2, note: null, contributors: [] },
+      { level: 4, note: "Two calls ran over", contributors: [] },
+      { level: 3, note: null, contributors: ["adding Work", "relieving Training"] },
+    ]);
     expect(
       hoursTargets.map(({ hoursPerWeek, appliesFrom }) => ({ hoursPerWeek, appliesFrom })),
     ).toEqual([

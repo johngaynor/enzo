@@ -111,6 +111,8 @@ export function CardBody({ className, ...props }: CardBodyProps) {
       data-slot="card-body"
       className={cn(
         "flex flex-col gap-3 px-3 pt-4 pb-4 md:px-4 [[data-slot=card-header]+&]:pt-0",
+        // Below setting rows, each of which has a hairline above it, it has one too.
+        "[[data-slot=setting-row]~&]:border-t",
         className,
       )}
       {...props}

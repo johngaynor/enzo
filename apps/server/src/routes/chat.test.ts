@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { chatInstructions } from "../ai/instructions.ts";
 import { createAnthropicModel } from "../ai/model/anthropic.ts";
+import { createLocalModel } from "../ai/model/local.ts";
 import type { ChatModel, ModelRequest } from "../ai/model/model.ts";
 import { createScriptedModel, type ScriptedStep } from "../ai/model/scripted.ts";
 import { defineChatTool } from "../ai/tools/tool.ts";
@@ -34,6 +35,20 @@ import { runCatchUp } from "../jobs/catchUp.ts";
 import { buildTestApp, openTestDatabase, TEST_NOW } from "../testApp.ts";
 
 const HELLO = { question: "hello" };
+
+/** The model on this Mac, with no file for its key. */
+const GEMMA = {
+  id: "made-up/gemma",
+  name: "Gemma",
+  address: "http://127.0.0.1:8000",
+  keyFile: "/made-up/local-model-key",
+};
+
+/** The key that a call to a model was made with. */
+const keySentIn = (init: RequestInit | undefined) =>
+  new Headers(init?.headers as Record<string, string>)
+    .get("authorization")
+    ?.replace(/^Bearer /, "");
 
 /** Picks the chat's model, as Settings does. */
 const pickModel = (app: FastifyInstance, value: string) =>
@@ -60,6 +75,23 @@ function eventsIn(body: string): ChatEvent[] {
     expect(block).toMatch(/^data: /);
     return ChatEventSchema.parse(JSON.parse(block.slice("data: ".length)));
   });
+}
+
+/** What Anthropic streams for an answer of these blocks. The shapes are its own, with made-up content. */
+function streamed(stopReason: string, ...blocks: object[]): Response {
+  const events = [
+    { type: "message_start", message: { usage: { input_tokens: 1, output_tokens: 1 } } },
+    ...blocks.flatMap((block, index) => [
+      { type: "content_block_start", index, content_block: block },
+      { type: "content_block_stop", index },
+    ]),
+    { type: "message_delta", delta: { stop_reason: stopReason }, usage: { output_tokens: 1 } },
+    { type: "message_stop" },
+  ];
+  return new Response(
+    events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""),
+    { headers: { "content-type": "text/event-stream" } },
+  );
 }
 
 /** A tool that any model may have. */
@@ -137,7 +169,7 @@ describe("POST /api/chat", () => {
     await app.close();
   });
 
-  it("offers the model its eight tools, and instructions with the day on its own clock", async () => {
+  it("offers the model its sixteen tools, and instructions with the day on its own clock", async () => {
     const now = new Date(2027, 3, 2, 9, 0);
     const model = createScriptedModel([{ text: ["Two."] }]);
     const { app } = await buildTestApp({ model, now: () => now });
@@ -148,6 +180,14 @@ describe("POST /api/chat", () => {
       "get_goal",
       "list_deadlines",
       "get_day",
+      "create_goal",
+      "edit_goal",
+      "drop_goal",
+      "restore_goal",
+      "create_deliverable",
+      "edit_deliverable",
+      "finish_deliverable",
+      "reopen_deliverable",
       "create_task",
       "edit_task",
       "complete_task",
@@ -395,6 +435,48 @@ describe("POST /api/chat", () => {
       expect(model.requests).toHaveLength(1);
       await app.close();
     });
+
+    it("answers with the model on this Mac, and still refuses Claude", async () => {
+      const asked: string[] = [];
+      const { app, db, keyFile } = await buildTestApp({
+        localModel: { id: "made-up/gemma", name: "Gemma", address: "http://127.0.0.1:8000" },
+        fetch: async (url) => {
+          asked.push(String(url));
+          return streamed("end_turn", { type: "text", text: "Two." });
+        },
+      });
+      writeFileSync(keyFile, "sk-ant-made-up-key");
+      setSetting(db, "ai-monthly-limit", "5");
+      addTokenUse(db, {
+        calledAt: TEST_NOW.toISOString(),
+        model: "Claude (claude-sonnet-5-6)",
+        tokensIn: 2_510_000,
+        tokensOut: 0,
+      });
+      const ask = () => app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
+      const saved = () => {
+        const { conversations, conversationMessages, tokenUses } = readEveryTable(db);
+        return { conversations, conversationMessages, tokenUses };
+      };
+
+      expect((await pickModel(app, "local:made-up/gemma")).statusCode).toBe(200);
+      const answer = await ask();
+      expect(answer.statusCode).toBe(200);
+      expect(eventsIn(answer.body).at(-1)).toEqual({
+        type: "done",
+        message: { from: "enzo", text: "Two." },
+      });
+      expect(asked).toEqual(["http://127.0.0.1:8000/v1/messages"]);
+
+      expect((await pickModel(app, "claude-sonnet-5-6")).statusCode).toBe(200);
+      const before = saved();
+      const refused = await ask();
+      expect(refused.statusCode).toBe(409);
+      expect(ApiErrorSchema.parse(refused.json()).code).toBe("over_monthly_limit");
+      expect(asked).toHaveLength(1);
+      expect(saved()).toEqual(before);
+      await app.close();
+    });
   });
 
   it("answers 500 when the question can't be saved, and doesn't log what it was", async () => {
@@ -501,6 +583,17 @@ describe("POST /api/chat", () => {
             calls += 1;
             return Response.json({}, { status: 401 });
           },
+        });
+        return { model, calls: () => calls };
+      },
+    },
+    {
+      which: "the local model",
+      make: () => {
+        let calls = 0;
+        const model = createLocalModel(GEMMA, async () => {
+          calls += 1;
+          return Response.json({}, { status: 401 });
         });
         return { model, calls: () => calls };
       },
@@ -721,12 +814,14 @@ describe("GET /api/chat/status", () => {
     displayName: "Scripted stand-in",
     provider: null,
     sendsDataOut: false,
+    runsOnThisMac: false,
   };
   const claude = {
     name: "Claude (claude-sonnet-5-6)",
     displayName: "Claude Sonnet 5.6",
     provider: "Anthropic",
     sendsDataOut: true,
+    runsOnThisMac: false,
   };
   const models = [
     { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" },
@@ -816,6 +911,83 @@ describe("GET /api/chat/status", () => {
   });
 });
 
+describe("the model on this Mac", () => {
+  it.each([
+    { keyState: "present", inFile: "sk-ant-made-up-key" },
+    { keyState: "missing", inFile: undefined },
+  ])("answers the next question once picked, for free, with a key $keyState", async (row) => {
+    const keyFile = join(mkdtempSync(join(tmpdir(), "enzo-key-")), "anthropic-key");
+    if (row.inFile !== undefined) {
+      writeFileSync(keyFile, row.inFile);
+    }
+    const asked: string[] = [];
+    const { app, db } = await buildTestApp({
+      keyFile,
+      localModel: GEMMA,
+      fetch: async (url) => {
+        asked.push(String(url));
+        return streamed(
+          "end_turn",
+          { type: "thinking", thinking: "A made-up thought.", signature: "made-up-signature" },
+          { type: "text", text: "Two." },
+        );
+      },
+    });
+    const picked = await pickModel(app, "local:made-up/gemma");
+    expect(picked.statusCode).toBe(200);
+    expect(picked.json()).toEqual({ name: "chat-model", value: "local:made-up/gemma" });
+
+    const status = await app.inject({ method: "GET", url: "/api/chat/status" });
+    expect(status.json()).toMatchObject({
+      name: "Local (made-up/gemma)",
+      displayName: "Gemma",
+      provider: null,
+      sendsDataOut: false,
+      runsOnThisMac: true,
+      keyState: row.keyState,
+    });
+
+    const answer = await app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
+    expect(eventsIn(answer.body)).toEqual([
+      { type: "conversation", id: 1, turn: 1 },
+      { type: "text", text: "Two." },
+      { type: "done", message: { from: "enzo", text: "Two." } },
+    ]);
+    expect(answer.body).not.toMatch(/made-up thought|made-up-signature/);
+    expect(asked).toEqual(["http://127.0.0.1:8000/v1/messages"]);
+
+    expect(readEveryTable(db).tokenUses).toEqual([
+      expect.objectContaining({ model: "Local (made-up/gemma)", tokensIn: 1, tokensOut: 1 }),
+    ]);
+    const cost = await app.inject({ method: "GET", url: "/api/chat/cost" });
+    expect(cost.json()).toEqual({ dollars: 0, unpricedModels: [] });
+    await app.close();
+  });
+
+  it("is asked with the key that is in its file at each question, with no restart", async () => {
+    const keyFile = join(mkdtempSync(join(tmpdir(), "enzo-key-")), "local-model-key");
+    const sent: (string | undefined)[] = [];
+    const { app } = await buildTestApp({
+      localModel: { ...GEMMA, keyFile },
+      fetch: async (_url, init) => {
+        sent.push(keySentIn(init));
+        return streamed("end_turn", { type: "text", text: "Two." });
+      },
+    });
+    expect((await pickModel(app, "local:made-up/gemma")).statusCode).toBe(200);
+    const ask = () => app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
+
+    await ask();
+    writeFileSync(keyFile, "made-up-local-key\n");
+    await ask();
+    writeFileSync(keyFile, "made-up-newer-key\n");
+    await ask();
+
+    expect(sent).toEqual(["not-needed", "made-up-local-key", "made-up-newer-key"]);
+    await app.close();
+  });
+});
+
 describe("PUT and DELETE /api/chat/key", () => {
   const KEY = "sk-ant-made-up-key";
 
@@ -827,28 +999,7 @@ describe("PUT and DELETE /api/chat/key", () => {
   const ask = (app: FastifyInstance) =>
     app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
 
-  /** The key that a call to Anthropic was made with. */
-  const keySentIn = (init: RequestInit | undefined) =>
-    new Headers(init?.headers as Record<string, string>)
-      .get("authorization")
-      ?.replace(/^Bearer /, "");
-
-  /** What Anthropic streams for an answer of one block. The shapes are its own, with made-up content. */
-  function streamed(block: object, stopReason: string): Response {
-    const events = [
-      { type: "message_start", message: { usage: { input_tokens: 1, output_tokens: 1 } } },
-      { type: "content_block_start", index: 0, content_block: block },
-      { type: "content_block_stop", index: 0 },
-      { type: "message_delta", delta: { stop_reason: stopReason }, usage: { output_tokens: 1 } },
-      { type: "message_stop" },
-    ];
-    return new Response(
-      events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""),
-      { headers: { "content-type": "text/event-stream" } },
-    );
-  }
-
-  const saysTwo = () => streamed({ type: "text", text: "Two." }, "end_turn");
+  const saysTwo = () => streamed("end_turn", { type: "text", text: "Two." });
 
   const wideFile = (path: string) => {
     mkdirSync(dirname(path), { recursive: true });
@@ -995,7 +1146,7 @@ describe("PUT and DELETE /api/chat/key", () => {
           return saysTwo();
         }
         await duringFirstCall();
-        return streamed({ type: "tool_use", id: "a", name: "list_goals", input: {} }, "tool_use");
+        return streamed("tool_use", { type: "tool_use", id: "a", name: "list_goals", input: {} });
       },
     });
     duringFirstCall = async () => {
@@ -1022,7 +1173,7 @@ describe("PUT and DELETE /api/chat/key", () => {
           return saysTwo();
         }
         await duringFirstCall();
-        return streamed({ type: "tool_use", id: "a", name: "list_goals", input: {} }, "tool_use");
+        return streamed("tool_use", { type: "tool_use", id: "a", name: "list_goals", input: {} });
       },
     });
     duringFirstCall = async () => {
@@ -1053,6 +1204,9 @@ describe("PUT and DELETE /api/chat/key", () => {
     const unreadable = "Wf9kYs-27-Pv4Bx8";
     const unsaved = "Ux3mQz-65-Ct1Nj7";
     const asModel = "Ga8dTr-72-Xe5Lw3";
+    const local = "Nb6hPy-58-Kd9Vs4";
+    const localKeyFile = join(mkdtempSync(join(tmpdir(), "enzo-key-")), "local-model-key");
+    writeFileSync(localKeyFile, local);
     const sent: (string | undefined)[] = [];
     let logged = "";
     const write = (line: string) => {
@@ -1060,6 +1214,7 @@ describe("PUT and DELETE /api/chat/key", () => {
     };
     const { app, keyFile } = await buildTestApp({
       logger: { level: "trace", stream: { write } },
+      localModel: { ...GEMMA, keyFile: localKeyFile },
       fetch: async (_url, init) => {
         const key = keySentIn(init);
         sent.push(key);
@@ -1088,19 +1243,26 @@ describe("PUT and DELETE /api/chat/key", () => {
       await app.inject({ method: "GET", url: "/api/chat/status" }),
     ];
     expect(answers.at(-1)?.json()).toMatchObject({ name: "Claude (claude-haiku-5-5)" });
+    answers.push(
+      await pickModel(app, "local:made-up/gemma"),
+      await ask(app),
+      await app.inject({ method: "GET", url: "/api/settings" }),
+      await app.inject({ method: "GET", url: "/api/chat/status" }),
+    );
+    expect(answers.at(-1)?.json()).toMatchObject({ name: "Local (made-up/gemma)" });
     answers.push(await remove(app));
     mkdirSync(keyFile);
     answers.push(await save(app, unsaved), await remove(app));
 
     expect(answers.map(({ statusCode }) => statusCode)).toEqual([
-      204, 400, 400, 200, 200, 200, 200, 400, 200, 200, 204, 500, 500,
+      204, 400, 400, 200, 200, 200, 200, 400, 200, 200, 200, 200, 200, 200, 204, 500, 500,
     ]);
-    expect(sent).toEqual([saved]);
+    expect(sent).toEqual([saved, local]);
     expect(logged).toContain("/api/chat/key");
     expect(logged).toContain('"errorCode":"EISDIR"');
     expect(logged).toContain("The key couldn't be removed");
     const everything = [logged, ...answers.map(({ body }) => body)].join("\n");
-    const parts = [saved, refused, unreadable, unsaved, asModel].flatMap((key) =>
+    const parts = [saved, refused, unreadable, unsaved, asModel, local].flatMap((key) =>
       Array.from({ length: key.length - 5 }, (_, start) => key.slice(start, start + 6)),
     );
     expect(parts.filter((part) => everything.includes(part))).toEqual([]);
