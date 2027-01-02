@@ -2,8 +2,9 @@ import {
   dayOf,
   dollarsText,
   type KeyState,
+  MonthlyLimitAmountSchema,
+  type OnOffSettingName,
   SetHoursTargetSchema,
-  type SettingName,
 } from "@enzo/shared";
 import {
   Button,
@@ -31,7 +32,13 @@ import { useChatStatus } from "../api/chatStatus.ts";
 import { useExportData } from "../api/export.ts";
 import { hoursTargetQueries, useSetHoursTarget } from "../api/hoursTarget.ts";
 import { HttpError, UnreachableError } from "../api/http.ts";
-import { isSettingOn, settingQueries, useSetSetting } from "../api/settings.ts";
+import {
+  isSettingOn,
+  monthlyLimit,
+  type SettingToSet,
+  settingQueries,
+  useSetSetting,
+} from "../api/settings.ts";
 import { workSessionQueries } from "../api/workSessions.ts";
 import { dayAndTime } from "../days.ts";
 import { currentLook, type Density, type Mode, saveDensity, saveMode } from "../look.ts";
@@ -231,7 +238,7 @@ function WorkCard() {
 }
 
 /** A setting that the server keeps as on or off, how to change it, and why that failed. */
-function useOnOffSetting(name: SettingName) {
+function useOnOffSetting(name: OnOffSettingName) {
   const { data: settings } = useSuspenseQuery(settingQueries.list());
   // Why each write since the last press failed. Several can wait, and each may be refused.
   const [failures, setFailures] = useState<string[]>([]);
@@ -290,17 +297,38 @@ function DaysAndWeeksCard() {
   );
 }
 
+/** The ids of the models as part of a sentence, such as "a, b and c", or `undefined` for none. */
+function modelList(models: readonly string[]): string | undefined {
+  const last = models.at(-1);
+  const others = models.slice(0, -1);
+  return others.length > 0 ? `${others.join(", ")} and ${last}` : last;
+}
+
 /** What the cost is made from, and what it leaves out. */
 function costCaption(unpricedModels: readonly string[]): string {
   const caption =
     "Worked out from the tokens used. An answer that was stopped or failed may be missing.";
-  const last = unpricedModels.at(-1);
-  if (last === undefined) {
-    return caption;
-  }
-  const others = unpricedModels.slice(0, -1);
-  const models = others.length > 0 ? `${others.join(", ")} and ${last}` : last;
-  return `${caption} Calls to ${models} aren't counted, since Enzo has no price for them.`;
+  const models = modelList(unpricedModels);
+  return models === undefined
+    ? caption
+    : `${caption} Calls to ${models} aren't counted, since Enzo has no price for them.`;
+}
+
+/** What the limit does, and what it can't stop. */
+function limitCaption(unpricedModels: readonly string[]): string {
+  const caption = "The chat stops once this month's cost reaches it. Leave it empty for no limit.";
+  const models = modelList(unpricedModels);
+  return models === undefined
+    ? caption
+    : `${caption} Calls to ${models} have no price, so the limit can't stop them.`;
+}
+
+const monthlyLimitLabel = "Monthly limit";
+
+/** The limit as it was typed, in the form that it is saved in. Nothing typed is no limit. */
+function readLimit(typed: string): string | undefined {
+  const text = typed.trim();
+  return text === "" ? "off" : MonthlyLimitAmountSchema.safeParse(text).data;
 }
 
 const useAiLabel = "Use the AI";
@@ -313,18 +341,73 @@ const keyStates: Record<KeyState, string> = {
 
 /**
  * Which model answers in Chat and where questions are sent, whether the chat may send anything to
- * a model, which the server keeps, whether there is a key, and what the chat has cost this month.
- * The cost's row is there while the cost can be read.
+ * a model, which the server keeps, whether there is a key, what the chat has cost this month, and
+ * how much it may cost. The cost's row is there while the cost can be read.
  */
 function AiCard() {
   const status = useChatStatus();
   const { isOn, turn, failures } = useOnOffSetting("use-ai");
   const { now } = useNow();
+  const connection = root.useRouteContext({ select: (context) => context.connection });
   const cost = useQuery(chatCostQueries.thisMonth());
   // The server goes by the month it is asked in, which can begin while the screen is open.
   useNewDay(now, () => {
     void cost.refetch();
   });
+  const { data: settings } = useSuspenseQuery(settingQueries.list());
+  const limit = monthlyLimit(settings);
+  // What was typed and isn't saved yet.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [isWrong, setIsWrong] = useState(false);
+  // The last write, until it is answered. Not read from the mutation or the cache, since the
+  // field can be left before either shows it.
+  const lastSent = useRef<SettingToSet | null>(null);
+  // Why each write of the limit since the last one that was sent failed. Several can wait.
+  const [limitFailures, setLimitFailures] = useState<string[]>([]);
+  const setSetting = useSetSetting({
+    onFailed: (error, input) => {
+      if (lastSent.current === input) {
+        lastSent.current = null;
+      }
+      if (error instanceof UnreachableError) {
+        // The line says that the field shows what is saved, so what was typed goes.
+        setDraft(null);
+        setIsWrong(false);
+      }
+      const line = failureLine(error, "changed the limit", "The limit couldn't be saved", "field");
+      setLimitFailures((others) => (others.includes(line) ? others : [...others, line]));
+    },
+  });
+
+  const text = draft ?? (limit === "off" ? "" : limit);
+
+  const save = () => {
+    const value = readLimit(text);
+    if (value === undefined) {
+      setIsWrong(true);
+      return;
+    }
+    if (lastSent.current?.value === value) {
+      return;
+    }
+    setLimitFailures([]);
+    if (!lastSent.current && value === limit) {
+      setDraft(null);
+      return;
+    }
+    const input: SettingToSet = { name: "ai-monthly-limit", value };
+    lastSent.current = input;
+    setSetting.mutate(input, {
+      // Only called for the last write.
+      onSuccess: () => {
+        lastSent.current = null;
+        setDraft((typed) => (typed === text ? null : typed));
+      },
+    });
+  };
+
+  // After a failed read a query still holds its old answer, so go by its status.
+  const costRead = cost.isSuccess ? cost.data : undefined;
 
   return (
     <Card title="AI">
@@ -335,7 +418,7 @@ function AiCard() {
             : `${status.displayName}, at ${status.provider}. Your question, the conversation and what Enzo looked up are sent there.`}
         </CardNote>
       </CardBody>
-      <SettingFailures failures={failures} />
+      <SettingFailures failures={[...failures, ...limitFailures]} />
       <SettingRow
         name={useAiLabel}
         caption="When it is off, nothing is sent to a model and the Chat screen can't be used."
@@ -345,12 +428,44 @@ function AiCard() {
       <SettingRow name="Anthropic key" caption={`Read from ${status.keyFile} when Enzo starts.`}>
         {keyStates[status.keyState]}
       </SettingRow>
-      {/* After a failed read a query still holds its old answer, so go by its status. */}
-      {cost.isSuccess ? (
-        <SettingRow name="Cost this month" caption={costCaption(cost.data.unpricedModels)}>
-          {dollarsText(cost.data.dollars)}
+      {costRead ? (
+        <SettingRow name="Cost this month" caption={costCaption(costRead.unpricedModels)}>
+          {dollarsText(costRead.dollars)}
         </SettingRow>
       ) : null}
+      <SettingRow
+        name={monthlyLimitLabel}
+        caption={limitCaption(costRead ? costRead.unpricedModels : [])}
+      >
+        <TextField
+          label={monthlyLimitLabel}
+          hideLabel
+          unit="dollars a month"
+          inputMode="decimal"
+          autoComplete="off"
+          value={text}
+          onValueChange={(typed) => {
+            setDraft(typed);
+            setIsWrong(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.repeat) {
+              save();
+            }
+          }}
+          onBlur={() => {
+            // The unreachable screen hides the field, which also leaves it. John hasn't then.
+            if (connection.isReachable()) {
+              save();
+            }
+          }}
+          error={
+            isWrong
+              ? "Enter an amount above 0 with at most two decimals, or leave it empty."
+              : undefined
+          }
+        />
+      </SettingRow>
     </Card>
   );
 }

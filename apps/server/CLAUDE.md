@@ -120,6 +120,8 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 - **The server never sends a question to the model again by itself.** Only the client asking again does. When the client goes away, the route aborts the signal that the model was given.
 - **`GET /api/chat/status` says which model answers,** by the name that `token_uses` records and by the one for a person, which company questions are sent to, and whether they leave the Mac Studio. It also says whether the key is `present`, `missing` or `unusable`, and the full path of its file, and never the key. Settings and Chat both show it.
 - **`GET /api/chat/cost` gives what the chat has cost this month,** in dollars that aren't rounded, and the ids of Anthropic's models that were called and have no price. `src/domain/chatCost.ts` works it out from `token_uses` and the prices, by the calendar month in local time. It reads a model's id out of the saved name, `Claude (<id>)`, so keep that form. Any other name, such as the stand-in's, is free. When you let another model answer, add its price to `MODEL_PRICES` in `src/config.ts`.
+- **`POST /api/chat` refuses a question once the month's cost has reached the limit that John set,** with a 409 and the code `over_monthly_limit`, before the question is saved. `checkMonthlyLimit` in `src/domain/chatCost.ts` compares the cost of `GET /api/chat/cost` with the setting `ai-monthly-limit`, which is `off` or the dollars as text. It is checked only before a question, so the last answer can go past the limit, and calls to a model with no price don't count.
+- **A setting that isn't on or off gets a `PUT` of its own** beside `PUT /api/settings/:name`, as `ai-monthly-limit` has, since a body schema can't see the name.
 
 ## The chat's model
 

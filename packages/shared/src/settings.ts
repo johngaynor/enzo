@@ -13,8 +13,12 @@ export const SetSettingSchema = z.object({
 });
 export type SetSetting = z.infer<typeof SetSettingSchema>;
 
+/** The name of every setting that is a yes or a no. */
+export const OnOffSettingNameSchema = z.enum(["show-carry-over-count", "use-ai"]);
+export type OnOffSettingName = z.infer<typeof OnOffSettingNameSchema>;
+
 /** The name of every setting there is. */
-export const SettingNameSchema = z.enum(["show-carry-over-count", "use-ai"]);
+export const SettingNameSchema = z.enum([...OnOffSettingNameSchema.options, "ai-monthly-limit"]);
 export type SettingName = z.infer<typeof SettingNameSchema>;
 
 /** The two values of a setting that is a yes or a no. */
@@ -27,8 +31,29 @@ export const SetOnOffSettingSchema = z.object({
 });
 export type SetOnOffSetting = z.infer<typeof SetOnOffSettingSchema>;
 
+/**
+ * The dollars that the chat may cost in a month, as text: above 0, in digits with at most two
+ * decimals. It gives the plain form, so that `5.00` is `5`.
+ */
+export const MonthlyLimitAmountSchema = z
+  .string()
+  .regex(/^(?=.*[1-9])\d+(\.\d{1,2})?$/, "An amount is above 0, with at most two decimals")
+  .transform((text) =>
+    text
+      .replace(/^0+(?=\d)/, "")
+      .replace(/(\.\d*?)0+$/, "$1")
+      .replace(/\.$/, ""),
+  );
+
+/** What is sent to set the chat's monthly limit, or to take it away with `off`. */
+export const SetMonthlyLimitSchema = z.object({
+  value: z.union([z.literal("off"), MonthlyLimitAmountSchema]),
+});
+export type SetMonthlyLimit = z.infer<typeof SetMonthlyLimitSchema>;
+
 /** The value each setting has until John changes it. */
-export const SETTING_DEFAULTS: Record<SettingName, OnOff> = {
+export const SETTING_DEFAULTS: Record<SettingName, string> = {
   "show-carry-over-count": "on",
   "use-ai": "on",
+  "ai-monthly-limit": "off",
 };

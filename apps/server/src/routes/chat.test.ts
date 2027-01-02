@@ -277,6 +277,81 @@ describe("POST /api/chat", () => {
     await app.close();
   });
 
+  describe("with a monthly limit", () => {
+    /** An app whose chat has cost some dollars this month, at $2 for each million tokens in. */
+    async function appThatCost(dollars: number, limit: string, now = () => TEST_NOW) {
+      const model = createScriptedModel([{ text: ["Two."] }]);
+      const { app, db } = await buildTestApp({ model, now });
+      addTokenUse(db, {
+        calledAt: now().toISOString(),
+        model: "Claude (claude-sonnet-5-6)",
+        tokensIn: Math.round(dollars * 500_000),
+        tokensOut: 0,
+      });
+      const setLimit = async (value: string) => {
+        const url = "/api/settings/ai-monthly-limit";
+        const response = await app.inject({ method: "PUT", url, payload: { value } });
+        expect(response.statusCode).toBe(200);
+      };
+      await setLimit(limit);
+      const ask = () => app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
+      return { app, db, model, setLimit, ask };
+    }
+
+    it.each([
+      { how: "above", dollars: 5.02, shown: "$5.02" },
+      { how: "exactly at", dollars: 5, shown: "$5.00" },
+    ])("refuses a question when the cost is $how it, and saves nothing", async (row) => {
+      const { app, db, model, ask } = await appThatCost(row.dollars, "5");
+      const response = await ask();
+
+      expect(response.statusCode).toBe(409);
+      expect(ApiErrorSchema.parse(response.json())).toEqual({
+        error: `The chat has reached its limit of $5.00 for this month. It has cost ${row.shown}. Change the limit in Settings.`,
+        code: "over_monthly_limit",
+      });
+      expect(model.requests).toEqual([]);
+      const { conversations, conversationMessages, tokenUses } = readEveryTable(db);
+      expect({ conversations, conversationMessages }).toEqual({
+        conversations: [],
+        conversationMessages: [],
+      });
+      expect(tokenUses).toHaveLength(1);
+      await app.close();
+    });
+
+    it.each([
+      // It reads $5.00 once it is rounded.
+      { what: "the cost is just under it", dollars: 4.999, limit: "5" },
+      { what: "there is none", dollars: 5.02, limit: "off" },
+    ])("answers when $what", async ({ dollars, limit }) => {
+      const { app, model, ask } = await appThatCost(dollars, limit);
+
+      expect((await ask()).statusCode).toBe(200);
+      expect(model.requests).toHaveLength(1);
+      await app.close();
+    });
+
+    it.each([
+      { when: "the next month begins", nextMonth: true },
+      { when: "the limit is raised above the cost", nextMonth: false },
+    ])("answers again once $when", async ({ nextMonth }) => {
+      let now = new Date(2027, 2, 31, 23, 59);
+      const { app, model, setLimit, ask } = await appThatCost(5.02, "5", () => now);
+      expect((await ask()).statusCode).toBe(409);
+
+      if (nextMonth) {
+        now = new Date(2027, 3, 1, 0, 0);
+      } else {
+        await setLimit("5.03");
+      }
+
+      expect((await ask()).statusCode).toBe(200);
+      expect(model.requests).toHaveLength(1);
+      await app.close();
+    });
+  });
+
   it("answers 500 when the question can't be saved, and doesn't log what it was", async () => {
     const lines: string[] = [];
     const logger = { level: "info", stream: { write: (line: string) => lines.push(line) } };

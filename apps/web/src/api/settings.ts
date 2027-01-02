@@ -1,5 +1,6 @@
 import {
   type OnOff,
+  type OnOffSettingName,
   SETTING_DEFAULTS,
   type Setting,
   type SettingName,
@@ -19,10 +20,19 @@ export const settingQueries = {
     }),
 };
 
-/** Whether a setting is on, or is by default when the server didn't name it. */
-export function isSettingOn(settings: Setting[], name: SettingName): boolean {
-  const value = settings.find((setting) => setting.name === name)?.value ?? SETTING_DEFAULTS[name];
-  return value === "on";
+/** A setting's value, or its default when the server didn't name it. */
+function settingValue(settings: Setting[], name: SettingName): string {
+  return settings.find((setting) => setting.name === name)?.value ?? SETTING_DEFAULTS[name];
+}
+
+/** Whether a setting is on. */
+export function isSettingOn(settings: Setting[], name: OnOffSettingName): boolean {
+  return settingValue(settings, name) === "on";
+}
+
+/** The dollars that the chat may cost in a month, in their plain form, or `off` for no limit. */
+export function monthlyLimit(settings: Setting[]): string {
+  return settingValue(settings, "ai-monthly-limit");
 }
 
 /**
@@ -36,8 +46,9 @@ export function noteAiOff(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: settingQueries.all() });
 }
 
-/** A setting, and whether to turn it on or off. */
-export type SettingToSet = { name: SettingName; value: OnOff };
+/** A setting, and what to set it to. */
+export type SettingToSet =
+  { name: OnOffSettingName; value: OnOff } | { name: "ai-monthly-limit"; value: string };
 
 export type SetSettingOptions = {
   /**
@@ -63,7 +74,7 @@ const anotherWaits = (queryClient: QueryClient) =>
   queryClient.isMutating({ mutationKey: settingQueries.all() }) > 1;
 
 /**
- * Turns a setting on or off. Every screen shows it at once. The server gets such
+ * Changes a setting. Every screen shows it at once. The server gets such
  * writes one at a time, in order, and the settings are read again after the last.
  */
 export function useSetSetting({ onFailed }: SetSettingOptions = {}) {

@@ -1,4 +1,4 @@
-import { type OnOff, SETTING_DEFAULTS, type Setting, type SettingName } from "@enzo/shared";
+import { SETTING_DEFAULTS, type Setting, type SettingName } from "@enzo/shared";
 import { eq } from "drizzle-orm";
 import type { Queryable } from "./open.ts";
 import { settings } from "./schema.ts";
@@ -9,8 +9,8 @@ export function getSetting(db: Queryable, name: SettingName): Setting {
   return saved ?? { name, value: SETTING_DEFAULTS[name] };
 }
 
-/** Saves a setting, replacing what was there. */
-export function setSetting(db: Queryable, name: SettingName, value: OnOff): void {
+/** Saves a setting, replacing what was there. The caller has checked that the value fits the name. */
+export function setSetting(db: Queryable, name: SettingName, value: string): void {
   db.insert(settings)
     .values({ name, value })
     .onConflictDoUpdate({ target: settings.name, set: { value } })

@@ -33,7 +33,7 @@ import {
 import { type Db, inTransaction } from "../db/open.ts";
 import { getSetting } from "../db/settings.ts";
 import { addTokenUse, listTokenUses } from "../db/tokenUses.ts";
-import { chatCost, type ModelPrices, monthBounds } from "../domain/chatCost.ts";
+import { chatCost, checkMonthlyLimit, type ModelPrices, monthBounds } from "../domain/chatCost.ts";
 import { earlierTurns, nextTurn } from "../domain/conversations.ts";
 import { AppError, ConflictError, NotFoundError } from "../domain/errors.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
@@ -57,7 +57,8 @@ export type ChatRouteOptions = {
  * failure is an `error` event. The answer is saved however it ends. It first
  * catches up on what is due, since no tool may write and a day's tasks depend on
  * it. While the AI is off it answers 409 and saves nothing, and turning it off
- * during an answer stops the next call to the model.
+ * during an answer stops the next call to the model. It also answers 409 and saves
+ * nothing once the month's cost has reached John's limit.
  *
  * GET /api/chat/status: which model answers, which company questions are sent to, and
  * whether there is a key and where its file goes. Never the key.
@@ -67,6 +68,11 @@ export type ChatRouteOptions = {
 export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, options) => {
   const { db, now, model, tools, keyState, keyFile, prices } = options;
   const isAiOn = () => getSetting(db, "use-ai").value === "on";
+
+  const costOfMonth = (moment: Date) => {
+    const { from, until } = monthBounds(moment);
+    return chatCost(listTokenUses(db, from.toISOString(), until.toISOString()), prices);
+  };
 
   app.post(
     "/",
@@ -79,6 +85,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
       const { log } = request;
       // Before the question is saved, so that a failure here leaves none unanswered.
       runCatchUp(db, moment);
+      checkMonthlyLimit(costOfMonth(moment).dollars, getSetting(db, "ai-monthly-limit").value);
       const { conversationId, turn, earlier } = saveQuestion(db, request.body, moment, log);
       // Nobody reads the rest once the client has gone, so the model stops too.
       const client = new AbortController();
@@ -129,10 +136,9 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
     keyFile,
   }));
 
-  app.get("/cost", { schema: { response: { 200: ChatCostSchema } } }, async () => {
-    const { from, until } = monthBounds(now());
-    return chatCost(listTokenUses(db, from.toISOString(), until.toISOString()), prices);
-  });
+  app.get("/cost", { schema: { response: { 200: ChatCostSchema } } }, async () =>
+    costOfMonth(now()),
+  );
 };
 
 /**
