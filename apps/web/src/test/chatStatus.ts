@@ -17,6 +17,7 @@ const standIn = {
   sendsDataOut: false,
   keyFile: KEY_FILE,
   models: MODELS,
+  canTranscribe: false,
 };
 
 /** What the server says of the chat's model, for each state the key can be in. */
@@ -29,6 +30,7 @@ export const chatStatuses: Record<KeyState, ChatStatus> = {
     keyState: "present",
     keyFile: KEY_FILE,
     models: MODELS,
+    canTranscribe: false,
   },
   missing: { ...standIn, keyState: "missing" },
   unusable: { ...standIn, keyState: "unusable" },

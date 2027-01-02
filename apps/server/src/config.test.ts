@@ -59,6 +59,16 @@ describe("readConfig", () => {
     );
   });
 
+  it("takes the paths of whisper.cpp and its model, which have no default", () => {
+    const bin = join("/", "made-up", "bin", "whisper-cli");
+    const model = join("/", "made-up", "models", "model.bin");
+    const set = readConfig({ ENZO_WHISPER_BIN: bin, ENZO_WHISPER_MODEL: model }, home);
+    const unset = readConfig({ ENZO_WHISPER_BIN: "" }, home);
+
+    expect([set.whisperBin, set.whisperModel]).toEqual([bin, model]);
+    expect([unset.whisperBin, unset.whisperModel]).toEqual([undefined, undefined]);
+  });
+
   it("keeps the backups in the folder that is named, wherever the data folder is", () => {
     const copies = join("/", "made-up", "other-drive", "copies");
     const otherData = join("/", "made-up", "data");
@@ -161,6 +171,8 @@ describe("readConfig", () => {
       ["ENZO_BACKUP_DIR", "backups"],
       ["ENZO_BACKUP_DIR", "~/backups"],
       ["ENZO_ANTHROPIC_KEY_FILE", "~/anthropic-key"],
+      ["ENZO_WHISPER_BIN", "whisper-cli"],
+      ["ENZO_WHISPER_MODEL", "~/models/model.bin"],
       ["ENZO_ALLOWED_HOSTS", "studio:4317"],
       ["ENZO_ALLOWED_HOSTS", "http://studio.example"],
       ["ENZO_HOST", "studio.example:4317"],
