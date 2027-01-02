@@ -1286,38 +1286,105 @@ describe("the AI card", () => {
       await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
     });
 
-    it.each([
-      { what: "got no answer", typedAgain: false, refused: false },
-      { what: "got no answer, and was typed again", typedAgain: true, refused: false },
-      { what: "got no answer, and was refused when sent again", typedAgain: false, refused: true },
-    ])("stays once to say that it may not be saved when it $what", async (row) => {
-      const { server, router, user } = await openKey({
-        "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
-        "/api/goals": [],
-        [PUT_KEY]: new TypeError("Failed to fetch"),
-      });
-      await user.type(field(), `${KEY}{Enter}`);
-      await user.click(await screen.findByRole("button", { name: "Try again" }));
-      await screen.findByRole("heading", { level: 1, name: "Settings" });
-      if (row.typedAgain) {
-        await user.type(field(), "2{Backspace}");
-      }
-      if (row.refused) {
-        server.answers[PUT_KEY] = refusal("The key couldn't be saved.");
-        await user.click(button());
+    const MAYBE =
+      "This key may not be saved. Save it again, or leave again to go on without checking.";
+    const OTHER = "sk-ant-made-up-other";
+
+    type User = ReturnType<typeof userEvent.setup>;
+    type Ending = "saved" | "refused" | "no answer";
+
+    /** Types a key in place of what the field has, sends it, and waits until that has ended. */
+    async function saveAs(ending: Ending, key: string, user: User, answers: Answers) {
+      answers["/api/health"] = { ok: true, today: "2027-03-10", todayIsOpen: true };
+      answers[PUT_KEY] = {
+        saved: 204,
+        refused: refusal("The key couldn't be saved."),
+        "no answer": new TypeError("Failed to fetch"),
+      }[ending];
+      await user.clear(field());
+      await user.type(field(), `${key}{Enter}`);
+      if (ending === "saved") {
+        await waitFor(() => expect(field().value).toBe(""));
+      } else if (ending === "refused") {
         await waitFor(() => expect(keyAlerts()).toEqual(["The key couldn't be saved."]));
+      } else {
+        await user.click(await screen.findByRole("button", { name: "Try again" }));
+        await screen.findByRole("heading", { level: 1, name: "Settings" });
+      }
+    }
+
+    it.each<{ what: string; saves: [string, Ending][]; typedAgain: boolean }>([
+      { what: "got no answer", saves: [[KEY, "no answer"]], typedAgain: false },
+      { what: "got no answer and is typed again", saves: [[KEY, "no answer"]], typedAgain: true },
+      {
+        what: "got no answer and was then refused",
+        saves: [
+          [KEY, "no answer"],
+          [KEY, "refused"],
+        ],
+        typedAgain: false,
+      },
+      {
+        what: "was saved and then refused",
+        saves: [
+          [KEY, "saved"],
+          [KEY, "refused"],
+        ],
+        typedAgain: false,
+      },
+      {
+        what: "was saved before another was refused",
+        saves: [
+          [KEY, "saved"],
+          [OTHER, "refused"],
+        ],
+        typedAgain: true,
+      },
+      {
+        what: "was saved before another got no answer",
+        saves: [
+          [KEY, "saved"],
+          [OTHER, "no answer"],
+        ],
+        typedAgain: true,
+      },
+    ])("stays once to say that it may not be saved when it $what", async (row) => {
+      const { server, router, user } = await openKey({ "/api/goals": [] });
+      for (const [key, ending] of row.saves) {
+        await saveAs(ending, key, user, server.answers);
+      }
+      if (row.typedAgain) {
+        await user.clear(field());
+        await user.type(field(), KEY);
       }
 
       void router.navigate({ to: "/goals" });
-      await screen.findByText(
-        "This key may not be saved. Save it again, or leave again to go on without checking.",
-      );
+      await screen.findByText(MAYBE);
       expect(screen.queryByText(UNSAVED)).toBeNull();
       expect(router.state.location.pathname).toBe("/settings");
       expect(field().value).toBe(KEY);
 
       void router.navigate({ to: "/goals" });
       await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    });
+
+    it("isn't saved once another that was on its way has replaced it", async () => {
+      const answer = held();
+      const { server, router, user, sent } = await openKey({ "/api/goals": [] });
+      await saveAs("no answer", KEY, user, server.answers);
+      server.answers[PUT_KEY] = answer.answer;
+      await user.clear(field());
+      await user.type(field(), `${OTHER}{Enter}`);
+      await waitFor(() => expect(sent()).toHaveLength(2));
+      await user.clear(field());
+      await user.type(field(), KEY);
+      answer.release(204);
+      await waitFor(() => expect(button().disabled).toBe(false));
+
+      void router.navigate({ to: "/goals" });
+      await screen.findByText(UNSAVED);
+      expect(screen.queryByText(MAYBE)).toBeNull();
+      expect(field().value).toBe(KEY);
     });
 
     it("stays when another key is typed while another screen waits for the save", async () => {
