@@ -12,9 +12,9 @@ export function createTools(db: Queryable): readonly ChatTool[] {
 }
 
 /**
- * The tools that a model may have. It leaves out those that read work when the model
- * sends data off the Mac Studio. One that writes may go to any model, since it only
- * proposes a change, and the chat changes data only after John confirms.
+ * The tools that a model may have. It leaves out those that read work or Mentals when
+ * the model sends data off the Mac Studio. One that writes may go to any model, since
+ * it only proposes a change, and the chat changes data only after John confirms.
  */
 export function toolsFor(model: ChatModel, tools: readonly ChatTool[]): readonly ChatTool[] {
   return model.sendsDataOut ? tools.filter(({ data }) => data === "plans") : tools;

@@ -234,6 +234,8 @@ Shows one amount with its name, over a bar where it has a target, such as the ho
 - **`name`** says what the amount is of, such as the week "4 to 10 Jan".
 - **`amount`** stands at its right, in the words of the caller: "41h 10m of 40h", or "22h 30m" with no target. Pass "–" when it is empty.
 - **`bar`** is a `ProgressBar` with a `target`, across the full width under both, whose `valueText` is the same as `amount`. Leave it out when there is no target.
+- **`dayBars`** is small `DayBars` of the days that the amount is the sum of, under the bar, or under the line when there is no bar. Use it in a record, such as for each week of a monthly snapshot. Leave it out in a side column, and for a week that the month's edge cuts.
+- **In a `FrozenRecord` the row has no side padding,** since each section of the record has its own.
 - **It is data, so it is ink,** and looks the same under, at and over the target. It has no word for either.
 
 ### Sortable list
@@ -338,7 +340,7 @@ Compares the days of a week, each as a bar of what was done out of what was plan
 
 Shows a count large over its label, such as "14 of 24" over "Tasks done".
 
-- **`size="large"`** is for the one headline of a record, such as a snapshot, and a `TimeClock` brings its own. The default is for one of several side by side, or for one alone in a card or in a section of a record, over its bar, such as the week's hours on Work and in a weekly snapshot.
+- **`size="large"`** is for the one headline of a record, such as a snapshot, and a `TimeClock` brings its own. The default is for one of several side by side, or for one alone in a card or in a section of a record, over its bar, such as the week's hours on Work and in a weekly snapshot, or over a list of what it is the sum of, such as the month's hours in a monthly snapshot.
 - **`value`** is written by the caller, as "14 of 24" or a number. Pass "–" when it is empty.
 - **`label`** says what is counted, in sentence case, such as "Tasks done". Under the headline of a record, or alone in a card or in a section of a record, it may read on from the value in lower case: "4 of 6" over "tasks done".
 - **`eyebrow`** is the small line above the value. It names the record and its period, such as "Weekly snapshot · 4 to 10 Jan". Leave it out when there is nothing to say.

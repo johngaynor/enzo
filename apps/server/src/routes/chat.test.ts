@@ -62,6 +62,17 @@ function eventsIn(body: string): ChatEvent[] {
   });
 }
 
+/** A tool that any model may have. */
+const readGoals = defineChatTool({
+  name: "read_goals",
+  description: "Reads made-up goals.",
+  access: "read",
+  data: "plans",
+  input: z.strictObject({}),
+  status: () => "Reading your goals",
+  run: () => ({ text: "Learn to sail", source: "your goals" }),
+});
+
 /** A tool that no model that sends data out may have. */
 const readHours = defineChatTool({
   name: "read_hours",
@@ -71,6 +82,17 @@ const readHours = defineChatTool({
   input: z.strictObject({}),
   status: () => "Reading your hours",
   run: () => ({ text: "40", source: "your hours" }),
+});
+
+/** Another that no model that sends data out may have. */
+const readStress = defineChatTool({
+  name: "read_stress",
+  description: "Reads made-up stress check-ins.",
+  access: "read",
+  data: "mentals",
+  input: z.strictObject({}),
+  status: () => "Reading your stress",
+  run: () => ({ text: "3", source: "your stress" }),
 });
 
 describe("POST /api/chat", () => {
@@ -133,13 +155,17 @@ describe("POST /api/chat", () => {
   });
 
   it.each([
-    ["offers a tool that reads work to a model on the Mac Studio", false, ["read_hours"]],
-    ["keeps a tool that reads work from a model that sends data out", true, []],
+    [
+      "offers tools that read plans, work and Mentals to a model on the Mac Studio",
+      false,
+      ["read_goals", "read_hours", "read_stress"],
+    ],
+    ["offers only tools that read plans to a model that sends data out", true, ["read_goals"]],
   ])("%s", async (_what, sendsDataOut, offered) => {
     const scripted = createScriptedModel([{ text: ["Two."] }]);
     const { app } = await buildTestApp({
       model: { ...scripted, sendsDataOut },
-      tools: [readHours],
+      tools: [readGoals, readHours, readStress],
     });
     await app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
 

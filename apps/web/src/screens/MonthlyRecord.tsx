@@ -1,16 +1,22 @@
 import type { Day, MonthlySnapshot } from "@enzo/shared";
 import {
+  AmountRow,
   FactColumns,
   FactList,
   Figure,
   FrozenRecord,
   FrozenRecordTitle,
+  List,
   StatusLabel,
   Table,
 } from "@enzo/ui";
-import { dayAndTime, shortDay, slipBetween } from "../days.ts";
+import { useQuery } from "@tanstack/react-query";
+import { isSettingOn, settingQueries } from "../api/settings.ts";
+import { dayAndTime, dayRange, shortDay, slipBetween } from "../days.ts";
+import { monthMinutes, workedText } from "../workTime.ts";
 import { progressOrDash } from "./counts.ts";
 import { statusOf } from "./statuses.ts";
+import { HoursBar, HoursByDay } from "./WorkHours.tsx";
 
 type Content = MonthlySnapshot["content"];
 
@@ -51,6 +57,43 @@ function Goals({ goals, today }: { goals: Content["goals"]; today: Day }) {
   );
 }
 
+/**
+ * The section with the hours worked, in all and in each week that has begun. The target is
+ * weekly, so only a whole week stands beside one, and the month has none.
+ */
+function Work({ work, today }: { work: NonNullable<MonthlySnapshot["work"]>; today: Day }) {
+  const { weeks, total } = monthMinutes(work, today);
+  return (
+    <>
+      <FrozenRecordTitle>Work</FrozenRecordTitle>
+      <Figure value={workedText(total, null)} label="worked this month" />
+      <List>
+        {weeks.map((week) => {
+          const { firstDay, hoursTarget } = week;
+          const name = dayRange(firstDay, week.lastDay, today);
+          return (
+            <AmountRow
+              key={firstDay}
+              name={name}
+              amount={workedText(week.total, hoursTarget)}
+              bar={
+                hoursTarget === null ? null : (
+                  <HoursBar
+                    label={`Hours worked, ${name}`}
+                    minutes={week.total}
+                    hoursTarget={hoursTarget}
+                  />
+                )
+              }
+              dayBars={week.isCut ? null : <HoursByDay days={week.days} today={today} />}
+            />
+          );
+        })}
+      </List>
+    </>
+  );
+}
+
 export type MonthlyRecordProps = {
   snapshot: MonthlySnapshot;
   /** The month in words, such as "January 2027". */
@@ -62,6 +105,8 @@ export type MonthlyRecordProps = {
 export function MonthlyRecord({ snapshot, name, today }: MonthlyRecordProps) {
   const { counts, deliverablesDue, dueDatesMoved, goals } = snapshot.content;
   const freezing = dayAndTime(new Date(snapshot.freezesAt), today);
+  // The loader waits for the settings. When they can't be read, each has its default.
+  const { data: settings = [] } = useQuery(settingQueries.list());
 
   return (
     <FrozenRecord
@@ -98,6 +143,10 @@ export function MonthlyRecord({ snapshot, name, today }: MonthlyRecordProps) {
         />
       </FactColumns>
       <Goals goals={goals} today={today} />
+      {/* Decided here, since a child that shows nothing would still get a section's padding. */}
+      {snapshot.work && isSettingOn(settings, "show-work") ? (
+        <Work work={snapshot.work} today={today} />
+      ) : null}
     </FrozenRecord>
   );
 }

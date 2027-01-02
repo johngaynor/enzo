@@ -3,6 +3,7 @@ import {
   dayOf,
   type HoursTarget,
   localDate,
+  type MonthlySnapshotWork,
   type NewWorkSession,
   type Period,
   periodBefore,
@@ -75,6 +76,7 @@ export const dayLengthText = (minutes: number) => lengthText(minutes).slice(0, -
  * always fits the days beside it. `current` gives today's minutes as the clock counts
  * them, in place of the server's. Leave it out for a week that is over, and where the
  * server's hours as of the last read are shown, as in a snapshot of the open week.
+ * It takes the days of a month too, for `monthMinutes`.
  */
 export function weekMinutes(
   week: Pick<WorkWeek, "days">,
@@ -85,6 +87,50 @@ export function weekMinutes(
     minutes: day === current?.today ? current.minutes : Math.round(workedMs / 60_000),
   }));
   return { days, total: days.reduce((sum, { minutes }) => sum + minutes, 0) };
+}
+
+/** The days of one week that are in a month, and what was worked on them. */
+export type MonthWeek = {
+  /** The week's first day in the month, which isn't a Monday when the month's edge cuts it. */
+  firstDay: Day;
+  /** Its last day in the month. */
+  lastDay: Day;
+  days: { day: Day; minutes: number }[];
+  total: number;
+  /** Whether some of its days are in another month. */
+  isCut: boolean;
+  /** The target that applied, or `null` for none. A cut week has none, since it is for seven days. */
+  hoursTarget: number | null;
+};
+
+/**
+ * The whole minutes worked in a month, and in each of its weeks that has begun by today,
+ * oldest first. Each day is rounded by itself, so that the weeks add up to the total.
+ */
+export function monthMinutes(
+  { days: worked, hoursTargets }: Pick<MonthlySnapshotWork, "days" | "hoursTargets">,
+  today: Day,
+): { weeks: MonthWeek[]; total: number } {
+  const { days, total } = weekMinutes({ days: worked });
+  const byMonday = new Map<Day, Omit<MonthWeek, "isCut" | "hoursTarget">>();
+  for (const each of days) {
+    const { day, minutes } = each;
+    const monday = periodOf("weekly", day).firstDay;
+    const week = byMonday.get(monday) ?? { firstDay: day, lastDay: day, days: [], total: 0 };
+    week.lastDay = day;
+    week.days.push(each);
+    week.total += minutes;
+    byMonday.set(monday, week);
+  }
+  const weeks = [...byMonday]
+    // Days are text with the year first, so they compare as they are.
+    .filter(([, { firstDay }]) => firstDay <= today)
+    .map(([monday, week]) => {
+      const isCut = week.days.length < 7;
+      const target = hoursTargets.find(({ firstDay }) => firstDay === monday);
+      return { ...week, isCut, hoursTarget: isCut ? null : (target?.hoursPerWeek ?? null) };
+    });
+  return { weeks, total };
 }
 
 /** An hours target as Enzo writes it, such as "40h", or "37h 30m" when it isn't whole. */

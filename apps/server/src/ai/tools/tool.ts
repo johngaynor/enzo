@@ -37,10 +37,11 @@ export type ChatTool<Input extends z.ZodType = z.ZodType> = {
    */
   readonly access: "read" | "write";
   /**
-   * What it reads: goals, deliverables and tasks, or the Work area. `toolsFor`
-   * keeps work from a model that sends data off the Mac Studio.
+   * What it reads: goals, deliverables and tasks, the Work area, or Mentals, such
+   * as stress. `toolsFor` keeps all but plans from a model that sends data off the
+   * Mac Studio.
    */
-  readonly data: "plans" | "work";
+  readonly data: "plans" | "work" | "mentals";
   readonly input: Input;
   /** What John sees while it runs, such as "Reading Run a half marathon". It may throw as `run` does. */
   status(input: z.output<Input>, now: Date): string;

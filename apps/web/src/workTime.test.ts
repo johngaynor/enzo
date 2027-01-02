@@ -1,9 +1,11 @@
+import { type Day, daysIn, periodOf } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
 import {
   dayLengthText,
   lengthText,
   minutesBetween,
   minutesToday,
+  monthMinutes,
   targetBarEnd,
   targetHistoryText,
   targetText,
@@ -94,6 +96,76 @@ describe("weekMinutes", () => {
       days: days.map(({ day }, index) => ({ day, minutes: minutes[index] })),
       total,
     });
+  });
+});
+
+describe("monthMinutes", () => {
+  /** A month with this much worked on some of its days, and a target of 40 for each of its weeks. */
+  function monthOf(firstDay: Day, worked: Record<Day, number> = {}) {
+    const days = daysIn(periodOf("monthly", firstDay));
+    const mondays = new Set(days.map((day) => periodOf("weekly", day).firstDay));
+    return {
+      days: days.map((day) => ({ day, workedMs: worked[day] ?? 0 })),
+      hoursTargets: [...mondays].map((monday) => ({ firstDay: monday, hoursPerWeek: 40 })),
+    };
+  }
+
+  it("rounds each day, and gives it to its week", () => {
+    // 40 seconds round up to a minute, and 20 to none, so the month isn't the 2 of its sum.
+    const worked = { "2027-01-03": 40_000, "2027-01-04": 40_000, "2027-01-10": 40_000 };
+    const { weeks, total } = monthMinutes(
+      monthOf("2027-01-01", { ...worked, "2027-01-11": 20_000 }),
+      "2027-03-10",
+    );
+    expect(weeks.map((week) => week.total)).toEqual([1, 2, 0, 0, 0]);
+    expect(total).toBe(3);
+    expect(weeks[0]?.days).toEqual([
+      { day: "2027-01-01", minutes: 0 },
+      { day: "2027-01-02", minutes: 0 },
+      { day: "2027-01-03", minutes: 1 },
+    ]);
+  });
+
+  it.each<{ what: string; month: Day; weeks: [Day, Day, isCut: boolean, number | null][] }>([
+    {
+      what: "a month that is cut at both ends",
+      month: "2026-12-01",
+      weeks: [
+        ["2026-12-01", "2026-12-06", true, null],
+        ["2026-12-07", "2026-12-13", false, 40],
+        ["2026-12-14", "2026-12-20", false, 40],
+        ["2026-12-21", "2026-12-27", false, 40],
+        ["2026-12-28", "2026-12-31", true, null],
+      ],
+    },
+    {
+      what: "a month of whole weeks",
+      month: "2027-02-01",
+      weeks: [
+        ["2027-02-01", "2027-02-07", false, 40],
+        ["2027-02-08", "2027-02-14", false, 40],
+        ["2027-02-15", "2027-02-21", false, 40],
+        ["2027-02-22", "2027-02-28", false, 40],
+      ],
+    },
+  ])("gives no target to a week that is cut, in $what", ({ month, weeks }) => {
+    const given = monthMinutes(monthOf(month), "2027-03-10").weeks;
+    expect(
+      given.map(({ firstDay, lastDay, isCut, hoursTarget }) => [
+        firstDay,
+        lastDay,
+        isCut,
+        hoursTarget,
+      ]),
+    ).toEqual(weeks);
+  });
+
+  it.each([
+    { today: "2027-01-01", begun: 1 },
+    { today: "2027-01-17", begun: 3 },
+    { today: "2027-01-18", begun: 4 },
+  ])("gives the $begun week(s) that have begun by $today", ({ today, begun }) => {
+    expect(monthMinutes(monthOf("2027-01-01"), today).weeks).toHaveLength(begun);
   });
 });
 
