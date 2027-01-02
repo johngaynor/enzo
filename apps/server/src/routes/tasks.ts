@@ -2,7 +2,6 @@ import {
   CheckOffTaskSchema,
   type Day,
   DaySchema,
-  dayOf,
   EditTaskSchema,
   IdSchema,
   NewTaskSchema,
@@ -12,33 +11,13 @@ import {
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
-import { createTask, refuseMissingDeliverable } from "../changes/createTask.ts";
+import { completeTask, reopenTask } from "../changes/checkOffTask.ts";
+import { createTask } from "../changes/createTask.ts";
+import { editTask } from "../changes/editTask.ts";
+import { noSuchTask, taskOrRefuse } from "../changes/findTask.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
-import {
-  addTaskMove,
-  deleteTask,
-  deleteTaskMoves,
-  findTask,
-  listDeliverableTasks,
-  listTasks,
-  nextPosition,
-  saveTaskDoneOn,
-  saveTaskPosition,
-  type TaskAndMoves,
-  updateTask,
-} from "../db/tasks.ts";
-import { NotFoundError } from "../domain/errors.ts";
-import {
-  changesDay,
-  dayCompleted,
-  moveByHand,
-  movesSinceCarriedOver,
-  refuseChangedDay,
-  refuseFrozenDay,
-  refuseTaskNotOnDay,
-  withHistory,
-} from "../domain/tasks.ts";
-import { runCarryOver } from "../jobs/carryOver.ts";
+import { deleteTask, listDeliverableTasks, listTasks, saveTaskPosition } from "../db/tasks.ts";
+import { refuseChangedDay, refuseFrozenDay, withHistory } from "../domain/tasks.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 
 export type TaskRouteOptions = {
@@ -70,18 +49,6 @@ const TaskListQuery = z
       message: "Ask for one day, for one deliverable or for the unplanned tasks",
     },
   );
-
-function noSuchTask(): NotFoundError {
-  return new NotFoundError("There is no task with that number.");
-}
-
-function taskOrRefuse(db: Queryable, id: number): TaskAndMoves {
-  const found = findTask(db, id);
-  if (!found) {
-    throw noSuchTask();
-  }
-  return found;
-}
 
 /** One task as every route that answers with a single task gives it. */
 function readTask(db: Queryable, id: number): TaskWithHistory {
@@ -167,68 +134,32 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
     },
     async (request) => {
       const moment = now();
-      const edit = request.body;
+      const { id } = request.params;
       runCatchUp(db, moment);
       return inTransaction(db, (tx) => {
-        const { task } = taskOrRefuse(tx, request.params.id);
-        if (edit.deliverableId != null) {
-          refuseMissingDeliverable(tx, edit.deliverableId);
-        }
-        let position: number | undefined;
-        if (changesDay(task, edit)) {
-          refuseFrozenDay(task.day, moment);
-          refuseFrozenDay(edit.day, moment);
-          position = nextPosition(tx, edit.day);
-        }
-        const move = moveByHand(task, edit, moment);
-        updateTask(tx, task.id, edit, position);
-        if (move) {
-          addTaskMove(tx, task.id, move);
-        }
-        runCarryOver(tx, moment);
-        return readTask(tx, task.id);
+        editTask(tx, id, request.body, moment);
+        return readTask(tx, id);
       });
     },
   );
 
   app.post("/:id/complete", { schema: checkOff }, async (request) => {
     const moment = now();
-    const day = request.body?.day ?? null;
+    const { id } = request.params;
     runCatchUp(db, moment);
     return inTransaction(db, (tx) => {
-      const { task, moves } = taskOrRefuse(tx, request.params.id);
-      refuseFrozenDay(day, moment);
-      if (task.doneOn !== null) {
-        return withHistory(task, moves);
-      }
-      refuseTaskNotOnDay(task, moves, day);
-      const doneOn = dayCompleted(day, moment);
-      if (doneOn !== dayOf(moment)) {
-        // It counts for a day that is over, so it goes back there as if never carried over.
-        updateTask(tx, task.id, { day: doneOn });
-        const undone = movesSinceCarriedOver(moves, doneOn);
-        deleteTaskMoves(
-          tx,
-          undone.map((move) => move.id),
-        );
-      }
-      saveTaskDoneOn(tx, task.id, doneOn);
-      return readTask(tx, task.id);
+      completeTask(tx, id, request.body?.day ?? null, moment);
+      return readTask(tx, id);
     });
   });
 
   app.post("/:id/reopen", { schema: checkOff }, async (request) => {
     const moment = now();
-    const day = request.body?.day ?? null;
+    const { id } = request.params;
     runCatchUp(db, moment);
     return inTransaction(db, (tx) => {
-      const { task, moves } = taskOrRefuse(tx, request.params.id);
-      refuseFrozenDay(day, moment);
-      refuseFrozenDay(task.doneOn, moment);
-      refuseTaskNotOnDay(task, moves, day);
-      saveTaskDoneOn(tx, task.id, null);
-      runCarryOver(tx, moment);
-      return readTask(tx, task.id);
+      reopenTask(tx, id, request.body?.day ?? null, moment);
+      return readTask(tx, id);
     });
   });
 

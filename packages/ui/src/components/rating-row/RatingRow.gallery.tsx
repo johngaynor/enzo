@@ -3,7 +3,7 @@ import type { GalleryEntry } from "../../gallery/entry.ts";
 import { RatingRow } from "./RatingRow.tsx";
 
 /** Holds the pressed number, as a screen would, so that a press shows. */
-function Example({ pressed }: { pressed: number | null }) {
+function Example({ pressed, disabled }: { pressed: number | null; disabled?: boolean }) {
   const [value, setValue] = useState(pressed);
   return (
     <RatingRow
@@ -11,6 +11,7 @@ function Example({ pressed }: { pressed: number | null }) {
       name="Stress"
       value={value}
       onValueChange={setValue}
+      disabled={disabled}
     />
   );
 }
@@ -21,5 +22,6 @@ export const ratingRowGallery: GalleryEntry = {
   examples: [
     { label: "None pressed", render: () => <Example pressed={null} /> },
     { label: "One pressed", render: () => <Example pressed={4} /> },
+    { label: "Disabled", render: () => <Example pressed={4} disabled /> },
   ],
 };

@@ -4,6 +4,9 @@ import type { z } from "zod";
 /** A change that a tool proposes: the tool's name, its checked input, and what it does, for a person. */
 export type Proposal = Pick<SavedChatChange, "tool" | "input" | "summary">;
 
+/** What the model reads when a tool has proposed a change. */
+export const PROPOSED = "Proposed. Nothing is changed until John confirms it.";
+
 /** What a tool found, or what it proposes. */
 export type ToolAnswer = {
   /** What the model reads. */

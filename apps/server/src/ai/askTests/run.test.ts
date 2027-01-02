@@ -77,6 +77,9 @@ describe("askAll", () => {
       "get_goal",
       "get_day",
       "create_task",
+      "edit_task",
+      "complete_task",
+      "reopen_task",
     ]);
   });
 

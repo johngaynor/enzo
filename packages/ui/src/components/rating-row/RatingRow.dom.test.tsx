@@ -9,7 +9,13 @@ import { RatingRow } from "./RatingRow.tsx";
 // What a press and the arrow keys do, which a string render can't show.
 
 /** A row with 4 pressed, which keeps what is pressed next, as a screen would. */
-function StressRow({ onValueChange }: { onValueChange: (value: number) => void }) {
+function StressRow({
+  onValueChange,
+  disabled,
+}: {
+  onValueChange: (value: number) => void;
+  disabled?: boolean;
+}) {
   const [value, setValue] = useState<number | null>(4);
   return (
     <RatingRow
@@ -20,13 +26,14 @@ function StressRow({ onValueChange }: { onValueChange: (value: number) => void }
         onValueChange(next);
         setValue(next);
       }}
+      disabled={disabled}
     />
   );
 }
 
-function renderRow() {
+function renderRow({ disabled }: { disabled?: boolean } = {}) {
   const onValueChange = vi.fn();
-  render(<StressRow onValueChange={onValueChange} />);
+  render(<StressRow onValueChange={onValueChange} disabled={disabled} />);
   return { onValueChange, user: userEvent.setup() };
 }
 
@@ -75,7 +82,40 @@ describe("RatingRow, pressed", () => {
   });
 });
 
+describe("RatingRow, disabled", () => {
+  it.each([
+    {
+      how: "a click on each",
+      press: async (user: User) => {
+        for (const number of [1, 2, 3, 4, 5]) {
+          await user.click(button(number));
+        }
+      },
+    },
+    { how: "Tab then Space", press: (user: User) => user.keyboard("[Tab][Space]") },
+    { how: "Tab then Enter", press: (user: User) => user.keyboard("[Tab][Enter]") },
+  ])("gives nothing after $how, and keeps the pressed number", async ({ press }) => {
+    const { user, onValueChange } = renderRow({ disabled: true });
+
+    await press(user);
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(pressed()).toEqual(["4"]);
+    // A press on 4 never gives a number, so the focus shows that the keys reached no button.
+    expect(screen.getAllByRole("button")).not.toContain(document.activeElement);
+  });
+});
+
 describe("RatingRow, in the gallery", () => {
+  it("shows 'Disabled' with a number pressed, which a click doesn't change", async () => {
+    const examples = entries.find((entry) => entry.name === "RatingRow")?.examples ?? [];
+    render(examples.find((shown) => shown.label === "Disabled")?.render());
+    expect(screen.getAllByRole("button")).toHaveLength(5);
+    expect(pressed()).toEqual(["4"]);
+
+    await userEvent.setup().click(button(2));
+    expect(pressed()).toEqual(["4"]);
+  });
+
   it.each([
     { label: "None pressed", first: [] },
     { label: "One pressed", first: ["4"] },
