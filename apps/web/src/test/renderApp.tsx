@@ -1,6 +1,6 @@
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
-import { vi } from "vitest";
+import { onTestFinished, vi } from "vitest";
 import { createChat } from "../api/chat.ts";
 import { createConnection } from "../api/connection.ts";
 import { createQueryClient } from "../api/queryClient.ts";
@@ -51,16 +51,20 @@ function toResponse(answer: unknown): Response {
 
 /**
  * Like the real fetch, makes reading the rest of a body fail once the request's
- * signal gives up, also when the answer has begun already.
+ * signal gives up, also when the answer has begun already. Once `testOver` says
+ * so, it no longer does.
  */
-function failOnAbort(response: Response, signal: AbortSignal): Response {
+function failOnAbort(response: Response, signal: AbortSignal, testOver: AbortSignal): Response {
   const reader = response.body?.getReader();
   if (!reader) {
     return response;
   }
   const body = new ReadableStream<Uint8Array>({
     start: (controller) => {
-      signal.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+      signal.addEventListener("abort", () => controller.error(signal.reason), {
+        once: true,
+        signal: testOver,
+      });
     },
     pull: async (controller) => {
       const { done, value } = await reader.read();
@@ -83,6 +87,10 @@ function failOnAbort(response: Response, signal: AbortSignal): Response {
  */
 export function stubServer(answers: Answers = {}) {
   const requests: StubRequest[] = [];
+  // A request that still waits when its test ends stays unanswered. Its time limit
+  // would otherwise fail it seconds later, when the page it tells may be gone.
+  const testOver = new AbortController();
+  onTestFinished(() => testOver.abort());
 
   const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const from = input instanceof Request ? input : undefined;
@@ -113,9 +121,13 @@ export function stubServer(answers: Answers = {}) {
       if (signal.aborted) {
         reject(signal.reason);
       }
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      signal.addEventListener("abort", () => reject(signal.reason), {
+        once: true,
+        signal: testOver.signal,
+      });
     });
-    return failOnAbort(toResponse(await Promise.race([pending, aborted])), signal);
+    const response = toResponse(await Promise.race([pending, aborted]));
+    return failOnAbort(response, signal, testOver.signal);
   });
 
   vi.stubGlobal("fetch", fetchStub);
