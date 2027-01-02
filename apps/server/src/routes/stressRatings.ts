@@ -63,7 +63,7 @@ function ratingOrRefuse(db: Queryable, id: number): StressRatingWithContributors
  * delete one. A rating can be edited and deleted on a frozen day too. Every route
  * that changes one first catches up on what is due, outside its own transaction, so
  * that a change can't get into the snapshot of a week or a month that is frozen,
- * which holds the levels and times of its ratings.
+ * which holds the levels, times and contributors of its ratings.
  *
  * A rating is always given with what added to the stress and what relieved it.
  *

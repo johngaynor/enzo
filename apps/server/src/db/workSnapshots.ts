@@ -3,17 +3,18 @@ import {
   type MonthlySnapshotWork,
   MonthlySnapshotWorkSchema,
   type Period,
-  type StressRating,
+  type StressRatingWithContributors,
   type WeeklySnapshotWork,
   WeeklySnapshotWorkSchema,
 } from "@enzo/shared";
 import { and, eq } from "drizzle-orm";
 import { dayBounds } from "../domain/days.ts";
+import { withContributors } from "../domain/stressRatings.ts";
 import { monthlyWork, weeklyWork } from "../domain/workSnapshots.ts";
 import { listHoursTargets } from "./hoursTargets.ts";
 import type { Queryable } from "./open.ts";
 import { workSnapshots } from "./schema.ts";
-import { listStressRatings } from "./stressRatings.ts";
+import { listContributorsOf, listStressRatings } from "./stressRatings.ts";
 import { listWorkSessions } from "./workSessions.ts";
 
 /** The work part of the snapshots of each kind that has one. */
@@ -32,10 +33,11 @@ export function readMonthlyWork(db: Queryable, month: Period, now: Date): Monthl
   return monthlyWork(listWorkSessions(db), listHoursTargets(db), ratingsIn(db, month), month, now);
 }
 
-function ratingsIn(db: Queryable, period: Period): StressRating[] {
+function ratingsIn(db: Queryable, period: Period): StressRatingWithContributors[] {
   const { from } = dayBounds(period.firstDay);
   const { until } = dayBounds(period.lastDay);
-  return listStressRatings(db, from.toISOString(), until.toISOString());
+  const ratings = listStressRatings(db, from.toISOString(), until.toISOString());
+  return withContributors(ratings, listContributorsOf(db, ratings));
 }
 
 /** The saved work part of the week from its Monday, or undefined when it has none. */

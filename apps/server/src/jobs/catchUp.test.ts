@@ -9,6 +9,7 @@ import {
   goals,
   hoursTargets,
   snapshots,
+  stressRatingContributors,
   stressRatings,
   taskMoves,
   tasks,
@@ -31,6 +32,22 @@ beforeEach(() => {
 afterEach(() => {
   closeDatabase(db);
 });
+
+// Three of the contributors that every new database starts with.
+const WORK = { id: 1, name: "Work" };
+const TRAINING = { id: 2, name: "Training" };
+const SLEEP = { id: 3, name: "Sleep" };
+
+/** Names contributors on the first two ratings: two on the first, and one on the second. */
+function nameContributors() {
+  db.insert(stressRatingContributors)
+    .values([
+      { ratingId: 1, contributorId: WORK.id, side: "adding" },
+      { ratingId: 1, contributorId: SLEEP.id, side: "relieving" },
+      { ratingId: 2, contributorId: TRAINING.id, side: "relieving" },
+    ])
+    .run();
+}
 
 /** Every task, task move, snapshot and work part of a snapshot, by id. */
 function rows() {
@@ -232,6 +249,7 @@ describe("runCatchUp", () => {
           { level: 2, ratedAt: at(22, 10), note: null },
         ])
         .run();
+      nameContributors();
 
       runCatchUp(db, new Date(2027, 2, 29, 12, 0));
 
@@ -261,9 +279,13 @@ describe("runCatchUp", () => {
         };
       };
       expect(after.workSnapshots).toEqual([
-        workRow(1, "2027-03-10", 3, 40, [{ level: 4, ratedAt: at(10, 12) }]),
+        workRow(1, "2027-03-10", 3, 40, [
+          { level: 4, ratedAt: at(10, 12), adding: [WORK], relieving: [SLEEP] },
+        ]),
         workRow(2, "2027-03-16", 2, 32, []),
-        workRow(3, "2027-03-22", 1, null, [{ level: 2, ratedAt: at(22, 10) }]),
+        workRow(3, "2027-03-22", 1, null, [
+          { level: 2, ratedAt: at(22, 10), adding: [], relieving: [TRAINING] },
+        ]),
       ]);
 
       runCatchUp(db, secondRun);
@@ -305,6 +327,7 @@ describe("runCatchUp", () => {
           { level: 2, ratedAt: at("2027-04-01", 11), note: null },
         ])
         .run();
+      nameContributors();
 
       runCatchUp(db, new Date(2027, 4, 1, 12, 0));
 
@@ -388,7 +411,7 @@ describe("runCatchUp", () => {
             ["2027-02-15", 40],
             ["2027-02-22", 40],
           ],
-          [{ level: 4, ratedAt: at("2027-02-10", 13) }],
+          [{ level: 4, ratedAt: at("2027-02-10", 13), adding: [WORK], relieving: [SLEEP] }],
         ),
         workRow(
           "2027-03-31",
@@ -412,7 +435,7 @@ describe("runCatchUp", () => {
             ["2027-04-19", null],
             ["2027-04-26", null],
           ],
-          [{ level: 2, ratedAt: at("2027-04-01", 11) }],
+          [{ level: 2, ratedAt: at("2027-04-01", 11), adding: [], relieving: [TRAINING] }],
         ),
       ]);
 

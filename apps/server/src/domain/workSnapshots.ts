@@ -4,7 +4,7 @@ import {
   type Period,
   periodAfter,
   periodOf,
-  type StressRating,
+  type StressRatingWithContributors,
   type WeeklySnapshotWork,
   type WorkSession,
 } from "@enzo/shared";
@@ -13,12 +13,13 @@ import { workedInPeriod } from "./workSessions.ts";
 
 /**
  * The work part of the snapshot of a week at `now`. `ratings` are those made in the week,
- * newest first and then the higher id first. They are given oldest first, with no note.
+ * newest first and then the higher id first. They are given oldest first, with their
+ * contributors and no note.
  */
 export function weeklyWork(
   sessions: readonly Pick<WorkSession, "startedAt" | "endedAt">[],
   targets: readonly Pick<HoursTarget, "hoursPerWeek" | "appliesFrom">[],
-  ratings: readonly StressRating[],
+  ratings: readonly StressRatingWithContributors[],
   week: Period,
   now: Date,
 ): WeeklySnapshotWork {
@@ -37,7 +38,7 @@ export function weeklyWork(
 export function monthlyWork(
   sessions: readonly Pick<WorkSession, "startedAt" | "endedAt">[],
   targets: readonly Pick<HoursTarget, "hoursPerWeek" | "appliesFrom">[],
-  ratings: readonly StressRating[],
+  ratings: readonly StressRatingWithContributors[],
   month: Period,
   now: Date,
 ): MonthlySnapshotWork {
@@ -55,7 +56,11 @@ export function monthlyWork(
   };
 }
 
-/** The level and time of each rating, in the opposite order. */
-function withoutNotes(ratings: readonly StressRating[]): WeeklySnapshotWork["ratings"] {
-  return ratings.map(({ level, ratedAt }) => ({ level, ratedAt })).reverse();
+/** The level, the time and the contributors of each rating, in the opposite order. */
+function withoutNotes(
+  ratings: readonly StressRatingWithContributors[],
+): WeeklySnapshotWork["ratings"] {
+  return ratings
+    .map(({ level, ratedAt, adding, relieving }) => ({ level, ratedAt, adding, relieving }))
+    .reverse();
 }

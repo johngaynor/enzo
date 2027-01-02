@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { DaySchema, IdSchema, MomentSchema } from "./api.ts";
 import { GoalProgressSchema, GoalStatusSchema, GoalWithStatusSchema } from "./goals.ts";
-import { StressRatingSchema } from "./stress.ts";
+import { NamedContributorSchema, StressRatingSchema } from "./stress.ts";
 import { HoursTargetSchema, WorkWeekSchema } from "./work.ts";
 
 /** A frozen day, week, month or quarter, with its own copy of all it shows of the plans. */
@@ -109,7 +109,8 @@ export type WeeklySnapshotContent = z.infer<typeof WeeklySnapshotContentSchema>;
 
 /**
  * The work part of a weekly snapshot: how long was worked, the target that applied, and how
- * stressful it was. It has no note, since a note stays with its live rating.
+ * stressful it was, with what added to the stress and what relieved it. It has no note,
+ * since a note stays with its live rating.
  */
 export const WeeklySnapshotWorkSchema = WorkWeekSchema.pick({
   days: true,
@@ -117,7 +118,15 @@ export const WeeklySnapshotWorkSchema = WorkWeekSchema.pick({
   hoursTarget: true,
 }).extend({
   /** Oldest first. */
-  ratings: z.array(StressRatingSchema.pick({ level: true, ratedAt: true })),
+  ratings: z.array(
+    StressRatingSchema.pick({ level: true, ratedAt: true }).extend({
+      // A snapshot saved before these were kept has neither side, and reads as having none.
+      /** What added to the stress, by the names as they were when the snapshot was saved. */
+      adding: z.array(NamedContributorSchema).default([]),
+      /** What relieved it, named in the same way. */
+      relieving: z.array(NamedContributorSchema).default([]),
+    }),
+  ),
 });
 export type WeeklySnapshotWork = z.infer<typeof WeeklySnapshotWorkSchema>;
 
