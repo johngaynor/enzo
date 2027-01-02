@@ -55,6 +55,7 @@ export function createScriptedModel(
     displayName: "Scripted stand-in",
     provider: null,
     sendsDataOut: false,
+    runsOnThisMac: false,
     requests,
     answer(request, signal) {
       const step = steps[next];

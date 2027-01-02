@@ -15,7 +15,7 @@ Enzo needs Node 22 or later and [`just`](https://github.com/casey/just).
 | `just format`        | Fixes what the linter can fix by itself                                                                                    |
 | `just dev`           | Runs the server and the web app for development                                                                            |
 | `just seed`          | Fills the development database with made-up data, in place of what is there                                                |
-| `just ask-tests`     | Asks Claude 22 test questions. See [Checking Claude's answers](#checking-claudes-answers)                                  |
+| `just ask-tests`     | Asks Claude, or a model on this Mac, 22 test questions. See [Checking Claude's answers](#checking-claudes-answers)         |
 | `just build`         | Builds the web app                                                                                                         |
 | `just start`         | Runs the server, which also serves the built web app                                                                       |
 | `just agent-install` | Has macOS run Enzo whenever you are logged in. See [Running Enzo for real](#running-enzo-for-real)                         |
@@ -79,14 +79,15 @@ Once a key is saved, your next question goes to Claude, with no restart. To repl
 
 Enzo keeps the key in the file `~/.enzo/anthropic-key` on the Mac, which only you can read. The key is in no backup and no export. To go back to the scripted answer, press "Remove key" in the same row and confirm. Enzo then deletes that file and sends nothing from your next question on, with no restart either.
 
-`ENZO_ANTHROPIC_KEY_FILE` names another file, as a full path. `ENZO_ANTHROPIC_MODEL` names the model that answers until you pick one in Settings, and your pick wins over it from then on. It can be another of Anthropic's models, which Settings then lists by its id beside the three. Name only one that supports low effort, which Enzo always asks for. With any other, every question ends in "Something went wrong on the server." `just ask-tests` goes only by `ENZO_ANTHROPIC_MODEL`, and not by your pick. `just dev` keeps its key only in `~/.enzo-dev/anthropic-key`, so development never uses the real one.
+`ENZO_ANTHROPIC_KEY_FILE` names another file, as a full path. `ENZO_ANTHROPIC_MODEL` names the model that answers until you pick one in Settings, and your pick wins over it from then on. It can be another of Anthropic's models, which Settings then lists by its id beside the three. Name only one that supports low effort, which Enzo always asks for. With any other, every question ends in "Something went wrong on the server." `just ask-tests` doesn't go by your pick: it asks the model of `ENZO_ANTHROPIC_MODEL`, unless you have it [ask a model on this Mac](#checking-claudes-answers). `just dev` keeps its key only in `~/.enzo-dev/anthropic-key`, so development never uses the real one.
 
 #### Checking Claude's answers
 
 Run `just ask-tests` before a change to the chat's instructions, its tools or its model is accepted. It asks Claude 22 questions about made-up data, and prints PASS or FAIL with the answer for each, then the tokens used. `just test` never runs it.
 
-- **It needs the key,** and asks nothing without one. Each run is billed to that key, and sends the questions and the made-up data to Anthropic. It never opens Enzo's own data.
+- **Claude needs the key,** and without one nothing is asked. Each run is billed to that key, and sends the questions and the made-up data to Anthropic. It never opens Enzo's own data.
 - **To try another model,** run `ENZO_ANTHROPIC_MODEL=<model> just ask-tests`. It takes the key file and the model from the shell or their defaults, and doesn't read the settings that `just agent-install` saved, nor the model that you picked in Settings.
+- **To try a model on this Mac,** have oMLX serve it at `http://127.0.0.1:8000`, and run `ENZO_ASK_MODEL=local ENZO_LOCAL_MODEL=<id> just ask-tests`, with the id that oMLX lists. It needs no key, costs nothing and sends nothing off the Mac. The last line names the model that was asked, as `Local (<id>)`.
 - **Read each FAIL before you trust it.** It checks only for words that an answer must and must not have, so it can fail a right answer that is worded in another way. The questions and their checks are in `apps/server/src/ai/askTests/questions.ts`.
 
 ### Dictation
