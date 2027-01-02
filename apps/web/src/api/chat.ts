@@ -37,10 +37,13 @@ export type ChatTurn = {
   aiWasOff?: boolean;
   /**
    * The limit and the month's cost when it was refused for having reached the limit. `failure`
-   * names both, so it is true only while both are the same. The cost may not have been readable.
+   * names both, so it is true only while both are the same.
    */
-  overLimit?: { limit: string; dollars: number | undefined };
+  overLimit?: LimitAndCost;
 };
+
+/** The monthly limit as its setting holds it, and what the month has cost. Each only if it could be read. */
+export type LimitAndCost = { limit: string | undefined; dollars: number | undefined };
 
 /** A conversation as the screen shows it, whether it was just asked in or only saved. */
 export type ChatConversation = {
@@ -161,16 +164,14 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
 
   /**
    * Reads the limit and the month's cost again, which the server has just refused a question for.
-   * John may have set the limit on his other device. What can't be read is left as it was.
+   * John may have set the limit on his other device.
    */
-  const readOverLimit = async (): Promise<ChatTurn["overLimit"]> => {
+  const readOverLimit = async (): Promise<LimitAndCost> => {
     const [settings, cost] = await Promise.all([
-      queryClient
-        .query({ ...settingQueries.list(), staleTime: 0 })
-        .catch(() => queryClient.getQueryData(settingQueries.list().queryKey)),
+      queryClient.query({ ...settingQueries.list(), staleTime: 0 }).catch(() => undefined),
       queryClient.query({ ...chatCostQueries.thisMonth(), staleTime: 0 }).catch(() => undefined),
     ]);
-    return { limit: monthlyLimit(settings ?? []), dollars: cost?.dollars };
+    return { limit: settings && monthlyLimit(settings), dollars: cost?.dollars };
   };
 
   /** Ends the answer in progress, if there is one, and takes nothing more of it. */

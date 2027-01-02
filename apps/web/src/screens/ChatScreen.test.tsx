@@ -818,12 +818,33 @@ describe("at the monthly limit", () => {
     "The chat has reached its limit of $5.00 for this month. It has cost $5.02. Change the limit in Settings.";
   const past = "The chat had reached its monthly limit, so there is no finished answer.";
 
-  it.each<{ how: string; next: Answers; nextMonth?: boolean }>([
+  /** Fails once, and then gives the answer. */
+  const failsFirst = (answer: unknown) => {
+    let asked = 0;
+    return () => {
+      asked += 1;
+      return asked === 1 ? 500 : answer;
+    };
+  };
+
+  type Row = { how: string; next: Answers; nextMonth?: boolean; atRefusal?: Answers };
+  it.each<Row>([
     { how: "the limit is raised above the cost", next: { [SETTINGS]: limitOf("10") } },
     { how: "the limit is raised, and is still reached", next: { [SETTINGS]: limitOf("5.01") } },
     { how: "the limit is taken away", next: { [SETTINGS]: limitOf("off") } },
     { how: "a new month begins", next: { [COST]: costOf(0) }, nextMonth: true },
-  ])("says so with the server's sentence, which is past once $how", async ({ next, nextMonth }) => {
+    {
+      how: "the limit is raised, also when the cost couldn't be read at first",
+      next: { [SETTINGS]: limitOf("10") },
+      atRefusal: { [COST]: failsFirst(costOf(5.02)) },
+    },
+    {
+      how: "the limit is raised, also when the limit couldn't be read at first",
+      next: { [SETTINGS]: limitOf("10") },
+      atRefusal: { [SETTINGS]: failsFirst(limitOf("5")) },
+    },
+  ])("says so with the server's sentence, which is past once $how", async (row) => {
+    const { next, nextMonth, atRefusal } = row;
     let now = new Date(2027, 2, 31, 23, 59);
     const refusal = { error: sentence, code: "over_monthly_limit" };
     const { server, queryClient } = await openChat(
@@ -836,10 +857,15 @@ describe("at the monthly limit", () => {
     // As when John has set the limit on his other device. Here there is none yet.
     server.answers[SETTINGS] = limitOf("5");
     server.answers[COST] = costOf(5.02);
+    Object.assign(server.answers, atRefusal);
 
     await ask("What is left?");
     expect((await screen.findByRole("alert")).textContent).toBe(sentence);
-    await act(() => queryClient.invalidateQueries());
+    await act(async () => {
+      await queryClient.invalidateQueries();
+      // The cache tells the screen in a timer of its own, so that it has shown what was read.
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
     expect(reads(COST)).toBeGreaterThan(1);
     expect(screen.getByRole("alert").textContent).toBe(sentence);
 

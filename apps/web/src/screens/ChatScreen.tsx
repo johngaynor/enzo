@@ -25,7 +25,7 @@ import {
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { type ChatTurn, EMPTY, useChat } from "../api/chat.ts";
+import { type ChatTurn, EMPTY, type LimitAndCost, useChat } from "../api/chat.ts";
 import { chatCostQueries } from "../api/chatCost.ts";
 import { useChatStatus } from "../api/chatStatus.ts";
 import { useReachable } from "../api/connection.ts";
@@ -62,12 +62,15 @@ function noteOf({ displayName, provider, keyState, keyFile }: ChatModelStatus): 
 }
 
 /** What the server's sentences on a refusal speak of, as it is now. */
-type Now = {
-  aiIsOn: boolean;
-  limit: string;
-  /** What the chat has cost this month, while that can be read. */
-  dollars: number | undefined;
-};
+type Now = LimitAndCost & { aiIsOn: boolean };
+
+/** Whether both are known and differ. One that couldn't be read says nothing. */
+const hasChanged = <T,>(before: T | undefined, now: T | undefined) =>
+  before !== undefined && now !== undefined && before !== now;
+
+/** Whether the month's cost is known to be below the limit, or there is known to be none. */
+const isBelowLimit = ({ limit, dollars }: LimitAndCost) =>
+  limit === "off" || (limit !== undefined && dollars !== undefined && dollars < Number(limit));
 
 /** Why a question has no finished answer: the server's sentence, or one about the past once that is no longer true. */
 function failureOf({ failure, aiWasOff, overLimit }: ChatTurn, now: Now): string | undefined {
@@ -76,8 +79,10 @@ function failureOf({ failure, aiWasOff, overLimit }: ChatTurn, now: Now): string
   }
   const isPastLimit =
     overLimit !== undefined &&
-    (now.limit !== overLimit.limit ||
-      (now.dollars !== undefined && now.dollars !== overLimit.dollars));
+    (isBelowLimit(now) ||
+      // The sentence names both amounts.
+      hasChanged(overLimit.limit, now.limit) ||
+      hasChanged(overLimit.dollars, now.dollars));
   return isPastLimit
     ? "The chat had reached its monthly limit, so there is no finished answer."
     : failure;
@@ -153,7 +158,7 @@ export function ChatScreen() {
   const { chat, conversation, gone } = useConversation(conversationId);
   const { data: conversations } = useSuspenseQuery(conversationQueries.list());
   const status = useChatStatus();
-  const { data: settings } = useSuspenseQuery(settingQueries.list());
+  const { data: settings, isError: settingsAreOld } = useSuspenseQuery(settingQueries.list());
   const navigate = useNavigate();
   const router = useRouter();
   const reachable = useReachable();
@@ -220,7 +225,10 @@ export function ChatScreen() {
   // Only a question that was refused at the limit says what the month has cost.
   const namesCost = turns.some(({ overLimit }) => overLimit !== undefined);
   const cost = useQuery({ ...chatCostQueries.thisMonth(), enabled: namesCost });
-  const dollars = cost.isSuccess ? cost.data.dollars : undefined;
+  const limitAndCost: LimitAndCost = {
+    limit: settingsAreOld ? undefined : monthlyLimit(settings),
+    dollars: cost.isSuccess ? cost.data.dollars : undefined,
+  };
   // A new month begins at no cost, also while the screen is open.
   useNewDay(now, () => {
     if (namesCost) {
@@ -313,7 +321,7 @@ export function ChatScreen() {
             <Turn
               key={turn.id}
               turn={turn}
-              failure={failureOf(turn, { aiIsOn, limit: monthlyLimit(settings), dollars })}
+              failure={failureOf(turn, { aiIsOn, ...limitAndCost })}
               onAskAgain={turn === last && canAsk ? () => chat.askAgain(conversation) : undefined}
             />
           ))
