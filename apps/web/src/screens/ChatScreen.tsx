@@ -1,6 +1,7 @@
 import { type ConversationSummary, dayOf, MAX_TURNS } from "@enzo/shared";
 import {
   Button,
+  buttonVariants,
   ChatAnswer,
   ChatBox,
   ChatLayout,
@@ -17,7 +18,7 @@ import {
   Plus,
 } from "@enzo/ui";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { type ChatTurn, EMPTY, useChat } from "../api/chat.ts";
 import { useReachable } from "../api/connection.ts";
@@ -30,6 +31,7 @@ import {
   withFinishedAnswers,
 } from "../api/conversations.ts";
 import { HttpError } from "../api/http.ts";
+import { isSettingOn, settingQueries } from "../api/settings.ts";
 import { useNow } from "../useNow.ts";
 import { AnswerText } from "./AnswerText.tsx";
 import { PastConversations } from "./PastConversations.tsx";
@@ -42,9 +44,19 @@ const PAST = "Past conversations";
 /** How often the server is asked what became of an answer that was cut off here. */
 const READ_AGAIN_MS = 2_000;
 
-/** A question, and what has come of it so far. `onAskAgain` is given where it can be asked again. */
-function Turn({ turn, onAskAgain }: { turn: ChatTurn; onAskAgain?: () => void }) {
-  const { question, answer, source, status, failure } = turn;
+type TurnProps = {
+  turn: ChatTurn;
+  aiIsOn: boolean;
+  /** Given where it can be asked again. */
+  onAskAgain?: () => void;
+};
+
+/** A question, and what has come of it so far. */
+function Turn({ turn, aiIsOn, onAskAgain }: TurnProps) {
+  const { question, answer, source, status } = turn;
+  // The server's sentence says that the AI is off, which is no longer true once it is on again.
+  const failure =
+    turn.aiWasOff && aiIsOn ? "The AI was off, so there is no finished answer." : turn.failure;
   return (
     <>
       <ChatQuestion>{question}</ChatQuestion>
@@ -104,6 +116,7 @@ export function ChatScreen() {
   const { conversationId } = route.useParams();
   const { chat, conversation, gone } = useConversation(conversationId);
   const { data: conversations } = useSuspenseQuery(conversationQueries.list());
+  const { data: settings } = useSuspenseQuery(settingQueries.list());
   const navigate = useNavigate();
   const router = useRouter();
   const reachable = useReachable();
@@ -161,7 +174,11 @@ export function ChatScreen() {
   const { turns } = conversation;
   const last = turns.at(-1);
   const busy = last?.state === "answering";
+  const aiIsOn = isSettingOn(settings, "use-ai");
+  // While an answer is in progress the box stays, since Stop is in it.
+  const off = !aiIsOn && !busy;
   const full = conversation.lastTurn >= MAX_TURNS && !busy;
+  const canAsk = !off && !full;
 
   const startNew = () => {
     chat.clear();
@@ -220,7 +237,7 @@ export function ChatScreen() {
         turns={turns.length}
         side={{ title: PAST, children: list }}
         box={
-          full ? undefined : (
+          canAsk ? (
             <ChatBox
               label="Ask Enzo"
               placeholder="Ask about your goals and tasks"
@@ -234,24 +251,36 @@ export function ChatScreen() {
               busy={busy}
               note="Enzo can read your data and can't change it."
             />
-          )
+          ) : undefined
         }
       >
         {turns.length === 0 ? (
           <EmptyState>
-            Nothing asked yet. You can ask "What are my active goals?", "How close am I to a goal?"
-            or "What is on the list for today?"
+            {off
+              ? "Nothing asked yet."
+              : 'Nothing asked yet. You can ask "What are my active goals?", "How close am I to a goal?" or "What is on the list for today?"'}
           </EmptyState>
         ) : (
           turns.map((turn) => (
             <Turn
               key={turn.id}
               turn={turn}
-              onAskAgain={turn === last && !full ? () => chat.askAgain(conversation) : undefined}
+              aiIsOn={aiIsOn}
+              onAskAgain={turn === last && canAsk ? () => chat.askAgain(conversation) : undefined}
             />
           ))
         )}
-        {full ? (
+        {off ? (
+          <>
+            <Note>The AI is off, so nothing can be asked.</Note>
+            <div>
+              <Link to="/settings" className={buttonVariants()}>
+                Open settings
+              </Link>
+            </div>
+          </>
+        ) : null}
+        {full && !off ? (
           <>
             <Note>
               {`This conversation has reached its limit of ${MAX_TURNS} questions. Start a new one to go on.`}

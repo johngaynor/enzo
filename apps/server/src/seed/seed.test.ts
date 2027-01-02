@@ -99,6 +99,7 @@ describe("seed", () => {
     expect(saved.deliverableDateChanges).not.toEqual([]);
     expect(saved.settings).toEqual([
       { name: "show-carry-over-count", value: "on" },
+      { name: "use-ai", value: "on" },
       { name: "ai-monthly-limit", value: "5" },
     ]);
 

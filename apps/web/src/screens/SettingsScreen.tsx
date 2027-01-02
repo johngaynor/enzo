@@ -234,11 +234,8 @@ function WorkCard() {
   );
 }
 
-const carryOverCount: OnOffSettingName = "show-carry-over-count";
-const carryOverCountLabel = "Show how many times a task has carried over";
-
-/** Whether Today shows the carry-over count, which the server keeps, and two facts that can't be changed. */
-function DaysAndWeeksCard() {
+/** A setting that the server keeps as on or off, how to change it, and why that failed. */
+function useOnOffSetting(name: OnOffSettingName) {
   const { data: settings } = useSuspenseQuery(settingQueries.list());
   // Why each write since the last press failed. Several can wait, and each may be refused.
   const [failures, setFailures] = useState<string[]>([]);
@@ -254,24 +251,38 @@ function DaysAndWeeksCard() {
     },
   });
 
+  return {
+    isOn: isSettingOn(settings, name),
+    turn: (on: boolean) => {
+      setFailures([]);
+      setSetting.mutate({ name, value: on ? "on" : "off" });
+    },
+    failures,
+  };
+}
+
+/** Why a setting of a card couldn't be saved, above the card's rows. */
+function SettingFailures({ failures }: { failures: string[] }) {
+  return failures.length > 0 ? (
+    <CardBody>
+      {failures.map((line) => (
+        <ErrorMessage key={line}>{line}</ErrorMessage>
+      ))}
+    </CardBody>
+  ) : null;
+}
+
+const carryOverCountLabel = "Show how many times a task has carried over";
+
+/** Whether Today shows the carry-over count, which the server keeps, and two facts that can't be changed. */
+function DaysAndWeeksCard() {
+  const { isOn, turn, failures } = useOnOffSetting("show-carry-over-count");
+
   return (
     <Card title="Days and weeks">
-      {failures.length > 0 ? (
-        <CardBody>
-          {failures.map((line) => (
-            <ErrorMessage key={line}>{line}</ErrorMessage>
-          ))}
-        </CardBody>
-      ) : null}
+      <SettingFailures failures={failures} />
       <SettingRow name={carryOverCountLabel} caption="A small plain number beside the task.">
-        <Checkbox
-          label={carryOverCountLabel}
-          checked={isSettingOn(settings, carryOverCount)}
-          onCheckedChange={(checked) => {
-            setFailures([]);
-            setSetting.mutate({ name: carryOverCount, value: checked ? "on" : "off" });
-          }}
-        />
+        <Checkbox label={carryOverCountLabel} checked={isOn} onCheckedChange={turn} />
       </SettingRow>
       <SettingRow name="Week starts on" caption="Weekly snapshots run from this day.">
         Monday
@@ -317,8 +328,14 @@ function readLimit(typed: string): string | undefined {
   return text === "" ? "off" : MonthlyLimitAmountSchema.safeParse(text).data;
 }
 
-/** What the chat has cost this month, while that can be read, and how much it may cost. */
+const useAiLabel = "Use the AI";
+
+/**
+ * Whether the chat may send anything to a model, which the server keeps, what the chat has cost
+ * this month, and how much it may cost. The cost's row is there while the cost can be read.
+ */
 function AiCard() {
+  const { isOn, turn, failures } = useOnOffSetting("use-ai");
   const { now } = useNow();
   const connection = root.useRouteContext({ select: (context) => context.connection });
   const cost = useQuery(chatCostQueries.thisMonth());
@@ -334,8 +351,8 @@ function AiCard() {
   // The last write, until it is answered. Not read from the mutation or the cache, since the
   // field can be left before either shows it.
   const lastSent = useRef<SettingToSet | null>(null);
-  // Why each write since the last one that was sent failed. Several can wait.
-  const [failures, setFailures] = useState<string[]>([]);
+  // Why each write of the limit since the last one that was sent failed. Several can wait.
+  const [limitFailures, setLimitFailures] = useState<string[]>([]);
   const setSetting = useSetSetting({
     onFailed: (error, input) => {
       if (lastSent.current === input) {
@@ -347,7 +364,7 @@ function AiCard() {
         setIsWrong(false);
       }
       const line = failureLine(error, "changed the limit", "The limit couldn't be saved", "field");
-      setFailures((others) => (others.includes(line) ? others : [...others, line]));
+      setLimitFailures((others) => (others.includes(line) ? others : [...others, line]));
     },
   });
 
@@ -362,7 +379,7 @@ function AiCard() {
     if (lastSent.current?.value === value) {
       return;
     }
-    setFailures([]);
+    setLimitFailures([]);
     if (!lastSent.current && value === limit) {
       setDraft(null);
       return;
@@ -383,13 +400,13 @@ function AiCard() {
 
   return (
     <Card title="AI">
-      {failures.length > 0 ? (
-        <CardBody>
-          {failures.map((line) => (
-            <ErrorMessage key={line}>{line}</ErrorMessage>
-          ))}
-        </CardBody>
-      ) : null}
+      <SettingFailures failures={[...failures, ...limitFailures]} />
+      <SettingRow
+        name={useAiLabel}
+        caption="When it is off, nothing is sent to a model and the Chat screen can't be used."
+      >
+        <Checkbox label={useAiLabel} checked={isOn} onCheckedChange={turn} />
+      </SettingRow>
       {costRead ? (
         <SettingRow name="Cost this month" caption={costCaption(costRead.unpricedModels)}>
           {dollarsText(costRead.dollars)}

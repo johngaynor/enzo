@@ -105,6 +105,8 @@ async function ask(
     conversation,
     question: question.text,
     now,
+    // John runs this by hand, whatever his settings say.
+    isAiOn: () => true,
     // Nobody leaves before the answer.
     signal: new AbortController().signal,
     log,

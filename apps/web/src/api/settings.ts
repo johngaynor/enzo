@@ -35,6 +35,17 @@ export function monthlyLimit(settings: Setting[]): string {
   return settingValue(settings, "ai-monthly-limit");
 }
 
+/**
+ * Shows at once that the AI is off, which the server has just said, and reads the settings again.
+ * John may have turned it off on his other device.
+ */
+export function noteAiOff(queryClient: QueryClient): void {
+  queryClient.setQueryData(settingQueries.list().queryKey, (settings) =>
+    settings ? withSetting(settings, { name: "use-ai", value: "off" }) : undefined,
+  );
+  void queryClient.invalidateQueries({ queryKey: settingQueries.all() });
+}
+
 /** A setting, and what to set it to. */
 export type SettingToSet =
   { name: OnOffSettingName; value: OnOff } | { name: "ai-monthly-limit"; value: string };

@@ -8,39 +8,43 @@ function savedRows(db: Db): unknown[] {
   return db.$client.prepare("select name, value from settings").all();
 }
 
+/** Every setting as it is until John changes it. */
+const DEFAULTS = [
+  { name: "show-carry-over-count", value: "on" },
+  { name: "use-ai", value: "on" },
+  { name: "ai-monthly-limit", value: "off" },
+];
+
 describe("GET /api/settings", () => {
   it("gives the default on a new database, and saves nothing", async () => {
     const { app, db } = await buildTestApp();
     const response = await app.inject({ method: "GET", url: "/api/settings" });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual([
-      { name: "show-carry-over-count", value: "on" },
-      { name: "ai-monthly-limit", value: "off" },
-    ]);
+    expect(response.json()).toEqual(DEFAULTS);
     expect(savedRows(db)).toEqual([]);
     await app.close();
   });
 });
 
 describe("PUT /api/settings/:name", () => {
+  const onOff = [
+    ["off", "off"],
+    ["on", "on"],
+  ];
   it.each([
-    {
-      name: "show-carry-over-count",
-      values: [
-        ["off", "off"],
-        ["on", "on"],
-      ],
-    },
+    { name: "show-carry-over-count", values: onOff },
+    { name: "use-ai", values: onOff },
     {
       name: "ai-monthly-limit",
+      // An amount is saved in its plain form.
       values: [
         ["5.00", "5"],
         ["0.01", "0.01"],
         ["off", "off"],
       ],
     },
-  ])("saves a value of $name, and replaces it later", async ({ name, values }) => {
+  ])("saves a value of $name alone, and replaces it later", async ({ name, values }) => {
     const { app } = await buildTestApp();
 
     for (const [value, plain] of values) {
@@ -55,8 +59,7 @@ describe("PUT /api/settings/:name", () => {
 
       const read = await app.inject({ method: "GET", url: "/api/settings" });
       expect(read.statusCode).toBe(200);
-      expect(read.json()).toHaveLength(2);
-      expect(read.json()).toContainEqual(setting);
+      expect(read.json()).toEqual(DEFAULTS.map((each) => (each.name === name ? setting : each)));
     }
     await app.close();
   });
