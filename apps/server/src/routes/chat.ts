@@ -8,6 +8,7 @@ import {
   type ChatQuestion,
   ChatQuestionSchema,
   ChatStatusSchema,
+  type KeyState,
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
@@ -43,6 +44,9 @@ export type ChatRouteOptions = {
   model: ChatModel;
   /** What the model may call, as `toolsFor` gives it. */
   tools: readonly ChatTool[];
+  keyState: KeyState;
+  /** The path of the key's file, never what is in it. */
+  keyFile: string;
   /** What each of Anthropic's models costs. */
   prices: ModelPrices;
 };
@@ -56,12 +60,13 @@ export type ChatRouteOptions = {
  * during an answer stops the next call to the model. It also answers 409 and saves
  * nothing once the month's cost has reached John's limit.
  *
- * GET /api/chat/status: which model answers, and whether questions leave the Mac Studio.
+ * GET /api/chat/status: which model answers, which company questions are sent to, and
+ * whether there is a key and where its file goes. Never the key.
  *
  * GET /api/chat/cost: what the calls of this month cost, and which models have no price.
  */
 export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, options) => {
-  const { db, now, model, tools, prices } = options;
+  const { db, now, model, tools, keyState, keyFile, prices } = options;
   const isAiOn = () => getSetting(db, "use-ai").value === "on";
 
   const costOfMonth = (moment: Date) => {
@@ -124,7 +129,11 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
 
   app.get("/status", { schema: { response: { 200: ChatStatusSchema } } }, async () => ({
     name: model.name,
+    displayName: model.displayName,
+    provider: model.provider,
     sendsDataOut: model.sendsDataOut,
+    keyState,
+    keyFile,
   }));
 
   app.get("/cost", { schema: { response: { 200: ChatCostSchema } } }, async () =>

@@ -8,6 +8,7 @@ import type {
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { chatStatuses } from "../test/chatStatus.ts";
 import { renderApp } from "../test/renderApp.tsx";
 
 /** A made-up goal, active and on pace, with no deliverables unless the test says otherwise. */
@@ -439,6 +440,7 @@ describe("adding a deliverable to the goal", () => {
     const { user, router, server } = await openToChange(goal());
     server.answers["/api/settings"] = [];
     server.answers["/api/backups"] = { lastBackupAt: null };
+    server.answers["/api/chat/status"] = chatStatuses.missing;
     await user.click(button("Add deliverable"));
     await screen.findByRole("dialog", { name: "Add deliverable" });
     await user.type(field("Title"), "Book the train");
@@ -665,6 +667,7 @@ type App = Awaited<ReturnType<typeof openToChange>>;
 async function goToSettings({ router, server }: App) {
   server.answers["/api/settings"] = [];
   server.answers["/api/backups"] = { lastBackupAt: null };
+  server.answers["/api/chat/status"] = chatStatuses.missing;
   void router.navigate({ to: "/settings" });
   await screen.findByRole("heading", { level: 1, name: "Settings" });
 }

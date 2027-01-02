@@ -73,7 +73,11 @@ export function Field({ id, label, hideLabel, hint, error, className, children }
         "aria-invalid": error ? true : undefined,
       })}
       {hint ? (
-        <p data-slot="field-hint" id={hintId} className="text-xs text-muted-foreground">
+        <p
+          data-slot="field-hint"
+          id={hintId}
+          className="text-xs wrap-anywhere text-muted-foreground"
+        >
           {hint}
         </p>
       ) : null}

@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { KeyState } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
 import { chooseModel, createStandIn } from "./choose.ts";
 
@@ -8,34 +9,36 @@ const CLAUDE = "Claude (made-up-model)";
 const STAND_IN = "Scripted stand-in";
 
 describe("chooseModel", () => {
-  it.each<[what: string, put: (path: string) => void, name: string, warns: boolean]>([
+  it.each<[what: string, put: (path: string) => void, name: string, keyState: KeyState]>([
     [
       "a key with a line break after it",
       (path) => writeFileSync(path, "sk-ant-made-up-key\n"),
       CLAUDE,
-      false,
+      "present",
     ],
-    ["no file", () => {}, STAND_IN, false],
-    ["an empty file", (path) => writeFileSync(path, " \n"), STAND_IN, true],
-    ["a folder in the file's place", (path) => mkdirSync(path), STAND_IN, true],
+    ["no file", () => {}, STAND_IN, "missing"],
+    ["an empty file", (path) => writeFileSync(path, " \n"), STAND_IN, "unusable"],
+    ["a folder in the file's place", (path) => mkdirSync(path), STAND_IN, "unusable"],
     [
       "a file with two lines",
       (path) => writeFileSync(path, "sk-ant-made-up-key\nmade-up-note\n"),
       STAND_IN,
-      true,
+      "unusable",
     ],
-  ])("with %s, picks the right model", (_what, put, name, warns) => {
+  ])("with %s, picks the right model", (_what, put, name, keyState) => {
     const keyFile = join(mkdtempSync(join(tmpdir(), "enzo-key-")), "anthropic-key");
     put(keyFile);
 
-    const { model, isStandIn, warning } = chooseModel({ keyFile, model: "made-up-model" });
+    const choice = chooseModel({ keyFile, model: "made-up-model" });
+    const { model, isStandIn, warning } = choice;
 
+    expect(choice.keyState).toBe(keyState);
     expect(model.name).toBe(name);
     expect(isStandIn).toBe(name === STAND_IN);
     expect(model.sendsDataOut).toBe(name === CLAUDE);
     // The whole warning, so it holds nothing of what is in the file.
     expect(warning).toBe(
-      warns
+      keyState === "unusable"
         ? `The chat uses the stand-in, because the Anthropic key file can't be used: ${keyFile}`
         : undefined,
     );

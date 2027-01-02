@@ -1,5 +1,6 @@
 import { IdSchema } from "@enzo/shared";
 import { createFileRoute, isNotFound, notFound } from "@tanstack/react-router";
+import { chatStatusQueries } from "../api/chatStatus.ts";
 import { conversationQueries } from "../api/conversations.ts";
 import { orNotFound } from "../api/http.ts";
 import { settingQueries } from "../api/settings.ts";
@@ -26,6 +27,7 @@ export const Route = createFileRoute("/chat/{-$conversationId}")({
   loader: async ({ context: { queryClient, chat }, params: { conversationId } }) => {
     const always = Promise.all([
       queryClient.query({ ...conversationQueries.list(), staleTime: "static" }),
+      queryClient.query({ ...chatStatusQueries.current(), staleTime: "static" }),
       // Whether the AI is on, which decides between the box and a note.
       queryClient.query({ ...settingQueries.list(), staleTime: "static" }),
     ]);

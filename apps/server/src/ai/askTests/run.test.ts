@@ -105,6 +105,8 @@ describe("askAll", () => {
     const sentBack: unknown[] = [];
     const model: ChatModel = {
       name: "Made up",
+      displayName: "Made up",
+      provider: "Made-up company",
       sendsDataOut: true,
       async *answer({ conversation }) {
         const before = conversation.at(-2);
@@ -137,6 +139,8 @@ describe("askAll", () => {
     let calls = 0;
     const model: ChatModel = {
       name: "Made up",
+      displayName: "Made up",
+      provider: null,
       sendsDataOut: false,
       async *answer() {
         calls += 1;

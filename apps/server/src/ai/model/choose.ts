@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { KeyState } from "@enzo/shared";
 import { createAnthropicModel } from "./anthropic.ts";
 import type { ChatModel } from "./model.ts";
 import { createScriptedModel } from "./scripted.ts";
@@ -19,10 +20,15 @@ export type ModelSettings = {
 };
 
 /**
- * The model, whether it is only the stand-in, and what to log when there is a
- * key file that is no use.
+ * The model, whether it is only the stand-in, how the key is, and what to log
+ * when there is a key file that is no use.
  */
-export type ModelChoice = { model: ChatModel; isStandIn: boolean; warning?: string };
+export type ModelChoice = {
+  model: ChatModel;
+  isStandIn: boolean;
+  keyState: KeyState;
+  warning?: string;
+};
 
 /**
  * The one place that picks the model. With a key it is Claude, and with none it
@@ -31,16 +37,21 @@ export type ModelChoice = { model: ChatModel; isStandIn: boolean; warning?: stri
 export function chooseModel({ keyFile, model }: ModelSettings): ModelChoice {
   const key = readKey(keyFile);
   if (key === "none") {
-    return { model: createStandIn(), isStandIn: true };
+    return { model: createStandIn(), isStandIn: true, keyState: "missing" };
   }
   if (key === "unusable") {
     return {
       model: createStandIn(),
       isStandIn: true,
+      keyState: "unusable",
       warning: `The chat uses the stand-in, because the Anthropic key file can't be used: ${keyFile}`,
     };
   }
-  return { model: createAnthropicModel({ apiKey: key.text, model }), isStandIn: false };
+  return {
+    model: createAnthropicModel({ apiKey: key.text, model }),
+    isStandIn: false,
+    keyState: "present",
+  };
 }
 
 export type StandInOptions = {

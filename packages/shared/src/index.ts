@@ -31,6 +31,8 @@ export {
   ConversationSchema,
   type ConversationSummary,
   ConversationSummarySchema,
+  type KeyState,
+  KeyStateSchema,
   MAX_TURNS,
   type SavedMessage,
   SavedMessageSchema,

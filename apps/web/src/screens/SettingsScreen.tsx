@@ -1,6 +1,7 @@
 import {
   dayOf,
   dollarsText,
+  type KeyState,
   MonthlyLimitAmountSchema,
   type OnOffSettingName,
   SetHoursTargetSchema,
@@ -9,6 +10,7 @@ import {
   Button,
   Card,
   CardBody,
+  CardNote,
   CardStack,
   Checkbox,
   Download,
@@ -26,6 +28,7 @@ import { getRouteApi, useBlocker } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { backupQueries } from "../api/backups.ts";
 import { chatCostQueries } from "../api/chatCost.ts";
+import { useChatStatus } from "../api/chatStatus.ts";
 import { useExportData } from "../api/export.ts";
 import { hoursTargetQueries, useSetHoursTarget } from "../api/hoursTarget.ts";
 import { HttpError, UnreachableError } from "../api/http.ts";
@@ -330,11 +333,19 @@ function readLimit(typed: string): string | undefined {
 
 const useAiLabel = "Use the AI";
 
+const keyStates: Record<KeyState, string> = {
+  present: "Present",
+  missing: "– No key yet",
+  unusable: "– The key file can't be used",
+};
+
 /**
- * Whether the chat may send anything to a model, which the server keeps, what the chat has cost
- * this month, and how much it may cost. The cost's row is there while the cost can be read.
+ * Which model answers in Chat and where questions are sent, whether the chat may send anything to
+ * a model, which the server keeps, whether there is a key, what the chat has cost this month, and
+ * how much it may cost. The cost's row is there while the cost can be read.
  */
 function AiCard() {
+  const status = useChatStatus();
   const { isOn, turn, failures } = useOnOffSetting("use-ai");
   const { now } = useNow();
   const connection = root.useRouteContext({ select: (context) => context.connection });
@@ -400,12 +411,22 @@ function AiCard() {
 
   return (
     <Card title="AI">
+      <CardBody>
+        <CardNote>
+          {status.provider === null
+            ? "No model is set up, so answers are scripted and nothing is sent."
+            : `${status.displayName}, at ${status.provider}. Your question, the conversation and what Enzo looked up are sent there.`}
+        </CardNote>
+      </CardBody>
       <SettingFailures failures={[...failures, ...limitFailures]} />
       <SettingRow
         name={useAiLabel}
         caption="When it is off, nothing is sent to a model and the Chat screen can't be used."
       >
         <Checkbox label={useAiLabel} checked={isOn} onCheckedChange={turn} />
+      </SettingRow>
+      <SettingRow name="Anthropic key" caption={`Read from ${status.keyFile} when Enzo starts.`}>
+        {keyStates[status.keyState]}
       </SettingRow>
       {costRead ? (
         <SettingRow name="Cost this month" caption={costCaption(costRead.unpricedModels)}>
