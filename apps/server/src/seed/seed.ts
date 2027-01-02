@@ -262,7 +262,7 @@ const STRESS: NewStressRating[] = [
   { level: 2, note: null },
 ];
 
-/** The name of the model that the made-up calls went to. It has a price, so Settings shows a cost. */
+/** The name of the model that most made-up calls went to. It has a price, so Settings shows a cost. */
 const SEED_MODEL = "Claude (claude-sonnet-5-6)";
 
 /** A question, how its answer ended, and what its call to the model used. */
@@ -270,6 +270,8 @@ type SeedTurn = {
   question: string;
   answer: Pick<SavedMessage, "text" | "source"> & { state: NonNullable<SavedMessage["state"]> };
   used: Pick<TokenUse, "tokensIn" | "tokensOut">;
+  /** The name of the model that the call went to. SEED_MODEL when left out. */
+  model?: string;
 };
 
 /** The days that the full conversation asks about, one in each question. */
@@ -321,6 +323,13 @@ const CONVERSATIONS: { on: number; turns: SeedTurn[] }[] = [
   {
     on: 0,
     turns: [
+      // Of today, so that Settings names a model with no price on every day of the month.
+      {
+        question: "Which deliverables are due next?",
+        answer: { text: "", source: null, state: "failed" },
+        used: { tokensIn: null, tokensOut: null },
+        model: "Claude (made-up-model)",
+      },
       {
         question: "Which deliverables are due next?",
         answer: {
@@ -598,9 +607,9 @@ function seedConversation(
   const evening = momentAt(now, on, 20);
   const moment = (evening < now ? evening : now).toISOString();
   const { id } = addConversation(tx, moment);
-  for (const [index, { question, answer, used }] of turns.entries()) {
+  for (const [index, { question, answer, used, model = SEED_MODEL }] of turns.entries()) {
     addQuestion(tx, id, index + 1, question);
-    addTokenUse(tx, { calledAt: moment, model: SEED_MODEL, ...used });
+    addTokenUse(tx, { calledAt: moment, model, ...used });
     addAnswer(tx, id, index + 1, answer);
   }
 }

@@ -131,10 +131,10 @@ describe("seed", () => {
       expect(found.periodStart).toBe(newest);
     }
 
-    // The seeded calls are all of this month, and went to a model that has a price.
+    // The seeded calls are all of this month. One went to a model with no price, which Settings names.
     expect(await get<ChatCost>("/api/chat/cost")).toEqual({
       dollars: expect.closeTo(0.17, 2),
-      unpricedModels: [],
+      unpricedModels: ["made-up-model"],
     });
     await app.close();
   });
