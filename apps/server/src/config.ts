@@ -11,6 +11,8 @@ const EVERY_ADDRESS = ["0.0.0.0", "::", "[::]"];
  */
 export const MODEL_PRICES: ModelPrices = {
   "claude-sonnet-5-6": { dollarsPerMillionIn: 2, dollarsPerMillionOut: 10 },
+  "claude-opus-5-6": { dollarsPerMillionIn: 4, dollarsPerMillionOut: 20 },
+  "claude-haiku-5-5": { dollarsPerMillionIn: 0.1, dollarsPerMillionOut: 0.5 },
 };
 
 const EnvSchema = z.object({

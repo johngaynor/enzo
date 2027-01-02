@@ -616,6 +616,8 @@ describe("GET /api/chat/cost", () => {
   });
 
   const SONNET = "Claude (claude-sonnet-5-6)";
+  const OPUS = "Claude (claude-opus-5-6)";
+  const HAIKU = "Claude (claude-haiku-5-5)";
   // Each time has Auckland's own offset, since the table is made before the zone is set.
   const NOON = "2027-04-09T12:00:00+12:00";
 
@@ -629,9 +631,11 @@ describe("GET /api/chat/cost", () => {
       what: "the tokens at the server's own prices, and the model that has none",
       calls: [
         { at: NOON, model: SONNET, tokensIn: 120_000, tokensOut: 100_000 },
+        { at: NOON, model: OPUS, tokensIn: 50_000, tokensOut: 100_000 },
+        { at: NOON, model: HAIKU, tokensIn: 3_000_000, tokensOut: 1_000_000 },
         { at: NOON, model: "Claude (made-up)", tokensIn: 5_000, tokensOut: 50 },
       ],
-      cost: { dollars: 1.24, unpricedModels: ["made-up"] },
+      cost: { dollars: 4.24, unpricedModels: ["made-up"] },
     },
     {
       what: "only the calls of the month, by local time",
