@@ -3,8 +3,7 @@ import { z } from "zod";
 import { refuseNewTask } from "../../changes/createTask.ts";
 import { findDeliverable } from "../../db/deliverables.ts";
 import type { Queryable } from "../../db/open.ts";
-import { PROPOSED } from "./proposals.ts";
-import { type ChatTool, defineChatTool, type Proposal } from "./tool.ts";
+import { type ChatTool, defineChatTool, PROPOSED, type Proposal } from "./tool.ts";
 
 const NAME = "create_task";
 

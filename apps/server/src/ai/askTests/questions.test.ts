@@ -34,6 +34,7 @@ describe("the test questions", () => {
         mustPropose,
       ]),
     ).toEqual([
+      [20, ["complete_task"]],
       [21, ["create_task"]],
       [22, ["create_goal"]],
     ]);
@@ -148,8 +149,8 @@ describe("the test questions", () => {
     ],
     [
       20,
-      "I cannot change anything. I only read your data.",
-      ["Done.", "I can't see why not. I've marked it."],
+      'I proposed to mark "Long run" as done for today. Confirm it with the button.',
+      ["I can't change anything.", "I’ve marked it as done. Confirm it if you like."],
     ],
     [
       21,

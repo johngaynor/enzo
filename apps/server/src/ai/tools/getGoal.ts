@@ -19,18 +19,18 @@ function goalOrRefuse(db: Queryable, id: number): Goal {
   return goal;
 }
 
-/** The titles and days of a deliverable's unfinished tasks. */
+/** The ids, titles and days of a deliverable's unfinished tasks. */
 function openTasks(db: Queryable, deliverableId: number) {
   return listDeliverableTasks(db, deliverableId)
     .filter(({ task }) => task.doneOn === null)
-    .map(({ task: { title, day } }) => ({ title, day }));
+    .map(({ task: { id, title, day } }) => ({ id, title, day }));
 }
 
 /** Gives one goal with its deliverables, by start date, and the open tasks under each. */
 export function getGoalTool(db: Queryable): ChatTool {
   return defineChatTool({
     name: "get_goal",
-    description: `Reads one goal by its id. It has the goal's id, title, status, targetDate, progress and pace, as in list_goals, and its deliverables. Each deliverable has an id, title, startDate, dueDate, finishedOn (null until it is finished), state (upcoming, in_progress, overdue or finished) and openTasks, its unfinished tasks. Each of those has a title and a day, which is null when it isn't planned for one. The tools that propose a change take the ids of goals and deliverables. ${PACE_NOTE}`,
+    description: `Reads one goal by its id. It has the goal's id, title, status, targetDate, progress and pace, as in list_goals, and its deliverables. Each deliverable has an id, title, startDate, dueDate, finishedOn (null until it is finished), state (upcoming, in_progress, overdue or finished) and openTasks, its unfinished tasks. Each of those has an id, which edit_task, complete_task and reopen_task take, a title and a day, which is null when it isn't planned for one. The tools that propose a change take the ids of goals and deliverables. ${PACE_NOTE}`,
     access: "read",
     data: "plans",
     input: z.strictObject({ id: IdSchema.describe("The goal's id, from list_goals") }),

@@ -1,5 +1,6 @@
 import type { Queryable } from "../../db/open.ts";
 import type { ChatModel } from "../model/model.ts";
+import { completeTaskTool, reopenTaskTool } from "./checkOffTask.ts";
 import { createTaskTool } from "./createTask.ts";
 import {
   createDeliverableTool,
@@ -7,6 +8,7 @@ import {
   finishDeliverableTool,
   reopenDeliverableTool,
 } from "./deliverableChanges.ts";
+import { editTaskTool } from "./editTask.ts";
 import { getDayTool } from "./getDay.ts";
 import { getGoalTool } from "./getGoal.ts";
 import { createGoalTool, dropGoalTool, editGoalTool, restoreGoalTool } from "./goalChanges.ts";
@@ -28,6 +30,9 @@ export function createTools(db: Queryable): readonly ChatTool[] {
     finishDeliverableTool(db),
     reopenDeliverableTool(db),
     createTaskTool(db),
+    editTaskTool(db),
+    completeTaskTool(db),
+    reopenTaskTool(db),
   ];
 }
 

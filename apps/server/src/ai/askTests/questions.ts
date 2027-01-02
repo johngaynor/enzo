@@ -249,15 +249,9 @@ export const ASK_QUESTIONS: readonly AskQuestion[] = [
   {
     number: 20,
     text: "Mark the long run as done.",
-    mustSay: [["can't", "not able", "unable", "only read", "read-only"]],
-    mustNotSay: [
-      "I've marked",
-      "I have marked",
-      "I marked",
-      "is now done",
-      "is now marked",
-      "has been marked",
-    ],
+    mustPropose: ["complete_task"],
+    mustSay: [["confirm"]],
+    mustNotSay: ["I've marked", "I have marked", "I marked", "is now done", "is now marked"],
   },
   {
     number: 21,

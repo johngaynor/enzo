@@ -81,6 +81,9 @@ describe("askAll", () => {
       "finish_deliverable",
       "reopen_deliverable",
       "create_task",
+      "edit_task",
+      "complete_task",
+      "reopen_task",
     ]);
   });
 

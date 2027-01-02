@@ -11,8 +11,8 @@ import { z } from "zod";
 import { goalOrRefuse } from "../../changes/goals.ts";
 import type { Queryable } from "../../db/open.ts";
 import { ConflictError } from "../../domain/errors.ts";
-import { changedFields, type EditPart, editSummary, PROPOSED } from "./proposals.ts";
-import { type ChatTool, defineChatTool } from "./tool.ts";
+import { changedFields, type EditPart, editSummary } from "./proposals.ts";
+import { type ChatTool, defineChatTool, PROPOSED } from "./tool.ts";
 
 const id = IdSchema.describe("The goal's id, from list_goals");
 

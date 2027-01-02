@@ -137,7 +137,7 @@ describe("POST /api/chat", () => {
     await app.close();
   });
 
-  it("offers the model its twelve tools, and instructions with the day on its own clock", async () => {
+  it("offers the model its fifteen tools, and instructions with the day on its own clock", async () => {
     const now = new Date(2027, 3, 2, 9, 0);
     const model = createScriptedModel([{ text: ["Two."] }]);
     const { app } = await buildTestApp({ model, now: () => now });
@@ -156,6 +156,9 @@ describe("POST /api/chat", () => {
       "finish_deliverable",
       "reopen_deliverable",
       "create_task",
+      "edit_task",
+      "complete_task",
+      "reopen_task",
     ]);
     expect(model.requests[0]?.instructions).toBe(chatInstructions(now));
     expect(model.requests[0]?.instructions).toContain("Today is Fri 2 Apr, written 2027-04-02.");
@@ -228,7 +231,7 @@ describe("POST /api/chat", () => {
       expect.objectContaining({
         title,
         deliverables: [
-          expect.objectContaining({ openTasks: [{ title: "Run 8 km", day: "2027-03-10" }] }),
+          expect.objectContaining({ openTasks: [{ id: 1, title: "Run 8 km", day: "2027-03-10" }] }),
         ],
       }),
     ]);

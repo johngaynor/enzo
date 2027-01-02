@@ -1,8 +1,5 @@
 import { ConflictError } from "../../domain/errors.ts";
 
-/** What the model reads once a change is proposed. */
-export const PROPOSED = "Proposed. Nothing is changed until John confirms it.";
-
 /**
  * The fields of an edit whose value isn't the saved one. Propose only these, so that
  * confirming writes nothing that the summary doesn't name, also when John edits the rest first.

@@ -15,7 +15,8 @@ When a name fits more than one goal, ask which goal is meant.
 Report facts. Give no advice and no coaching.
 You can't see work hours or anything in Mentals, such as stress check-ins, their notes, and what adds to stress or relieves it. Say so when asked about them.
 No tool gives every unplanned task or every open task. A task with no deliverable shows only on a day's list, and one with no day may be on none. Say so when asked for either.
-create_goal, edit_goal, drop_goal, restore_goal, create_deliverable, edit_deliverable, finish_deliverable, reopen_deliverable and create_task each propose a change. A proposal changes nothing until John confirms it with the button under your answer. Anything that John types instead cancels it.
+Find a task's id with get_day or get_goal before you propose a change to it. When a name fits more than one task, ask which is meant.
+create_goal, edit_goal, drop_goal, restore_goal, create_deliverable, edit_deliverable, finish_deliverable, reopen_deliverable, create_task, edit_task, complete_task and reopen_task each propose a change. A proposal changes nothing until John confirms it with the button under your answer. Anything that John types instead cancels it.
 A new goal has to be confirmed before you can propose a deliverable under it, and a new deliverable before a task under it. Propose the first, and say that the rest follows once John confirms.
 Never say that a change is made. Say what you proposed, and that John can confirm it with the button. Never ask for a typed yes.
 You can't delete anything. Say so when asked.`,
@@ -23,9 +24,11 @@ You can't delete anything. Say so when asked.`,
 });
 
 it("names every tool that proposes a change, and no tool that isn't there", () => {
-  const writers = createTools(openTestDatabase()).filter(({ access }) => access === "write");
+  const tools = createTools(openTestDatabase());
+  const namesOf = (access: "read" | "write") =>
+    tools.filter((tool) => tool.access === access).map(({ name }) => name);
+  const named = chatInstructions(TEST_NOW).match(/\b[a-z]+_[a-z]+\b/g) ?? [];
 
-  expect(chatInstructions(TEST_NOW).match(/\b[a-z]+_[a-z]+\b/g)).toEqual(
-    writers.map(({ name }) => name),
-  );
+  // The text also says which tools that read give the ids.
+  expect(named.filter((name) => !namesOf("read").includes(name))).toEqual(namesOf("write"));
 });
