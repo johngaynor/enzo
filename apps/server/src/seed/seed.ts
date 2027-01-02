@@ -500,6 +500,11 @@ export function seed(db: Db, now: Date): SeedCounts {
       { hoursPerWeek: 36, appliesFrom: periodOf("weekly", dayAt(now, -10)).firstDay },
     ];
     let daysWorked = 0;
+    /**
+     * The Monday of the oldest week with ratings. They name no contributor, as in a week that
+     * froze before there were any.
+     */
+    let firstRatedWeek: Day | undefined;
 
     for (let offset = FIRST_DAY; offset < 0; offset += 1) {
       const morning = momentAt(now, offset, 8);
@@ -529,8 +534,11 @@ export function seed(db: Db, now: Date): SeedCounts {
         updateStressContributor(tx, id, { removedAt: morning.toISOString() });
       }
       if (isWeekday(morning)) {
+        const week = periodOf("weekly", today).firstDay;
+        firstRatedWeek ??= week;
         const stress = stressOfDay(STRESS[daysWorked % STRESS.length], ids, offset);
-        workOneDay(tx, now, offset, stress);
+        const named = week === firstRatedWeek ? { adding: [], relieving: [] } : {};
+        workOneDay(tx, now, offset, stress && { ...stress, ...named });
         daysWorked += 1;
       }
 

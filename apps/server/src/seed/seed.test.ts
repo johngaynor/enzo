@@ -14,6 +14,7 @@ import {
   type Task,
   type TaskWithHistory,
   type WeeklySnapshotWeeks,
+  WeeklySnapshotWorkSchema,
 } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
 import { addConversation, addQuestion } from "../db/conversations.ts";
@@ -327,6 +328,26 @@ describe("seed", () => {
     );
     expect(named).not.toEqual([]);
     expect(named.filter(({ ratedAt }) => ratedAt >= removedAt)).toEqual([]);
+  });
+
+  it.each([
+    // The day 120 days before is a Sunday, so the week of it has no weekday in the history.
+    { when: "a Monday", now: new Date(2027, 2, 8, 9, 0), weeksWithNone: 1 },
+    { when: "a Wednesday", now: TEST_NOW, weeksWithNone: 0 },
+  ])("names no contributor in the oldest frozen week with ratings, on $when", (row) => {
+    const db = openTestDatabase();
+    seed(db, row.now);
+    const weeks = readEveryTable(db)
+      .workSnapshots.filter(({ kind }) => kind === "weekly")
+      .sort((a, b) => a.periodStart.localeCompare(b.periodStart))
+      .map(({ content }) => WeeklySnapshotWorkSchema.parse(content).ratings);
+
+    const oldest = weeks.findIndex((ratings) => ratings.length > 0);
+    expect(oldest).toBe(row.weeksWithNone);
+    const namedIn = (index: number) =>
+      weeks[index]?.flatMap(({ adding, relieving }) => [...adding, ...relieving]);
+    expect(namedIn(oldest)).toEqual([]);
+    expect(namedIn(oldest + 1)).not.toEqual([]);
   });
 
   it("replaces what is there, so that a second run leaves the same rows and ids as one", () => {

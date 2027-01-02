@@ -1,4 +1,4 @@
-import type { Day, WeeklySnapshot } from "@enzo/shared";
+import { countContributors, type Day, stressRange, type WeeklySnapshot } from "@enzo/shared";
 import {
   DayBars,
   type Fact,
@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { isSettingOn, settingQueries } from "../api/settings.ts";
 import { dayAndTime, shortDay, slipBetween, weekdayDay } from "../days.ts";
 import { weekMinutes, workedText } from "../workTime.ts";
+import { StressSummary } from "./StressSummary.tsx";
 import { HoursBar, HoursByDay } from "./WorkHours.tsx";
 
 type Content = WeeklySnapshot["content"];
@@ -64,6 +65,18 @@ function Work({ work, name, today }: WorkProps) {
         <HoursBar label={`Hours worked, ${name}`} minutes={total} hoursTarget={hoursTarget} />
       )}
       <HoursByDay days={days} today={today} />
+    </>
+  );
+}
+
+type Ratings = NonNullable<WeeklySnapshot["work"]>["ratings"];
+
+/** The section with the stress check-ins: how many, their levels, and what they named. */
+function Stress({ ratings }: { ratings: Ratings }) {
+  return (
+    <>
+      <FrozenRecordTitle>Stress</FrozenRecordTitle>
+      <StressSummary {...stressRange(ratings)} contributors={countContributors(ratings)} />
     </>
   );
 }
@@ -123,9 +136,12 @@ export function WeeklyRecord({ snapshot, name, today }: WeeklyRecordProps) {
           empty="– No deliverables slipped"
         />
       </FactColumns>
-      {/* Decided here, since a child that shows nothing would still get a section's padding. */}
+      {/* Both decided here, since a child that shows nothing would still get a section's padding. */}
       {snapshot.work && isSettingOn(settings, "show-work") ? (
         <Work work={snapshot.work} name={name} today={today} />
+      ) : null}
+      {snapshot.work?.ratings.length && isSettingOn(settings, "show-mentals") ? (
+        <Stress ratings={snapshot.work.ratings} />
       ) : null}
     </FrozenRecord>
   );

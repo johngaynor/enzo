@@ -177,6 +177,7 @@ export {
 } from "./snapshots.ts";
 export {
   CONTRIBUTOR_ON_BOTH_SIDES,
+  countContributors,
   type EditStressRating,
   EditStressRatingSchema,
   isOnOneSideOnly,
@@ -196,6 +197,7 @@ export {
   StressRatingWithContributorsSchema,
   type StressWeek,
   StressWeekSchema,
+  stressRange,
 } from "./stress.ts";
 export {
   type CheckOffTask,

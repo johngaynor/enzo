@@ -135,3 +135,31 @@ export const StressWeekSchema = z.object({
   ),
 });
 export type StressWeek = z.infer<typeof StressWeekSchema>;
+
+/** How many ratings there are, with the lowest and the highest level, which are `null` for none. */
+export function stressRange(
+  ratings: readonly Pick<StressRating, "level">[],
+): Pick<StressWeek, "count" | "lowest" | "highest"> {
+  if (ratings.length === 0) {
+    return { count: 0, lowest: null, highest: null };
+  }
+  const levels = ratings.map((rating) => rating.level);
+  return { count: levels.length, lowest: Math.min(...levels), highest: Math.max(...levels) };
+}
+
+/** How many ratings named each contributor on each side, by the contributor's id. */
+export function countContributors(
+  ratings: readonly Pick<StressRatingWithContributors, "adding" | "relieving">[],
+): StressWeek["contributors"] {
+  const counts = new Map<number, StressWeek["contributors"][number]>();
+  for (const rating of ratings) {
+    for (const side of ["adding", "relieving"] as const) {
+      for (const { id, name } of rating[side]) {
+        const count = counts.get(id) ?? { id, name, adding: 0, relieving: 0 };
+        count[side] += 1;
+        counts.set(id, count);
+      }
+    }
+  }
+  return [...counts.values()].sort((a, b) => a.id - b.id);
+}
