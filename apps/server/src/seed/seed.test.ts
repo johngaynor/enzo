@@ -97,7 +97,10 @@ describe("seed", () => {
     expect(saved.taskMoves.some(({ reason, toDay }) => reason === "by_hand" && toDay)).toBe(true);
     expect(saved.goalDateChanges).not.toEqual([]);
     expect(saved.deliverableDateChanges).not.toEqual([]);
-    expect(saved.settings).toEqual([{ name: "show-carry-over-count", value: "on" }]);
+    expect(saved.settings).toEqual([
+      { name: "show-carry-over-count", value: "on" },
+      { name: "ai-monthly-limit", value: "5" },
+    ]);
 
     expect(counts).toEqual({
       goals: saved.goals.length,

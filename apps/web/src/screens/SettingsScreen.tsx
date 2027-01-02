@@ -1,4 +1,10 @@
-import { dayOf, dollarsText, SetHoursTargetSchema, type SettingName } from "@enzo/shared";
+import {
+  dayOf,
+  dollarsText,
+  MonthlyLimitAmountSchema,
+  type OnOffSettingName,
+  SetHoursTargetSchema,
+} from "@enzo/shared";
 import {
   Button,
   Card,
@@ -23,7 +29,13 @@ import { chatCostQueries } from "../api/chatCost.ts";
 import { useExportData } from "../api/export.ts";
 import { hoursTargetQueries, useSetHoursTarget } from "../api/hoursTarget.ts";
 import { HttpError, UnreachableError } from "../api/http.ts";
-import { isSettingOn, settingQueries, useSetSetting } from "../api/settings.ts";
+import {
+  isSettingOn,
+  monthlyLimit,
+  type SettingToSet,
+  settingQueries,
+  useSetSetting,
+} from "../api/settings.ts";
 import { workSessionQueries } from "../api/workSessions.ts";
 import { dayAndTime } from "../days.ts";
 import { currentLook, type Density, type Mode, saveDensity, saveMode } from "../look.ts";
@@ -222,7 +234,7 @@ function WorkCard() {
   );
 }
 
-const carryOverCount: SettingName = "show-carry-over-count";
+const carryOverCount: OnOffSettingName = "show-carry-over-count";
 const carryOverCountLabel = "Show how many times a task has carried over";
 
 /** Whether Today shows the carry-over count, which the server keeps, and two facts that can't be changed. */
@@ -271,36 +283,150 @@ function DaysAndWeeksCard() {
   );
 }
 
+/** The ids of the models as part of a sentence, such as "a, b and c", or `undefined` for none. */
+function modelList(models: readonly string[]): string | undefined {
+  const last = models.at(-1);
+  const others = models.slice(0, -1);
+  return others.length > 0 ? `${others.join(", ")} and ${last}` : last;
+}
+
 /** What the cost is made from, and what it leaves out. */
 function costCaption(unpricedModels: readonly string[]): string {
   const caption =
     "Worked out from the tokens used. An answer that was stopped or failed may be missing.";
-  const last = unpricedModels.at(-1);
-  if (last === undefined) {
-    return caption;
-  }
-  const others = unpricedModels.slice(0, -1);
-  const models = others.length > 0 ? `${others.join(", ")} and ${last}` : last;
-  return `${caption} Calls to ${models} aren't counted, since Enzo has no price for them.`;
+  const models = modelList(unpricedModels);
+  return models === undefined
+    ? caption
+    : `${caption} Calls to ${models} aren't counted, since Enzo has no price for them.`;
 }
 
-/** What the chat has cost this month. It is there while the cost can be read. */
+/** What the limit does, and what it can't stop. */
+function limitCaption(unpricedModels: readonly string[]): string {
+  const caption = "The chat stops once this month's cost reaches it. Leave it empty for no limit.";
+  const models = modelList(unpricedModels);
+  return models === undefined
+    ? caption
+    : `${caption} Calls to ${models} have no price, so the limit can't stop them.`;
+}
+
+const monthlyLimitLabel = "Monthly limit";
+
+/** The limit as it was typed, in the form that it is saved in. Nothing typed is no limit. */
+function readLimit(typed: string): string | undefined {
+  const text = typed.trim();
+  return text === "" ? "off" : MonthlyLimitAmountSchema.safeParse(text).data;
+}
+
+/** What the chat has cost this month, while that can be read, and how much it may cost. */
 function AiCard() {
   const { now } = useNow();
+  const connection = root.useRouteContext({ select: (context) => context.connection });
   const cost = useQuery(chatCostQueries.thisMonth());
   // The server goes by the month it is asked in, which can begin while the screen is open.
   useNewDay(now, () => {
     void cost.refetch();
   });
+  const { data: settings } = useSuspenseQuery(settingQueries.list());
+  const limit = monthlyLimit(settings);
+  // What was typed and isn't saved yet.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [isWrong, setIsWrong] = useState(false);
+  // The last write, until it is answered. Not read from the mutation or the cache, since the
+  // field can be left before either shows it.
+  const lastSent = useRef<SettingToSet | null>(null);
+  // Why each write since the last one that was sent failed. Several can wait.
+  const [failures, setFailures] = useState<string[]>([]);
+  const setSetting = useSetSetting({
+    onFailed: (error, input) => {
+      if (lastSent.current === input) {
+        lastSent.current = null;
+      }
+      if (error instanceof UnreachableError) {
+        // The line says that the field shows what is saved, so what was typed goes.
+        setDraft(null);
+        setIsWrong(false);
+      }
+      const line = failureLine(error, "changed the limit", "The limit couldn't be saved", "field");
+      setFailures((others) => (others.includes(line) ? others : [...others, line]));
+    },
+  });
+
+  const text = draft ?? (limit === "off" ? "" : limit);
+
+  const save = () => {
+    const value = readLimit(text);
+    if (value === undefined) {
+      setIsWrong(true);
+      return;
+    }
+    if (lastSent.current?.value === value) {
+      return;
+    }
+    setFailures([]);
+    if (!lastSent.current && value === limit) {
+      setDraft(null);
+      return;
+    }
+    const input: SettingToSet = { name: "ai-monthly-limit", value };
+    lastSent.current = input;
+    setSetting.mutate(input, {
+      // Only called for the last write.
+      onSuccess: () => {
+        lastSent.current = null;
+        setDraft((typed) => (typed === text ? null : typed));
+      },
+    });
+  };
+
   // After a failed read a query still holds its old answer, so go by its status.
-  if (!cost.isSuccess) {
-    return null;
-  }
+  const costRead = cost.isSuccess ? cost.data : undefined;
 
   return (
     <Card title="AI">
-      <SettingRow name="Cost this month" caption={costCaption(cost.data.unpricedModels)}>
-        {dollarsText(cost.data.dollars)}
+      {failures.length > 0 ? (
+        <CardBody>
+          {failures.map((line) => (
+            <ErrorMessage key={line}>{line}</ErrorMessage>
+          ))}
+        </CardBody>
+      ) : null}
+      {costRead ? (
+        <SettingRow name="Cost this month" caption={costCaption(costRead.unpricedModels)}>
+          {dollarsText(costRead.dollars)}
+        </SettingRow>
+      ) : null}
+      <SettingRow
+        name={monthlyLimitLabel}
+        caption={limitCaption(costRead ? costRead.unpricedModels : [])}
+      >
+        <TextField
+          label={monthlyLimitLabel}
+          hideLabel
+          unit="dollars a month"
+          inputMode="decimal"
+          autoComplete="off"
+          value={text}
+          onValueChange={(typed) => {
+            setDraft(typed);
+            setIsWrong(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.repeat) {
+              save();
+            }
+          }}
+          onBlur={() => {
+            // The unreachable screen hides the field, which also leaves it. John hasn't then.
+            if (connection.isReachable()) {
+              save();
+            }
+          }}
+          error={
+            isWrong
+              ? "Enter an amount above 0 with at most two decimals, or leave it empty."
+              : undefined
+          }
+        />
       </SettingRow>
     </Card>
   );

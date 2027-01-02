@@ -23,8 +23,9 @@ import {
   listMessages,
 } from "../db/conversations.ts";
 import { type Db, inTransaction } from "../db/open.ts";
+import { getSetting } from "../db/settings.ts";
 import { addTokenUse, listTokenUses } from "../db/tokenUses.ts";
-import { chatCost, type ModelPrices, monthBounds } from "../domain/chatCost.ts";
+import { chatCost, checkMonthlyLimit, type ModelPrices, monthBounds } from "../domain/chatCost.ts";
 import { earlierTurns, nextTurn } from "../domain/conversations.ts";
 import { AppError, NotFoundError } from "../domain/errors.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
@@ -44,7 +45,8 @@ export type ChatRouteOptions = {
  * events, each a ChatEvent. Once the stream has begun the status is 200, so a
  * failure is an `error` event. The answer is saved however it ends. It first
  * catches up on what is due, since no tool may write and a day's tasks depend on
- * it.
+ * it. Once the month's cost has reached John's limit, it refuses the question and
+ * saves nothing.
  *
  * GET /api/chat/status: which model answers, and whether questions leave the Mac Studio.
  *
@@ -52,6 +54,11 @@ export type ChatRouteOptions = {
  */
 export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, options) => {
   const { db, now, model, tools, prices } = options;
+
+  const costOfMonth = (moment: Date) => {
+    const { from, until } = monthBounds(moment);
+    return chatCost(listTokenUses(db, from.toISOString(), until.toISOString()), prices);
+  };
 
   app.post(
     "/",
@@ -61,6 +68,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
       const { log } = request;
       // Before the question is saved, so that a failure here leaves none unanswered.
       runCatchUp(db, moment);
+      checkMonthlyLimit(costOfMonth(moment).dollars, getSetting(db, "ai-monthly-limit").value);
       const { conversationId, turn, earlier } = saveQuestion(db, request.body, moment, log);
       // Nobody reads the rest once the client has gone, so the model stops too.
       const client = new AbortController();
@@ -106,10 +114,9 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
     sendsDataOut: model.sendsDataOut,
   }));
 
-  app.get("/cost", { schema: { response: { 200: ChatCostSchema } } }, async () => {
-    const { from, until } = monthBounds(now());
-    return chatCost(listTokenUses(db, from.toISOString(), until.toISOString()), prices);
-  });
+  app.get("/cost", { schema: { response: { 200: ChatCostSchema } } }, async () =>
+    costOfMonth(now()),
+  );
 };
 
 /**

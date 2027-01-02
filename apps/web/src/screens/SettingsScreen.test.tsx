@@ -5,6 +5,7 @@ import type {
   HoursTarget,
   OnOff,
   SetHoursTarget,
+  SetSetting,
   Setting,
   TaskWithHistory,
   WorkWeek,
@@ -985,55 +986,264 @@ describe("the AI card", () => {
     vi.useRealTimers();
   });
 
-  /** What the card's rows say, once the card is there. */
-  async function aiRows() {
-    await screen.findByRole("heading", { level: 2, name: "AI" });
-    return rowsOf(cardOf("AI")).map((row) => ({
+  /** What the card's rows say. */
+  const rowsNow = () =>
+    rowsOf(cardOf("AI")).map((row) => ({
       name: textOf(row, "setting-row-name"),
       caption: textOf(row, "setting-row-caption"),
       value: textOf(row, "setting-row-control"),
     }));
+
+  /** What they say once the cost is there. */
+  async function aiRows() {
+    await screen.findByText("Cost this month");
+    return rowsNow();
   }
 
   const CAPTION =
     "Worked out from the tokens used. An answer that was stopped or failed may be missing.";
+  const LIMIT = "Monthly limit";
+  const LIMIT_CAPTION =
+    "The chat stops once this month's cost reaches it. Leave it empty for no limit.";
+  // The field's own label, which only a screen reader gets, and its unit.
+  const LIMIT_CONTROL = `${LIMIT}dollars a month`;
 
-  it.each<{ dollars: number; value: string; unpriced: string[]; adds: string }>([
-    { dollars: 1.24, value: "$1.24", unpriced: [], adds: "" },
-    {
-      dollars: 0,
-      value: "$0.00",
-      unpriced: ["made-up-a"],
-      adds: " Calls to made-up-a aren't counted, since Enzo has no price for them.",
-    },
+  it.each<{ dollars: number; value: string; unpriced: string[]; models?: string }>([
+    { dollars: 1.24, value: "$1.24", unpriced: [] },
+    { dollars: 0, value: "$0.00", unpriced: ["made-up-a"], models: "made-up-a" },
     {
       dollars: 0.004,
       value: "Less than $0.01",
       unpriced: ["made-up-a", "made-up-b"],
-      adds: " Calls to made-up-a and made-up-b aren't counted, since Enzo has no price for them.",
+      models: "made-up-a and made-up-b",
     },
     {
       dollars: 12,
       value: "$12.00",
       unpriced: ["made-up-a", "made-up-b", "made-up-c"],
-      adds: " Calls to made-up-a, made-up-b and made-up-c aren't counted, since Enzo has no price for them.",
+      models: "made-up-a, made-up-b and made-up-c",
     },
   ])("shows a cost of $dollars as $value, with no price for $unpriced", async (row) => {
     await openSettings({ answers: { [COST]: cost(row.dollars, row.unpriced) } });
 
+    const adds = (text: string) => (row.models ? ` Calls to ${row.models} ${text}` : "");
     expect(await aiRows()).toEqual([
-      { name: "Cost this month", caption: `${CAPTION}${row.adds}`, value: row.value },
+      {
+        name: "Cost this month",
+        caption: `${CAPTION}${adds("aren't counted, since Enzo has no price for them.")}`,
+        value: row.value,
+      },
+      {
+        name: LIMIT,
+        caption: `${LIMIT_CAPTION}${adds("have no price, so the limit can't stop them.")}`,
+        value: LIMIT_CONTROL,
+      },
     ]);
   });
 
-  it("is left out when the cost can't be read, and the rest of Settings is there", async () => {
+  it("leaves only the cost out when it can't be read", async () => {
     const { queryClient } = await openSettings({ answers: { [COST]: 500 } });
     await waitFor(() =>
       expect(queryClient.getQueryState(["chat-cost", "this-month"])?.status).toBe("error"),
     );
 
-    expect(screen.queryByRole("heading", { level: 2, name: "AI" })).toBeNull();
-    expect(cardOf("Data")).not.toBeNull();
+    expect(rowsNow()).toEqual([{ name: LIMIT, caption: LIMIT_CAPTION, value: LIMIT_CONTROL }]);
+  });
+
+  describe("the monthly limit", () => {
+    const PUT_LIMIT = "PUT /api/settings/ai-monthly-limit";
+    const WRONG = "Enter an amount above 0 with at most two decimals, or leave it empty.";
+
+    const limit = (value: string): Setting => ({ name: "ai-monthly-limit", value });
+    const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: LIMIT });
+    const aiAlerts = () =>
+      within(cardOf("AI") as HTMLElement)
+        .queryAllByRole("alert")
+        .map((alert) => alert.textContent);
+
+    async function openLimit(saved: string, answers?: Answers) {
+      const app = await openSettings({
+        answers: { [SETTINGS]: [count("on"), limit(saved)], ...answers },
+      });
+      return {
+        ...app,
+        user: userEvent.setup(),
+        /** What was sent to be saved, in order. */
+        sent: () =>
+          app.server.requests
+            .filter(({ method, path }) => `${method} ${path}` === PUT_LIMIT)
+            .map(({ body }) => (body as SetSetting).value),
+      };
+    }
+
+    async function type(user: ReturnType<typeof userEvent.setup>, text: string) {
+      await user.clear(field());
+      if (text !== "") {
+        await user.type(field(), text);
+      }
+    }
+
+    it.each([
+      { saved: "off", value: "" },
+      { saved: "0.01", value: "0.01" },
+    ])("shows a limit of $saved as '$value'", async ({ saved, value }) => {
+      await openLimit(saved);
+
+      expect(field().value).toBe(value);
+      expect(aiAlerts()).toEqual([]);
+    });
+
+    it.each([
+      { by: "{Enter}", typed: "5.00", sends: "5", shows: "5" },
+      { by: "{Tab}", typed: " 0.01 ", sends: "0.01", shows: "0.01" },
+      { by: "{Enter}", typed: "", sends: "off", shows: "" },
+      { by: "{Tab}", typed: "", sends: "off", shows: "" },
+      // Enter, and then leaving the field before the screen has rendered anything.
+      { by: "{Enter}{Tab}", typed: "5", sends: "5", shows: "5" },
+    ])("saves '$typed' once by $by", async ({ by, typed, sends, shows }) => {
+      const { server, user, sent } = await openLimit("40");
+      const answer = held();
+      server.answers[PUT_LIMIT] = answer.answer;
+
+      await type(user, typed);
+      expect(sent()).toEqual([]);
+      await user.keyboard(by);
+      await waitFor(() => expect(sent()).toEqual([sends]));
+      // Leaves the field, if it hasn't already, while the answer is on its way.
+      await user.click(document.body);
+      expect(field().value).toBe(typed);
+
+      server.answers[SETTINGS] = [count("on"), limit(sends)];
+      answer.release(limit(sends));
+      const reads = () =>
+        server.requests.filter(({ method, path }) => method === "GET" && path === SETTINGS).length;
+      await waitFor(() => expect(reads()).toBe(2));
+      await waitFor(() => expect(field().value).toBe(shows));
+      await user.click(field());
+      await user.tab();
+
+      expect(field().value).toBe(shows);
+      expect(sent()).toEqual([sends]);
+      expect(aiAlerts()).toEqual([]);
+    });
+
+    it("sends nothing for '40.0' when the limit is 40", async () => {
+      const { user, sent } = await openLimit("40");
+
+      await type(user, "40.0");
+      await user.tab();
+
+      await waitFor(() => expect(field().value).toBe("40"));
+      expect(sent()).toEqual([]);
+    });
+
+    it("keeps what is typed while a save is on its way, and saves it after that one", async () => {
+      const { server, user, sent } = await openLimit("40");
+      const answers = [held(), held()];
+      let asked = 0;
+      server.answers[PUT_LIMIT] = () => answers[asked++]?.answer();
+
+      await type(user, "30");
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(sent()).toEqual(["30"]));
+      // The limit that is still the saved one, which the first save is about to change.
+      await type(user, "40");
+      await user.keyboard("{Enter}");
+
+      server.answers[SETTINGS] = [count("on"), limit("30")];
+      answers[0]?.release(limit("30"));
+      await waitFor(() => expect(sent()).toEqual(["30", "40"]));
+      expect(field().value).toBe("40");
+
+      server.answers[SETTINGS] = [count("on"), limit("40")];
+      answers[1]?.release(limit("40"));
+      await act(async () => {});
+      await user.tab();
+      expect(field().value).toBe("40");
+      expect(sent()).toEqual(["30", "40"]);
+    });
+
+    it.each(["abc", "off", "0", "-1", "0.001", "1,5"])(
+      "doesn't send '%s', and says what to enter",
+      async (typed) => {
+        const { user, sent } = await openLimit("40");
+
+        await type(user, typed);
+        expect(screen.queryByText(WRONG)).toBeNull();
+        await user.keyboard("{Enter}");
+        await screen.findByText(WRONG);
+        await user.tab();
+
+        expect(screen.getByText(WRONG)).toBeDefined();
+        expect(field().value).toBe(typed);
+        expect(sent()).toEqual([]);
+
+        await user.type(field(), "1");
+        expect(screen.queryByText(WRONG)).toBeNull();
+      },
+    );
+
+    it("says why and keeps what was typed when the server refuses, and tries again", async () => {
+      const { server, user, sent } = await openLimit("40", {
+        [PUT_LIMIT]: refusal("The disk is full."),
+      });
+      await type(user, "30");
+      // With no new answer about the settings, only the screen itself can let John try again.
+      server.answers[SETTINGS] = never;
+      await user.keyboard("{Enter}");
+
+      const says = "The limit couldn't be saved. The disk is full.";
+      await waitFor(() => expect(aiAlerts()).toEqual([says]));
+      const [heading, body] = [...(cardOf("AI")?.children ?? [])];
+      expect(heading?.textContent).toBe("AI");
+      expect(body?.textContent).toBe(says);
+      expect(field().value).toBe("30");
+
+      server.answers[PUT_LIMIT] = never;
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(sent()).toEqual(["30", "30"]));
+      expect(aiAlerts()).toEqual([]);
+      expect(field().value).toBe("30");
+    });
+
+    it.each([
+      { saved: "40", what: "wasn't saved" },
+      { saved: "30", what: "was saved after all" },
+    ])("shows what the server has when no answer came and it $what", async ({ saved }) => {
+      const { server, user, sent } = await openLimit("40", {
+        "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+        [PUT_LIMIT]: new TypeError("Failed to fetch"),
+      });
+      await type(user, "30");
+      server.answers[SETTINGS] = [count("on"), limit(saved)];
+      await user.keyboard("{Enter}");
+      await user.click(await screen.findByRole("button", { name: "Try again" }));
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+
+      await waitFor(() => expect(field().value).toBe(saved));
+      expect(aiAlerts()).toEqual([
+        "The server didn't answer when you changed the limit. The field shows whether it was saved.",
+      ]);
+      expect(sent()).toEqual(["30"]);
+    });
+
+    it("doesn't send what is half typed when the unreachable screen hides it", async () => {
+      const { server, queryClient, user, sent } = await openLimit("40", {
+        "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+        [PUT_LIMIT]: limit("3"),
+      });
+      await type(user, "3");
+
+      server.answers["/api/backups"] = new TypeError("Failed to fetch");
+      await act(() => queryClient.invalidateQueries());
+      await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+      server.answers["/api/backups"] = { lastBackupAt: null };
+      await user.click(screen.getByRole("button", { name: "Try again" }));
+
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+      expect(field().value).toBe("3");
+      expect(sent()).toEqual([]);
+    });
   });
 
   it.each([

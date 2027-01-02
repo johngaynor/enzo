@@ -14,21 +14,40 @@ describe("GET /api/settings", () => {
     const response = await app.inject({ method: "GET", url: "/api/settings" });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual([{ name: "show-carry-over-count", value: "on" }]);
+    expect(response.json()).toEqual([
+      { name: "show-carry-over-count", value: "on" },
+      { name: "ai-monthly-limit", value: "off" },
+    ]);
     expect(savedRows(db)).toEqual([]);
     await app.close();
   });
 });
 
 describe("PUT /api/settings/:name", () => {
-  it("saves a value, and replaces it later", async () => {
+  it.each([
+    {
+      name: "show-carry-over-count",
+      values: [
+        ["off", "off"],
+        ["on", "on"],
+      ],
+    },
+    {
+      name: "ai-monthly-limit",
+      values: [
+        ["5.00", "5"],
+        ["0.01", "0.01"],
+        ["off", "off"],
+      ],
+    },
+  ])("saves a value of $name, and replaces it later", async ({ name, values }) => {
     const { app } = await buildTestApp();
 
-    for (const value of ["off", "on"]) {
-      const setting = { name: "show-carry-over-count", value };
+    for (const [value, plain] of values) {
+      const setting = { name, value: plain };
       const saved = await app.inject({
         method: "PUT",
-        url: "/api/settings/show-carry-over-count",
+        url: `/api/settings/${name}`,
         payload: { value },
       });
       expect(saved.statusCode).toBe(200);
@@ -36,12 +55,15 @@ describe("PUT /api/settings/:name", () => {
 
       const read = await app.inject({ method: "GET", url: "/api/settings" });
       expect(read.statusCode).toBe(200);
-      expect(read.json()).toEqual([setting]);
+      expect(read.json()).toHaveLength(2);
+      expect(read.json()).toContainEqual(setting);
     }
     await app.close();
   });
 
   it.each([
+    ["a limit that is on", "ai-monthly-limit", { value: "on" }, "/value"],
+    ["a limit of nothing", "ai-monthly-limit", { value: "0" }, "/value"],
     ["a value that is neither on nor off", "show-carry-over-count", { value: "yes" }, "/value"],
     ["a value that isn't text", "show-carry-over-count", { value: true }, "/value"],
     ["no value", "show-carry-over-count", {}, "/value"],

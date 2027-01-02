@@ -103,9 +103,14 @@ export {
   quarterNumber,
 } from "./periods.ts";
 export {
+  MonthlyLimitAmountSchema,
   type OnOff,
   OnOffSchema,
+  type OnOffSettingName,
+  OnOffSettingNameSchema,
   SETTING_DEFAULTS,
+  type SetMonthlyLimit,
+  SetMonthlyLimitSchema,
   type SetOnOffSetting,
   SetOnOffSettingSchema,
   type SetSetting,
