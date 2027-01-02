@@ -42,6 +42,27 @@ export function useAddStressContributor() {
 }
 
 /**
+ * Gives the contributor with this id another name. It stays pending until the list is read
+ * again, also after a failure, since another device may have changed it. The ratings and the
+ * snapshots show the name too, and nothing waits for those.
+ */
+export function useRenameStressContributor() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, name }: SaveStressContributor & { id: number }) =>
+      sendJson(`/api/stress-contributors/${id}`, NamedContributorSchema, {
+        method: "PATCH",
+        body: { name },
+      }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: stressRatingQueries.all() });
+      void refreshSnapshots(queryClient);
+      return queryClient.invalidateQueries({ queryKey: stressContributorQueries.all() });
+    },
+  });
+}
+
+/**
  * Takes a contributor off the list. The ratings that named it keep it, so they aren't read
  * again. It stays pending until the list is, also after a failure, since another device may
  * have removed it already.
