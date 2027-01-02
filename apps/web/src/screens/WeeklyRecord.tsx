@@ -8,7 +8,11 @@ import {
   FrozenRecord,
   FrozenRecordTitle,
 } from "@enzo/ui";
+import { useQuery } from "@tanstack/react-query";
+import { isSettingOn, settingQueries } from "../api/settings.ts";
 import { dayAndTime, shortDay, slipBetween, weekdayDay } from "../days.ts";
+import { weekMinutes, workedText } from "../workTime.ts";
+import { HoursBar, HoursByDay } from "./WorkHours.tsx";
 
 type Content = WeeklySnapshot["content"];
 
@@ -43,6 +47,27 @@ function TasksByDay({ days, today }: { days: Content["days"]; today: Day }) {
   );
 }
 
+type WorkProps = { work: NonNullable<WeeklySnapshot["work"]>; name: string; today: Day };
+
+/** The section with the hours worked, in all and on each day, beside the week's target if it had one. */
+function Work({ work, name, today }: WorkProps) {
+  const { hoursTarget } = work;
+  const { days, total } = weekMinutes(work);
+  return (
+    <>
+      <FrozenRecordTitle>Work</FrozenRecordTitle>
+      <Figure
+        value={workedText(total, hoursTarget)}
+        label={hoursTarget === null ? "worked this week" : "worked against the weekly target"}
+      />
+      {hoursTarget === null ? null : (
+        <HoursBar label={`Hours worked, ${name}`} minutes={total} hoursTarget={hoursTarget} />
+      )}
+      <HoursByDay days={days} today={today} />
+    </>
+  );
+}
+
 export type WeeklyRecordProps = {
   snapshot: WeeklySnapshot;
   /** The week in words, such as "4 to 10 Jan". */
@@ -55,6 +80,8 @@ export function WeeklyRecord({ snapshot, name, today }: WeeklyRecordProps) {
   const { counts, days, deliverablesFinished, deliverablesMovedForward, deliverablesSlipped } =
     snapshot.content;
   const freezing = dayAndTime(new Date(snapshot.freezesAt), today);
+  // The loader waits for the settings. When they can't be read, each has its default.
+  const { data: settings = [] } = useQuery(settingQueries.list());
 
   return (
     <FrozenRecord
@@ -96,6 +123,10 @@ export function WeeklyRecord({ snapshot, name, today }: WeeklyRecordProps) {
           empty="– No deliverables slipped"
         />
       </FactColumns>
+      {/* Decided here, since a child that shows nothing would still get a section's padding. */}
+      {snapshot.work && isSettingOn(settings, "show-work") ? (
+        <Work work={snapshot.work} name={name} today={today} />
+      ) : null}
     </FrozenRecord>
   );
 }

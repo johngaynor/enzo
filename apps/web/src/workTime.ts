@@ -73,7 +73,8 @@ export const dayLengthText = (minutes: number) => lengthText(minutes).slice(0, -
 /**
  * The whole minutes worked on each day of a week, and their sum, so that the total
  * always fits the days beside it. `current` gives today's minutes as the clock counts
- * them, in place of the server's. Leave it out for a week that is over.
+ * them, in place of the server's. Leave it out for a week that is over, and where the
+ * server's hours as of the last read are shown, as in a snapshot of the open week.
  */
 export function weekMinutes(
   week: Pick<WorkWeek, "days">,

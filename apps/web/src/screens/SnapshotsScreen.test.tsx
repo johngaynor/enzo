@@ -12,11 +12,15 @@ import {
   type QuarterlySnapshotContent,
   type WeeklySnapshot,
   type WeeklySnapshotContent,
+  type WeeklySnapshotWork,
+  type WorkSession,
 } from "@enzo/shared";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { chatStatuses } from "../test/chatStatus.ts";
 import { renderApp, type StubRequest } from "../test/renderApp.tsx";
+import { textOf } from "../test/textOf.ts";
 
 const empty: DailySnapshotContent = {
   counts: { planned: 0, done: 0, carriedOver: 0, movedByHand: 0, deliverablesFinished: 0 },
@@ -101,6 +105,7 @@ function week(
   isFrozen: boolean,
   counts: [done: number, planned: number][] = [],
   lists: Partial<WeeklySnapshotContent> = {},
+  work: WeeklySnapshotWork | null = null,
 ): WeeklySnapshot {
   const period = periodOf("weekly", monday);
   const days = daysIn(period).map((day, index) => {
@@ -125,7 +130,7 @@ function week(
       deliverablesSlipped: [],
       ...lists,
     },
-    work: null,
+    work,
   };
 }
 
@@ -613,7 +618,7 @@ describe("the Snapshots screen", () => {
   it("shows a frozen week as the API gives it, asked for by its Monday, with nothing to press", async () => {
     const { server } = renderApp({
       path: "/snapshots?kind=weekly&period=2027-01-06",
-      answers: { [weekPathOf("2027-01-04")]: januaryWeek },
+      answers: { [weekPathOf("2027-01-04")]: januaryWeek, "/api/settings": [] },
     });
 
     const record = await readRecord();
@@ -1309,7 +1314,7 @@ describe("the Snapshots screen", () => {
     const { server } = renderApp({
       path: "/snapshots?kind=weekly&period=2027-01-04",
       now: () => clock,
-      answers: { [weekPathOf("2027-01-04")]: januaryWeek },
+      answers: { [weekPathOf("2027-01-04")]: januaryWeek, "/api/settings": [] },
     });
     await screen.findByRole("article");
 
@@ -1387,5 +1392,351 @@ describe("the Snapshots screen", () => {
     await act(() => vi.advanceTimersByTimeAsync(100));
 
     expect(asked()).toBe(requests);
+  });
+});
+
+describe("the Work section of a weekly snapshot", () => {
+  type Worked = {
+    /** The minutes worked from Monday on, with none on the days after them. */
+    minutes: number[];
+    target?: number | null;
+    ratings?: WeeklySnapshotWork["ratings"];
+  };
+
+  /** A week with no tasks and this work. */
+  function workedWeek(
+    monday: Day,
+    isFrozen: boolean,
+    { minutes, target = null, ratings = [] }: Worked,
+  ): WeeklySnapshot {
+    const days = daysIn(periodOf("weekly", monday)).map((day, index) => ({
+      day,
+      workedMs: (minutes[index] ?? 0) * 60_000,
+    }));
+    const workedMs = days.reduce((sum, day) => sum + day.workedMs, 0);
+    return week(monday, isFrozen, [], {}, { days, workedMs, hoursTarget: target, ratings });
+  }
+
+  /** The last section of the record on the page, which must be the one headed "Work". */
+  async function findWork(): Promise<HTMLElement> {
+    const article = await screen.findByRole("article");
+    const section = within(article)
+      .getByRole("heading", { level: 2, name: "Work" })
+      .closest<HTMLElement>('[data-slot="frozen-record-section"]');
+    if (!section) {
+      throw new Error("no section around the heading");
+    }
+    expect(article.lastElementChild).toBe(section);
+    return section;
+  }
+
+  /** Opens the frozen week of 4 Jan with this work, and gives its Work section. */
+  async function openFrozen(worked: Worked) {
+    const view = renderApp({
+      path: "/snapshots?kind=weekly&period=2027-01-04",
+      answers: { [weekPathOf("2027-01-04")]: workedWeek("2027-01-04", true, worked) },
+    });
+    return { ...view, section: await findWork() };
+  }
+
+  const markedDays = (section: HTMLElement) =>
+    [...section.querySelectorAll('[data-slot="day-bars-today"]')].map(
+      (mark) => mark.closest('[data-slot="day-bars-day"]')?.textContent,
+    );
+
+  /** What these attributes of a part, and of all in it, hold. */
+  const attributesOf = (part: HTMLElement, ...names: string[]) =>
+    [part, ...part.querySelectorAll("*")].map((each) =>
+      names.map((name) => each.getAttribute(name)),
+    );
+
+  const AGAINST = "worked against the weekly target";
+  const ALONE = "worked this week";
+  const dashes = ["–", "–", "–", "–", "–", "–", "–"];
+
+  it.each([
+    {
+      name: "under its target",
+      minutes: [450, 450, 450],
+      target: 40,
+      value: "22h 30m of 40h",
+      label: AGAINST,
+      days: ["7h 30", "7h 30", "7h 30", "–", "–", "–", "–"],
+    },
+    {
+      name: "over its target",
+      minutes: [720, 720, 718, 312],
+      target: 40,
+      value: "41h 10m of 40h",
+      label: AGAINST,
+      days: ["12h 00", "12h 00", "11h 58", "5h 12", "–", "–", "–"],
+    },
+    {
+      name: "with a target and nothing worked",
+      minutes: [],
+      target: 40,
+      value: "0h 00m of 40h",
+      label: AGAINST,
+      days: dashes,
+    },
+    {
+      name: "with no target",
+      minutes: [450, 450, 450],
+      target: null,
+      value: "22h 30m",
+      label: ALONE,
+      days: ["7h 30", "7h 30", "7h 30", "–", "–", "–", "–"],
+    },
+    {
+      name: "with no target and nothing worked",
+      minutes: [],
+      target: null,
+      value: "–",
+      label: ALONE,
+      days: dashes,
+    },
+  ])("shows the hours of a frozen week $name", async (row) => {
+    const { section } = await openFrozen(row);
+
+    const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const bars = row.days.flatMap((text, index) => [text, weekdays[index]]);
+    // All of it, so that there are no other words.
+    expect(textOf(section)).toBe(["Work", row.value, row.label, ...bars].join(""));
+    const progress = within(section).queryByRole("progressbar");
+    expect(progress?.getAttribute("aria-label")).toBe(
+      row.target ? "Hours worked, 4 to 10 Jan" : undefined,
+    );
+    expect(progress?.getAttribute("aria-valuetext")).toBe(row.target ? row.value : undefined);
+    const marks = section.querySelectorAll<HTMLElement>('[data-slot="progress-bar-target"]');
+    expect([...marks].map(({ style }) => style.left)).toEqual(row.target ? ["80%"] : []);
+    expect(markedDays(section)).toEqual([]);
+    expect(screen.getByRole("article").querySelectorAll(CONTROLS)).toHaveLength(0);
+  });
+
+  it("has nothing of the stress ratings", async () => {
+    const worked = { minutes: [450, 450, 450], target: 40 };
+    const ratings = [
+      { level: 2, ratedAt: new Date(2027, 0, 4, 17, 0).toISOString() },
+      { level: 5, ratedAt: new Date(2027, 0, 6, 17, 0).toISOString() },
+    ];
+    const shown = [];
+    for (const week of [worked, { ...worked, ratings }]) {
+      const { section, unmount } = await openFrozen(week);
+      shown.push({
+        text: textOf(section),
+        attributes: attributesOf(section, "class", "aria-label", "aria-valuetext"),
+      });
+      unmount();
+    }
+    expect(shown[1]).toEqual(shown[0]);
+  });
+
+  it("looks the same under the target and over it", async () => {
+    const looks = [];
+    for (const minutes of [
+      [420, 420, 420, 300],
+      [720, 720, 718, 312],
+    ]) {
+      const { section, unmount } = await openFrozen({ minutes, target: 40 });
+      looks.push(attributesOf(section, "class"));
+      unmount();
+    }
+    expect(looks[1]).toEqual(looks[0]);
+  });
+
+  it("isn't there for a week that was saved with no work part", async () => {
+    renderApp({
+      path: "/snapshots?kind=weekly&period=2027-01-04",
+      answers: {
+        [weekPathOf("2027-01-04")]: januaryWeek,
+        "/api/settings": [{ name: "show-work", value: "on" }],
+      },
+    });
+
+    const { article } = await readRecord();
+    expect(within(article).queryByRole("heading", { name: "Work" })).toBeNull();
+    expect(article.lastElementChild?.querySelectorAll('[data-slot="fact-list"]')).toHaveLength(3);
+  });
+
+  it("never shows while the Work area is off, also before the settings are read", async () => {
+    let release = () => {};
+    const settings = new Promise((resolve) => {
+      release = () => resolve([{ name: "show-work", value: "off" }]);
+    });
+    renderApp({
+      path: "/snapshots?kind=weekly&period=2027-01-04",
+      answers: {
+        [weekPathOf("2027-01-04")]: workedWeek("2027-01-04", true, { minutes: [450], target: 40 }),
+        "/api/settings": () => settings,
+      },
+    });
+    await screen.findByText("Loading…");
+    expect(screen.queryByRole("article")).toBeNull();
+
+    release();
+
+    const { article } = await readRecord();
+    expect(within(article).queryByRole("heading", { name: "Work" })).toBeNull();
+    expect(article.lastElementChild?.querySelectorAll('[data-slot="fact-list"]')).toHaveLength(3);
+  });
+
+  it("shows when the settings can't be read", async () => {
+    renderApp({
+      path: "/snapshots?kind=weekly&period=2027-01-04",
+      answers: {
+        [weekPathOf("2027-01-04")]: workedWeek("2027-01-04", true, { minutes: [450], target: 40 }),
+        "/api/settings": 500,
+      },
+    });
+
+    expect(textOf(await findWork())).toContain("7h 30m of 40h");
+  });
+
+  const SESSIONS = "/api/work-sessions";
+  const TARGET = "/api/hours-target";
+  /** A time on Wed 10 Mar. */
+  const at = (hours: number, minutes: number) => new Date(2027, 2, 10, hours, minutes);
+  const session = (id: number, start: Date, end?: Date): WorkSession => ({
+    id,
+    startedAt: start.toISOString(),
+    endedAt: end?.toISOString() ?? null,
+  });
+  const morning = session(1, at(8, 0), at(11, 0));
+
+  type User = ReturnType<typeof userEvent.setup>;
+  const press = async (user: User, name: string) =>
+    user.click(await screen.findByRole("button", { name }));
+  const type = async (user: User, label: string, text: string) => {
+    const field = await screen.findByLabelText(label);
+    await user.clear(field);
+    await user.type(field, text);
+  };
+  const pick = async (user: User, item: string) => {
+    await press(user, "Open the menu for the session 08:00 to 11:00");
+    await user.click(await screen.findByRole("menuitem", { name: item }));
+  };
+
+  it.each<{
+    name: string;
+    to: "/work" | "/settings";
+    before: WorkSession[];
+    write: string;
+    answer: unknown;
+    make: (user: User) => Promise<void>;
+    after: Worked;
+    shows: string;
+  }>([
+    {
+      name: "a clock in",
+      to: "/work",
+      before: [morning],
+      write: `POST ${SESSIONS}/clock-in`,
+      answer: session(2, at(14, 42)),
+      make: (user) => press(user, "Clock in"),
+      after: { minutes: [480, 480, 181], target: 40 },
+      shows: "19h 01m of 40h",
+    },
+    {
+      name: "a clock out",
+      to: "/work",
+      before: [session(2, at(13, 0))],
+      write: `POST ${SESSIONS}/clock-out`,
+      answer: session(2, at(13, 0), at(14, 42)),
+      make: (user) => press(user, "Clock out"),
+      after: { minutes: [480, 480, 282], target: 40 },
+      shows: "20h 42m of 40h",
+    },
+    {
+      name: "a session added",
+      to: "/work",
+      before: [morning],
+      write: `POST ${SESSIONS}`,
+      answer: session(2, at(6, 0), at(6, 30)),
+      make: async (user) => {
+        await press(user, "Add session");
+        await type(user, "Start time", "06:00");
+        await type(user, "End time", "06:30");
+        await press(user, "Add session");
+      },
+      after: { minutes: [480, 480, 210], target: 40 },
+      shows: "19h 30m of 40h",
+    },
+    {
+      name: "a session edited",
+      to: "/work",
+      before: [morning],
+      write: `PATCH ${SESSIONS}/1`,
+      answer: session(1, at(8, 0), at(10, 0)),
+      make: async (user) => {
+        await pick(user, "Edit session");
+        await type(user, "End time", "10:00");
+        await press(user, "Save session");
+      },
+      after: { minutes: [480, 480, 120], target: 40 },
+      shows: "18h 00m of 40h",
+    },
+    {
+      name: "a session deleted",
+      to: "/work",
+      before: [morning],
+      write: `DELETE ${SESSIONS}/1`,
+      answer: 204,
+      make: async (user) => {
+        await pick(user, "Delete session");
+        await press(user, "Delete session");
+      },
+      after: { minutes: [480, 480], target: 40 },
+      shows: "16h 00m of 40h",
+    },
+    {
+      name: "a new weekly target",
+      to: "/settings",
+      before: [morning],
+      write: `PUT ${TARGET}`,
+      answer: { id: 1, hoursPerWeek: 30, appliesFrom: "2027-03-08" },
+      make: (user) => type(user, "Weekly hours target", "30{Enter}"),
+      after: { minutes: [480, 480, 180], target: 30 },
+      shows: "19h 00m of 30h",
+    },
+  ])("shows the open week so far, and $name on the way back to it", async (row) => {
+    // The date stands still, so the first answer stays fresh and only the write can replace it.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const snapshotPath = weekPathOf("2027-03-08");
+    const before = workedWeek("2027-03-08", false, { minutes: [480, 480, 180], target: 40 });
+    const { firstDay, lastDay } = periodOf("weekly", "2027-03-08");
+    const { days, workedMs } = before.work ?? { days: [], workedMs: 0 };
+    const { router, server, queryClient } = renderApp({
+      path: "/snapshots?kind=weekly",
+      now: at(14, 42),
+      answers: {
+        [snapshotPath]: before,
+        [SESSIONS]: row.before,
+        [`${SESSIONS}/week/2027-03-08`]: { firstDay, lastDay, days, workedMs, hoursTarget: 40 },
+        [TARGET]: [],
+        "/api/settings": [],
+        "/api/backups": { lastBackupAt: null },
+        "/api/chat/status": chatStatuses.missing,
+        "/api/chat/cost": { dollars: 0, unpricedModels: [] },
+      },
+    });
+    const section = await findWork();
+    expect(textOf(section)).toContain(`19h 00m of 40h${AGAINST}`);
+    expect(markedDays(section)).toEqual(["3h 00Wed"]);
+
+    await act(() => router.navigate({ to: row.to }));
+    server.answers[row.write] = () => {
+      server.answers[snapshotPath] = workedWeek("2027-03-08", false, row.after);
+      return row.answer;
+    };
+    await row.make(userEvent.setup());
+    await waitFor(() => {
+      const sent = server.requests.map(({ method, path }) => `${method} ${path}`);
+      expect(sent).toContain(row.write);
+      expect(queryClient.isMutating()).toBe(0);
+    });
+
+    await act(() => router.navigate({ to: "/snapshots", search: { kind: "weekly" } }));
+    await screen.findByText(row.shows);
+    expect(textOf(await findWork())).toContain(row.shows);
   });
 });
