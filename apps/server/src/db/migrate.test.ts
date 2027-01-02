@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { openTestDatabase } from "../testApp.ts";
 import { runMigrations, withForeignKeysOff } from "./migrate.ts";
-import { closeDatabase, type Db } from "./open.ts";
+import { closeDatabase, type Db, openDatabase } from "./open.ts";
 
 /** A made-up goal with two tasks that are deleted if the goal is. */
 function addGoalWithTasks(db: Db): void {
@@ -54,6 +54,34 @@ describe("runMigrations", () => {
     writeFileSync(join(folder, "0001_made_up_late.sql"), "create table made_up_late (id integer);");
 
     expect(() => runMigrations(db, folder)).toThrow(/out of order/);
+    closeDatabase(db);
+  });
+
+  it("gives an older database the starting contributors, and its stress ratings none", () => {
+    const real = fileURLToPath(new URL("./migrations", import.meta.url));
+    const folder = join(mkdtempSync(join(tmpdir(), "enzo-migrations-")), "migrations");
+    cpSync(real, folder, { recursive: true });
+    // The migrations as they were before the contributors.
+    const journalPath = join(folder, "meta", "_journal.json");
+    const journal = JSON.parse(readFileSync(journalPath, "utf8"));
+    journal.entries = journal.entries.slice(0, 5);
+    writeFileSync(journalPath, JSON.stringify(journal));
+    const db = openDatabase(":memory:");
+    runMigrations(db, folder);
+    const rows = (table: string) => db.$client.prepare(`select * from ${table} order by id`).all();
+    db.$client.exec(
+      "insert into stress_ratings (level, rated_at, note) values (4, 1741597200000, 'Tired')",
+    );
+    const before = rows("stress_ratings");
+
+    runMigrations(db);
+
+    expect(rows("stress_ratings")).toEqual(before);
+    expect(rows("stress_rating_contributors")).toEqual([]);
+    const names = ["Work", "Training", "Sleep", "Food", "Family", "Friends", "Money", "Health"];
+    expect(rows("stress_contributors")).toEqual(
+      names.map((name, index) => ({ id: index + 1, name, removed_at: null })),
+    );
     closeDatabase(db);
   });
 });

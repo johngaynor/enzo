@@ -4,7 +4,6 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -34,6 +33,10 @@ import { runCatchUp } from "../jobs/catchUp.ts";
 import { buildTestApp, openTestDatabase, TEST_NOW } from "../testApp.ts";
 
 const HELLO = { question: "hello" };
+
+/** Picks the chat's model, as Settings does. */
+const pickModel = (app: FastifyInstance, value: string) =>
+  app.inject({ method: "PUT", url: "/api/settings/chat-model", payload: { value } });
 
 /** What is saved of a conversation, as its own route gives it. */
 async function messagesOf(app: FastifyInstance, id: number) {
@@ -675,6 +678,11 @@ describe("GET /api/chat/status", () => {
     provider: "Anthropic",
     sendsDataOut: true,
   };
+  const models = [
+    { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" },
+    { id: "claude-opus-5-6", name: "Claude Opus 5.6" },
+    { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },
+  ];
 
   it.each([
     { keyState: "present", inFile: KEY, says: claude },
@@ -692,16 +700,28 @@ describe("GET /api/chat/status", () => {
     expect(response.statusCode).toBe(200);
     expect(fetch).not.toHaveBeenCalled();
     // The whole answer, so it holds nothing of what is in the file.
-    expect(response.json()).toEqual({ ...row.says, keyState: row.keyState, keyFile });
+    expect(response.json()).toEqual({ ...row.says, keyState: row.keyState, keyFile, models });
+    await app.close();
+  });
+
+  it("still names the stand-in after a model is picked with no key", async () => {
+    const { app } = await buildTestApp();
+    const picked = await pickModel(app, "claude-haiku-5-5");
+    expect(picked.statusCode).toBe(200);
+
+    const response = await app.inject({ method: "GET", url: "/api/chat/status" });
+    expect(response.json()).toMatchObject(standIn);
     await app.close();
   });
 });
 
-describe("PUT /api/chat/key", () => {
+describe("PUT and DELETE /api/chat/key", () => {
   const KEY = "sk-ant-made-up-key";
 
   const save = (app: FastifyInstance, key: unknown) =>
     app.inject({ method: "PUT", url: "/api/chat/key", payload: { key } });
+
+  const remove = (app: FastifyInstance) => app.inject({ method: "DELETE", url: "/api/chat/key" });
 
   const ask = (app: FastifyInstance) =>
     app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
@@ -816,7 +836,55 @@ describe("PUT /api/chat/key", () => {
     await app.close();
   });
 
-  it("keeps the key that a question started with until its answer has ended", async () => {
+  it("removes the key and half a save, and answers the next question by the script", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const { app, keyFile } = await buildTestApp({ fetch });
+    expect((await save(app, KEY)).statusCode).toBe(204);
+    wideFile(`${keyFile}.new`);
+    const response = await remove(app);
+
+    expect(response.statusCode).toBe(204);
+    expect(response.body).toBe("");
+    expect(readdirSync(dirname(keyFile))).toEqual([]);
+    const status = await app.inject({ method: "GET", url: "/api/chat/status" });
+    expect(status.json()).toMatchObject({
+      name: "Scripted stand-in",
+      sendsDataOut: false,
+      keyState: "missing",
+    });
+    expect((await ask(app)).body).toContain("This is a scripted answer.");
+    expect(fetch).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("has nothing to remove when there is no file", async () => {
+    const { app, keyFile } = await buildTestApp();
+
+    expect((await remove(app)).statusCode).toBe(204);
+    expect(readdirSync(dirname(keyFile))).toEqual([]);
+    await app.close();
+  });
+
+  it("says that the key couldn't be removed, and leaves what is there", async () => {
+    const { app, keyFile } = await buildTestApp();
+    mkdirSync(keyFile);
+    const response = await remove(app);
+
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toEqual({ error: "The key couldn't be removed.", code: "internal" });
+    expect(readdirSync(dirname(keyFile))).toEqual(["anthropic-key"]);
+    await app.close();
+  });
+
+  it.each<{
+    what: string;
+    change: (app: FastifyInstance) => ReturnType<typeof save>;
+    /** The key that the question after it is sent with. Without one the script answers. */
+    next: string[];
+  }>([
+    { what: "replaced", change: (app) => save(app, "made-up-key-b"), next: ["made-up-key-b"] },
+    { what: "removed", change: remove, next: [] },
+  ])("keeps the key that a question started with when it is $what meanwhile", async (row) => {
     const keys: (string | undefined)[] = [];
     let duringFirstCall = async () => {};
     const { app } = await buildTestApp({
@@ -830,14 +898,50 @@ describe("PUT /api/chat/key", () => {
       },
     });
     duringFirstCall = async () => {
-      expect((await save(app, "made-up-key-b")).statusCode).toBe(204);
+      expect((await row.change(app)).statusCode).toBe(204);
     };
     await save(app, "made-up-key-a");
 
-    for (const _question of ["during the save", "after it"]) {
+    const during = (await ask(app)).body;
+    expect(eventsIn(during).at(-1)).toMatchObject({ type: "done", message: { text: "Two." } });
+    const after = (await ask(app)).body;
+    expect(eventsIn(after).at(-1)?.type).toBe("done");
+    expect(after.includes("This is a scripted answer.")).toBe(row.next.length === 0);
+    expect(keys).toEqual(["made-up-key-a", "made-up-key-a", ...row.next]);
+    await app.close();
+  });
+
+  it("keeps the model that a question started with, and asks the next one of the new pick", async () => {
+    const asked: string[] = [];
+    let duringFirstCall = async () => {};
+    const { app, db } = await buildTestApp({
+      fetch: async (_url, init) => {
+        asked.push(JSON.parse(String(init?.body)).model);
+        if (asked.length > 1) {
+          return saysTwo();
+        }
+        await duringFirstCall();
+        return streamed({ type: "tool_use", id: "a", name: "list_goals", input: {} }, "tool_use");
+      },
+    });
+    duringFirstCall = async () => {
+      expect((await pickModel(app, "claude-haiku-5-5")).statusCode).toBe(200);
+    };
+    await save(app, KEY);
+
+    for (const _question of ["during the pick", "after it"]) {
       expect(eventsIn((await ask(app)).body).at(-1)?.type).toBe("done");
     }
-    expect(keys).toEqual(["made-up-key-a", "made-up-key-a", "made-up-key-b"]);
+    const models = ["claude-sonnet-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"];
+    expect(asked).toEqual(models);
+    expect(readEveryTable(db).tokenUses.map(({ model }) => model)).toEqual(
+      models.map((id) => `Claude (${id})`),
+    );
+    const status = await app.inject({ method: "GET", url: "/api/chat/status" });
+    expect(status.json()).toMatchObject({
+      name: "Claude (claude-haiku-5-5)",
+      displayName: "Claude Haiku 5.5",
+    });
     await app.close();
   });
 
@@ -847,6 +951,7 @@ describe("PUT /api/chat/key", () => {
     const refused = "Rt5bNc 83-Hj2Gd6";
     const unreadable = "Wf9kYs-27-Pv4Bx8";
     const unsaved = "Ux3mQz-65-Ct1Nj7";
+    const asModel = "Ga8dTr-72-Xe5Lw3";
     const sent: (string | undefined)[] = [];
     let logged = "";
     const write = (line: string) => {
@@ -875,19 +980,26 @@ describe("PUT /api/chat/key", () => {
       await app.inject({ method: "GET", url: "/api/chat/status" }),
       await app.inject({ method: "GET", url: "/api/chat/cost" }),
       await ask(app),
+      await pickModel(app, "claude-haiku-5-5"),
+      // A key that was pasted in the wrong place.
+      await pickModel(app, asModel),
+      await app.inject({ method: "GET", url: "/api/settings" }),
+      await app.inject({ method: "GET", url: "/api/chat/status" }),
     ];
-    rmSync(keyFile);
+    expect(answers.at(-1)?.json()).toMatchObject({ name: "Claude (claude-haiku-5-5)" });
+    answers.push(await remove(app));
     mkdirSync(keyFile);
-    answers.push(await save(app, unsaved));
+    answers.push(await save(app, unsaved), await remove(app));
 
     expect(answers.map(({ statusCode }) => statusCode)).toEqual([
-      204, 400, 400, 200, 200, 200, 500,
+      204, 400, 400, 200, 200, 200, 200, 400, 200, 200, 204, 500, 500,
     ]);
     expect(sent).toEqual([saved]);
     expect(logged).toContain("/api/chat/key");
     expect(logged).toContain('"errorCode":"EISDIR"');
+    expect(logged).toContain("The key couldn't be removed");
     const everything = [logged, ...answers.map(({ body }) => body)].join("\n");
-    const parts = [saved, refused, unreadable, unsaved].flatMap((key) =>
+    const parts = [saved, refused, unreadable, unsaved, asModel].flatMap((key) =>
       Array.from({ length: key.length - 5 }, (_, start) => key.slice(start, start + 6)),
     );
     expect(parts.filter((part) => everything.includes(part))).toEqual([]);

@@ -45,6 +45,8 @@ export function SettingRow({ name, caption, children, className, ...props }: Set
           // A field beside a value keeps its width when an error that is wider shows under it,
           // and the value and the button then stay beside the field itself.
           "has-data-[slot=setting-value]:*:data-[slot=field]:w-56 has-data-[slot=field-error]:items-start",
+          // With a second button they are wider than a phone, so the buttons go below the field there.
+          "has-[[data-slot=button]~[data-slot=button]]:flex-wrap",
         )}
       >
         {children}

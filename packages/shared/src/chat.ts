@@ -181,9 +181,18 @@ export const AnthropicKeySchema = z.string().regex(/^[\x21-\x7e]{1,512}$/, KEY_R
 export const SaveKeySchema = z.object({ key: AnthropicKeySchema });
 export type SaveKey = z.infer<typeof SaveKeySchema>;
 
+/** A model that John can pick to answer the chat. */
+export const ModelChoiceSchema = z.object({
+  /** The model's id, as Anthropic has it. The setting `chat-model` holds it. */
+  id: z.string(),
+  /** What a person calls the model, or its id when it has no such name. */
+  name: z.string(),
+});
+export type ModelChoice = z.infer<typeof ModelChoiceSchema>;
+
 /**
  * Which model answers, whether a question leaves the Mac Studio on its way to it,
- * and how its key is. It never holds the key.
+ * how its key is, and which models John can pick. It never holds the key.
  */
 export const ChatStatusSchema = z.object({
   /** The model's name in the token records. */
@@ -196,6 +205,8 @@ export const ChatStatusSchema = z.object({
   keyState: KeyStateSchema,
   /** The full path of the key's file, which need not exist. */
   keyFile: z.string(),
+  /** The models to pick from, in the order to list them, also while there is no key. */
+  models: z.array(ModelChoiceSchema),
 });
 export type ChatStatus = z.infer<typeof ChatStatusSchema>;
 

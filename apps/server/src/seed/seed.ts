@@ -33,6 +33,7 @@ import {
 import { saveHoursTarget } from "../db/hoursTargets.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import { setSetting } from "../db/settings.ts";
+import { addStressContributor, updateStressContributor } from "../db/stressContributors.ts";
 import { addStressRating } from "../db/stressRatings.ts";
 import { addTask, addTaskMove, nextPosition, saveTaskDoneOn, updateTask } from "../db/tasks.ts";
 import { addTokenUse } from "../db/tokenUses.ts";
@@ -251,19 +252,49 @@ const RUNNING_FOR_MINUTES = 75;
 const FINISHED_FROM_MINUTES_AGO = 210;
 const FINISHED_TO_MINUTES_AGO = 120;
 
+/** A contributor to stress that is removed, so that only older ratings name it. */
+const REMOVED_CONTRIBUTOR = "Commute";
+
+/** What can add to stress or relieve it: those that the migration puts in, and the removed one. */
+const CONTRIBUTORS = [
+  "Work",
+  "Training",
+  "Sleep",
+  "Food",
+  "Family",
+  "Friends",
+  "Money",
+  "Health",
+  REMOVED_CONTRIBUTOR,
+];
+
+/** The day on which it is removed, in the morning. No rating names it from then on. */
+const CONTRIBUTOR_REMOVED_ON = -30;
+
+/** A rating, with the names of its contributors on each side. */
+type SeedStress = Pick<NewStressRating, "level" | "note"> & {
+  adding?: string[];
+  relieving?: string[];
+};
+
 /**
- * How stressful work felt at the end of each past weekday, over and over from
- * the first one on. There are seven, so that a level isn't always on the same
- * day of the week.
+ * How stressful it was at the end of each past weekday, over and over from the
+ * first one on. There are seven, so that a level isn't always on the same day of
+ * the week.
  */
-const STRESS: NewStressRating[] = [
-  { level: 2, note: null },
+const STRESS: SeedStress[] = [
+  { level: 2, note: null, relieving: ["Training"] },
+  { level: 3, note: null, adding: ["Work"], relieving: ["Friends", "Food"] },
+  {
+    level: 4,
+    note: "Three calls in a row",
+    adding: ["Work", REMOVED_CONTRIBUTOR],
+    relieving: ["Training"],
+  },
+  { level: 1, note: "A quiet day", relieving: ["Work", "Sleep", "Family"] },
+  { level: 5, note: "Two deadlines on one day", adding: ["Work", "Sleep", "Money"] },
   { level: 3, note: null },
-  { level: 4, note: "Three calls in a row" },
-  { level: 1, note: "A quiet day" },
-  { level: 5, note: "Two deadlines on one day" },
-  { level: 3, note: null },
-  { level: 2, note: null },
+  { level: 2, note: null, adding: ["Training", REMOVED_CONTRIBUTOR], relieving: ["Health"] },
 ];
 
 /** The name of the model that most made-up calls went to. It has a price, so Settings shows a cost. */
@@ -406,12 +437,16 @@ const CONVERSATIONS: { on: number; turns: SeedTurn[] }[] = [
   },
 ];
 
-/** The ids of the goals and the deliverables made so far, by title. */
-type SeedIds = { goals: Map<string, number>; deliverables: Map<string, number> };
+/** The ids of the goals and the deliverables made so far, by title, and of the contributors, by name. */
+type SeedIds = {
+  goals: Map<string, number>;
+  deliverables: Map<string, number>;
+  contributors: Map<string, number>;
+};
 
 /**
  * Replaces everything in the database with made-up goals, deliverables, tasks,
- * work sessions, hours targets, stress ratings and conversations, and says how
+ * work sessions, hours targets, stress ratings, contributors and conversations, and says how
  * many rows of the main tables it then holds. It lives through the days before `now`, morning
  * and evening, and writes as the routes do, with the same
  * functions in the same order, so that the carry-overs and the snapshots are
@@ -425,7 +460,11 @@ type SeedIds = { goals: Map<string, number>; deliverables: Map<string, number> }
 export function seed(db: Db, now: Date): SeedCounts {
   return inTransaction(db, (tx) => {
     clearEveryTable(tx);
-    const ids: SeedIds = { goals: new Map(), deliverables: new Map() };
+    const ids: SeedIds = { goals: new Map(), deliverables: new Map(), contributors: new Map() };
+    // Clearing took those that the migration put in too.
+    for (const name of CONTRIBUTORS) {
+      ids.contributors.set(name, addStressContributor(tx, name).id);
+    }
     /** The ids of the tasks to check off on each day. Those for today or later stay open. */
     const toCheckOff = new Map<number, number[]>();
     /**
@@ -462,8 +501,13 @@ export function seed(db: Db, now: Date): SeedCounts {
       for (const target of hoursTargets.filter(({ appliesFrom }) => appliesFrom === today)) {
         saveHoursTarget(tx, target);
       }
+      if (offset === CONTRIBUTOR_REMOVED_ON) {
+        const id = idOf(ids.contributors, REMOVED_CONTRIBUTOR);
+        updateStressContributor(tx, id, { removedAt: morning.toISOString() });
+      }
       if (isWeekday(morning)) {
-        workOneDay(tx, now, offset, STRESS[daysWorked % STRESS.length]);
+        const stress = stressOfDay(STRESS[daysWorked % STRESS.length], ids, offset);
+        workOneDay(tx, now, offset, stress);
         daysWorked += 1;
       }
 
@@ -493,8 +537,10 @@ export function seed(db: Db, now: Date): SeedCounts {
     addWorkSession(tx, { startedAt: minutesAgo(RUNNING_FOR_MINUTES), endedAt: null });
     setSetting(tx, "show-carry-over-count", "on");
     setSetting(tx, "use-ai", "on");
+    setSetting(tx, "show-work", "on");
     // Above what the made-up conversations cost, so that the chat answers.
     setSetting(tx, "ai-monthly-limit", "5");
+    setSetting(tx, "chat-model", "claude-sonnet-5-6");
     for (const conversation of CONVERSATIONS) {
       seedConversation(tx, conversation, now);
     }
@@ -536,6 +582,23 @@ function workOneDay(
   if (stress && end !== undefined) {
     addStressRating(tx, stress, end);
   }
+}
+
+/** A rating with the ids of its contributors, without the removed one from the day it is removed. */
+function stressOfDay(
+  content: SeedStress | undefined,
+  ids: SeedIds,
+  offset: number,
+): NewStressRating | undefined {
+  if (!content) {
+    return undefined;
+  }
+  const { level, note, adding = [], relieving = [] } = content;
+  const idsOf = (names: string[]) =>
+    names
+      .filter((name) => name !== REMOVED_CONTRIBUTOR || offset < CONTRIBUTOR_REMOVED_ON)
+      .map((name) => idOf(ids.contributors, name));
+  return { level, note, adding: idsOf(adding), relieving: idsOf(relieving) };
 }
 
 /** The local day that is a number of days after the day of `now`, or before it when negative. */

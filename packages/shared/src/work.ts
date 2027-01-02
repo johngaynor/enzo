@@ -90,61 +90,6 @@ export const WorkWeekSchema = z.object({
 });
 export type WorkWeek = z.infer<typeof WorkWeekSchema>;
 
-/** How stressful work felt at a moment, from 1, the lowest, to 5. */
-export const StressRatingSchema = z.object({
-  id: IdSchema,
-  // The database checks these limits too, in apps/server/src/db/schema.ts.
-  level: z.number().int().min(1).max(5),
-  ratedAt: MomentSchema,
-  note: z.string().nullable(),
-});
-export type StressRating = z.infer<typeof StressRatingSchema>;
-
-/**
- * What is sent to save a stress rating. The server sets its time. The spaces
- * around a note are dropped, and one with nothing left is `null`.
- */
-export const NewStressRatingSchema = z.object({
-  level: StressRatingSchema.shape.level,
-  note: z
-    .string()
-    .trim()
-    .nullish()
-    .transform((note) => note || null),
-});
-export type NewStressRating = z.infer<typeof NewStressRatingSchema>;
-
-/** What GET /api/stress-ratings/week/:day answers: how stressful a week was. */
-export const StressWeekSchema = z.object({
-  /** The Monday of the week. */
-  firstDay: DaySchema,
-  /** The Sunday of the week. */
-  lastDay: DaySchema,
-  /** How many ratings were made in the week. */
-  count: z.number().int().nonnegative(),
-  /** The lowest level among them. `null` when there are none, and so is the highest. */
-  lowest: StressRatingSchema.shape.level.nullable(),
-  highest: StressRatingSchema.shape.level.nullable(),
-});
-export type StressWeek = z.infer<typeof StressWeekSchema>;
-
-/**
- * What is sent to edit a stress rating. A field that is left out stays as it is,
- * and a note of `null`, or with only spaces, takes the note away. Its time can't
- * be changed.
- */
-export const EditStressRatingSchema = z.object({
-  level: StressRatingSchema.shape.level.optional(),
-  // Not the note of NewStressRatingSchema, which makes one that is left out `null`.
-  note: z
-    .string()
-    .trim()
-    .transform((note) => note || null)
-    .nullable()
-    .optional(),
-});
-export type EditStressRating = z.infer<typeof EditStressRatingSchema>;
-
 /** The part of a session that falls on one day, with the day and the week that it counts for. */
 export type SessionPart = { day: Day; week: Period; startedAt: string; endedAt: string };
 

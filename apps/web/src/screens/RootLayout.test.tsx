@@ -98,6 +98,23 @@ describe("the navigation", () => {
     expect(names("topBar")).toEqual(["Chat", "Settings"]);
   });
 
+  it("has no Work while that is off, also when the settings can't be read again", async () => {
+    const { server, queryClient } = renderApp({
+      path: "/goals",
+      answers: { ...answers, "/api/settings": [{ name: "show-work", value: "off" }] },
+    });
+    await screen.findByRole("heading", { level: 1, name: "Goals" });
+
+    const names = (name: Part) => links(name).map((link) => link.textContent);
+    const main = ["Today", "Goals", "Timeline", "Snapshots"];
+    await vi.waitFor(() => expect(names("tabBar")).toEqual(main));
+    expect(names("rail")).toEqual([...main, "Chat", "Settings"]);
+
+    server.answers["/api/settings"] = 500;
+    await act(() => queryClient.invalidateQueries());
+    expect(names("tabBar")).toEqual(main);
+  });
+
   it.each<{ from: Part; item: string; path: string }>([
     { from: "rail", item: "Today", path: "/" },
     { from: "rail", item: "Goals", path: "/goals" },

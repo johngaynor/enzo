@@ -15,13 +15,16 @@ export function readKey(keyFile: string): { text: string } | "none" | "unusable"
   return AnthropicKeySchema.safeParse(text).success ? { text } : "unusable";
 }
 
+/** Where a key is written before it takes the place of the one that is there. */
+const newFileOf = (keyFile: string) => `${keyFile}.new`;
+
 /**
  * Puts a key in its file in place of the one that is there, for this Mac's user alone
  * to read. The file gets its name only once it is whole, so nobody reads half a key.
  * Nothing waits in between, so two saves never mix.
  */
 export function saveKey(keyFile: string, key: string): void {
-  const newFile = `${keyFile}.new`;
+  const newFile = newFileOf(keyFile);
   try {
     mkdirSync(dirname(keyFile), { recursive: true });
     // The mode counts only for a file that is made here, so one left behind goes first.
@@ -36,4 +39,10 @@ export function saveKey(keyFile: string, key: string): void {
     }
     throw error;
   }
+}
+
+/** Deletes the key's file, if there is one, and what a save that was cut short left of a key. */
+export function removeKey(keyFile: string): void {
+  rmSync(newFileOf(keyFile), { force: true });
+  rmSync(keyFile, { force: true });
 }

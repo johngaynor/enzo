@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   HoursTargetSchema,
   NewWorkSessionSchema,
-  StressRatingSchema,
   splitSession,
   type WorkSession,
   WorkSessionSchema,
@@ -14,12 +13,6 @@ const SESSION = {
   endedAt: "2027-03-10T12:30:00.000Z",
 };
 const TARGET = { id: 1, hoursPerWeek: 37.5, appliesFrom: "2027-03-08" };
-const RATING = {
-  id: 1,
-  level: 3,
-  ratedAt: "2027-03-10T14:20:00.000Z",
-  note: "Three calls in a row",
-};
 
 describe("WorkSessionSchema", () => {
   it.each([
@@ -77,27 +70,6 @@ describe("HoursTargetSchema", () => {
     ["a day that isn't real", { ...TARGET, appliesFrom: "2027-02-31" }, "appliesFrom"],
   ])("refuses %s", (_what, input, field) => {
     const result = HoursTargetSchema.safeParse(input);
-    expect(result.error?.issues.map((issue) => issue.path)).toEqual([[field]]);
-  });
-});
-
-describe("StressRatingSchema", () => {
-  it.each([
-    ["a rating with a note", RATING],
-    ["a rating with no note", { ...RATING, note: null }],
-    ["the lowest level", { ...RATING, level: 1 }],
-    ["the highest level", { ...RATING, level: 5 }],
-  ])("accepts %s", (_what, input) => {
-    expect(StressRatingSchema.parse(input)).toStrictEqual(input);
-  });
-
-  it.each([
-    ["a level below 1", { ...RATING, level: 0 }, "level"],
-    ["a level above 5", { ...RATING, level: 6 }, "level"],
-    ["a level that isn't whole", { ...RATING, level: 2.5 }, "level"],
-    ["a time that is only a day", { ...RATING, ratedAt: "2027-03-10" }, "ratedAt"],
-  ])("refuses %s", (_what, input, field) => {
-    const result = StressRatingSchema.safeParse(input);
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([[field]]);
   });
 });

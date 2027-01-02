@@ -13,6 +13,8 @@ import {
   hoursTargets,
   settings,
   snapshots,
+  stressContributors,
+  stressRatingContributors,
   stressRatings,
   taskMoves,
   tasks,
@@ -36,6 +38,8 @@ export function readEveryTable(db: Queryable): Omit<Export, "exportedAt"> {
     workSessions: db.select().from(workSessions).all(),
     hoursTargets: db.select().from(hoursTargets).all(),
     stressRatings: db.select().from(stressRatings).all(),
+    stressContributors: db.select().from(stressContributors).all(),
+    stressRatingContributors: db.select().from(stressRatingContributors).all(),
     snapshots: db.select().from(snapshots).all(),
     workSnapshots: db.select().from(workSnapshots).all(),
     conversations: db.select().from(conversations).all(),
@@ -48,7 +52,8 @@ export function readEveryTable(db: Queryable): Omit<Export, "exportedAt"> {
 }
 
 /**
- * Deletes every row of every table, and has SQLite hand out ids from 1 again.
+ * Deletes every row of every table, also the stress contributors that a migration put
+ * in, and has SQLite hand out ids from 1 again.
  * Ids may start over only because the snapshots go too: one that stayed could
  * hold the id of a deleted row. Only the seed of the development database calls
  * this, inside its transaction.
@@ -64,7 +69,9 @@ export function clearEveryTable(db: Queryable): void {
     goals,
     workSessions,
     hoursTargets,
+    stressRatingContributors,
     stressRatings,
+    stressContributors,
     snapshots,
     workSnapshots,
     chatChanges,

@@ -186,6 +186,42 @@ export const stressRatings = sqliteTable(
 );
 
 /**
+ * What can add to stress or relieve it. None is ever deleted: a removed one has
+ * the time it was removed, and stays on the ratings that named it.
+ */
+export const stressContributors = sqliteTable(
+  "stress_contributors",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    removedAt: moment("removed_at"),
+  },
+  // SQLite's lower() knows only the letters A to Z. The server compares the others itself.
+  (table) => [uniqueIndex("stress_contributors_name").on(sql`lower(${table.name})`)],
+);
+
+/** One row for each contributor that a rating named, with the side it is on. */
+export const stressRatingContributors = sqliteTable(
+  "stress_rating_contributors",
+  {
+    id: id(),
+    ratingId: integer("rating_id")
+      .notNull()
+      .references(() => stressRatings.id, { onDelete: "cascade" }),
+    contributorId: integer("contributor_id")
+      .notNull()
+      .references(() => stressContributors.id),
+    // StressRatingContributorSchema in @enzo/shared lists these too.
+    side: text("side", { enum: ["adding", "relieving"] }).notNull(),
+  },
+  (table) => [
+    // So that a contributor can't be on both sides of one rating.
+    uniqueIndex("stress_rating_contributors_once").on(table.ratingId, table.contributorId),
+    check("stress_rating_contributors_side", sql`${table.side} in ('adding', 'relieving')`),
+  ],
+);
+
+/**
  * A frozen day, week, month or quarter. It keeps its own copy of all it shows:
  * no row points at it, and it points at none. It holds the plans only. The hours
  * and the stress ratings go in `work_snapshots`.

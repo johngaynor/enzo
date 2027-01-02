@@ -315,6 +315,7 @@ describe("the Work screen", () => {
       weekPath,
       ...pastPaths,
       `${path}?day=2027-01-14`,
+      "/api/settings",
     ]);
   });
 

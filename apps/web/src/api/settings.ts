@@ -3,11 +3,11 @@ import {
   type OnOffSettingName,
   SETTING_DEFAULTS,
   type Setting,
-  type SettingName,
   SettingSchema,
 } from "@enzo/shared";
 import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
+import { chatStatusQueries } from "./chatStatus.ts";
 import { getJson, sendJson } from "./http.ts";
 
 export const settingQueries = {
@@ -21,7 +21,7 @@ export const settingQueries = {
 };
 
 /** A setting's value, or its default when the server didn't name it. */
-function settingValue(settings: Setting[], name: SettingName): string {
+function settingValue(settings: Setting[], name: keyof typeof SETTING_DEFAULTS): string {
   return settings.find((setting) => setting.name === name)?.value ?? SETTING_DEFAULTS[name];
 }
 
@@ -33,6 +33,11 @@ export function isSettingOn(settings: Setting[], name: OnOffSettingName): boolea
 /** The dollars that the chat may cost in a month, in their plain form, or `off` for no limit. */
 export function monthlyLimit(settings: Setting[]): string {
   return settingValue(settings, "ai-monthly-limit");
+}
+
+/** The id of the chat's model, or `null` when the server didn't name it, since only it knows the default. */
+export function chatModel(settings: Setting[]): string | null {
+  return settings.find((setting) => setting.name === "chat-model")?.value ?? null;
 }
 
 /**
@@ -48,7 +53,8 @@ export function noteAiOff(queryClient: QueryClient): void {
 
 /** A setting, and what to set it to. */
 export type SettingToSet =
-  { name: OnOffSettingName; value: OnOff } | { name: "ai-monthly-limit"; value: string };
+  | { name: OnOffSettingName; value: OnOff }
+  | { name: "ai-monthly-limit" | "chat-model"; value: string };
 
 export type SetSettingOptions = {
   /**
@@ -76,6 +82,7 @@ const anotherWaits = (queryClient: QueryClient) =>
 /**
  * Changes a setting. Every screen shows it at once. The server gets such
  * writes one at a time, in order, and the settings are read again after the last.
+ * The chat's status, which names the model, is read again after each write of it.
  */
 export function useSetSetting({ onFailed }: SetSettingOptions = {}) {
   const queryClient = useQueryClient();
@@ -108,7 +115,11 @@ export function useSetSetting({ onFailed }: SetSettingOptions = {}) {
       }
       onFailed?.(error, input);
     },
-    onSettled: () => {
+    onSettled: (_setting, _error, { name }) => {
+      if (name === "chat-model") {
+        // Also after a failure, since a write with no answer may have reached the server.
+        void queryClient.invalidateQueries({ queryKey: chatStatusQueries.all() });
+      }
       // A read while another write waits would show the value before that one. The last one reads.
       if (!anotherWaits(queryClient)) {
         savedIn.delete(queryClient);

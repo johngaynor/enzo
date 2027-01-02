@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { DaySchema, IdSchema, MomentSchema } from "./api.ts";
 import { GoalProgressSchema, GoalStatusSchema, GoalWithStatusSchema } from "./goals.ts";
-import { HoursTargetSchema, StressRatingSchema, WorkWeekSchema } from "./work.ts";
+import { StressRatingSchema } from "./stress.ts";
+import { HoursTargetSchema, WorkWeekSchema } from "./work.ts";
 
 /** A frozen day, week, month or quarter, with its own copy of all it shows of the plans. */
 export const SnapshotSchema = z.object({
