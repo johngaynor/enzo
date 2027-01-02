@@ -6,12 +6,15 @@ import { goalOrRefuse } from "../../changes/goals.ts";
 import { listDeliverables } from "../../db/deliverables.ts";
 import type { Queryable } from "../../db/open.ts";
 import { listDeliverableTasks } from "../../db/tasks.ts";
+import { ConflictError } from "../../domain/errors.ts";
 import { type ChatTool, defineChatTool, PROPOSED, type Proposal } from "./tool.ts";
 
 // The Chat screen shows a delete in another way, going by the list of these tools in
 // db/chatChanges.ts.
 
 const DELETE_GOAL = "delete_goal";
+const DELETE_DELIVERABLE = "delete_deliverable";
+const DELETE_TASK = "delete_task";
 
 /**
  * What a delete does, for a person: what goes, and then how many tasks stay, when there are
@@ -45,6 +48,39 @@ export function proposeGoalDelete(db: Queryable, input: { id: number }): Proposa
   return { tool: DELETE_GOAL, input, summary };
 }
 
+/** The delete of a deliverable, in the same way. */
+function proposeDeliverableDelete(db: Queryable, input: { id: number }): Proposal {
+  const { deliverable } = deliverableOrRefuse(db, input.id);
+  const goes = `Delete the deliverable "${deliverable.title}"`;
+  const summary = summaryOf(goes, "Its", countTasks(db, input.id));
+  return { tool: DELETE_DELIVERABLE, input, summary };
+}
+
+/** The delete of a task, in the same way. */
+function proposeTaskDelete(db: Queryable, input: { id: number }): Proposal {
+  const summary = `Delete the task "${taskOrRefuse(db, input.id).task.title}"`;
+  return { tool: DELETE_TASK, input, summary };
+}
+
+const WithId = z.object({ id: IdSchema });
+const PROPOSE: Record<string, typeof proposeGoalDelete | undefined> = {
+  [DELETE_GOAL]: proposeGoalDelete,
+  [DELETE_DELIVERABLE]: proposeDeliverableDelete,
+  [DELETE_TASK]: proposeTaskDelete,
+};
+
+/**
+ * Refuses a saved delete whose summary no longer holds, such as that of a goal which got
+ * another deliverable while the delete waited, so that confirming it deletes nothing that
+ * the summary doesn't name. It lets every other change through.
+ */
+export function refuseStaleDelete(db: Queryable, { tool, input, summary }: Proposal): void {
+  const propose = PROPOSE[tool];
+  if (propose && propose(db, WithId.parse(input)).summary !== summary) {
+    throw new ConflictError("What it would delete has changed since. Ask for it again.");
+  }
+}
+
 /** Proposes to delete a goal, as DELETE /api/goals/:id does. */
 export function deleteGoalTool(db: Queryable): ChatTool {
   return defineChatTool({
@@ -61,38 +97,28 @@ export function deleteGoalTool(db: Queryable): ChatTool {
 
 /** Proposes to delete a deliverable, as DELETE /api/deliverables/:id does. */
 export function deleteDeliverableTool(db: Queryable): ChatTool {
-  const name = "delete_deliverable";
   return defineChatTool({
-    name,
+    name: DELETE_DELIVERABLE,
     description:
       "Proposes to delete a deliverable. Its tasks stay, under no deliverable. It changes nothing: John confirms or cancels the proposal with a button under your answer. It refuses a deliverable that isn't there.",
     access: "write",
     data: "plans",
     input: z.strictObject({ id: IdSchema.describe("The deliverable's id, from get_goal") }),
     status: ({ id }) => `Proposing to delete ${deliverableOrRefuse(db, id).deliverable.title}`,
-    run: (input) => {
-      const { deliverable } = deliverableOrRefuse(db, input.id);
-      const goes = `Delete the deliverable "${deliverable.title}"`;
-      const summary = summaryOf(goes, "Its", countTasks(db, input.id));
-      return { text: PROPOSED, proposal: { tool: name, input, summary } };
-    },
+    run: (input) => ({ text: PROPOSED, proposal: proposeDeliverableDelete(db, input) }),
   });
 }
 
 /** Proposes to delete a task, as DELETE /api/tasks/:id does. */
 export function deleteTaskTool(db: Queryable): ChatTool {
-  const name = "delete_task";
   return defineChatTool({
-    name,
+    name: DELETE_TASK,
     description:
       "Proposes to delete a task. Its deliverable stays. It changes nothing: John confirms or cancels the proposal with a button under your answer. Call it once for each task. It refuses a task that isn't there.",
     access: "write",
     data: "plans",
     input: z.strictObject({ id: IdSchema.describe("The task's id, from get_day or get_goal") }),
     status: ({ id }) => `Proposing to delete ${taskOrRefuse(db, id).task.title}`,
-    run: (input) => {
-      const summary = `Delete the task "${taskOrRefuse(db, input.id).task.title}"`;
-      return { text: PROPOSED, proposal: { tool: name, input, summary } };
-    },
+    run: (input) => ({ text: PROPOSED, proposal: proposeTaskDelete(db, input) }),
   });
 }

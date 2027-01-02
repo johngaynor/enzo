@@ -8,10 +8,12 @@ import {
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
+import { refuseStaleDelete } from "../ai/tools/deletes.ts";
 import { applyChange } from "../changes/applyChange.ts";
 import { recordWrite, undoWrite } from "../changes/recordWrite.ts";
 import {
   addUndoRecord,
+  DELETING_TOOLS,
   decideChatChanges,
   findUndoRecord,
   listAnswerChanges,
@@ -43,7 +45,9 @@ const decision = {
  *
  * Confirming first catches up on what is due, outside its own transaction, and then
  * applies every change that waits, in order. When one is refused, none is applied and
- * all of them still wait. It records every row that this touched.
+ * all of them still wait. A delete is also refused once its summary no longer holds, and
+ * is done already when a change before it took the row along. It records every row that
+ * this touched.
  *
  * Undoing catches up too, and then puts those rows back as they were. It is refused, and
  * puts nothing back, when that would lose something done since.
@@ -60,9 +64,13 @@ export const chatChangeRoutes: FastifyPluginAsyncZod<ChatChangeRouteOptions> = a
     return hidingSurprises(log, "A proposed change couldn't be saved", () =>
       inTransaction(db, (tx) => {
         const waiting = waitingOrRefuse(tx, body);
+        // All of them before the first change, which may take along what a later one deletes.
+        for (const change of waiting) {
+          orConflict(() => refuseStaleDelete(tx, change));
+        }
         const rows = recordWrite(tx, () => {
           for (const change of waiting) {
-            applyOrConflict(tx, change, moment);
+            orConflict(() => applyInTurn(tx, change, moment));
           }
         });
         addUndoRecord(tx, body.conversationId, body.turn, rows);
@@ -131,10 +139,24 @@ function recordOrRefuse(
   return { rows, writtenAt: new Date(confirmed.decidedAt) };
 }
 
-/** Applies a change. Whatever rule refuses it, the change can't be made as things stand now. */
-function applyOrConflict(tx: Queryable, change: SavedChatChange, now: Date): void {
+/**
+ * Applies a change after those before it in its answer. What a delete is for was there
+ * before the first of them, so when it is gone, one of them deleted it, such as its goal's.
+ */
+function applyInTurn(tx: Queryable, change: SavedChatChange, now: Date): void {
   try {
     applyChange(tx, change, now);
+  } catch (error) {
+    if (!(error instanceof NotFoundError && DELETING_TOOLS.includes(change.tool))) {
+      throw error;
+    }
+  }
+}
+
+/** Does a part of a confirm. Whatever rule refuses it, the change can't be made as things stand now. */
+function orConflict(work: () => void): void {
+  try {
+    work();
   } catch (error) {
     if (error instanceof AppError && error.statusCode !== 409) {
       throw new ConflictError(error.message);

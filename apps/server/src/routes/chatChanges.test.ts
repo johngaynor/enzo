@@ -980,6 +980,80 @@ describe("a proposed delete", () => {
     await app.close();
     await byHand.app.close();
   });
+
+  it.each<[string, Request, string, object]>([
+    [
+      "a goal gets another deliverable",
+      { tool: "delete_goal", input: { id: 1 } },
+      "/api/deliverables",
+      { title: "Run 16 km", goalId: 1, startDate: "2027-03-01", dueDate: "2027-04-15" },
+    ],
+    [
+      "a deliverable gets another task",
+      { tool: "delete_deliverable", input: { id: 1 } },
+      "/api/tasks",
+      { title: "Easy run", deliverableId: 1 },
+    ],
+  ])("is refused once its summary no longer holds: %s", async (_what, request, url, payload) => {
+    const { app, db } = await appWithTasks(request);
+    await ask(app);
+    expect((await post(app, url, payload)).statusCode).toBe(201);
+    const before = readEveryTable(db);
+    const response = await decide(app, "confirm");
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({
+      error: "What it would delete has changed since. Ask for it again.",
+      code: "conflict",
+    });
+    expect(readEveryTable(db)).toEqual(before);
+    await app.close();
+  });
+
+  it.each<[string, Request[], string]>([
+    [
+      "a goal and a deliverable of it",
+      [
+        { tool: "delete_goal", input: { id: 1 } },
+        { tool: "delete_deliverable", input: { id: 1 } },
+      ],
+      "/api/goals/1",
+    ],
+    [
+      "one deliverable twice",
+      [
+        { tool: "delete_deliverable", input: { id: 1 } },
+        { tool: "delete_deliverable", input: { id: 1 } },
+      ],
+      "/api/deliverables/1",
+    ],
+    [
+      "one task twice",
+      [
+        { tool: "delete_task", input: { id: 1 } },
+        { tool: "delete_task", input: { id: 1 } },
+      ],
+      "/api/tasks/1",
+    ],
+  ])("is made when one answer deletes %s, and is undone", async (_what, asked, url) => {
+    const { app, db } = await appWith(
+      [requests(...asked), SAYS_SO],
+      undefined,
+      databaseWithTasks(),
+    );
+    await ask(app);
+    const before = readPlans(db);
+
+    expect((await decide(app, "confirm")).statusCode).toBe(200);
+    const byHand = await buildTestApp({ db: databaseWithTasks() });
+    await byHand.app.inject({ method: "DELETE", url });
+    expect(readPlans(db)).toEqual(readPlans(byHand.db));
+
+    expect((await decide(app, "undo")).statusCode).toBe(200);
+    expect(readPlans(db)).toEqual(before);
+    await app.close();
+    await byHand.app.close();
+  });
 });
 
 describe("POST /api/chat/changes/undo", () => {

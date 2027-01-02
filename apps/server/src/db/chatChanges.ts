@@ -7,7 +7,11 @@ import { chatChanges, chatUndoRecords } from "./schema.ts";
 export type NewChatChange = Pick<SavedChatChange, "tool" | "input" | "summary">;
 
 /** The chat tools that delete something, which the Chat screen shows differently. */
-const DELETING_TOOLS: readonly string[] = ["delete_goal", "delete_deliverable", "delete_task"];
+export const DELETING_TOOLS: readonly string[] = [
+  "delete_goal",
+  "delete_deliverable",
+  "delete_task",
+];
 
 /** What may become of a change that waits. */
 type Decision = "confirmed" | "cancelled";
