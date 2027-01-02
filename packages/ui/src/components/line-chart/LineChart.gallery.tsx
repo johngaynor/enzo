@@ -27,11 +27,17 @@ const missingMonth = fullYear.map((period) =>
   period.label === "Jun" ? { label: period.label } : period,
 );
 
-const example = (name: string, periods: LineChartPeriod[]) => ({
+/** From $84,000.00 in January to $108,200.00 in December, also for the missing month. */
+const withTarget = missingMonth.map((period, index): LineChartPeriod => {
+  const target = 84_000 + index * 2_200;
+  return { ...period, target, targetText: `$${target.toLocaleString("en-US")}.00` };
+});
+
+const example = (name: string, periods: LineChartPeriod[], latestLabel?: string) => ({
   label: name,
   render: () => (
     <div className="w-full">
-      <LineChart label="Net worth" periods={periods} scale={scale} />
+      <LineChart label="Net worth" periods={periods} scale={scale} latestLabel={latestLabel} />
     </div>
   ),
 });
@@ -42,5 +48,6 @@ export const lineChartGallery: GalleryEntry = {
   examples: [
     example("A full year", fullYear),
     example("A year with a missing month", missingMonth),
+    example("A year with a target and a missing month", withTarget, "Latest finalised month"),
   ],
 };
