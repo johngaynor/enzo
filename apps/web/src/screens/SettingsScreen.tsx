@@ -20,13 +20,14 @@ import { getRouteApi, useBlocker } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { backupQueries } from "../api/backups.ts";
 import { useExportData } from "../api/export.ts";
-import { useSetHoursTarget } from "../api/hoursTarget.ts";
+import { hoursTargetQueries, useSetHoursTarget } from "../api/hoursTarget.ts";
 import { HttpError, UnreachableError } from "../api/http.ts";
 import { isSettingOn, settingQueries, useSetSetting } from "../api/settings.ts";
 import { workSessionQueries } from "../api/workSessions.ts";
 import { dayAndTime } from "../days.ts";
 import { currentLook, type Density, type Mode, saveDensity, saveMode } from "../look.ts";
 import { useNow } from "../useNow.ts";
+import { targetHistoryText } from "../workTime.ts";
 import { failureLine } from "./writeFailed.ts";
 
 const root = getRouteApi("__root__");
@@ -60,11 +61,15 @@ function readHours(typed: string) {
   return SetHoursTargetSchema.safeParse({ hoursPerWeek: text === "" ? null : Number(text) });
 }
 
-/** The hours to work each week, which the server keeps. It is there once this week has been read. */
+/**
+ * The hours to work each week, which the server keeps, and when they last changed. It is
+ * there once this week has been read, and its history once the targets have been.
+ */
 function WorkCard() {
   const { now, look } = useNow();
   const connection = root.useRouteContext({ select: (context) => context.connection });
   const { data: week } = useQuery(workSessionQueries.week(dayOf(now)));
+  const { data: targets } = useQuery(hoursTargetQueries.list());
   // The last target that the server gave, for when a new week begins and can't be read. Without
   // it the card would go, and what was typed with it. It is undefined before the first answer.
   const [lastTarget, setLastTarget] = useState(week?.hoursTarget);
@@ -206,6 +211,11 @@ function WorkCard() {
           }
         />
       </SettingRow>
+      {targets ? (
+        <SettingRow name="Target history" caption="A past week keeps the target it had then.">
+          {targetHistoryText(targets, dayOf(now))}
+        </SettingRow>
+      ) : null}
     </Card>
   );
 }
