@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 
-const BULLET = "- ";
+/** What a row of a list begins with, and doesn't show. */
+const MARKER = /^[-*•] +/;
+/** What a row of a numbered list begins with. The row shows it, since the list has no numbers of its own. */
+const NUMBER = /^\d+[.)] /;
+/** A heading of any level, and its text. */
+const HEADING = /^#{1,6} +(.+)$/;
 
 /** Bold text between two `**`, with no `**` in it and no space at either end. */
 const BOLD = /\*\*(?!\s)((?:(?!\*\*).)+)(?<!\s)\*\*/g;
@@ -12,10 +17,15 @@ type Block = Item | { line: number; label: string } | { line: number; items: Ite
 type Item = { line: number; text: string };
 
 /**
- * The text of a line that is a label, or null when it isn't one. One colon,
- * before or after the closing `**`, is not part of it.
+ * The text of a line that is a label, or null when it isn't one. A heading is
+ * one, without the `**` of its bold parts. So is a line that is only bold text,
+ * and one colon, before or after its closing `**`, is not part of the label.
  */
 function labelOf(written: string): string | null {
+  const heading = written.match(HEADING)?.[1];
+  if (heading !== undefined) {
+    return heading.replace(BOLD, "$1");
+  }
   const [, bold = "", colonAfter] = written.match(ONLY_BOLD) ?? [];
   if (!bold.endsWith(":")) {
     return bold || null;
@@ -25,7 +35,7 @@ function labelOf(written: string): string | null {
 
 /**
  * Splits a text into paragraphs and labels, one for each line, and lists of
- * the lines that begin with "- ". Spaces around a line don't count.
+ * the lines that begin with a marker or a number. Spaces around a line don't count.
  */
 function blocksOf(text: string): Block[] {
   const blocks: Block[] = [];
@@ -34,12 +44,12 @@ function blocksOf(text: string): Block[] {
     if (written === "") {
       continue;
     }
-    if (!written.startsWith(BULLET)) {
+    if (!MARKER.test(written) && !NUMBER.test(written)) {
       const label = labelOf(written);
       blocks.push(label === null ? { line, text: written } : { line, label });
       continue;
     }
-    const item = { line, text: written.slice(BULLET.length) };
+    const item = { line, text: written.replace(MARKER, "") };
     const last = blocks.at(-1);
     if (last && "items" in last) {
       last.items.push(item);
@@ -64,8 +74,8 @@ function withBold(text: string): ReactNode[] {
 
 /**
  * An answer's text as the plain paragraphs, labels and lists that a
- * `ChatAnswer` takes. Of Markdown it reads only bold text and rows with a
- * dash, and shows the rest as written.
+ * `ChatAnswer` takes. Of Markdown it reads only bold text, headings and the
+ * rows of lists, and shows the rest as written.
  */
 export function AnswerText({ children }: { children: string }) {
   return blocksOf(children).map((block) => {
