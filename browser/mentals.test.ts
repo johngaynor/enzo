@@ -19,6 +19,11 @@ it("shows a check-in saved on the phone on the Mac within 10 seconds, with no re
     await row.getByText("09:00", { exact: true }).waitFor();
     await row.getByRole("img", { name: "Stress 4 of 5", exact: true }).waitFor();
     expect(await mac.getByText("No check-ins today.", { exact: true }).count()).toBe(0);
+
+    const heading = mac.getByRole("heading", { name: "This week", exact: true });
+    const week = mac.locator("section").filter({ has: heading });
+    await week.getByText("1 check-in", { exact: true }).waitFor();
+    await week.getByText("level 4", { exact: true }).waitFor();
   });
 });
 
