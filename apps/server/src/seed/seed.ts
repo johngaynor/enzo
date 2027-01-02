@@ -495,6 +495,7 @@ export function seed(db: Db, now: Date): SeedCounts {
     addWorkSession(tx, { startedAt: minutesAgo(RUNNING_FOR_MINUTES), endedAt: null });
     setSetting(tx, "show-carry-over-count", "on");
     setSetting(tx, "use-ai", "on");
+    setSetting(tx, "show-work", "on");
     // Above what the made-up conversations cost, so that the chat answers.
     setSetting(tx, "ai-monthly-limit", "5");
     setSetting(tx, "chat-model", "claude-sonnet-5-6");

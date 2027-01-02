@@ -542,6 +542,12 @@ describe("the weekly target", () => {
   const HISTORY = "Target history";
   const WRONG = "Enter a number of hours above 0, up to 168, or leave it empty.";
 
+  const PUT_WORK = "PUT /api/settings/show-work";
+
+  const workBox = () => screen.getByRole("checkbox", { name: "Work area" });
+  const workIsOn = () => workBox().getAttribute("aria-checked") === "true";
+  const workRows = () => rowsOf(cardOf("Work")).map((row) => textOf(row, "setting-row-name"));
+
   const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: TARGET });
   const workAlerts = () =>
     within(cardOf("Work") as HTMLElement)
@@ -599,10 +605,13 @@ describe("the weekly target", () => {
     expect(
       rows.map((row) => [textOf(row, "setting-row-name"), textOf(row, "setting-row-caption")]),
     ).toEqual([
+      ["Work area", "Shows Work in the navigation and the clock on Today."],
       [TARGET, "Shown beside the hours worked each week. Leave it empty for no target."],
       [HISTORY, "A past week keeps the target it had then."],
     ]);
-    expect(rows[0]?.contains(field())).toBe(true);
+    expect(rows[0]?.contains(workBox())).toBe(true);
+    expect(workIsOn()).toBe(true);
+    expect(rows[1]?.contains(field())).toBe(true);
     expect(field().value).toBe(value);
     expect(description()).toEqual(["hours a week"]);
     expect(workAlerts()).toEqual([]);
@@ -731,10 +740,11 @@ describe("the weekly target", () => {
     }
 
     await waitFor(() => expect(workAlerts()).toEqual([says]));
-    const [heading, body, row] = [...(cardOf("Work")?.children ?? [])];
+    const [heading, body, areaRow, row] = [...(cardOf("Work")?.children ?? [])];
     expect(heading?.textContent).toBe("Work");
     expect(body?.getAttribute("data-slot")).toBe("card-body");
     expect(body?.textContent).toBe(says);
+    expect(areaRow?.contains(workBox())).toBe(true);
     expect(row?.contains(field())).toBe(true);
 
     await user.click(field());
@@ -890,22 +900,62 @@ describe("the weekly target", () => {
     expect(sent()).toEqual(row.sends);
   });
 
-  it("doesn't send what is half typed when the unreachable screen hides it", async () => {
-    const { server, queryClient, user, sent } = await openTarget(40, {
-      "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
-      [PUT_TARGET]: savedAs(3),
-    });
-    await type(user, "3");
+  const health = { ok: true, today: "2027-03-10", todayIsOpen: true };
 
+  /** Has the unreachable screen hide Settings, until John tries again. */
+  async function loseAndFindServer({
+    server,
+    queryClient,
+    user,
+  }: Awaited<ReturnType<typeof openTarget>>) {
     server.answers["/api/backups"] = new TypeError("Failed to fetch");
     await act(() => queryClient.invalidateQueries());
     await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
     server.answers["/api/backups"] = { lastBackupAt: null };
     await user.click(screen.getByRole("button", { name: "Try again" }));
-
     await screen.findByRole("heading", { level: 1, name: "Settings" });
+  }
+
+  it("doesn't send what is half typed when the unreachable screen hides it", async () => {
+    const app = await openTarget(40, { "/api/health": health, [PUT_TARGET]: savedAs(3) });
+    await type(app.user, "3");
+
+    await loseAndFindServer(app);
+
     expect(field().value).toBe("3");
-    expect(sent()).toEqual([]);
+    expect(app.sent()).toEqual([]);
+  });
+
+  it("sends what the unreachable screen hid once the Work area is turned off", async () => {
+    const app = await openTarget(40, {
+      "/api/health": health,
+      [PUT_TARGET]: savedAs(30),
+      [PUT_WORK]: never,
+    });
+    await type(app.user, "30");
+    await loseAndFindServer(app);
+    expect(app.sent()).toEqual([]);
+
+    await app.user.click(workBox());
+
+    await waitFor(() => expect(workRows()).toEqual(["Work area"]));
+    await waitFor(() => expect(app.sent()).toEqual([30]));
+  });
+
+  it("sends what was typed on leaving when the other device has turned Work off", async () => {
+    const { server, queryClient, router, user, sent } = await openTarget(40, {
+      [PUT_TARGET]: savedAs(30),
+      "/api/goals": [],
+    });
+    await type(user, "30");
+    server.answers[SETTINGS] = [{ name: "show-work", value: "off" }];
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(workRows()).toEqual(["Work area"]));
+
+    await user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    expect(sent()).toEqual([30]);
   });
 
   it("shows a target that is saved just after a new week has begun", async () => {
@@ -974,14 +1024,123 @@ describe("the weekly target", () => {
     await waitFor(() => expect(historyText()).toBe("30h from Mon 8 Mar · 36h before"));
   });
 
-  it("has no card until the week is there", async () => {
+  it("has only the switch in its card until the week is there", async () => {
     const answer = held();
     await openSettings({ answers: { [WEEK]: answer.answer } });
-    expect(cardOf("Look")).not.toBeNull();
-    expect(screen.queryByRole("heading", { level: 2, name: "Work" })).toBeNull();
+    expect(workRows()).toEqual(["Work area"]);
 
     answer.release(weekWith(40));
-    await screen.findByRole("heading", { level: 2, name: "Work" });
+    await waitFor(() => expect(workRows()).toEqual(["Work area", TARGET, HISTORY]));
+  });
+
+  it("is hidden with its history while the Work area is off, and is back once it is on", async () => {
+    const off: Setting = { name: "show-work", value: "off" };
+    const on: Setting = { name: "show-work", value: "on" };
+    const target = { id: 1, hoursPerWeek: 40, appliesFrom: "2027-03-08" };
+    const { server } = await openSettings({
+      answers: {
+        [SETTINGS]: [off],
+        [WEEK]: weekWith(40),
+        [TARGETS]: [target],
+        [PUT_WORK]: () => {
+          server.answers[SETTINGS] = [on];
+          return on;
+        },
+      },
+    });
+    await act(async () => {});
+    expect(workRows()).toEqual(["Work area"]);
+    expect(workIsOn()).toBe(false);
+
+    await userEvent.click(workBox());
+
+    await waitFor(() => expect(workRows()).toEqual(["Work area", TARGET, HISTORY]));
+    expect(workIsOn()).toBe(true);
+    expect(field().value).toBe("40");
+    expect(historyText()).toBe("40h from Mon 8 Mar");
+    const writes = server.requests.filter(({ method }) => method !== "GET");
+    expect(writes.map(({ body }) => body)).toEqual([{ value: "on" }]);
+  });
+
+  it("doesn't hold John on Settings for what was typed once the Work area is off", async () => {
+    const { user, router, sent } = await openTarget(40, { [PUT_WORK]: never, "/api/goals": [] });
+    await type(user, "abc");
+    await user.click(workBox());
+    await waitFor(() => expect(workRows()).toEqual(["Work area"]));
+
+    await user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    expect(sent()).toEqual([]);
+  });
+
+  it.each([
+    {
+      how: "is refused",
+      failure: refusal("The disk is full."),
+      unreachable: false,
+      says: "The target couldn't be saved. The disk is full.",
+    },
+    {
+      how: "gets no answer",
+      failure: new TypeError("Failed to fetch"),
+      unreachable: true,
+      says: "The server didn't answer when you changed the target. Turn the Work area on to see whether it was saved.",
+    },
+  ])("stays once to say so when a target sent as the Work area went off $how", async (row) => {
+    const answer = held();
+    const off: Setting = { name: "show-work", value: "off" };
+    const { server, user, router, sent } = await openTarget(40, {
+      "/api/health": health,
+      [PUT_TARGET]: answer.answer,
+      [PUT_WORK]: () => {
+        server.answers[SETTINGS] = [off];
+        return off;
+      },
+      "/api/goals": [],
+    });
+    const openGoals = () =>
+      user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+    await type(user, "30");
+    // The press leaves the field, which sends what was typed.
+    await user.click(workBox());
+    await waitFor(() => expect(workRows()).toEqual(["Work area"]));
+    await openGoals();
+
+    answer.release(row.failure);
+    if (row.unreachable) {
+      await user.click(await screen.findByRole("button", { name: "Try again" }));
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+    }
+    await waitFor(() => expect(workAlerts()).toEqual([row.says]));
+    expect(workRows()).toEqual(["Work area"]);
+    expect(router.state.location.pathname).toBe("/settings");
+
+    await openGoals();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    expect(sent()).toEqual([30]);
+  });
+
+  it("is back, and Work in the navigation, when the server refuses to turn that off", async () => {
+    const answer = held();
+    const { server, user } = await openTarget(40, { [PUT_WORK]: answer.answer });
+    const workLinks = () => screen.queryAllByRole("link", { name: "Work" });
+    // One in the rail and one in the tab bar.
+    expect(workLinks()).toHaveLength(2);
+
+    await user.click(workBox());
+    await waitFor(() => expect(workIsOn()).toBe(false));
+    expect(workLinks()).toEqual([]);
+
+    // With no new answer about the settings, only the app itself can put it back.
+    server.answers[SETTINGS] = never;
+    answer.release(refusal("The disk is full."));
+    await waitFor(() =>
+      expect(workAlerts()).toEqual(["The setting couldn't be saved. The disk is full."]),
+    );
+    expect(workIsOn()).toBe(true);
+    expect(workLinks()).toHaveLength(2);
+    expect(field().value).toBe("40");
   });
 
   it.each([

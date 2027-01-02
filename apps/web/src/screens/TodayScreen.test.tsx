@@ -81,6 +81,7 @@ async function openToday(
   thisWeek?: Answer,
   /** Left out, the work sessions can't be read, and Today has no Work clock card. */
   sessions?: Answer,
+  showWork: OnOff = "on",
 ) {
   const app = renderApp({
     path: "/",
@@ -88,7 +89,10 @@ async function openToday(
     answers: {
       "/api/tasks": taskLists(tasks, unplanned),
       "/api/deliverables": deliverables,
-      "/api/settings": [{ name: "show-carry-over-count", value: showCount }],
+      "/api/settings": [
+        { name: "show-carry-over-count", value: showCount },
+        { name: "show-work", value: showWork },
+      ],
       "/api/goals": goals,
       [weekPath]: thisWeek,
       [sessionsPath]: sessions,
@@ -322,7 +326,11 @@ describe("the work clock on Today", () => {
   const running = session(2, at(13, 5));
 
   /** Opens Today with these sessions and one task. */
-  const openWithClock = (sessions: WorkSession[], now: Date | (() => Date) = at(14, 42)) =>
+  const openWithClock = (
+    sessions: WorkSession[],
+    now: Date | (() => Date) = at(14, 42),
+    showWork?: OnOff,
+  ) =>
     openToday(
       [task({ id: 1, title: "Call the dentist" })],
       now,
@@ -332,6 +340,7 @@ describe("the work clock on Today", () => {
       undefined,
       undefined,
       sessions,
+      showWork,
     );
 
   const clockCard = () => screen.queryByRole("region", { name: "Work clock" });
@@ -418,6 +427,15 @@ describe("the work clock on Today", () => {
     await userEvent.click(screen.getByRole("link", { name: "Clocked in since 13:05" }));
     await screen.findByRole("heading", { level: 1, name: "Work" });
     expect(router.state.location.pathname).toBe("/work");
+  });
+
+  it("isn't there while the Work area is off, also when a session runs", async () => {
+    await openWithClock([running], undefined, "off");
+
+    const main = document.querySelector('[data-slot="columns"]')?.firstElementChild;
+    expect([...(main?.children ?? [])]).toEqual([field().closest("form"), cardCalled("Tasks")]);
+    expect(clockCard()).toBeNull();
+    expect(texts("list-row-title")).toEqual(["Call the dentist"]);
   });
 
   it("shows a clock in on another device within 10 seconds", async () => {

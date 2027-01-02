@@ -70,10 +70,13 @@ const densities: TabsOption<Density>[] = [
 
 const hoursTargetLabel = "Weekly hours target";
 
-/** Why the target wasn't saved, or may not have been. */
-function targetFailed(error: Error): string {
+/** Why the target wasn't saved, or may not have been. Only while Work is on can John look there. */
+function targetFailed(error: Error, isWorkOn: boolean): string {
   if (error instanceof UnreachableError) {
-    return "The server didn't answer when you changed the target. Work shows whether it was saved.";
+    const look = isWorkOn
+      ? "Work shows whether it was saved."
+      : "Turn the Work area on to see whether it was saved.";
+    return `The server didn't answer when you changed the target. ${look}`;
   }
   const failed = "The target couldn't be saved.";
   // Only the server's own message is a sentence for John.
@@ -86,17 +89,22 @@ function readHours(typed: string) {
   return SetHoursTargetSchema.safeParse({ hoursPerWeek: text === "" ? null : Number(text) });
 }
 
+const workAreaLabel = "Work area";
+
 /**
- * The hours to work each week, which the server keeps, and when they last changed. It is
- * there once this week has been read, and its history once the targets have been.
+ * Whether Enzo shows the Work area, and while it does, the hours to work each week and when they
+ * last changed. The server keeps both. The hours are there once this week has been read, and
+ * their history once the targets have been. Turning the area off only hides them: what was typed
+ * and a save that is on its way stay.
  */
 function WorkCard() {
+  const { isOn, turn, failures } = useOnOffSetting("show-work");
   const { now, look } = useNow();
   const connection = root.useRouteContext({ select: (context) => context.connection });
   const { data: week } = useQuery(workSessionQueries.week(dayOf(now)));
   const { data: targets } = useQuery(hoursTargetQueries.list());
   // The last target that the server gave, for when a new week begins and can't be read. Without
-  // it the card would go, and what was typed with it. It is undefined before the first answer.
+  // it the field would go, and what was typed with it. It is undefined before the first answer.
   const [lastTarget, setLastTarget] = useState(week?.hoursTarget);
   if (week && week.hoursTarget !== lastTarget) {
     setLastTarget(week.hoursTarget);
@@ -172,14 +180,18 @@ function WorkCard() {
 
   // Going to another screen saves what was typed and waits for it. When it can't be saved, John
   // stays once, to see why, since that would be gone with the screen. Going again drops it.
-  // He also stays when he has typed something else meanwhile.
+  // He also stays when he has typed something else meanwhile. With the area off he can't see the
+  // field, so hours that are wrong don't hold him then, only a save that was sent and failed.
   useBlocker({
     shouldBlockFn: async () => {
-      save("leaving");
+      const isSent = isOn || readHours(text).success;
+      if (isSent) {
+        save("leaving");
+      }
       // Both are read before the wait: each press made during it is called off, not just the first.
       const hadStayed = hasStayed.current;
       const editsBefore = edits.current;
-      const hasFailed = await isUnsaved.current;
+      const hasFailed = await (isSent ? isUnsaved.current : lastSent.current && lastSave.current);
       if (edits.current !== editsBefore) {
         return true;
       }
@@ -192,51 +204,65 @@ function WorkCard() {
     disabled: draft === null,
   });
 
-  if (target === undefined) {
-    return null;
-  }
-
   return (
     <Card title="Work">
-      {setHoursTarget.error ? (
-        <CardBody>
-          <ErrorMessage>{targetFailed(setHoursTarget.error)}</ErrorMessage>
-        </CardBody>
-      ) : null}
+      <SettingFailures
+        failures={
+          setHoursTarget.error ? [...failures, targetFailed(setHoursTarget.error, isOn)] : failures
+        }
+      />
       <SettingRow
-        name={hoursTargetLabel}
-        caption="Shown beside the hours worked each week. Leave it empty for no target."
+        name={workAreaLabel}
+        caption="Shows Work in the navigation and the clock on Today."
       >
-        <TextField
-          label={hoursTargetLabel}
-          hideLabel
-          unit="hours a week"
-          inputMode="decimal"
-          autoComplete="off"
-          value={text}
-          onValueChange={(typed) => {
-            setDraft(typed);
-            setIsWrong(false);
-            edits.current += 1;
-            hasStayed.current = false;
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.repeat) {
-              save("enter");
-            }
-          }}
-          onBlur={() => {
-            // The unreachable screen hides the field, which also leaves it. John hasn't then.
-            if (connection.isReachable()) {
+        <Checkbox
+          label={workAreaLabel}
+          checked={isOn}
+          onCheckedChange={(checked) => {
+            // The press leaves the field, but not when the unreachable screen took the focus before.
+            if (!checked && draft !== null) {
               save("leaving");
             }
+            turn(checked);
           }}
-          error={
-            isWrong ? "Enter a number of hours above 0, up to 168, or leave it empty." : undefined
-          }
         />
       </SettingRow>
-      {targets ? (
+      {isOn && target !== undefined ? (
+        <SettingRow
+          name={hoursTargetLabel}
+          caption="Shown beside the hours worked each week. Leave it empty for no target."
+        >
+          <TextField
+            label={hoursTargetLabel}
+            hideLabel
+            unit="hours a week"
+            inputMode="decimal"
+            autoComplete="off"
+            value={text}
+            onValueChange={(typed) => {
+              setDraft(typed);
+              setIsWrong(false);
+              edits.current += 1;
+              hasStayed.current = false;
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.repeat) {
+                save("enter");
+              }
+            }}
+            onBlur={() => {
+              // The unreachable screen hides the field, which also leaves it. John hasn't then.
+              if (connection.isReachable()) {
+                save("leaving");
+              }
+            }}
+            error={
+              isWrong ? "Enter a number of hours above 0, up to 168, or leave it empty." : undefined
+            }
+          />
+        </SettingRow>
+      ) : null}
+      {isOn && target !== undefined && targets ? (
         <SettingRow name="Target history" caption="A past week keeps the target it had then.">
           {targetHistoryText(targets, dayOf(now))}
         </SettingRow>
