@@ -2,17 +2,8 @@ import type { TaskWithHistory } from "@enzo/shared";
 import { useIsMutating } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { UnreachableError } from "../api/http.ts";
 import { type TaskToAdd, taskQueries, useCreateTask } from "../api/tasks.ts";
-
-/** Why the task with this title wasn't added, or may not have been, as one sentence or two. */
-function addingFailed(error: Error, title: string): string {
-  // This is read once the server is back. What was sent may have reached it, and only its answer been lost.
-  // It names the task, since the field may hold another title by then.
-  return error instanceof UnreachableError
-    ? `The server didn't answer, so "${title}" may already be saved. Check the list before you add it again.`
-    : error.message;
-}
+import { addingFailed } from "./writeFailed.ts";
 
 export type AddTaskOptions = {
   /** The tasks of the list that the added one will be in, as the screen has them. */

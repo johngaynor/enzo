@@ -130,6 +130,8 @@ export {
 } from "./components/section-nav/SectionNav.tsx";
 export { Select, type SelectProps } from "./components/select/Select.tsx";
 export {
+  SettingCount,
+  type SettingCountProps,
   SettingRow,
   type SettingRowProps,
   SettingTime,

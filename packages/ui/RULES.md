@@ -33,7 +33,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
 - **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
-- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day or per month and in a line chart, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales, other than that of a line chart, and the target mark on a progress bar, and `needle` is the one position mark on a chart, and is used nowhere else but on the `Dial`. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
+- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day or per month and in a line chart, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales, other than that of a line chart, the target mark on a progress bar and the target line of a line chart, and `needle` is the one position mark on a chart, and is used nowhere else but on the `Dial`. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
 - **`border` is a decorative hairline,** and draws the scale of a line chart. `input` is the edge of a control, and the underline of a link in a detail list or a card's caption.
 
 ## Type
@@ -111,7 +111,7 @@ Groups a screen's content under a heading.
 - **`caption`** is a count, a date or a `FrozenMark`, such as "2 of 6 done". It may be a link to the screen that it sums up, such as "4 active" to Goals, or name where the rest of what it lists is, such as "All snapshots": a plain link element with no class, which the card gives the focus ring and an underline that always shows. It is never a button.
 - **`status`** is a `StatusLabel`, which stands after the caption, or two of them, such as a goal's status and its pace. Leave it out when the thing has no status.
 - **`actions`** is a `Menu` for the thing that the card shows, such as a goal. It keeps the top right corner at every width, and the title, caption and status wrap beside it.
-- **Text and other loose content go in a `CardBody`,** which has the card's padding.
+- **Text and other loose content go in a `CardBody`,** which has the card's padding. Below setting rows it draws a hairline above itself, as they do.
 - **A `CardNote`** is a muted paragraph in a `CardBody`, for the thing's context in John's own words, such as a goal's why in its card on Goals. Where it needs a label, use a labelled text. It may also be one plain fact about the thing, such as "Due after the goal's target date".
 - **A `CardSubheading`** names one of several lists in a card, in a word or two in sentence case, such as "Planned" and "Unplanned". It goes straight into the card with its `List` after it. Leave it out with a list that has no rows.
 - **Several cards of one kind go in a `CardGrid`,** such as the active goals. It sets them side by side where each has at least 480px, and in one column otherwise. Cards of different kinds go one under the other, without it.
@@ -209,6 +209,7 @@ Says what state something is in, by an icon and its word. The caller says which 
 - **A goal that is over** is `achieved`, `missed` when its date passed without it, or `dropped` when it was given up on purpose.
 - **A deliverable** is `upcoming` before its dates begin, `in-progress` during them, `overdue` when they have passed and it isn't finished, and `finished` once it is done.
 - **`connected`** is for the connection to the Mac Studio, never for a goal or deliverable.
+- **`not-shared`** is for data that is kept on the Mac Studio and never sent to a model, in the row of Settings that says so.
 - **`clocked-in`** is for a work session that is running, with when it began as its `detail`: "Clocked in since 13:05". A clock that isn't running has no status label.
 - **`running`** is for that same session where it is a row in a list, beside its length. A finished session has no status label.
 - **A `RunningMark`** is the ring alone, for the `before` of a row whose title already says that the clock runs: "Clocked in since 13:05". A screen reader doesn't hear it. The chat box's mic button shows it too while it records. Everywhere else the ring comes with its word, in a status label.
@@ -286,6 +287,7 @@ Shows one setting: its name and caption on the left, and its control on the righ
 - **`caption`** is one plain sentence on what the setting does. Leave it out when the name says it all.
 - **`children`** is the one control, or a `StatusLabel` or plain text where there is nothing to change.
 - **A moment that the row states goes in a `SettingTime`,** such as "Last backup Thu 14 Jan, 02:00". Where there is none yet, the row has an en dash and the reason in plain text: "– No backup made yet".
+- **How many things the list under the row holds goes in a `SettingCount`,** such as "8 in the list". It is small and muted, as the caption is.
 - **The caller names the control for a screen reader,** since the row doesn't. A button's own label does, such as "Export data". Any other control takes the setting's name as its label.
 - **A `TextField` in a row saves on Enter and on leaving it,** with no button, and only when its value has changed. What is wrong with the value is the field's `error`. Why the server refused it goes in an `ErrorMessage` above the rows, and the field keeps what was typed.
 - **A secret, such as a key, is the exception.** The row never shows it, so it has a `SettingValue` that says "Set" or "Not set", then a `TextField` of type `password`, then a `secondary` button such as "Save key". It saves by the button or Enter, and never on leaving the field. The field is empty again once the secret is saved. Leaving the screen before that stays once, and the field says that it isn't saved, or that it may not be when the save got no answer. While the value is "Set", a `destructive` button such as "Remove key" comes last, and opens a confirmation.
@@ -367,13 +369,16 @@ Compares the days of a week, each as a bar of what was done out of what was plan
 
 Shows one amount over time, such as net worth by month, as a line over a scale.
 
-- **Use it for one amount over a row of periods.** For the days of a week compared with each other, use day bars. For one amount against a target, use an amount row with a progress bar.
+- **Use it for one amount over a row of periods.** For the days of a week compared with each other, use day bars. For one amount against one target, and not over time, use an amount row with a progress bar.
 - **It goes in a `CardBody`,** since it has no padding of its own. It fills the width.
-- **`label`** says what the amounts are of, such as "Net worth". Only a screen reader hears it, followed by every period and its amount.
+- **`label`** says what the amounts are of, such as "Net worth". A screen reader hears it, followed by every period with its amount and its target. It shows only in the key of a chart with a target.
 - **`periods`** are in order, at least one. Each has a short `label`, such as "Jan", which shows under its place. Below 768px only every second one shows, counted back from the last.
 - **A period's `amount` and `text` go together.** The amount is in any unit, and the text says how it reads, such as "$84,200.00". Only a screen reader hears the text, so an amount that John must read exactly also shows elsewhere, such as the latest in a `Figure`.
 - **Leave out both for a period with no amount,** such as a month that isn't finished. The line then has a gap, and a screen reader hears "none". Never pass 0 for it, since 0 is an amount and is drawn. An amount with a gap on both sides is a small ink dot.
-- **`scale`** is three or four lines, each with its `value` and a short `label`, such as "80k". No two have the same value. Pick round values around the amounts. An amount outside them still shows, since the chart makes room for it.
+- **Give a period's `target` and `targetText`** when there was an amount aimed for in each period, such as the net worth aimed for by month. They go together, like `amount` and `text`, and a dashed `tick` line joins them under the ink. Leave out both for a period that had no target, which leaves a gap. A target with a gap on both sides is a small `tick` dot. A period can have a target and no amount, such as a month still to come.
+- **The key shows only with a target.** It names the ink line by the `label`, the dashed line as "Target" and the red dot by **`latestLabel`**, such as "Latest finalised month". Without one it says "Latest".
+- **The colours are the same over and under the target,** since neither is good or bad.
+- **`scale`** is three or four lines, each with its `value` and a short `label`, such as "80k". No two have the same value. Pick round values around the amounts and targets. One outside them still shows, since the chart makes room for it.
 - **It is data, so it is ink.** Only the dot on the last amount is red, in `needle`.
 
 ### Figure
@@ -473,10 +478,11 @@ Asks for an amount in dollars and cents, such as the balance of an account at th
 
 ### Quick add
 
-Adds one thing to the list below it by its title alone, such as a task on Today. It is a text field and its button, on one line at every width unless it has `controls`.
+Adds one thing to a list by its title alone, such as a task on Today. It is a text field and its button, on one line at every width unless it has `controls`.
 
 - **Use it where the title is all that is needed,** or the title and one choice that has a good first pick, such as the day of a deliverable's task. To ask for more, such as a goal's target date, use a dialog.
 - **It goes under the `PageHeader`,** above the cards, or in a `CardBody` at the top of the card that it adds to.
+- **In a card of settings that keeps a list under other rows,** such as the stress contributors in Settings, it goes in a `CardBody` under that list, and its button is `secondary`.
 - **Its button is the screen's one `primary`.** Where the screen has another, such as "Finish deliverable", set `submitVariant` to `secondary`.
 - **`controls`** is that one choice: a `Select`, with a `DatePicker` after it while "Pick a day" is picked. Each has `hideLabel`. They stand between the field and the button. On the phone, below 768px, the field has a line of its own and they go under it. On a wider window, the field and the controls share the line equally, and what doesn't fit wraps. They need no `className`.
 - **`label`** says what the field adds, such as "New task for today". Only a screen reader hears it, so **`placeholder`** says the same as an invitation: "Add a task for today".

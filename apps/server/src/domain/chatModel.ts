@@ -6,6 +6,8 @@ export type LocalModel = {
   readonly name: string;
   /** Where oMLX answers on this Mac: the scheme, the host and the port, with no path. */
   readonly address: string;
+  /** The full path of the file that holds oMLX's key. It need not exist, and this is never the key itself. */
+  readonly keyFile: string;
 };
 
 const LOCAL = "local:";

@@ -10,15 +10,34 @@ const scale = [
   { value: 100, label: "100k" },
 ];
 
-/** A period for each amount, named P1, P2 and so on. `null` is a period with no amount. */
-const periodsOf = (amounts: (number | null)[]): LineChartPeriod[] =>
+/**
+ * A period for each amount, named P1, P2 and so on, with the target at the same
+ * place. `null` is a period with no amount, or with no target.
+ */
+const periodsOf = (
+  amounts: (number | null)[],
+  targets: (number | null)[] = [],
+): LineChartPeriod[] =>
   amounts.map((amount, index) => {
     const label = `P${index + 1}`;
-    return amount === null ? { label } : { label, amount, text: `$${amount}` };
+    const target = targets[index] ?? null;
+    const period = amount === null ? { label } : { label, amount, text: `$${amount}` };
+    return target === null ? period : { ...period, target, targetText: `$${target}` };
   });
 
-const render = (amounts: (number | null)[]) =>
-  renderToStaticMarkup(<LineChart label="Net worth" periods={periodsOf(amounts)} scale={scale} />);
+const render = (
+  amounts: (number | null)[],
+  targets?: (number | null)[],
+  latestLabel?: string | undefined,
+) =>
+  renderToStaticMarkup(
+    <LineChart
+      label="Net worth"
+      periods={periodsOf(amounts, targets)}
+      scale={scale}
+      latestLabel={latestLabel}
+    />,
+  );
 
 /** Every part with this `data-slot`: its classes, its attributes and the text right after its tag. */
 const partsOf = (html: string, slot: string) =>
@@ -116,6 +135,159 @@ describe("LineChart", () => {
     expect(html).not.toContain("NaN");
   });
 
+  it.each([
+    {
+      what: "amounts over and under it",
+      amounts: [25, 50, 50],
+      targets: [0, 50, 100],
+      targetLines: ["0,100 50,50 100,0"],
+      targetDots: [],
+      lines: ["0,75 50,50 100,50"],
+      last: ["left:100%;top:50%"],
+    },
+    {
+      what: "a gap in it",
+      amounts: [50, 50, 50, 50, 50],
+      targets: [0, 50, null, 50, 100],
+      targetLines: ["0,100 25,50", "75,50 100,0"],
+      targetDots: [],
+      lines: ["0,50 25,50 50,50 75,50 100,50"],
+      last: ["left:100%;top:50%"],
+    },
+    {
+      what: "a lone target between two gaps, under a lone amount",
+      amounts: [null, null, 25, null, 50],
+      targets: [50, null, 25, null, 75],
+      targetLines: [],
+      targetDots: ["left:0%;top:50%", "left:50%;top:75%", "left:100%;top:25%"],
+      lines: [],
+      last: ["left:100%;top:50%"],
+    },
+    {
+      what: "targets that run on after the last amount",
+      amounts: [25, 50, null, null, null],
+      targets: [0, 25, 50, 75, 100],
+      targetLines: ["0,100 25,75 50,50 75,25 100,0"],
+      targetDots: [],
+      lines: ["0,75 25,50"],
+      last: ["left:25%;top:50%"],
+    },
+    {
+      what: "no amounts at all",
+      amounts: [null, null, null],
+      targets: [0, 50, 100],
+      targetLines: ["0,100 50,50 100,0"],
+      targetDots: [],
+      lines: [],
+      last: [],
+    },
+    {
+      what: "targets above and below the scale",
+      amounts: [50, 50, 50],
+      targets: [-100, 50, 300],
+      targetLines: ["0,100 50,62.5 100,0"],
+      targetDots: [],
+      lines: ["0,62.5 50,62.5 100,62.5"],
+      last: ["left:100%;top:62.5%"],
+    },
+  ])("draws a dashed target line under the ink, with $what", (row) => {
+    const html = render(row.amounts, row.targets);
+    const drawn = partsOf(html, "-target-line");
+
+    // The looks are whole and the same in every row, so none says over or under.
+    expect(drawn.map((line) => line.attribute("points"))).toEqual(row.targetLines);
+    for (const line of drawn) {
+      expect(line.classes).toEqual(["fill-none", "stroke-tick"]);
+      expect(line.attribute("stroke-dasharray")).toBe("4 4");
+      expect(line.attribute("vector-effect")).toBe("non-scaling-stroke");
+    }
+    expect(stylesOf(html, "-target-dot")).toEqual(row.targetDots);
+    for (const dot of partsOf(html, "-target-dot")) {
+      expect(dot.classes).toEqual([
+        "absolute",
+        "-translate-x-1/2",
+        "-translate-y-1/2",
+        "rounded-full",
+        "size-1",
+        "bg-tick",
+      ]);
+    }
+
+    const ink = partsOf(html, "-line");
+    expect(ink.map((line) => line.attribute("points"))).toEqual(row.lines);
+    for (const line of ink) {
+      expect(line.classes).toEqual(["fill-none", "stroke-mark", "stroke-2"]);
+    }
+    expect(stylesOf(html, "-last")).toEqual(row.last);
+
+    // What comes later in the markup lies on top.
+    const lastTarget = html.search(/line-chart-target-(line|dot)"(?!.*line-chart-target-)/);
+    const firstInk = html.search(/line-chart-(line|dot|last)"/);
+    expect(lastTarget).toBeGreaterThan(-1);
+    expect(firstInk === -1 || lastTarget < firstInk).toBe(true);
+  });
+
+  it.each([
+    {
+      what: "the caller's words for the last amount",
+      targets: [null, 50],
+      latestLabel: "Latest finalised month",
+      words: ["Net worth", "Target", "Latest finalised month"],
+    },
+    {
+      what: "Latest without them",
+      targets: [50, 50],
+      latestLabel: undefined,
+      words: ["Net worth", "Target", "Latest"],
+    },
+    { what: "nothing without a target", targets: [], latestLabel: undefined, words: [] },
+    {
+      what: "nothing without a target, also with words for the last amount",
+      targets: [],
+      latestLabel: "Latest finalised month",
+      words: [],
+    },
+  ])("has a key that says $what", ({ targets, latestLabel, words }) => {
+    const html = render([50, 50], targets, latestLabel);
+    const [chart = "", key = ""] = html.split(/(?=<div data-slot="line-chart-key")/);
+    const marks = ["bg-mark", "border-dashed border-tick", "bg-needle"];
+
+    const items = key.split(/(?=<span data-slot="line-chart-key-item")/).slice(1);
+    expect(items.map((item) => item.replace(/<[^>]*>/g, ""))).toEqual(words);
+    for (const [index, item] of items.entries()) {
+      expect(item).toMatch(new RegExp(`<span aria-hidden="true" class="[^"]*${marks[index]}"`));
+    }
+
+    // Under the names of the periods, in the one image, so that it isn't read twice.
+    expect(partsOf(chart, "-period")).toHaveLength(2);
+    expect(html).toMatch(/^<div[^>]*role="img"/);
+    expect(html.match(/role="/g)).toHaveLength(1);
+    expect(key === "" || key.endsWith("</span></div></div>")).toBe(true);
+  });
+
+  it("says each period's target after its amount", () => {
+    const html = renderToStaticMarkup(
+      <LineChart
+        label="Net worth"
+        periods={[
+          {
+            label: "Jan",
+            amount: 84200,
+            text: "$84,200.00",
+            target: 84000,
+            targetText: "$84,000.00",
+          },
+          { label: "Feb", target: 86200, targetText: "$86,200.00" },
+          { label: "Mar", amount: 88900, text: "$88,900.00" },
+        ]}
+        scale={scale}
+      />,
+    );
+    expect(html).toContain(
+      'aria-label="Net worth: Jan $84,200.00, target $84,000.00; Feb none, target $86,200.00; Mar $88,900.00"',
+    );
+  });
+
   it("makes room for amounts above and below the scale", () => {
     const html = render([-100, 50, 300]);
     expect(partsOf(html, "-line").map((line) => line.attribute("points"))).toEqual([
@@ -204,7 +376,7 @@ describe("LineChart", () => {
     expect(html).toContain('aria-label="Net worth: Jan $84,200.00; Feb none; Mar $88,900.00"');
   });
 
-  it("is in the gallery with a full year and with a year that has a missing month", () => {
+  it("is in the gallery with a full year, a missing month, and a target with a missing month", () => {
     const examples = entries.find((entry) => entry.name === "LineChart")?.examples ?? [];
     const shown = examples.map((example) => {
       const html = renderToStaticMarkup(example.render());
@@ -212,11 +384,14 @@ describe("LineChart", () => {
       return {
         periods: partsOf(html, "-period").length,
         missing: heard.match(/ none/g)?.length ?? 0,
+        targets: heard.match(/, target /g)?.length ?? 0,
+        key: partsOf(html, "-key-item").length,
       };
     });
     expect(shown).toEqual([
-      { periods: 12, missing: 0 },
-      { periods: 12, missing: 1 },
+      { periods: 12, missing: 0, targets: 0, key: 0 },
+      { periods: 12, missing: 1, targets: 0, key: 0 },
+      { periods: 12, missing: 1, targets: 12, key: 3 },
     ]);
   });
 });

@@ -102,6 +102,7 @@ describe("seed", () => {
       { name: "show-carry-over-count", value: "on" },
       { name: "use-ai", value: "on" },
       { name: "show-work", value: "on" },
+      { name: "show-mentals", value: "on" },
       { name: "ai-monthly-limit", value: "5" },
       { name: "chat-model", value: "claude-sonnet-5-6" },
     ]);

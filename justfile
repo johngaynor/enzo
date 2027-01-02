@@ -47,12 +47,12 @@ dev:
 seed:
     @cd apps/server && node --import tsx src/seed/cli.ts
 
-# Ask the real model 21 questions about made-up data, and print a pass or fail
+# Ask the real model 22 questions about made-up data, and print a pass or fail
 # for each and the tokens used. It asks Claude, which needs an Anthropic key, and
 # each run is billed to it. With ENZO_ASK_MODEL=local it asks the model that
-# ENZO_LOCAL_MODEL names, through oMLX on this Mac, for free and with no key. Run
-# it by hand before a change to the chat's instructions, tools or model is
-# accepted. `just test` never runs it.
+# ENZO_LOCAL_MODEL names, through oMLX on this Mac, for free and with no Anthropic
+# key. Run it by hand before a change to the chat's instructions, tools or model
+# is accepted. `just test` never runs it.
 [no-exit-message]
 ask-tests:
     @cd apps/server && node --import tsx src/ai/askTests/cli.ts

@@ -135,9 +135,10 @@ function GoalsCard({ goals }: { goals: GoalWithStatus[] }) {
 
 /**
  * The work clock while the Work area is on, then the last stress check-in with
- * the way to Mentals, then today's tasks in John's order, to add to, check off,
- * reorder, edit or move, then the ones with no day, to plan, and until noon the
- * way to yesterday's. This week so far and the active goals stand at the side.
+ * the way to Mentals while that is on, then today's tasks in John's order, to
+ * add to, check off, reorder, edit or move, then the ones with no day, to plan,
+ * and until noon the way to yesterday's. This week so far and the active goals
+ * stand at the side.
  */
 export function TodayScreen() {
   const { now, look } = useNow();
@@ -257,7 +258,7 @@ export function TodayScreen() {
         }
       >
         {isSettingOn(settings, "show-work") ? <WorkClock /> : null}
-        <MentalsRow />
+        {isSettingOn(settings, "show-mentals") ? <MentalsRow /> : null}
         <QuickAdd
           label="New task for today"
           placeholder="Add a task for today"
