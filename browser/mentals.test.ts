@@ -19,5 +19,41 @@ it("shows a check-in saved on the phone on the Mac within 10 seconds, with no re
     await row.getByText("09:00", { exact: true }).waitFor();
     await row.getByRole("img", { name: "Stress 4 of 5", exact: true }).waitFor();
     expect(await mac.getByText("No check-ins today.", { exact: true }).count()).toBe(0);
+
+    const heading = mac.getByRole("heading", { name: "This week", exact: true });
+    const week = mac.locator("section").filter({ has: heading });
+    await week.getByText("1 check-in", { exact: true }).waitFor();
+    await week.getByText("level 4", { exact: true }).waitFor();
+  });
+});
+
+it.each([
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+])("opens Mentals from Today, which shows the check-in, at $width by $height", async (viewport) => {
+  await withEnzo({ viewport }, async ({ page }) => {
+    // The rail has a link named Mentals too, so the row's own are found in its card.
+    const card = page.getByRole("region", { name: "Stress check-in", exact: true });
+    const openFromRow = async (name: "Mentals" | "Check in") => {
+      await card.getByRole("link", { name, exact: true }).click();
+      await page.getByRole("heading", { level: 1, name: "Mentals", exact: true }).waitFor();
+      expect(new URL(page.url()).pathname).toBe("/mentals");
+    };
+    const openToday = () => page.getByRole("link", { name: "Today", exact: true }).click();
+
+    await page.goto("/");
+    await card.getByText("No stress check-ins today", { exact: true }).waitFor();
+    await openFromRow("Mentals");
+
+    await openToday();
+    await openFromRow("Check in");
+    await page.getByRole("button", { name: "Stress 3 of 5", exact: true }).click();
+    await page.getByRole("button", { name: "Save check-in", exact: true }).click();
+    await page.getByText("1 check-in", { exact: true }).waitFor();
+
+    await openToday();
+    await card
+      .getByText("Last stress check-in at 09:00, level 3 · 1 today", { exact: true })
+      .waitFor();
   });
 });
