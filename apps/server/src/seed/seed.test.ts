@@ -175,6 +175,10 @@ describe("seed", () => {
         ({ text }) => /^\*\*[^*]+\*\*$/m.test(text) && /^- .*\*\*[^*]+\*\*/m.test(text),
       ),
     ).toBe(true);
+    // And one with a heading and a numbered list.
+    expect(
+      seeded.conversationMessages.some(({ text }) => /^## /m.test(text) && /^1\. /m.test(text)),
+    ).toBe(true);
     // Calls of today to each model with a price and to one with none, so that the month has them
     // on its first day too.
     const calledToday = seeded.tokenUses.filter(

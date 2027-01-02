@@ -297,7 +297,7 @@ const CONVERSATIONS: { on: number; turns: SeedTurn[] }[] = [
       {
         question: "What are my active goals?",
         answer: {
-          text: "Run a half marathon and Cook ten new dinners are among them.",
+          text: "## Among them\n1. Run a half marathon\n2. Cook ten new dinners",
           source: "From: your goals",
           state: "finished",
         },
