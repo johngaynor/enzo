@@ -58,7 +58,10 @@ it.each([
     await openFromRow("Check in");
     await page.getByRole("button", { name: "Stress 3 of 5", exact: true }).click();
     await page.getByRole("button", { name: "Save check-in", exact: true }).click();
-    await page.getByText("1 check-in", { exact: true }).waitFor();
+    // This week's card says "1 check-in" too.
+    const heading = page.getByRole("heading", { name: "Today's check-ins", exact: true });
+    const checkIns = page.locator("section").filter({ has: heading });
+    await checkIns.getByText("1 check-in", { exact: true }).waitFor();
 
     await openToday();
     await card
