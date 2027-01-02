@@ -141,7 +141,48 @@ it.each([
 it.each([
   { width: 390, height: 844 },
   { width: 1280, height: 800 },
-])("opens Mentals from Today, which shows the check-in, at $width by $height", async (viewport) => {
+])("removes a contributor that a check-in keeps, at $width by $height", async (viewport) => {
+  await withEnzo({ viewport }, async ({ page }) => {
+    const open = (name: string) => page.getByRole("link", { name, exact: true }).click();
+    const choice = (side: string, name: string) =>
+      page
+        .getByRole("group", { name: side, exact: true })
+        .getByRole("button", { name, exact: true });
+    const checkIn = page.getByRole("listitem").getByText("Relieving: Training", { exact: true });
+
+    await page.goto("/mentals");
+    await page.getByRole("button", { name: "Stress 2 of 5", exact: true }).click();
+    await choice("What is relieving it", "Training").click();
+    await page.getByRole("button", { name: "Save check-in", exact: true }).click();
+    await checkIn.waitFor();
+
+    await open("Settings");
+    await page.getByText("8 in the list", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Remove contributor: Training", exact: true }).click();
+    await page
+      .getByRole("alertdialog", { name: "Remove this contributor?", exact: true })
+      .getByRole("button", { name: "Remove contributor", exact: true })
+      .click();
+    await page.getByText("7 in the list", { exact: true }).waitFor();
+
+    // By links alone, with no reload. The phone's tab bar has no Mentals.
+    await open("Today");
+    await page
+      .getByRole("region", { name: "Stress check-in", exact: true })
+      .getByRole("link", { name: "Mentals", exact: true })
+      .click();
+    await checkIn.waitFor();
+    for (const side of ["What is adding to it", "What is relieving it"]) {
+      await choice(side, "Work").waitFor();
+      expect(await choice(side, "Training").count()).toBe(0);
+    }
+  });
+});
+
+it.each([
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+])("opens Mentals from Today,which shows the check-in, at $width by $height", async (viewport) => {
   await withEnzo({ viewport }, async ({ page }) => {
     // The rail has a link named Mentals too, so the row's own are found in its card.
     const card = page.getByRole("region", { name: "Stress check-in", exact: true });

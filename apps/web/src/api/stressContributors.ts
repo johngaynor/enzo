@@ -1,4 +1,8 @@
-import { NamedContributorSchema, type SaveStressContributor } from "@enzo/shared";
+import {
+  type NamedContributor,
+  NamedContributorSchema,
+  type SaveStressContributor,
+} from "@enzo/shared";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { getJson, sendJson } from "./http.ts";
@@ -33,6 +37,20 @@ export function useAddStressContributor() {
       void queryClient.invalidateQueries({ queryKey: stressRatingQueries.all() });
       void refreshSnapshots(queryClient);
     },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: stressContributorQueries.all() }),
+  });
+}
+
+/**
+ * Takes a contributor off the list. The ratings that named it keep it, so they aren't read
+ * again. It stays pending until the list is, also after a failure, since another device may
+ * have removed it already.
+ */
+export function useRemoveStressContributor() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: NamedContributor) =>
+      sendJson(`/api/stress-contributors/${id}`, z.void(), { method: "DELETE" }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: stressContributorQueries.all() }),
   });
 }
