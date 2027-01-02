@@ -1233,6 +1233,74 @@ describe("the AI card", () => {
       ]);
       expect(field().value).toBe(KEY);
     });
+
+    const UNSAVED = "This key isn't saved. Save it, or leave again to drop it.";
+
+    it("stays once to say that it isn't saved, each time that something else is typed", async () => {
+      const { router, user, sent } = await openKey({ [PUT_KEY]: 204, "/api/goals": [] });
+      const press = () =>
+        user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+      await user.type(field(), KEY);
+
+      await press();
+      await screen.findByText(UNSAVED);
+      expect(router.state.location.pathname).toBe("/settings");
+      expect(field().value).toBe(KEY);
+
+      await user.type(field(), "2");
+      expect(screen.queryByText(UNSAVED)).toBeNull();
+      await press();
+      await screen.findByText(UNSAVED);
+      expect(router.state.location.pathname).toBe("/settings");
+
+      await press();
+      await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+      expect(sent()).toEqual([]);
+    });
+
+    it("goes to another screen once it is saved", async () => {
+      const answer = held();
+      const { router, user, sent } = await openKey({ [PUT_KEY]: answer.answer, "/api/goals": [] });
+      await user.type(field(), `${KEY}{Enter}`);
+      void router.navigate({ to: "/goals" });
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      await act(async () => {});
+      expect(router.state.location.pathname).toBe("/settings");
+
+      answer.release(204);
+      await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    });
+
+    it("stays when another key is typed while another screen waits for the save", async () => {
+      const answer = held();
+      const { router, user, sent } = await openKey({ [PUT_KEY]: answer.answer, "/api/goals": [] });
+      await user.type(field(), `${KEY}{Enter}`);
+      void router.navigate({ to: "/goals" });
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      await user.type(field(), "2");
+
+      answer.release(204);
+      await screen.findByText(UNSAVED);
+      expect(router.state.location.pathname).toBe("/settings");
+      expect(field().value).toBe(`${KEY}2`);
+    });
+
+    it("stays once when the save that another screen waits for fails", async () => {
+      const answer = held();
+      const { router, user, sent } = await openKey({ [PUT_KEY]: answer.answer, "/api/goals": [] });
+      await user.type(field(), `${KEY}{Enter}`);
+      void router.navigate({ to: "/goals" });
+      await waitFor(() => expect(sent()).toHaveLength(1));
+
+      answer.release(refusal("The key couldn't be saved."));
+      await screen.findByText(UNSAVED);
+      expect(keyAlerts()).toEqual(["The key couldn't be saved."]);
+      expect(router.state.location.pathname).toBe("/settings");
+      expect(field().value).toBe(KEY);
+
+      void router.navigate({ to: "/goals" });
+      await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    });
   });
 
   const CAPTION =

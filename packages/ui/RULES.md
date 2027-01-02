@@ -261,7 +261,7 @@ Shows one setting: its name and caption on the left, and its control on the righ
 - **A moment that the row states goes in a `SettingTime`,** such as "Last backup Thu 14 Jan, 02:00". Where there is none yet, the row has an en dash and the reason in plain text: "– No backup made yet".
 - **The caller names the control for a screen reader,** since the row doesn't. A button's own label does, such as "Export data". Any other control takes the setting's name as its label.
 - **A `TextField` in a row saves on Enter and on leaving it,** with no button, and only when its value has changed. What is wrong with the value is the field's `error`. Why the server refused it goes in an `ErrorMessage` above the rows, and the field keeps what was typed.
-- **A secret, such as a key, is the exception.** The row never shows it, so it has a `SettingValue` that says "Set" or "Not set", then a `TextField` of type `password`, then a `secondary` button such as "Save key". It saves by the button or Enter, and never on leaving the field. The field is empty again once the secret is saved.
+- **A secret, such as a key, is the exception.** The row never shows it, so it has a `SettingValue` that says "Set" or "Not set", then a `TextField` of type `password`, then a `secondary` button such as "Save key". It saves by the button or Enter, and never on leaving the field. The field is empty again once the secret is saved. Leaving the screen before that stays once, and the field says that it isn't saved.
 - For a task, deliverable or goal, use a list row.
 
 ### Progress bar

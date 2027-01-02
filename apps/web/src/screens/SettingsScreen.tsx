@@ -352,15 +352,41 @@ function keyCaption({ keyState, keyFile }: ChatStatus): string {
 function useNewKey() {
   const saveKey = useSaveAnthropicKey();
   const [typed, setTyped] = useState("");
-  const [isWrong, setIsWrong] = useState(false);
+  // What the field says about what was typed: that it can't be a key, or that it isn't saved.
+  const [error, setError] = useState<string>();
+  // Whether what was typed isn't saved, once that is known.
+  const isUnsaved = useRef(Promise.resolve(false));
+  const hasStayed = useRef(false);
+
+  // Going to another screen never saves the key, but waits for a save that is on its way. When the
+  // key isn't saved, John stays once, to see that. Going again drops it.
+  useBlocker({
+    shouldBlockFn: async () => {
+      // Read before the wait: each press made during it is called off, not just the first.
+      const hadStayed = hasStayed.current;
+      const asked = isUnsaved.current;
+      await asked;
+      // What was typed meanwhile counts as well, and he hasn't been told about that yet.
+      const hasChanged = asked !== isUnsaved.current;
+      if (!(await isUnsaved.current) || (hadStayed && !hasChanged)) {
+        return false;
+      }
+      hasStayed.current = true;
+      setError("This key isn't saved. Save it, or leave again to drop it.");
+      return true;
+    },
+    disabled: typed.trim() === "",
+  });
 
   return {
     typed,
-    isWrong,
+    error,
     isSaving: saveKey.isPending,
     type: (text: string) => {
       setTyped(text);
-      setIsWrong(false);
+      setError(undefined);
+      isUnsaved.current = Promise.resolve(text.trim() !== "");
+      hasStayed.current = false;
     },
     save: () => {
       if (saveKey.isPending) {
@@ -368,13 +394,19 @@ function useNewKey() {
       }
       const key = AnthropicKeySchema.safeParse(typed.trim());
       if (!key.success) {
-        setIsWrong(true);
+        setError(KEY_RULE);
         return;
       }
-      saveKey.mutate(
+      setError(undefined);
+      hasStayed.current = false;
+      const saving = saveKey.mutateAsync(
         { key: key.data },
         // What was typed while it was on its way stays.
         { onSuccess: () => setTyped((now) => (now === typed ? "" : now)) },
+      );
+      isUnsaved.current = saving.then(
+        () => false,
+        () => true,
       );
     },
     failures: saveKey.error
@@ -489,7 +521,7 @@ function AiCard() {
               newKey.save();
             }
           }}
-          error={newKey.isWrong ? KEY_RULE : undefined}
+          error={newKey.error}
         />
         <Button disabled={newKey.isSaving} onClick={newKey.save}>
           Save key
