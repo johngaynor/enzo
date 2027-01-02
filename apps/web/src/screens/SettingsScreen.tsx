@@ -289,14 +289,14 @@ function MentalsCard() {
   const list = useQuery(stressContributorQueries.list());
   // After a failed read a query still holds its old answer, so go by its status.
   const contributors = isOn && list.isSuccess ? list.data : undefined;
-  const { draft, setDraft, add, error, adding } = useAddContributor({
+  const { draft, setDraft, add, error, hiddenFailure, adding } = useAddContributor({
     isShown: contributors !== undefined,
   });
   const count = (contributors?.length ?? 0) + (adding === undefined ? 0 : 1);
 
   return (
     <Card title="Mentals">
-      <SettingFailures failures={failures} />
+      <SettingFailures failures={hiddenFailure ? [...failures, hiddenFailure] : failures} />
       <SettingRow
         name={mentalsLabel}
         caption="Shows Mentals in the navigation and its row on Today. Enzo sends no reminders."

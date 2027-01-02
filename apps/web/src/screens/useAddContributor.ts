@@ -1,10 +1,10 @@
 import { useBlocker } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { useAddStressContributor } from "../api/stressContributors.ts";
-import { addingFailed } from "./writeFailed.ts";
+import { addingFailed, failureLine } from "./writeFailed.ts";
 
 export type AddContributorOptions = {
-  /** Whether the field is on the screen. While it is hidden, so is why a name wasn't added. */
+  /** Whether the field is on the screen. While it is hidden, leaving the screen waits for nothing. */
   isShown: boolean;
 };
 
@@ -54,7 +54,17 @@ export function useAddContributor({ isShown }: AddContributorOptions) {
     draft,
     setDraft,
     add,
+    /** What is wrong with the name, or why the last one wasn't added, for the field to show. */
     error,
+    /** Why the last one wasn't added, for the card to show while the field that would say so is hidden. */
+    hiddenFailure:
+      create.isError && !isShown
+        ? failureLine(
+            create.error,
+            `added ${create.variables.name}`,
+            `${create.variables.name} couldn't be added`,
+          )
+        : undefined,
     /** The name being saved. */
     adding: create.isPending ? create.variables.name : undefined,
   };
