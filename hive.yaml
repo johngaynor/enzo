@@ -50,6 +50,11 @@ commands:
   # database.
   - npm run db:generate --workspace @enzo/server
 
+# What the Dev tile in Herdr starts: `just dev`, the server and the web app.
+# hive reads this key from the file as it is checked out in the main folder.
+dev:
+  - url: http://localhost:5173
+
 # The apt packages that a rented machine installs before it runs the tests.
 # `npm ci` compiles `better-sqlite3` there, which needs `make`, a C++ compiler
 # and Python.
