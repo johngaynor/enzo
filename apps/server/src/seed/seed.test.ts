@@ -167,6 +167,12 @@ describe("seed", () => {
     expect(started.map((moment) => dayOf(new Date(moment)))).toContain(dayOf(now));
     // One that is full, which the Chat screen shows differently.
     expect(Math.max(...seeded.conversationMessages.map(({ turn }) => turn))).toBe(MAX_TURNS);
+    // An answer with a label and with bold text in a row, which it shows differently too.
+    expect(
+      seeded.conversationMessages.some(
+        ({ text }) => /^\*\*[^*]+\*\*$/m.test(text) && /^- .*\*\*[^*]+\*\*/m.test(text),
+      ),
+    ).toBe(true);
 
     runCatchUp(db, now);
     expect(readEveryTable(db)).toEqual(seeded);

@@ -35,6 +35,28 @@ export const chatAnswerGallery: GalleryEntry = {
       ),
     },
     {
+      label: "With labels",
+      render: () => (
+        <ChatAnswer source="From: your goals">
+          <p>Two are due next:</p>
+          <p>
+            <strong>Run a half marathon</strong>
+          </p>
+          <ul>
+            <li>
+              Run <strong>16 km</strong>
+            </li>
+          </ul>
+          <p>
+            <strong>Cook ten new dinners</strong>
+          </p>
+          <ul>
+            <li>Cook the first five dinners</li>
+          </ul>
+        </ChatAnswer>
+      ),
+    },
+    {
       label: "Without a source",
       render: () => (
         <ChatAnswer>
