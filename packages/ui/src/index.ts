@@ -25,6 +25,7 @@ export { ChatProposal, type ChatProposalProps } from "./components/chat-proposal
 export { ChatQuestion, type ChatQuestionProps } from "./components/chat-question/ChatQuestion.tsx";
 export { ChatStatus, type ChatStatusProps } from "./components/chat-status/ChatStatus.tsx";
 export { Checkbox, type CheckboxProps } from "./components/checkbox/Checkbox.tsx";
+export { ChoicePicker, type ChoicePickerProps } from "./components/choice-picker/ChoicePicker.tsx";
 export { Columns, type ColumnsProps } from "./components/columns/Columns.tsx";
 export {
   Confirmation,
