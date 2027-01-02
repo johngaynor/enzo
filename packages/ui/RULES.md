@@ -33,7 +33,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
 - **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
-- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales and the target mark on a progress bar, and `needle` is the one position mark on a chart, and is used nowhere else but on the `Dial`. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
+- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day or per month, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales and the target mark on a progress bar, and `needle` is the one position mark on a chart, and is used nowhere else but on the `Dial`. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
 - **`border` is a decorative hairline.** `input` is the edge of a control, and the underline of a link in a detail list or a card's caption.
 
 ## Type
@@ -340,15 +340,17 @@ Shows what runs when over a month or a few, such as a quarter, and where today f
 
 ### Day bars
 
-Compares the days of a week, each as a bar of what was done out of what was planned, or of one amount, such as hours worked. For one set, such as the deliverables of a goal, use a progress bar.
+Compares the days of a week, each as a bar of what was done out of what was planned, or of one amount, such as hours worked. Or compares the months of a year, each by one amount. For one set, such as the deliverables of a goal, use a progress bar.
 
 - **Use one amount per day** where nothing was planned to compare it with. Each day then has an `amount`, in any unit, and a `text` from the caller that says how it reads, such as "8h 05". The tallest day fills the height. Never mix the two kinds of day.
-- **`label`** says what is counted, such as "Tasks done out of tasks planned" or "Hours worked". Only a screen reader hears it, followed by every day's numbers.
+- **Use months** to compare the months of a year, such as the savings rate for each. A month goes in `day` in the form `2026-12`. It has one amount and its `text`, never done out of planned. Never mix days and months.
+- **`label`** says what is counted, such as "Tasks done out of tasks planned" or "Hours worked". Only a screen reader hears it, followed by every day's numbers. It hears a month with its year, such as "Dec 2026 33%".
 - **Days are text** in the form `2027-01-04`, in the order they are shown.
-- **`today`** comes from the screen. Without it, or when it isn't among the days, as in a week that is over, no day is marked.
+- **`today`** comes from the screen. Without it, or when it isn't among the days, as in a week that is over, no day is marked. With months it is the month to mark, which need not be the current one, so a screen reader hears "marked" and not "today".
 - **`size="small"`** is for a side column, such as "This week" on Today. It is also for hours in a snapshot, where "10h 05" has to fit under each bar on a phone. Done out of planned shows no counts there, so the week's total stands in words beside it. One amount per day does show its text there.
+- **Twelve months on a phone need `size="small"`,** since the default has no room for them there. Each then reads "D" below 768px and "Dec" from there. Its text has room for two or three characters, so name the unit beside the title, such as "in percent", and not in each text.
 - **A day with nothing planned or done has no bar,** and its count is an en dash. So is the text of an amount of 0, which a screen reader hears as "none". When more was done than planned the bar is full, and the count gives the real numbers: "7/5".
-- **It is data, so it is ink.** Only today's mark is red, a `needle` line under its bar.
+- **It is data, so it is ink.** Only the mark of today, or of the marked month, is red, a `needle` line under its bar.
 
 ### Figure
 
