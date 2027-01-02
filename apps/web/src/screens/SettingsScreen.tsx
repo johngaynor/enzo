@@ -1,4 +1,10 @@
-import { dayOf, type KeyState, SetHoursTargetSchema, type SettingName } from "@enzo/shared";
+import {
+  dayOf,
+  dollarsText,
+  type KeyState,
+  SetHoursTargetSchema,
+  type SettingName,
+} from "@enzo/shared";
 import {
   Button,
   Card,
@@ -20,6 +26,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, useBlocker } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { backupQueries } from "../api/backups.ts";
+import { chatCostQueries } from "../api/chatCost.ts";
 import { useChatStatus } from "../api/chatStatus.ts";
 import { useExportData } from "../api/export.ts";
 import { hoursTargetQueries, useSetHoursTarget } from "../api/hoursTarget.ts";
@@ -28,6 +35,7 @@ import { isSettingOn, settingQueries, useSetSetting } from "../api/settings.ts";
 import { workSessionQueries } from "../api/workSessions.ts";
 import { dayAndTime } from "../days.ts";
 import { currentLook, type Density, type Mode, saveDensity, saveMode } from "../look.ts";
+import { useNewDay } from "../useNewDay.ts";
 import { useNow } from "../useNow.ts";
 import { targetHistoryText } from "../workTime.ts";
 import { failureLine } from "./writeFailed.ts";
@@ -271,6 +279,60 @@ function DaysAndWeeksCard() {
   );
 }
 
+/** What the cost is made from, and what it leaves out. */
+function costCaption(unpricedModels: readonly string[]): string {
+  const caption =
+    "Worked out from the tokens used. An answer that was stopped or failed may be missing.";
+  const last = unpricedModels.at(-1);
+  if (last === undefined) {
+    return caption;
+  }
+  const others = unpricedModels.slice(0, -1);
+  const models = others.length > 0 ? `${others.join(", ")} and ${last}` : last;
+  return `${caption} Calls to ${models} aren't counted, since Enzo has no price for them.`;
+}
+
+const keyStates: Record<KeyState, string> = {
+  present: "Present",
+  missing: "– No key yet",
+  unusable: "– The key file can't be used",
+};
+
+/**
+ * Which model answers in Chat, where questions are sent, whether there is a key,
+ * and what the chat has cost this month. The cost is there while it can be read.
+ */
+function AiCard() {
+  const status = useChatStatus();
+  const { now } = useNow();
+  const cost = useQuery(chatCostQueries.thisMonth());
+  // The server goes by the month it is asked in, which can begin while the screen is open.
+  useNewDay(now, () => {
+    void cost.refetch();
+  });
+
+  return (
+    <Card title="AI">
+      <CardBody>
+        <CardNote>
+          {status.provider === null
+            ? "No model is set up, so answers are scripted and nothing is sent."
+            : `${status.displayName}, at ${status.provider}. Your question, the conversation and what Enzo looked up are sent there.`}
+        </CardNote>
+      </CardBody>
+      <SettingRow name="Anthropic key" caption={`Read from ${status.keyFile} when Enzo starts.`}>
+        {keyStates[status.keyState]}
+      </SettingRow>
+      {/* After a failed read a query still holds its old answer, so go by its status. */}
+      {cost.isSuccess && (
+        <SettingRow name="Cost this month" caption={costCaption(cost.data.unpricedModels)}>
+          {dollarsText(cost.data.dollars)}
+        </SettingRow>
+      )}
+    </Card>
+  );
+}
+
 /** Why nothing was downloaded. */
 function exportFailed(error: Error): string {
   if (error instanceof UnreachableError) {
@@ -325,32 +387,6 @@ export function SettingsScreen() {
         <DataCard />
       </CardStack>
     </>
-  );
-}
-
-const keyStates: Record<KeyState, string> = {
-  present: "Present",
-  missing: "– No key yet",
-  unusable: "– The key file can't be used",
-};
-
-/** Which model answers in Chat, where questions are sent, and whether there is a key. */
-function AiCard() {
-  const status = useChatStatus();
-
-  return (
-    <Card title="AI">
-      <CardBody>
-        <CardNote>
-          {status.provider === null
-            ? "No model is set up, so answers are scripted and nothing is sent."
-            : `${status.displayName}, at ${status.provider}. Your question, the conversation and what Enzo looked up are sent there.`}
-        </CardNote>
-      </CardBody>
-      <SettingRow name="Anthropic key" caption={`Read from ${status.keyFile} when Enzo starts.`}>
-        {keyStates[status.keyState]}
-      </SettingRow>
-    </Card>
   );
 }
 

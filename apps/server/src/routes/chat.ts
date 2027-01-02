@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
 import {
   API_ERROR_CODES,
+  ChatCostSchema,
   type ChatEvent,
   ChatEventSchema,
   type ChatMessage,
@@ -23,7 +24,8 @@ import {
   listMessages,
 } from "../db/conversations.ts";
 import { type Db, inTransaction } from "../db/open.ts";
-import { addTokenUse } from "../db/tokenUses.ts";
+import { addTokenUse, listTokenUses } from "../db/tokenUses.ts";
+import { chatCost, type ModelPrices, monthBounds } from "../domain/chatCost.ts";
 import { earlierTurns, nextTurn } from "../domain/conversations.ts";
 import { AppError, NotFoundError } from "../domain/errors.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
@@ -37,6 +39,8 @@ export type ChatRouteOptions = {
   keyState: KeyState;
   /** The path of the key's file, never what is in it. */
   keyFile: string;
+  /** What each of Anthropic's models costs. */
+  prices: ModelPrices;
 };
 
 /**
@@ -48,9 +52,11 @@ export type ChatRouteOptions = {
  *
  * GET /api/chat/status: which model answers, which company questions are sent to, and
  * whether there is a key and where its file goes. Never the key.
+ *
+ * GET /api/chat/cost: what the calls of this month cost, and which models have no price.
  */
 export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, options) => {
-  const { db, now, model, tools, keyState, keyFile } = options;
+  const { db, now, model, tools, keyState, keyFile, prices } = options;
 
   app.post(
     "/",
@@ -108,6 +114,11 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
     keyState,
     keyFile,
   }));
+
+  app.get("/cost", { schema: { response: { 200: ChatCostSchema } } }, async () => {
+    const { from, until } = monthBounds(now());
+    return chatCost(listTokenUses(db, from.toISOString(), until.toISOString()), prices);
+  });
 };
 
 /**

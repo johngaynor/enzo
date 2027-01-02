@@ -2,6 +2,7 @@ import { type ChatEvent, ChatEventSchema, type ChatQuestion } from "@enzo/shared
 import type { QueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
+import { chatCostQueries } from "./chatCost.ts";
 import type { Connection } from "./connection.ts";
 import { conversationQueries, savedConversation } from "./conversations.ts";
 import { HttpError, sendForStream, UnreachableError } from "./http.ts";
@@ -138,6 +139,7 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
     current = undefined;
     change({ status: undefined, ...changes });
     refresh();
+    void queryClient.invalidateQueries({ queryKey: chatCostQueries.all() });
   };
 
   /** Ends the answer in progress, if there is one, and takes nothing more of it. */

@@ -1,8 +1,9 @@
 import type { ChatEvent } from "@enzo/shared";
 import { describe, expect, it, vi } from "vitest";
-import { asServerSentEvent, createEventStream } from "../test/eventStream.ts";
+import { asServerSentEvent, createEventStream, type EventStream } from "../test/eventStream.ts";
 import { stubServer } from "../test/renderApp.tsx";
-import { createChat, readEvents } from "./chat.ts";
+import { type Chat, createChat, readEvents } from "./chat.ts";
+import { chatCostQueries } from "./chatCost.ts";
 import { createConnection } from "./connection.ts";
 import { createQueryClient } from "./queryClient.ts";
 
@@ -56,6 +57,33 @@ describe("createChat", () => {
       expect(last()).toMatchObject({ question: "And by when?", state: "answering" });
     },
   );
+
+  it.each<[how: string, endIt: (stream: EventStream, chat: Chat) => unknown]>([
+    ["finished", (stream) => stream.send(done)],
+    ["failed", (stream) => stream.send({ type: "error", kind: "failed", message: "It failed." })],
+    ["was stopped", (_stream, chat) => chat.stop()],
+  ])("marks the cost as out of date once an answer %s, and not before", async (_how, endIt) => {
+    const stream = createEventStream();
+    stubServer({
+      "POST /api/chat": () => stream.response,
+      "/api/chat/cost": { dollars: 1.24, unpricedModels: [] },
+    });
+    const connection = createConnection();
+    const queryClient = createQueryClient({ connection, retries: 0 });
+    const chat = createChat({ connection, queryClient });
+    const cost = chatCostQueries.thisMonth();
+    await queryClient.query(cost);
+    const isOutOfDate = () => queryClient.getQueryState(cost.queryKey)?.isInvalidated;
+
+    chat.send("What is left?", chat.live());
+    await stream.send({ type: "conversation", id: 1, turn: 1 });
+    await stream.send(text);
+    await vi.waitFor(() => expect(chat.live().turns.at(-1)?.answer).not.toBe(""));
+    expect(isOutOfDate()).toBe(false);
+
+    await endIt(stream, chat);
+    await vi.waitFor(() => expect(isOutOfDate()).toBe(true));
+  });
 });
 
 describe("readEvents", () => {

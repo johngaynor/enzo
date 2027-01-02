@@ -1,5 +1,6 @@
 import type {
   ApiError,
+  ChatCost,
   Export,
   HoursTarget,
   OnOff,
@@ -48,6 +49,13 @@ const CHAT_STATUS = "/api/chat/status";
 const WEEK = "/api/work-sessions/week/2027-03-08";
 const TARGETS = "/api/hours-target";
 const PUT_TARGET = `PUT ${TARGETS}`;
+const COST = "/api/chat/cost";
+
+/** What the server answers about the chat's cost this month. */
+const cost = (dollars: number, unpricedModels: string[] = []): ChatCost => ({
+  dollars,
+  unpricedModels,
+});
 
 /** What the server answers about a week of March 2027 with no work, by the date of its Monday. */
 function weekWith(hoursTarget: number | null, monday = 8): WorkWeek {
@@ -74,7 +82,10 @@ async function openSettings({
   lastBackupAt?: string | null;
   now?: Date | (() => Date);
   value?: OnOff;
-  /** What the server answers besides the last backup, the setting, no key, the week and no targets, or in place of them. */
+  /**
+   * What the server answers besides the last backup, the setting, no key, the week, no targets
+   * and no cost, or in place of them.
+   */
   answers?: Answers;
 } = {}) {
   const app = renderApp({
@@ -86,6 +97,7 @@ async function openSettings({
       [CHAT_STATUS]: chatStatuses.missing,
       [WEEK]: weekWith(null),
       [TARGETS]: [],
+      [COST]: cost(0),
       ...answers,
     },
   });
@@ -238,10 +250,11 @@ describe("the look", () => {
         page,
       );
       expect(values.get(key)).toBe(value);
-      // The screen reads the settings, the last backup, the chat's status, the targets and the
-      // week as it opens. The look isn't sent.
+      // The screen reads the settings, the last backup, the chat's status and cost, the targets
+      // and the week as it opens. The look isn't sent.
       expect(server.requests.map(({ method, path }) => `${method} ${path}`).sort()).toEqual([
         "GET /api/backups",
+        `GET ${COST}`,
         `GET ${CHAT_STATUS}`,
         `GET ${TARGETS}`,
         "GET /api/settings",
@@ -311,6 +324,7 @@ describe("days and weeks", () => {
   ])("shows the count as $value, as the server has it, over two facts", async (row) => {
     await openSettings({ value: row.value });
     await screen.findByRole("heading", { level: 2, name: "Work" });
+    await screen.findByRole("heading", { level: 2, name: "AI" });
 
     expect(
       screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
@@ -971,7 +985,19 @@ describe("the weekly target", () => {
   });
 });
 
-describe("the AI", () => {
+describe("the AI card", () => {
+  /** What the rows under the key's say, which are the cost's, once the cost is there. */
+  async function costRows() {
+    await screen.findByText("Cost this month");
+    return rowsOf(cardOf("AI"))
+      .slice(1)
+      .map((row) => ({
+        name: textOf(row, "setting-row-name"),
+        caption: textOf(row, "setting-row-caption"),
+        value: textOf(row, "setting-row-control"),
+      }));
+  }
+
   const SCRIPTED = "No model is set up, so answers are scripted and nothing is sent.";
 
   it.each([
@@ -985,15 +1011,17 @@ describe("the AI", () => {
     { status: chatStatuses.unusable, model: SCRIPTED, key: "– The key file can't be used" },
   ])("says where questions go when the key is $status.keyState", async ({ status, model, key }) => {
     await openSettings({ answers: { [CHAT_STATUS]: status } });
+    await screen.findByText("Cost this month");
 
     const card = cardOf("AI");
-    const [heading, body, row, ...others] = [...(card?.children ?? [])];
+    const [heading, body, row, costRow, ...others] = [...(card?.children ?? [])];
     expect(heading?.textContent).toBe("AI");
     expect(body?.getAttribute("data-slot")).toBe("card-body");
     expect(textOf(body, "card-note")).toBe(model);
     expect(
       ["name", "caption", "control"].map((part) => textOf(row, `setting-row-${part}`)),
     ).toEqual(["Anthropic key", `Read from ${KEY_FILE} when Enzo starts.`, key]);
+    expect(textOf(costRow, "setting-row-name")).toBe("Cost this month");
     expect(others).toEqual([]);
   });
 
@@ -1007,6 +1035,76 @@ describe("the AI", () => {
 
     await screen.findByText(/^Claude Sonnet 5\.6, at Anthropic\./);
     expect(screen.getByText("Present")).toBeDefined();
+  });
+
+  const CAPTION =
+    "Worked out from the tokens used. An answer that was stopped or failed may be missing.";
+
+  it.each<{ dollars: number; value: string; unpriced: string[]; adds: string }>([
+    { dollars: 1.24, value: "$1.24", unpriced: [], adds: "" },
+    {
+      dollars: 0,
+      value: "$0.00",
+      unpriced: ["made-up-a"],
+      adds: " Calls to made-up-a aren't counted, since Enzo has no price for them.",
+    },
+    {
+      dollars: 0.004,
+      value: "Less than $0.01",
+      unpriced: ["made-up-a", "made-up-b"],
+      adds: " Calls to made-up-a and made-up-b aren't counted, since Enzo has no price for them.",
+    },
+    {
+      dollars: 12,
+      value: "$12.00",
+      unpriced: ["made-up-a", "made-up-b", "made-up-c"],
+      adds: " Calls to made-up-a, made-up-b and made-up-c aren't counted, since Enzo has no price for them.",
+    },
+  ])("shows a cost of $dollars as $value, with no price for $unpriced", async (row) => {
+    await openSettings({ answers: { [COST]: cost(row.dollars, row.unpriced) } });
+
+    expect(await costRows()).toEqual([
+      { name: "Cost this month", caption: `${CAPTION}${row.adds}`, value: row.value },
+    ]);
+  });
+
+  it("has no cost row when the cost can't be read, and the rest of Settings is there", async () => {
+    const { queryClient } = await openSettings({ answers: { [COST]: 500 } });
+    await waitFor(() =>
+      expect(queryClient.getQueryState(["chat-cost", "this-month"])?.status).toBe("error"),
+    );
+
+    expect(rowsOf(cardOf("AI")).map((row) => textOf(row, "setting-row-name"))).toEqual([
+      "Anthropic key",
+    ]);
+    expect(cardOf("Data")).not.toBeNull();
+  });
+
+  it.each([
+    { server: "moves on with it", minutesBehind: 0 },
+    { server: "is a moment behind", minutesBehind: 1 },
+  ])("starts again when a month begins while it is open and the server $server", async (row) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let clock = new Date(2027, 2, 31, 23, 59);
+    const { server } = await openSettings({
+      now: () => clock,
+      answers: { [COST]: cost(1.24) },
+    });
+    const value = async () => (await costRows())[0]?.value;
+    expect(await value()).toBe("$1.24");
+    const passMinute = async () => {
+      clock = new Date(clock.getTime() + 60_000);
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+    };
+
+    for (let minute = 0; minute < row.minutesBehind; minute++) {
+      await passMinute();
+      expect(await value()).toBe("$1.24");
+    }
+    server.answers[COST] = cost(0);
+    await passMinute();
+
+    await waitFor(async () => expect(await value()).toBe("$0.00"));
   });
 });
 
@@ -1149,10 +1247,11 @@ describe("the export", () => {
     giveAnswer(answer);
     await waitFor(() => expect(exportButton().disabled).toBe(false));
 
-    // The screen reads the settings, the last backup, the chat's status, the targets and the
-    // week as it opens.
+    // The screen reads the settings, the last backup, the chat's status and cost, the targets
+    // and the week as it opens.
     expect(server.requests.map(({ method, path }) => `${method} ${path}`).sort()).toEqual([
       "GET /api/backups",
+      `GET ${COST}`,
       `GET ${CHAT_STATUS}`,
       "GET /api/export",
       `GET ${TARGETS}`,

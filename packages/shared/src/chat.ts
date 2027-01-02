@@ -143,3 +143,12 @@ export const ChatStatusSchema = z.object({
   keyFile: z.string(),
 });
 export type ChatStatus = z.infer<typeof ChatStatusSchema>;
+
+/** What the chat has cost this month, worked out from the tokens that its calls used. */
+export const ChatCostSchema = z.object({
+  /** Not rounded. `dollarsText` writes it. */
+  dollars: z.number().nonnegative(),
+  /** The ids of Anthropic's models that were called and have no price, so `dollars` leaves them out. */
+  unpricedModels: z.array(z.string()),
+});
+export type ChatCost = z.infer<typeof ChatCostSchema>;

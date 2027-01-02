@@ -23,7 +23,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/errorHandler.ts`   | The one error handler. `app.ts` sends the same shape for a path that doesn't exist.                                                 |
 | `src/domain/errors.ts`  | `AppError`, `NotFoundError` and `ConflictError`. Throw these, or add a class beside them.                                           |
 | `src/hostCheck.ts`      | The `Host` and `Origin` check, and `LOCAL_HOSTS`.                                                                                   |
-| `src/config.ts`         | `readConfig`, the one check of the settings below.                                                                                  |
+| `src/config.ts`         | `readConfig`, the one check of the settings below, and `MODEL_PRICES`, what each of Anthropic's models costs, by its id.            |
 | `src/db/open.ts`        | `openDatabase`, `closeDatabase`, `pingDatabase`, `inTransaction`, and the `Db` and `Queryable` types.                               |
 | `src/db/migrate.ts`     | `runMigrations`, which applies the migrations safely at start.                                                                      |
 | `src/db/schema.ts`      | Tables and `moment`. After a change, run `npm run db:generate --workspace @enzo/server` and commit. No packages? See "Database".    |
@@ -38,7 +38,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/jobs/scheduler.ts` | The `Job` type, `runJobs` and `startScheduler`.                                                                                     |
 | `src/routes/health.ts`  | The smallest real route. Copy its shape for a new route file.                                                                       |
 | `src/agent/agent.ts`    | `installAgent`, `removeAgent`, `checkAgent`, given `launchctl`, `plutil`, `fetch` and the clock. `agentFile.ts` fills `enzo.plist`. |
-| `src/db/tokenUses.ts`   | `addTokenUse`, which saves what one call to the model used. Deleting a conversation keeps these rows.                               |
+| `src/db/tokenUses.ts`   | `addTokenUse`, which saves what one call to the model used, and `listTokenUses`. Deleting a conversation keeps these rows.          |
 | `src/ai/chat.ts`        | `answerQuestion`, the chat's loop. It takes the model, tools, instructions, `now` and a recorder, and knows no HTTP or database.    |
 | `src/ai/model/model.ts` | `ChatModel`, which every provider supplies, Enzo's shapes for a conversation and a tool request, and `ModelError`.                  |
 | `src/ai/model/`         | `createAnthropicModel` in `anthropic.ts`, and `createScriptedModel`, the stand-in for tests of the chat. See "The chat's model".    |
@@ -90,7 +90,7 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 
 ## Building the app
 
-- **`buildApp` takes everything that varies as options:** the clock, the database, the backup folder, the chat's model, the allowed host names, the logger setting. It reads no environment variables and never calls `listen`. That is what lets every test build its own server.
+- **`buildApp` takes everything that varies as options:** the clock, the database, the backup folder, the chat's model, the models' prices, the allowed host names, the logger setting. It reads no environment variables and never calls `listen`. That is what lets every test build its own server.
 - **`index.ts` stays small.** It reads and checks the environment once, opens the database, runs migrations, calls `buildApp`, starts the jobs, and listens. A bad setting stops the server at start with a clear message.
 - **Pass dependencies down as plugin options, not as decorators.** `app.register(taskRoutes, { prefix: "/api/tasks", db, now })`. Options are typed without extending Fastify's types, and a test can pass its own. If something must be shared as a decorator later, wrap that plugin in `fastify-plugin`, give it a name, and read it with `getDecorator<T>()`.
 - **Register route plugins by hand in `app.ts`,** in one list. Enzo has few enough that `@fastify/autoload` would only hide the list.
@@ -118,6 +118,7 @@ A request moves one way: a route checks the input, calls `domain` or `db`, and r
 - **The server builds an answer's source line** from the tools that ran and didn't fail. The model never writes it.
 - **The server never sends a question to the model again by itself.** Only the client asking again does. When the client goes away, the route aborts the signal that the model was given.
 - **`GET /api/chat/status` says which model answers,** by the name that `token_uses` records and by the one for a person, which company questions are sent to, and whether they leave the Mac Studio. It also says whether the key is `present`, `missing` or `unusable`, and the full path of its file, and never the key. Settings and Chat both show it.
+- **`GET /api/chat/cost` gives what the chat has cost this month,** in dollars that aren't rounded, and the ids of Anthropic's models that were called and have no price. `src/domain/chatCost.ts` works it out from `token_uses` and the prices, by the calendar month in local time. It reads a model's id out of the saved name, `Claude (<id>)`, so keep that form. Any other name, such as the stand-in's, is free. When you let another model answer, add its price to `MODEL_PRICES` in `src/config.ts`.
 
 ## The chat's model
 
