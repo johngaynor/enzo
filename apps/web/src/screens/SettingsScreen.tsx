@@ -393,6 +393,23 @@ const keyLabel = "Anthropic key";
 
 const modelLabel = "Model";
 
+/** Which model answers, and what is sent where. */
+function modelNote({ displayName, provider, runsOnThisMac }: ChatStatus): string {
+  if (runsOnThisMac) {
+    return `${displayName}, on this Mac. Nothing is sent anywhere.`;
+  }
+  return provider === null
+    ? "No model is set up, so answers are scripted and nothing is sent."
+    : `${displayName}, at ${provider}. Your question, the conversation and what Enzo looked up are sent there.`;
+}
+
+/** Which of the models to pick from need a key. */
+function modelCaption({ models }: ChatStatus): string {
+  return models.some(({ runsOnThisMac }) => runsOnThisMac)
+    ? "Claude answers when a key is set. A model on this Mac needs none."
+    : "Answers the chat when a key is set.";
+}
+
 /** Where the key is or will be kept, or that what is there is no use. */
 function keyCaption({ keyState, keyFile }: ChatStatus): string {
   if (keyState === "present") {
@@ -560,7 +577,7 @@ function useKey() {
 /**
  * Which model answers in Chat and where questions are sent, whether the chat may send anything to
  * a model, which the server keeps, whether there is a key, a field to save one and a button to remove
- * it, which model to use with it, what the chat has cost this month, and how much it may cost. The
+ * it, which model to use, what the chat has cost this month, and how much it may cost. The
  * cost's row is there while the cost can be read.
  */
 function AiCard() {
@@ -636,11 +653,7 @@ function AiCard() {
     <>
       <Card title="AI">
         <CardBody>
-          <CardNote>
-            {status.provider === null
-              ? "No model is set up, so answers are scripted and nothing is sent."
-              : `${status.displayName}, at ${status.provider}. Your question, the conversation and what Enzo looked up are sent there.`}
-          </CardNote>
+          <CardNote>{modelNote(status)}</CardNote>
         </CardBody>
         <SettingFailures
           failures={[...failures, ...key.failures, ...model.failures, ...limitFailures]}
@@ -677,11 +690,14 @@ function AiCard() {
             </Button>
           ) : null}
         </SettingRow>
-        <SettingRow name={modelLabel} caption="Answers the chat when a key is set.">
+        <SettingRow name={modelLabel} caption={modelCaption(status)}>
           <Select
             label={modelLabel}
             hideLabel
-            options={status.models.map(({ id, name }) => ({ value: id, label: name }))}
+            options={status.models.map(({ id, name, runsOnThisMac }) => ({
+              value: id,
+              label: runsOnThisMac ? `${name}, on this Mac` : name,
+            }))}
             value={model.picked}
             onValueChange={model.pick}
           />

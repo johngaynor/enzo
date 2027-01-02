@@ -15,6 +15,7 @@ const standIn = {
   displayName: "Scripted stand-in",
   provider: null,
   sendsDataOut: false,
+  runsOnThisMac: false,
   keyFile: KEY_FILE,
   models: MODELS,
   canTranscribe: false,
@@ -27,6 +28,7 @@ export const chatStatuses: Record<KeyState, ChatStatus> = {
     displayName: "Claude Sonnet 5.6",
     provider: "Anthropic",
     sendsDataOut: true,
+    runsOnThisMac: false,
     keyState: "present",
     keyFile: KEY_FILE,
     models: MODELS,
@@ -34,4 +36,20 @@ export const chatStatuses: Record<KeyState, ChatStatus> = {
   },
   missing: { ...standIn, keyState: "missing" },
   unusable: { ...standIn, keyState: "unusable" },
+};
+
+/** The model on this Mac, as a choice. */
+export const GEMMA: ModelChoice = {
+  id: "local:made-up/gemma",
+  name: "Gemma",
+  runsOnThisMac: true,
+};
+
+/** What the server says while the model on this Mac answers, with no key. */
+export const gemmaStatus: ChatStatus = {
+  ...chatStatuses.missing,
+  name: "Local (made-up/gemma)",
+  displayName: "Gemma",
+  runsOnThisMac: true,
+  models: [...MODELS, GEMMA],
 };
