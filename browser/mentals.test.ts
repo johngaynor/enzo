@@ -49,7 +49,10 @@ it.each([
     await openFromRow("Check in");
     await page.getByRole("button", { name: "Stress 3 of 5", exact: true }).click();
     await page.getByRole("button", { name: "Save check-in", exact: true }).click();
-    await page.getByText("1 check-in", { exact: true }).waitFor();
+    // This week's card says "1 check-in" too, once its own answer is in.
+    const heading = page.getByRole("heading", { name: "Today's check-ins", exact: true });
+    const today = page.locator("section").filter({ has: heading });
+    await today.getByText("1 check-in", { exact: true }).waitFor();
 
     await openToday();
     await card
