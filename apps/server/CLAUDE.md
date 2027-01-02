@@ -43,7 +43,7 @@ The foundation is built and tested. Use it, and copy its patterns.
 | `src/ai/model/model.ts` | `ChatModel`, which every provider supplies, Enzo's shapes for a conversation and a tool request, and `ModelError`.                  |
 | `src/ai/model/`         | `createAnthropicModel`, `createScriptedModel`, a stand-in for tests, `readKey`, `saveKey` and `removeKey`. See "The chat's model".  |
 | `src/ai/tools/tool.ts`  | `ChatTool` and `defineChatTool`, with the two marks. Copy `getDay.ts` beside it for a new tool, or `createTask.ts` to propose.      |
-| `src/ai/tools/index.ts` | `createTools`, the list of every tool. Add each new one to it. `toolsFor` gives the tools that a model may have.                    |
+| `src/ai/tools/index.ts` | `createTools`, the list of every tool, such as `list_deadlines`. Add each new one to it. `toolsFor` gives a model's tools.          |
 | `src/db/chatChanges.ts` | The changes that the chat proposed: `addChatChanges`, `listChatChanges` and `decideChatChanges`, and their undo records.            |
 | `src/changes/`          | `createTask.ts`, `editTask.ts` and `checkOffTask.ts`, which refuse or write, `applyChange.ts` for a confirm, `recordWrite.ts`.      |
 | `src/speech/`           | `createTranscriber`, which turns a WAV into text with whisper.cpp, one at a time, and `runProgram`, which starts and kills it.      |

@@ -5,6 +5,7 @@ import { createTaskTool } from "./createTask.ts";
 import { editTaskTool } from "./editTask.ts";
 import { getDayTool } from "./getDay.ts";
 import { getGoalTool } from "./getGoal.ts";
+import { listDeadlinesTool } from "./listDeadlines.ts";
 import { listGoalsTool } from "./listGoals.ts";
 import type { ChatTool } from "./tool.ts";
 
@@ -13,6 +14,7 @@ export function createTools(db: Queryable): readonly ChatTool[] {
   return [
     listGoalsTool(db),
     getGoalTool(db),
+    listDeadlinesTool(db),
     getDayTool(db),
     createTaskTool(db),
     editTaskTool(db),
