@@ -151,6 +151,7 @@ Says how a screen works right now, where John would otherwise not know, such as 
 - **One or two plain sentences** of text, each with a full stop: "Yesterday stays open until 12:00 today, then it is frozen."
 - **It goes under the `PageHeader`,** above the cards and never in one, first in the main column of a `Columns`. A screen has one at most.
 - **In a `ChatLayout` whose conversation is full,** it stands after the last answer instead, in the place of the box, with a `secondary` button "New conversation" below it, which keeps what was typed in the box.
+- **In a `ChatLayout` while the AI is off,** it stands in the place of the box too: "The AI is off, so nothing can be asked." Below it is a link "Open settings", styled with `buttonVariants()`. It goes before the note of a full conversation, which is then left out, and so is "Ask again".
 - **Leave it out once it is no longer true,** such as when the day is frozen.
 - **For what went wrong** use an `ErrorMessage`, and for what the app just did a toast.
 

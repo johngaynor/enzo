@@ -31,6 +31,7 @@ function begin(steps: ScriptedStep[], options: Partial<AnswerOptions> = {}) {
     conversation: [],
     question: "How is it going?",
     now: TEST_NOW,
+    isAiOn: () => true,
     signal: new AbortController().signal,
     log: { error: (details, message) => logged.push({ details, message }) },
     recorder: { called: (call) => calls.push(call), answered: (answer) => answers.push(answer) },

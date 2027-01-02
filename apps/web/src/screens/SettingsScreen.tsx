@@ -220,11 +220,8 @@ function WorkCard() {
   );
 }
 
-const carryOverCount: SettingName = "show-carry-over-count";
-const carryOverCountLabel = "Show how many times a task has carried over";
-
-/** Whether Today shows the carry-over count, which the server keeps, and two facts that can't be changed. */
-function DaysAndWeeksCard() {
+/** A setting that the server keeps as on or off, how to change it, and why that failed. */
+function useOnOffSetting(name: SettingName) {
   const { data: settings } = useSuspenseQuery(settingQueries.list());
   // Why each write since the last press failed. Several can wait, and each may be refused.
   const [failures, setFailures] = useState<string[]>([]);
@@ -240,30 +237,63 @@ function DaysAndWeeksCard() {
     },
   });
 
+  return {
+    isOn: isSettingOn(settings, name),
+    turn: (on: boolean) => {
+      setFailures([]);
+      setSetting.mutate({ name, value: on ? "on" : "off" });
+    },
+    failures,
+  };
+}
+
+/** Why a setting of a card couldn't be saved, above the card's rows. */
+function SettingFailures({ failures }: { failures: string[] }) {
+  return failures.length > 0 ? (
+    <CardBody>
+      {failures.map((line) => (
+        <ErrorMessage key={line}>{line}</ErrorMessage>
+      ))}
+    </CardBody>
+  ) : null;
+}
+
+const carryOverCountLabel = "Show how many times a task has carried over";
+
+/** Whether Today shows the carry-over count, which the server keeps, and two facts that can't be changed. */
+function DaysAndWeeksCard() {
+  const { isOn, turn, failures } = useOnOffSetting("show-carry-over-count");
+
   return (
     <Card title="Days and weeks">
-      {failures.length > 0 ? (
-        <CardBody>
-          {failures.map((line) => (
-            <ErrorMessage key={line}>{line}</ErrorMessage>
-          ))}
-        </CardBody>
-      ) : null}
+      <SettingFailures failures={failures} />
       <SettingRow name={carryOverCountLabel} caption="A small plain number beside the task.">
-        <Checkbox
-          label={carryOverCountLabel}
-          checked={isSettingOn(settings, carryOverCount)}
-          onCheckedChange={(checked) => {
-            setFailures([]);
-            setSetting.mutate({ name: carryOverCount, value: checked ? "on" : "off" });
-          }}
-        />
+        <Checkbox label={carryOverCountLabel} checked={isOn} onCheckedChange={turn} />
       </SettingRow>
       <SettingRow name="Week starts on" caption="Weekly snapshots run from this day.">
         Monday
       </SettingRow>
       <SettingRow name="A day stays open until" caption="After this time the day before is frozen.">
         12:00 the next day
+      </SettingRow>
+    </Card>
+  );
+}
+
+const useAiLabel = "Use the AI";
+
+/** Whether the chat may send anything to a model, which the server keeps. */
+function AiCard() {
+  const { isOn, turn, failures } = useOnOffSetting("use-ai");
+
+  return (
+    <Card title="AI">
+      <SettingFailures failures={failures} />
+      <SettingRow
+        name={useAiLabel}
+        caption="When it is off, nothing is sent to a model and the Chat screen can't be used."
+      >
+        <Checkbox label={useAiLabel} checked={isOn} onCheckedChange={turn} />
       </SettingRow>
     </Card>
   );
@@ -319,6 +349,7 @@ export function SettingsScreen() {
           </SettingRow>
         </Card>
         <DaysAndWeeksCard />
+        <AiCard />
         <DataCard />
       </CardStack>
     </>

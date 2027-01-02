@@ -417,6 +417,7 @@ export function seed(db: Db, now: Date): SeedCounts {
     });
     addWorkSession(tx, { startedAt: minutesAgo(RUNNING_FOR_MINUTES), endedAt: null });
     setSetting(tx, "show-carry-over-count", "on");
+    setSetting(tx, "use-ai", "on");
     for (const conversation of CONVERSATIONS) {
       seedConversation(tx, conversation, now);
     }

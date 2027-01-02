@@ -10,7 +10,14 @@ import {
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
-import { answerQuestion, type ChatLog, type EndedAnswer, errorEvent, factsOf } from "../ai/chat.ts";
+import {
+  AI_OFF_MESSAGE,
+  answerQuestion,
+  type ChatLog,
+  type EndedAnswer,
+  errorEvent,
+  factsOf,
+} from "../ai/chat.ts";
 import { chatInstructions } from "../ai/instructions.ts";
 import type { ChatModel } from "../ai/model/model.ts";
 import type { ChatTool } from "../ai/tools/tool.ts";
@@ -22,9 +29,10 @@ import {
   listMessages,
 } from "../db/conversations.ts";
 import { type Db, inTransaction } from "../db/open.ts";
+import { getSetting } from "../db/settings.ts";
 import { addTokenUse } from "../db/tokenUses.ts";
 import { earlierTurns, nextTurn } from "../domain/conversations.ts";
-import { AppError, NotFoundError } from "../domain/errors.ts";
+import { AppError, ConflictError, NotFoundError } from "../domain/errors.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 
 export type ChatRouteOptions = {
@@ -40,17 +48,22 @@ export type ChatRouteOptions = {
  * events, each a ChatEvent. Once the stream has begun the status is 200, so a
  * failure is an `error` event. The answer is saved however it ends. It first
  * catches up on what is due, since no tool may write and a day's tasks depend on
- * it.
+ * it. While the AI is off it answers 409 and saves nothing, and turning it off
+ * during an answer stops the next call to the model.
  *
  * GET /api/chat/status: which model answers, and whether questions leave the Mac Studio.
  */
 export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, options) => {
   const { db, now, model, tools } = options;
+  const isAiOn = () => getSetting(db, "use-ai").value === "on";
 
   app.post(
     "/",
     { schema: { body: ChatQuestionSchema, response: { 200: z.custom<Readable>() } } },
     async (request, reply) => {
+      if (!isAiOn()) {
+        throw new ConflictError(AI_OFF_MESSAGE, API_ERROR_CODES.aiOff);
+      }
       const moment = now();
       const { log } = request;
       // Before the question is saved, so that a failure here leaves none unanswered.
@@ -72,6 +85,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
         conversation: earlier,
         question: request.body.question,
         now: moment,
+        isAiOn,
         signal: client.signal,
         log,
         recorder: { called: (call) => addTokenUse(db, call), answered },

@@ -1,10 +1,11 @@
-import { type ChatEvent, ChatEventSchema, type ChatQuestion } from "@enzo/shared";
+import { API_ERROR_CODES, type ChatEvent, ChatEventSchema, type ChatQuestion } from "@enzo/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import type { Connection } from "./connection.ts";
 import { conversationQueries, savedConversation } from "./conversations.ts";
 import { HttpError, sendForStream, UnreachableError } from "./http.ts";
+import { settingQueries } from "./settings.ts";
 
 const root = getRouteApi("__root__");
 
@@ -133,6 +134,11 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
     void queryClient.invalidateQueries({ queryKey: conversationQueries.list().queryKey });
   };
 
+  /** The server says that the AI is off. John may have turned it off on his other device. */
+  const noteAiOff = () => {
+    void queryClient.invalidateQueries({ queryKey: settingQueries.all() });
+  };
+
   /** Ends the answer in progress, as the turn then shows it. */
   const end = (changes: Partial<ChatTurn> & Pick<ChatTurn, "state">) => {
     current = undefined;
@@ -192,6 +198,9 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
         break;
       case "error":
         end({ state: "failed", failure: event.message });
+        if (event.kind === "ai_off") {
+          noteAiOff();
+        }
         break;
     }
   };
@@ -239,6 +248,9 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
       end({ state: "failed", failure: whyNoAnswer(error) });
       if (error instanceof UnreachableError) {
         connection.set(false);
+      }
+      if (error instanceof HttpError && error.code === API_ERROR_CODES.aiOff) {
+        noteAiOff();
       }
     }
   };

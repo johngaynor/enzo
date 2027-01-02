@@ -309,7 +309,7 @@ describe("days and weeks", () => {
 
     expect(
       screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(["Work", "Look", "Days and weeks", "Data"]);
+    ).toEqual(["Work", "Look", "Days and weeks", "AI", "Data"]);
     const card = daysCard();
     expect(card.closest('[data-slot="card-stack"]')).not.toBeNull();
     const rows = [...card.querySelectorAll('[data-slot="setting-row"]')];
@@ -473,6 +473,50 @@ describe("days and weeks", () => {
     await screen.findByRole("heading", { level: 1, name: "Today" });
     expect(screen.getByRole("checkbox", { name: dentist.title })).toBeDefined();
     expect(screen.queryByText(/Carried over/)).toBeNull();
+  });
+});
+
+describe("the AI", () => {
+  const PATH = "/api/settings/use-ai";
+  const aiBox = () => screen.getByRole("checkbox", { name: "Use the AI" });
+  const isOn = () => aiBox().getAttribute("aria-checked") === "true";
+
+  it.each<{ when: string; saved: Setting[]; checked: boolean }>([
+    { when: "on when the server doesn't name it", saved: [], checked: true },
+    { when: "off when it is saved so", saved: [{ name: "use-ai", value: "off" }], checked: false },
+  ])("is one row, $when", async ({ saved, checked }) => {
+    await openSettings({ answers: { [SETTINGS]: saved } });
+
+    const rows = rowsOf(cardOf("AI"));
+    expect(
+      rows.map((row) => [textOf(row, "setting-row-name"), textOf(row, "setting-row-caption")]),
+    ).toEqual([
+      [
+        "Use the AI",
+        "When it is off, nothing is sent to a model and the Chat screen can't be used.",
+      ],
+    ]);
+    expect(rows[0]?.contains(aiBox())).toBe(true);
+    expect(isOn()).toBe(checked);
+  });
+
+  it("is turned off by a press, and says in its own card why when the server refuses", async () => {
+    const { server, user, writes } = await openCount();
+    const off: Setting = { name: "use-ai", value: "off" };
+    server.answers[`PUT ${PATH}`] = off;
+    server.answers[SETTINGS] = [count("on"), off];
+
+    await user.click(aiBox());
+    await waitFor(() => expect(isOn()).toBe(false));
+    expect(writes()).toEqual([{ path: PATH, body: { value: "off" } }]);
+    expect(isChecked()).toBe(true);
+
+    server.answers[`PUT ${PATH}`] = refusal("The disk is full.");
+    await user.click(aiBox());
+    const alert = await within(cardOf("AI") as HTMLElement).findByRole("alert");
+    expect(alert.textContent).toBe("The setting couldn't be saved. The disk is full.");
+    expect(alerts()).toEqual([]);
+    await waitFor(() => expect(isOn()).toBe(false));
   });
 });
 
