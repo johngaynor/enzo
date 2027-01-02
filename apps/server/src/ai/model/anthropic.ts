@@ -5,6 +5,7 @@ import Anthropic, {
   type Anthropic as Sdk,
 } from "@anthropic-ai/sdk";
 import type { ModelChoice } from "@enzo/shared";
+import { type LocalModel, localModelPick } from "../../domain/chatModel.ts";
 import {
   type ChatModel,
   type ModelEnd,
@@ -32,10 +33,22 @@ const DISPLAY_NAMES = new Map([
 
 const displayNameOf = (model: string) => DISPLAY_NAMES.get(model) ?? model;
 
-/** The models to pick from: the ones above, and then each of `others` that isn't among them. */
-export function modelChoices(...others: string[]): ModelChoice[] {
+/**
+ * The models to pick from: the ones above, then each of `others` that isn't among them, and the
+ * one on this Mac last, if there is one. Its pick may be in `others` too.
+ */
+export function modelChoices(
+  localModel: LocalModel | undefined,
+  ...others: string[]
+): ModelChoice[] {
   const ids = new Set([...DISPLAY_NAMES.keys(), ...others]);
-  return [...ids].map((id) => ({ id, name: displayNameOf(id) }));
+  const local: ModelChoice[] = [];
+  if (localModel) {
+    const id = localModelPick(localModel.id);
+    ids.delete(id);
+    local.push({ id, name: localModel.name, runsOnThisMac: true });
+  }
+  return [...[...ids].map((id) => ({ id, name: displayNameOf(id) })), ...local];
 }
 
 const STOP_REASONS = new Map<string | null, StopReason>([

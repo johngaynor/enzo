@@ -11,7 +11,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { settingQueries } from "../api/settings.ts";
-import { chatStatuses } from "../test/chatStatus.ts";
+import { chatStatuses, gemmaStatus } from "../test/chatStatus.ts";
 import { createEventStream, type EventStream } from "../test/eventStream.ts";
 import { type Answers, renderApp, type StubRequest } from "../test/renderApp.tsx";
 
@@ -182,7 +182,11 @@ describe("the Chat screen", () => {
       status: chatStatuses.unusable,
       note: "The key file can't be used, so answers are scripted. Enter an Anthropic key in Settings.",
     },
-  ])("says where questions go when the key is $status.keyState, and answers", async (row) => {
+    {
+      status: gemmaStatus,
+      note: "Enzo changes your data only after you confirm. Gemma answers on this Mac, and nothing leaves it.",
+    },
+  ])("says where questions go: $status.name, key $status.keyState, and answers", async (row) => {
     const { stream } = await openChat({ "/api/chat/status": row.status });
 
     const noteId = box().getAttribute("aria-describedby") ?? "";

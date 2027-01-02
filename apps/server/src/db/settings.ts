@@ -1,5 +1,6 @@
 import { SETTING_DEFAULTS, type Setting, type SettingName } from "@enzo/shared";
 import { eq } from "drizzle-orm";
+import { isLostPick, type LocalModel } from "../domain/chatModel.ts";
 import type { Queryable } from "./open.ts";
 import { settings } from "./schema.ts";
 
@@ -12,9 +13,17 @@ export function getSetting(db: Queryable, name: keyof typeof SETTING_DEFAULTS): 
   return findSetting(db, name) ?? { name, value: SETTING_DEFAULTS[name] };
 }
 
-/** The id of the model that John picked for the chat, or the configured one until he picks. */
-export function getChatModel(db: Queryable, configuredModel: string): string {
-  return findSetting(db, "chat-model")?.value ?? configuredModel;
+/**
+ * The model that John picked for the chat, or the configured one until he picks, and also while
+ * his pick is a local model that the environment doesn't name. The pick itself stays saved.
+ */
+export function getChatModel(
+  db: Queryable,
+  configuredModel: string,
+  localModel: LocalModel | undefined,
+): string {
+  const pick = findSetting(db, "chat-model")?.value;
+  return pick === undefined || isLostPick(pick, localModel) ? configuredModel : pick;
 }
 
 /** Saves a setting, replacing what was there. The caller has checked that the value fits the name. */

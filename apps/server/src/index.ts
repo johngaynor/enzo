@@ -30,7 +30,8 @@ runMigrations(db);
 const modelInUse = () =>
   chooseModel({
     keyFile: config.anthropicKeyFile,
-    model: getChatModel(db, config.anthropicModel),
+    model: getChatModel(db, config.anthropicModel, config.localModel),
+    localModel: config.localModel,
   });
 const { warning } = modelInUse();
 const app = await buildApp({
@@ -39,6 +40,7 @@ const app = await buildApp({
   backupDir: config.backupDir,
   modelInUse,
   configuredModel: config.anthropicModel,
+  localModel: config.localModel,
   keyFile: config.anthropicKeyFile,
   prices: MODEL_PRICES,
   whisper: { bin: config.whisperBin, model: config.whisperModel, run: runProgram },
