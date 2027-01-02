@@ -6,6 +6,8 @@ import {
   freezesAt,
   type MonthlySnapshot,
   type MonthlySnapshotContent,
+  type MonthlySnapshotWork,
+  type Period,
   periodFreezesAt,
   periodOf,
   type QuarterlySnapshot,
@@ -18,6 +20,7 @@ import {
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { momentAt } from "../days.ts";
 import { chatStatuses } from "../test/chatStatus.ts";
 import { renderApp, type StubRequest } from "../test/renderApp.tsx";
 import { textOf } from "../test/textOf.ts";
@@ -190,6 +193,7 @@ function month(
   first: Day,
   isFrozen: boolean,
   lists: Partial<MonthlySnapshotContent> = {},
+  work: MonthlySnapshotWork | null = null,
 ): MonthlySnapshot {
   const due = lists.deliverablesDue ?? [];
   return {
@@ -207,7 +211,7 @@ function month(
       goals: [],
       ...lists,
     },
-    work: null,
+    work,
   };
 }
 
@@ -770,7 +774,10 @@ describe("the Snapshots screen", () => {
   it("shows a frozen month with the same parts, and nothing to press", async () => {
     const { server } = renderApp({
       path: "/snapshots?kind=monthly&period=2027-01-20",
-      answers: { [monthPathOf("2027-01-01")]: month("2027-01-01", true, januaryLists) },
+      answers: {
+        [monthPathOf("2027-01-01")]: month("2027-01-01", true, januaryLists),
+        "/api/settings": [],
+      },
     });
 
     const record = await readRecord();
@@ -1395,41 +1402,254 @@ describe("the Snapshots screen", () => {
   });
 });
 
+type Worked = {
+  /** The minutes worked from Monday on, with none on the days after them. */
+  minutes: number[];
+  target?: number | null;
+  ratings?: WeeklySnapshotWork["ratings"];
+};
+
+/** The days of a period with these minutes worked from its first day on, and their sum. */
+function workedDays(period: Period, minutes: number[]) {
+  const days = daysIn(period).map((day, index) => ({
+    day,
+    workedMs: (minutes[index] ?? 0) * 60_000,
+  }));
+  return { days, workedMs: days.reduce((sum, day) => sum + day.workedMs, 0) };
+}
+
+/** A week with no tasks and this work. */
+function workedWeek(
+  monday: Day,
+  isFrozen: boolean,
+  { minutes, target = null, ratings = [] }: Worked,
+): WeeklySnapshot {
+  const worked = workedDays(periodOf("weekly", monday), minutes);
+  return week(monday, isFrozen, [], {}, { ...worked, hoursTarget: target, ratings });
+}
+
+/**
+ * A month with no deliverables or goals. It has these minutes worked from its 1st on, and
+ * these targets for the weeks that have a day in it, with none for those after them.
+ */
+function workedMonth(
+  first: Day,
+  isFrozen: boolean,
+  minutes: number[],
+  targets: (number | null)[] = [],
+): MonthlySnapshot {
+  const worked = workedDays(periodOf("monthly", first), minutes);
+  const mondays = new Set(worked.days.map(({ day }) => periodOf("weekly", day).firstDay));
+  const hoursTargets = [...mondays].map((firstDay, index) => ({
+    firstDay,
+    hoursPerWeek: targets[index] ?? null,
+  }));
+  const ratings = [
+    {
+      level: 5,
+      ratedAt: momentAt(first, "17:00").toISOString(),
+      adding: [{ id: 1, name: "Sleep" }],
+      relieving: [{ id: 2, name: "Training" }],
+    },
+  ];
+  return month(first, isFrozen, {}, { ...worked, hoursTargets, ratings });
+}
+
+/** The last section of the record on the page, which must be the one headed "Work". */
+async function findWork(): Promise<HTMLElement> {
+  const article = await screen.findByRole("article");
+  const section = within(article)
+    .getByRole("heading", { level: 2, name: "Work" })
+    .closest<HTMLElement>('[data-slot="frozen-record-section"]');
+  if (!section) {
+    throw new Error("no section around the heading");
+  }
+  expect(article.lastElementChild).toBe(section);
+  return section;
+}
+
+const markedDays = (section: HTMLElement) =>
+  [...section.querySelectorAll('[data-slot="day-bars-today"]')].map(
+    (mark) => mark.closest('[data-slot="day-bars-day"]')?.textContent,
+  );
+
+/** What the small bars of a week say, from the text under each, Monday first. */
+const barsText = (days: string[]) =>
+  ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    .map((weekday, index) => `${days[index]}${weekday}`)
+    .join("");
+
+const dashes = ["–", "–", "–", "–", "–", "–", "–"];
+
+describe("the Work section of a weekly or a monthly snapshot", () => {
+  const weekLists = ["Deliverables finished", "Moved forward", "Slipped"];
+
+  it.each([
+    { kind: "weekly", path: weekPathOf("2027-01-04"), saved: januaryWeek, last: weekLists },
+    {
+      kind: "monthly",
+      path: monthPathOf("2027-01-01"),
+      saved: month("2027-01-01", true, januaryLists),
+      last: ["Goals"],
+    },
+  ])("isn't there for a $kind one that was saved with no work part", async (row) => {
+    renderApp({
+      path: `/snapshots?kind=${row.kind}&period=2027-01-04`,
+      answers: { [row.path]: row.saved, "/api/settings": [{ name: "show-work", value: "on" }] },
+    });
+
+    const { article } = await readRecord();
+    expect(within(article).queryByRole("heading", { name: "Work" })).toBeNull();
+    expect(texts(article.lastElementChild?.querySelectorAll("h2") ?? [])).toEqual(row.last);
+  });
+
+  it.each([
+    {
+      kind: "weekly",
+      path: weekPathOf("2027-01-04"),
+      saved: workedWeek("2027-01-04", true, { minutes: [450], target: 40 }),
+      last: weekLists,
+    },
+    {
+      kind: "monthly",
+      path: monthPathOf("2027-01-01"),
+      saved: workedMonth("2027-01-01", true, [450], [40, 40]),
+      last: ["Goals"],
+    },
+  ])("never shows in a $kind one while Work is off, or before that is known", async (row) => {
+    let release = () => {};
+    const settings = new Promise((resolve) => {
+      release = () => resolve([{ name: "show-work", value: "off" }]);
+    });
+    const { server } = renderApp({
+      path: `/snapshots?kind=${row.kind}&period=2027-01-04`,
+      answers: { [row.path]: row.saved, "/api/settings": () => settings },
+    });
+    await screen.findByText("Loading…");
+    await waitFor(() => expect(server.requests.map(({ path }) => path)).toContain(row.path));
+    // Long enough for the snapshot's answer to show, if the screen didn't wait.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole("article")).toBeNull();
+
+    release();
+
+    const { article } = await readRecord();
+    expect(within(article).queryByRole("heading", { name: "Work" })).toBeNull();
+    expect(texts(article.lastElementChild?.querySelectorAll("h2") ?? [])).toEqual(row.last);
+  });
+});
+
+describe("the Work section of a monthly snapshot", () => {
+  /** Each week's row: all that it says, its bar if it has one, and whether it has day bars. */
+  const readWeeks = (section: HTMLElement) =>
+    [...section.querySelectorAll<HTMLElement>('[data-slot="amount-row"]')].map((row) => {
+      const bar = within(row).queryByRole("progressbar");
+      const mark = row.querySelector<HTMLElement>('[data-slot="progress-bar-target"]');
+      return {
+        text: textOf(row),
+        bar: bar && [
+          bar.getAttribute("aria-label"),
+          bar.getAttribute("aria-valuetext"),
+          mark?.style.left,
+        ],
+        hasDayBars: row.querySelector('[data-slot="day-bars"]') !== null,
+      };
+    });
+
+  it.each([
+    {
+      name: "with targets that changed and one that was cleared",
+      first: "2027-01-01",
+      minutes: [
+        ...[375, 0, 0],
+        ...[720, 720, 718, 312, 0, 0, 0],
+        ...[450, 450, 450, 450, 0, 0, 0],
+        ...[450, 450, 450, 0, 0, 0, 0],
+      ],
+      targets: [45, 40, 36, null, null],
+      total: "99h 55m",
+      weeks: [
+        { text: "1 to 3 Jan6h 15m", bar: null, hasDayBars: false },
+        {
+          text: `4 to 10 Jan41h 10m of 40h${barsText(["12h 00", "12h 00", "11h 58", "5h 12", "–", "–", "–"])}`,
+          bar: ["Hours worked, 4 to 10 Jan", "41h 10m of 40h", "80%"],
+          hasDayBars: true,
+        },
+        {
+          text: `11 to 17 Jan30h 00m of 36h${barsText(["7h 30", "7h 30", "7h 30", "7h 30", "–", "–", "–"])}`,
+          bar: ["Hours worked, 11 to 17 Jan", "30h 00m of 36h", "90%"],
+          hasDayBars: true,
+        },
+        {
+          text: `18 to 24 Jan22h 30m${barsText(["7h 30", "7h 30", "7h 30", "–", "–", "–", "–"])}`,
+          bar: null,
+          hasDayBars: true,
+        },
+        { text: `25 to 31 Jan–${barsText(dashes)}`, bar: null, hasDayBars: true },
+      ],
+    },
+    {
+      name: "with nothing worked and no target, cut at both ends",
+      first: "2026-12-01",
+      minutes: [],
+      targets: [],
+      total: "–",
+      weeks: [
+        { text: "1 to 6 Dec 2026–", bar: null, hasDayBars: false },
+        { text: `7 to 13 Dec 2026–${barsText(dashes)}`, bar: null, hasDayBars: true },
+        { text: `14 to 20 Dec 2026–${barsText(dashes)}`, bar: null, hasDayBars: true },
+        { text: `21 to 27 Dec 2026–${barsText(dashes)}`, bar: null, hasDayBars: true },
+        { text: "28 to 31 Dec 2026–", bar: null, hasDayBars: false },
+      ],
+    },
+  ])("shows the hours of a frozen month $name", async (row) => {
+    renderApp({
+      path: `/snapshots?kind=monthly&period=${row.first}`,
+      answers: {
+        [monthPathOf(row.first)]: workedMonth(row.first, true, row.minutes, row.targets),
+      },
+    });
+
+    const section = await findWork();
+    expect(readWeeks(section)).toEqual(row.weeks);
+    // All of it, so that there are no other words, such as of the stress ratings.
+    const weeks = row.weeks.map(({ text }) => text).join("");
+    expect(textOf(section)).toBe(`Work${row.total}worked this month${weeks}`);
+    expect(markedDays(section)).toEqual([]);
+    expect(section.querySelectorAll(CONTROLS)).toHaveLength(0);
+  });
+
+  it("shows the open month so far, with today marked and no week that hasn't begun", async () => {
+    const minutes = [375, 0, 0, 480, 480, 480, 480, 480, 0, 0, 450, 450, 450, 180];
+    renderApp({
+      path: "/snapshots?kind=monthly",
+      now: new Date(2027, 0, 14, 14, 42),
+      answers: {
+        [monthPathOf("2027-01-01")]: workedMonth(
+          "2027-01-01",
+          false,
+          minutes,
+          [40, 40, 40, 40, 40],
+        ),
+      },
+    });
+
+    const section = await findWork();
+    expect(textOf(section)).toContain("Work71h 45mworked this month");
+    const bars = [
+      barsText(["8h 00", "8h 00", "8h 00", "8h 00", "8h 00", "–", "–"]),
+      barsText(["7h 30", "7h 30", "7h 30", "3h 00", "–", "–", "–"]),
+    ];
+    expect(readWeeks(section).map(({ text }) => text)).toEqual([
+      "1 to 3 Jan6h 15m",
+      `4 to 10 Jan40h 00m of 40h${bars[0]}`,
+      `11 to 17 Jan25h 30m of 40h${bars[1]}`,
+    ]);
+    expect(markedDays(section)).toEqual(["3h 00Thu"]);
+  });
+});
+
 describe("the Work section of a weekly snapshot", () => {
-  type Worked = {
-    /** The minutes worked from Monday on, with none on the days after them. */
-    minutes: number[];
-    target?: number | null;
-    ratings?: WeeklySnapshotWork["ratings"];
-  };
-
-  /** A week with no tasks and this work. */
-  function workedWeek(
-    monday: Day,
-    isFrozen: boolean,
-    { minutes, target = null, ratings = [] }: Worked,
-  ): WeeklySnapshot {
-    const days = daysIn(periodOf("weekly", monday)).map((day, index) => ({
-      day,
-      workedMs: (minutes[index] ?? 0) * 60_000,
-    }));
-    const workedMs = days.reduce((sum, day) => sum + day.workedMs, 0);
-    return week(monday, isFrozen, [], {}, { days, workedMs, hoursTarget: target, ratings });
-  }
-
-  /** The last section of the record on the page, which must be the one headed "Work". */
-  async function findWork(): Promise<HTMLElement> {
-    const article = await screen.findByRole("article");
-    const section = within(article)
-      .getByRole("heading", { level: 2, name: "Work" })
-      .closest<HTMLElement>('[data-slot="frozen-record-section"]');
-    if (!section) {
-      throw new Error("no section around the heading");
-    }
-    expect(article.lastElementChild).toBe(section);
-    return section;
-  }
-
   /** Opens the frozen week of 4 Jan with this work, and gives its Work section. */
   async function openFrozen(worked: Worked) {
     const view = renderApp({
@@ -1439,11 +1659,6 @@ describe("the Work section of a weekly snapshot", () => {
     return { ...view, section: await findWork() };
   }
 
-  const markedDays = (section: HTMLElement) =>
-    [...section.querySelectorAll('[data-slot="day-bars-today"]')].map(
-      (mark) => mark.closest('[data-slot="day-bars-day"]')?.textContent,
-    );
-
   /** What these attributes of a part, and of all in it, hold. */
   const attributesOf = (part: HTMLElement, ...names: string[]) =>
     [part, ...part.querySelectorAll("*")].map((each) =>
@@ -1452,7 +1667,6 @@ describe("the Work section of a weekly snapshot", () => {
 
   const AGAINST = "worked against the weekly target";
   const ALONE = "worked this week";
-  const dashes = ["–", "–", "–", "–", "–", "–", "–"];
 
   it.each([
     {
@@ -1498,10 +1712,8 @@ describe("the Work section of a weekly snapshot", () => {
   ])("shows the hours of a frozen week $name", async (row) => {
     const { section } = await openFrozen(row);
 
-    const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    const bars = row.days.flatMap((text, index) => [text, weekdays[index]]);
     // All of it, so that there are no other words.
-    expect(textOf(section)).toBe(["Work", row.value, row.label, ...bars].join(""));
+    expect(textOf(section)).toBe(`Work${row.value}${row.label}${barsText(row.days)}`);
     const progress = within(section).queryByRole("progressbar");
     expect(progress?.getAttribute("aria-label")).toBe(
       row.target ? "Hours worked, 4 to 10 Jan" : undefined,
@@ -1547,42 +1759,6 @@ describe("the Work section of a weekly snapshot", () => {
       unmount();
     }
     expect(looks[1]).toEqual(looks[0]);
-  });
-
-  it("isn't there for a week that was saved with no work part", async () => {
-    renderApp({
-      path: "/snapshots?kind=weekly&period=2027-01-04",
-      answers: {
-        [weekPathOf("2027-01-04")]: januaryWeek,
-        "/api/settings": [{ name: "show-work", value: "on" }],
-      },
-    });
-
-    const { article } = await readRecord();
-    expect(within(article).queryByRole("heading", { name: "Work" })).toBeNull();
-    expect(article.lastElementChild?.querySelectorAll('[data-slot="fact-list"]')).toHaveLength(3);
-  });
-
-  it("never shows while the Work area is off, also before the settings are read", async () => {
-    let release = () => {};
-    const settings = new Promise((resolve) => {
-      release = () => resolve([{ name: "show-work", value: "off" }]);
-    });
-    renderApp({
-      path: "/snapshots?kind=weekly&period=2027-01-04",
-      answers: {
-        [weekPathOf("2027-01-04")]: workedWeek("2027-01-04", true, { minutes: [450], target: 40 }),
-        "/api/settings": () => settings,
-      },
-    });
-    await screen.findByText("Loading…");
-    expect(screen.queryByRole("article")).toBeNull();
-
-    release();
-
-    const { article } = await readRecord();
-    expect(within(article).queryByRole("heading", { name: "Work" })).toBeNull();
-    expect(article.lastElementChild?.querySelectorAll('[data-slot="fact-list"]')).toHaveLength(3);
   });
 
   it("shows when the settings can't be read", async () => {
