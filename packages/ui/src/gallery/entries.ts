@@ -31,6 +31,7 @@ import { listRowGallery } from "../components/list-row/ListRow.gallery.tsx";
 import { loaderGallery } from "../components/loader/Loader.gallery.tsx";
 import { menuGallery } from "../components/menu/Menu.gallery.tsx";
 import { noteGallery } from "../components/note/Note.gallery.tsx";
+import { openingScreenGallery } from "../components/opening-screen/OpeningScreen.gallery.tsx";
 import { pageHeaderGallery } from "../components/page-header/PageHeader.gallery.tsx";
 import { pageLayoutGallery } from "../components/page-layout/PageLayout.gallery.tsx";
 import { progressBarGallery } from "../components/progress-bar/ProgressBar.gallery.tsx";
@@ -64,6 +65,7 @@ export const entries: GalleryEntry[] = [
   loaderGallery,
   noteGallery,
   fullPageMessageGallery,
+  openingScreenGallery,
   pageHeaderGallery,
   columnsGallery,
   statusLabelGallery,

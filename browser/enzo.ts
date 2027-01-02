@@ -9,6 +9,11 @@ export type EnzoOptions = {
   now?: Date;
   /** The size of the page. 1280 by 800 when left out. */
   viewport?: { width: number; height: number };
+  /**
+   * Whether the device allows motion. Left out, it asks for reduced motion, where the
+   * opening goes as soon as the first screen has loaded, and not after its whole rev.
+   */
+  motion?: boolean;
 };
 
 export type Enzo = {
@@ -76,7 +81,7 @@ export async function withEnzo(
 }
 
 async function run(
-  { now = TEST_NOW, viewport = { width: 1280, height: 800 }, whisper }: EnzoOptions,
+  { now = TEST_NOW, viewport = { width: 1280, height: 800 }, motion = false, whisper }: EnzoOptions,
   body: (enzo: Enzo) => Promise<void>,
   outside: Set<string>,
 ): Promise<void> {
@@ -95,7 +100,11 @@ async function run(
       args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
     });
     try {
-      const context = await browser.newContext({ baseURL, viewport });
+      const context = await browser.newContext({
+        baseURL,
+        viewport,
+        reducedMotion: motion ? "no-preference" : "reduce",
+      });
       // Shorter than the test's own timeout, so that a failure says what it waited for.
       context.setDefaultTimeout(10_000);
       await refuseOtherHosts(context, baseURL, outside);

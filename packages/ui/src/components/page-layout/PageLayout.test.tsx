@@ -163,7 +163,8 @@ describe("PageLayout", () => {
     expect(dials).toHaveLength(1);
     const dial = dials[0] ?? "";
     expect(dial).toContain('aria-hidden="true"');
-    expect(dial).toContain("data-startup");
+    // At rest, since the OpeningScreen plays the rev.
+    expect(dial).not.toContain("data-startup");
     expect(classesOf(dial)).toContain(expected.sizeClass);
     expect(content.indexOf(dial)).toBeLessThan(content.indexOf("</svg>Enzo<"));
   });

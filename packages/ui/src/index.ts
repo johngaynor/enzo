@@ -99,6 +99,10 @@ export { Loader, type LoaderProps } from "./components/loader/Loader.tsx";
 export { Menu, type MenuItem, type MenuProps } from "./components/menu/Menu.tsx";
 export { Note, type NoteProps } from "./components/note/Note.tsx";
 export {
+  OpeningScreen,
+  type OpeningScreenProps,
+} from "./components/opening-screen/OpeningScreen.tsx";
+export {
   PageHeader,
   PageHeaderButton,
   type PageHeaderButtonProps,
