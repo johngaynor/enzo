@@ -16,7 +16,7 @@ import {
 import { goalOrRefuse } from "../../changes/goals.ts";
 import type { Queryable } from "../../db/open.ts";
 import { ConflictError } from "../../domain/errors.ts";
-import { type EditPart, editSummary, PROPOSED } from "./proposals.ts";
+import { changedFields, type EditPart, editSummary, PROPOSED } from "./proposals.ts";
 import { type ChatTool, defineChatTool } from "./tool.ts";
 
 const id = IdSchema.describe("The deliverable's id, from get_goal");
@@ -24,7 +24,7 @@ const id = IdSchema.describe("The deliverable's id, from get_goal");
 const statusOf = (db: Queryable, deliverableId: number) =>
   `Proposing a change to ${deliverableOrRefuse(db, deliverableId).deliverable.title}`;
 
-/** What an edit changes, for a person, or a refusal when that is nothing. */
+/** An edit for a person, given only the fields that it changes, or a refusal when there are none. */
 function summaryOfEdit(
   db: Queryable,
   deliverable: Deliverable,
@@ -35,19 +35,19 @@ function summaryOfEdit(
   const { startDate = deliverable.startDate, dueDate = deliverable.dueDate } = edit;
   const named = `the deliverable "${deliverable.title}"`;
   const parts: EditPart[] = [];
-  if (title !== undefined && title !== deliverable.title) {
+  if (title !== undefined) {
     parts.push({ first: `Rename ${named} to "${title}"`, later: `rename it to "${title}"` });
   }
-  if (goalId !== undefined && goalId !== deliverable.goalId) {
+  if (goalId !== undefined) {
     const to = `to the goal "${goalOrRefuse(db, goalId).title}"`;
     parts.push({ first: `Move ${named} ${to}`, later: `move it ${to}` });
   }
-  if (startDate !== deliverable.startDate || dueDate !== deliverable.dueDate) {
+  if (edit.startDate !== undefined || edit.dueDate !== undefined) {
     const today = dayOf(now);
     const to = `to ${shortDay(startDate, today)} until ${shortDay(dueDate, today)}`;
     parts.push({ first: `Move ${named} ${to}`, later: `move it ${to}` });
   }
-  if (notes !== undefined && notes !== deliverable.notes) {
+  if (notes !== undefined) {
     parts.push({ first: `Change the notes of ${named}`, later: "change its notes" });
   }
   return editSummary(parts);
@@ -104,11 +104,12 @@ export function editDeliverableTool(db: Queryable): ChatTool {
       notes: notes.describe("The new notes, in place of the old ones, or null to empty them"),
     }),
     status: (input) => statusOf(db, input.id),
-    run: (input, now) => {
-      const { deliverable } = deliverableOrRefuse(db, input.id);
-      refuseDeliverableEdit(db, deliverable, input);
-      const summary = summaryOfEdit(db, deliverable, input, now);
-      return { text: PROPOSED, proposal: { tool: name, input, summary } };
+    run: ({ id, ...edit }, now) => {
+      const { deliverable } = deliverableOrRefuse(db, id);
+      refuseDeliverableEdit(db, deliverable, edit);
+      const changed = changedFields(deliverable, edit);
+      const summary = summaryOfEdit(db, deliverable, changed, now);
+      return { text: PROPOSED, proposal: { tool: name, input: { id, ...changed }, summary } };
     },
   });
 }

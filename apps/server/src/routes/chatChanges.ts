@@ -81,11 +81,12 @@ export const chatChangeRoutes: FastifyPluginAsyncZod<ChatChangeRouteOptions> = a
   );
 
   app.post("/undo", { schema: decision }, async ({ body, log }) => {
-    runCatchUp(db, now());
+    const moment = now();
+    runCatchUp(db, moment);
     return hidingSurprises(log, "A confirmed change couldn't be undone", () =>
       inTransaction(db, (tx) => {
         const { conversationId, turn } = body;
-        undoWrite(tx, recordOrRefuse(tx, body));
+        undoWrite(tx, recordOrRefuse(tx, body), moment);
         markChatChangesUndone(tx, conversationId, turn);
         return listAnswerChanges(tx, conversationId, turn);
       }),

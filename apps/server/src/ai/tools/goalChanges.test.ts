@@ -31,9 +31,10 @@ it.each([
     summary: 'Change why the goal "Run a half marathon" matters',
   },
   {
-    // The title is the one that it has, so it isn't a change.
+    // The title is the one that it has, so it isn't a change, and isn't saved.
     makeTool: editGoalTool,
     input: { id: 1, title: "Run a half marathon", targetDate: "2027-07-01", why: "To win" },
+    saves: { id: 1, targetDate: "2027-07-01", why: "To win" },
     status: CHANGING,
     summary:
       'Move the goal "Run a half marathon" from 1 Jun 2027 to 1 Jul 2027 and change why it matters',
@@ -57,7 +58,7 @@ it.each([
     status: "Proposing a change to Learn the ukulele",
     summary: 'Restore the goal "Learn the ukulele"',
   },
-])("proposes, and says: $summary", async ({ makeTool, input, status, summary }) => {
+])("proposes, and says: $summary", async ({ makeTool, input, saves, status, summary }) => {
   const db = openTestDatabase();
   db.insert(goals)
     .values([
@@ -70,6 +71,6 @@ it.each([
   expect(tool.status(input, TEST_NOW)).toBe(status);
   expect(await tool.run(input, TEST_NOW)).toEqual({
     text: "Proposed. Nothing is changed until John confirms it.",
-    proposal: { tool: tool.name, input, summary },
+    proposal: { tool: tool.name, input: saves ?? input, summary },
   });
 });

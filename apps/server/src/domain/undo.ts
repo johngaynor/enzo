@@ -73,8 +73,9 @@ const keyOf = (table: Table, id: number) => `${table} ${id}`;
 
 /**
  * Refuses to undo a recorded write when that would lose something done since: a recorded row
- * isn't as the write left it, or a row that the write added has others pointing at it now that
- * the record doesn't have. Refuses it too when a row to put back points at one that is gone.
+ * isn't as the write left it, a row that the write added has others pointing at it now that
+ * the record doesn't have, or a date change or a move that it added has a later one after it.
+ * Refuses it too when a row to put back points at one that is gone.
  */
 export function refuseUndo(rows: readonly RecordedRow[], tables: PlanTables): void {
   const now = byId(tables);
@@ -116,6 +117,26 @@ export function refuseUndo(rows: readonly RecordedRow[], tables: PlanTables): vo
           `${named(table, id)} has ${NAMES[child] ? "something new under it" : "changed since"}`,
         );
       }
+    }
+  }
+
+  // A date can be as the write left it after going to another and back. Taking only the write's
+  // own row out of that history would leave one that doesn't lead to the date put back.
+  for (const row of added) {
+    const { table, id, after } = row;
+    const parent = PARENTS[table];
+    if (NAMES[table] || !parent) {
+      continue;
+    }
+    const hasLater = tables[table].some(
+      (other) =>
+        other[parent.column] === after?.[parent.column] &&
+        // An id is never used again, so a later row has a higher one.
+        Number(other.id) > id &&
+        !recorded.has(keyOf(table, Number(other.id))),
+    );
+    if (hasLater) {
+      throw refusal(`${owner(row)} has changed since`);
     }
   }
 

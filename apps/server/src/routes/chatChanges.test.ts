@@ -502,6 +502,50 @@ describe("a proposed change to a goal or a deliverable", () => {
     await byHand.app.close();
   });
 
+  it.each<{ what: string; tool: string; input: object; url: string; byHand: object; is: object }>([
+    {
+      what: "a goal",
+      tool: "edit_goal",
+      input: { id: 1, title: "Run a half marathon", why: null, targetDate: "2027-07-01" },
+      url: "/api/goals/1",
+      byHand: { title: "Run a marathon", why: "To feel strong" },
+      is: { title: "Run a marathon", why: "To feel strong", targetDate: "2027-07-01" },
+    },
+    {
+      what: "a deliverable",
+      tool: "edit_deliverable",
+      input: {
+        id: 1,
+        title: "Run 10 km",
+        goalId: 1,
+        startDate: "2027-03-01",
+        dueDate: "2027-04-30",
+        notes: null,
+      },
+      url: "/api/deliverables/1",
+      byHand: { title: "Run 12 km", goalId: 2, startDate: "2027-03-08", notes: "By the river" },
+      is: {
+        title: "Run 12 km",
+        goalId: 2,
+        startDate: "2027-03-08",
+        dueDate: "2027-04-30",
+        notes: "By the river",
+      },
+    },
+  ])("writes only what its summary names, when John edits $what while it waits", async (row) => {
+    const { app } = await appWith(
+      [calls(row.tool, row.input), SAYS_SO],
+      undefined,
+      goalsDatabase(),
+    );
+    await ask(app);
+    await app.inject({ method: "PATCH", url: row.url, payload: row.byHand });
+
+    expect((await decide(app, "confirm")).statusCode).toBe(200);
+    expect(await read(app, row.url)).toMatchObject(row.is);
+    await app.close();
+  });
+
   const DATES = "The due date can't be before the start date";
   const NO_GOAL = "There is no goal with that number.";
   const NO_DELIVERABLE = "There is no deliverable with that number.";
@@ -659,6 +703,82 @@ describe("POST /api/chat/changes/undo", () => {
       code: "conflict",
     });
     expect(readEveryTable(db)).toEqual(before);
+    await app.close();
+  });
+
+  const SWIM = { title: "Swim 1 km", startDate: TODAY, dueDate: "2027-05-01" };
+  const added = (goalId: number): [string, object] => ["/api/deliverables", { ...SWIM, goalId }];
+  const finished = (id: number): [string, object] => [`/api/deliverables/${id}/finish`, {}];
+  const reopened = (id: number): [string, object] => [`/api/deliverables/${id}/reopen`, {}];
+
+  // The goals start as in goalsDatabase: the first is active, and the second achieved today.
+  it.each<{
+    what: string;
+    first: [string, object][];
+    tool: string;
+    input: object;
+    later: [string, object][];
+    achieved: (string | null)[];
+  }>([
+    {
+      what: "a finish, once the other deliverable is finished too",
+      first: [added(1)],
+      tool: "finish_deliverable",
+      input: { id: 1 },
+      later: [finished(3)],
+      achieved: [null, TODAY],
+    },
+    {
+      what: "a new deliverable, once the other one is finished",
+      first: [],
+      tool: "create_deliverable",
+      input: { ...SWIM, goalId: 1 },
+      later: [finished(1)],
+      achieved: [TODAY, TODAY],
+    },
+    {
+      what: "a reopening, once the other deliverable is reopened too",
+      first: [added(2), finished(3)],
+      tool: "reopen_deliverable",
+      input: { id: 2 },
+      later: [reopened(3)],
+      achieved: [null, null],
+    },
+    {
+      what: "a new deliverable of an achieved goal, once the other one is reopened",
+      first: [],
+      tool: "create_deliverable",
+      input: { ...SWIM, goalId: 2 },
+      later: [reopened(2)],
+      achieved: [null, null],
+    },
+    {
+      what: "a move, once the others of both goals are finished",
+      first: [added(1), added(2)],
+      tool: "edit_deliverable",
+      input: { id: 1, goalId: 2 },
+      later: [finished(3), finished(4)],
+      achieved: [null, TODAY],
+    },
+  ])("leaves the achieved days that fit the deliverables after undoing $what", async (row) => {
+    const { app, db } = await appWith(
+      [calls(row.tool, row.input), SAYS_SO],
+      undefined,
+      goalsDatabase(),
+    );
+    const send = async (requests: [string, object][]) => {
+      for (const [url, payload] of requests) {
+        expect((await post(app, url, payload)).statusCode).toBeLessThan(300);
+      }
+    };
+    await send(row.first);
+    await ask(app);
+    await decide(app, "confirm");
+    await send(row.later);
+
+    expect((await decide(app, "undo")).statusCode).toBe(200);
+    const achieved = readEveryTable(db).goals.map(({ achievedOn }) => achievedOn);
+    expect(achieved.slice(0, 2)).toEqual(row.achieved);
     await app.close();
   });
 

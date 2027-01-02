@@ -7,11 +7,13 @@ import {
   updateDeliverable,
 } from "../db/deliverables.ts";
 import { readEveryTable } from "../db/export.ts";
-import { addGoal, addGoalDateChange, deleteGoal, updateGoal } from "../db/goals.ts";
+import { addGoal, addGoalDateChange, deleteGoal } from "../db/goals.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import { addTask, deleteTask, updateTask } from "../db/tasks.ts";
 import { seed } from "../seed/seed.ts";
 import { openTestDatabase, TEST_NOW } from "../testApp.ts";
+import { editDeliverable } from "./deliverables.ts";
+import { editGoal } from "./goals.ts";
 import { recordWrite, undoWrite } from "./recordWrite.ts";
 
 const TODAY = "2027-03-10";
@@ -24,7 +26,8 @@ function found<T>(thing: T | undefined): T {
   return thing;
 }
 
-const undo = (db: Db, rows: RecordedRow[]) => inTransaction(db, (tx) => undoWrite(tx, rows));
+const undo = (db: Db, rows: RecordedRow[]) =>
+  inTransaction(db, (tx) => undoWrite(tx, rows, TEST_NOW));
 
 describe("undoing a recorded write", () => {
   it.each<{ write: string; touches: string[]; run: (tx: Queryable) => void }>([
@@ -44,13 +47,11 @@ describe("undoing a recorded write", () => {
       },
     },
     {
-      write: "edits a goal's target date",
+      write: "edits a target date that was changed before",
       touches: ["goalDateChanges", "goals"],
       run: (tx) => {
-        const { id, targetDate } = found(readEveryTable(tx).goals[0]);
-        updateGoal(tx, id, { targetDate: "2028-01-01" });
-        const changedAt = TEST_NOW.toISOString();
-        addGoalDateChange(tx, id, { oldDate: targetDate, newDate: "2028-01-01", changedAt });
+        const { goalId } = found(readEveryTable(tx).goalDateChanges[0]);
+        editGoal(tx, goalId, { targetDate: "2028-01-01" }, TEST_NOW);
       },
     },
     {
@@ -117,6 +118,24 @@ describe("undoing a recorded write", () => {
           changedAt: TEST_NOW.toISOString(),
         }),
       says: 'the goal "Learn to sail" has changed since.',
+    },
+    {
+      after: "a moved target date went to another day and back",
+      write: (tx) => editGoal(tx, 1, { targetDate: "2027-07-01" }, TEST_NOW),
+      later: (db) => {
+        editGoal(db, 1, { targetDate: "2027-08-01" }, TEST_NOW);
+        editGoal(db, 1, { targetDate: "2027-07-01" }, TEST_NOW);
+      },
+      says: 'the goal "Run a half marathon" has changed since.',
+    },
+    {
+      after: "a moved due date went to another day and back",
+      write: (tx) => editDeliverable(tx, 1, { dueDate: "2027-04-30" }, TEST_NOW),
+      later: (db) => {
+        editDeliverable(db, 1, { dueDate: "2027-05-15" }, TEST_NOW);
+        editDeliverable(db, 1, { dueDate: "2027-04-30" }, TEST_NOW);
+      },
+      says: 'the deliverable "Run 10 km" has changed since.',
     },
     {
       after: "the deliverable of a deleted task was deleted",

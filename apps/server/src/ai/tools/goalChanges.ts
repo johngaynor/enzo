@@ -11,7 +11,7 @@ import { z } from "zod";
 import { goalOrRefuse } from "../../changes/goals.ts";
 import type { Queryable } from "../../db/open.ts";
 import { ConflictError } from "../../domain/errors.ts";
-import { type EditPart, editSummary, PROPOSED } from "./proposals.ts";
+import { changedFields, type EditPart, editSummary, PROPOSED } from "./proposals.ts";
 import { type ChatTool, defineChatTool } from "./tool.ts";
 
 const id = IdSchema.describe("The goal's id, from list_goals");
@@ -24,18 +24,18 @@ function goalDay(day: Day): string {
 const statusOf = (db: Queryable, goalId: number) =>
   `Proposing a change to ${goalOrRefuse(db, goalId).title}`;
 
-/** What an edit changes, for a person, or a refusal when that is nothing. */
+/** An edit for a person, given only the fields that it changes, or a refusal when there are none. */
 function summaryOfEdit(goal: Goal, { title, targetDate, why }: EditGoal): string {
   const named = `the goal "${goal.title}"`;
   const parts: EditPart[] = [];
-  if (title !== undefined && title !== goal.title) {
+  if (title !== undefined) {
     parts.push({ first: `Rename ${named} to "${title}"`, later: `rename it to "${title}"` });
   }
-  if (targetDate !== undefined && targetDate !== goal.targetDate) {
+  if (targetDate !== undefined) {
     const dates = `from ${goalDay(goal.targetDate)} to ${goalDay(targetDate)}`;
     parts.push({ first: `Move ${named} ${dates}`, later: `move it ${dates}` });
   }
-  if (why !== undefined && why !== goal.why) {
+  if (why !== undefined) {
     parts.push({ first: `Change why ${named} matters`, later: "change why it matters" });
   }
   return editSummary(parts);
@@ -81,9 +81,11 @@ export function editGoalTool(db: Queryable): ChatTool {
       targetDate: targetDate.describe("The new target date, written as YYYY-MM-DD"),
     }),
     status: (input) => statusOf(db, input.id),
-    run: (input) => {
-      const summary = summaryOfEdit(goalOrRefuse(db, input.id), input);
-      return { text: PROPOSED, proposal: { tool: name, input, summary } };
+    run: ({ id, ...edit }) => {
+      const goal = goalOrRefuse(db, id);
+      const changed = changedFields(goal, edit);
+      const summary = summaryOfEdit(goal, changed);
+      return { text: PROPOSED, proposal: { tool: name, input: { id, ...changed }, summary } };
     },
   });
 }

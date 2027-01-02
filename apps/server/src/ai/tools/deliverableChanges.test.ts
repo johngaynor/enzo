@@ -49,9 +49,16 @@ it.each([
     summary: 'Change the notes of the deliverable "Run 10 km"',
   },
   {
-    // The goal is the one that it has, so it isn't a change.
+    // The goal and the start date are those that it has, so they aren't changes, and aren't saved.
     makeTool: editDeliverableTool,
-    input: { id: 1, goalId: 1, dueDate: "2027-04-30", notes: "By the river" },
+    input: {
+      id: 1,
+      goalId: 1,
+      startDate: "2027-03-01",
+      dueDate: "2027-04-30",
+      notes: "By the river",
+    },
+    saves: { id: 1, dueDate: "2027-04-30", notes: "By the river" },
     status: CHANGING,
     summary: 'Move the deliverable "Run 10 km" to 1 Mar until 30 Apr and change its notes',
   },
@@ -74,7 +81,7 @@ it.each([
     status: "Proposing a change to Rig a boat",
     summary: 'Reopen the deliverable "Rig a boat"',
   },
-])("proposes, and says: $summary", async ({ makeTool, input, status, summary }) => {
+])("proposes, and says: $summary", async ({ makeTool, input, saves, status, summary }) => {
   const db = openTestDatabase();
   db.insert(goals)
     .values([
@@ -94,6 +101,6 @@ it.each([
   expect(tool.status(input, TEST_NOW)).toBe(status);
   expect(await tool.run(input, TEST_NOW)).toEqual({
     text: "Proposed. Nothing is changed until John confirms it.",
-    proposal: { tool: tool.name, input, summary },
+    proposal: { tool: tool.name, input: saves ?? input, summary },
   });
 });
