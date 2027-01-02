@@ -257,7 +257,7 @@ Enzo has no accounts, so the network is its lock. A web page open in the same br
 
 ## Tests
 
-- **Build a new app for each test with `buildTestApp()`,** which opens a throwaway database in memory, applies the real migrations, uses an empty temporary backup folder unless the test passes its own `backupDir`, and stops the clock at `TEST_NOW` unless the test passes its own `now`. Never a mock of the database. A test that must reopen the file uses a temporary folder.
+- **Build a new app for each test with `buildTestApp()`,** which opens a throwaway database in memory, applies the real migrations, uses an empty temporary backup folder unless the test passes its own `backupDir`, and stops the clock at `TEST_NOW` unless the test passes its own `now`. Closing the app removes the backup folder that `buildTestApp()` made, and a test that passes a `backupDir` removes that one itself. Never a mock of the database. A test that must reopen the file uses a temporary folder.
 - **Test routes through `app.inject`,** and check the status and the JSON. Close the app at the end.
 - **Test `domain` and `jobs` by calling the functions,** with no server at all. Most rules should be covered there, and route tests then check the wiring: a good request, a bad input, a missing row.
 - **Pass `now` as a value.** Test midnight, noon, and a server that was off for several days.
