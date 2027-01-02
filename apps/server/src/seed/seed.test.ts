@@ -1,4 +1,5 @@
 import {
+  type ChatCost,
   DailySnapshotContentSchema,
   type DailySnapshotDays,
   type DeliverableWithState,
@@ -129,6 +130,12 @@ describe("seed", () => {
       const found = await get<Snapshot>(`/api/snapshots/${kind}/${newest}`);
       expect(found.periodStart).toBe(newest);
     }
+
+    // The seeded calls are all of this month, and went to a model that has a price.
+    expect(await get<ChatCost>("/api/chat/cost")).toEqual({
+      dollars: expect.closeTo(0.17, 2),
+      unpricedModels: [],
+    });
     await app.close();
   });
 

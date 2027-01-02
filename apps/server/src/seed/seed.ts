@@ -262,6 +262,9 @@ const STRESS: NewStressRating[] = [
   { level: 2, note: null },
 ];
 
+/** The name of the model that the made-up calls went to. It has a price, so Settings shows a cost. */
+const SEED_MODEL = "Claude (claude-sonnet-5-6)";
+
 /** A question, how its answer ended, and what its call to the model used. */
 type SeedTurn = {
   question: string;
@@ -597,7 +600,7 @@ function seedConversation(
   const { id } = addConversation(tx, moment);
   for (const [index, { question, answer, used }] of turns.entries()) {
     addQuestion(tx, id, index + 1, question);
-    addTokenUse(tx, { calledAt: moment, model: "Made-up model", ...used });
+    addTokenUse(tx, { calledAt: moment, model: SEED_MODEL, ...used });
     addAnswer(tx, id, index + 1, answer);
   }
 }

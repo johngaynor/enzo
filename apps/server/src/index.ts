@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import closeWithGrace from "close-with-grace";
 import { chooseModel } from "./ai/model/choose.ts";
 import { buildApp } from "./app.ts";
-import { type Config, readConfig } from "./config.ts";
+import { type Config, MODEL_PRICES, readConfig } from "./config.ts";
 import { runMigrations } from "./db/migrate.ts";
 import { openDatabase } from "./db/open.ts";
 import { createJobs } from "./jobs/index.ts";
@@ -34,6 +34,7 @@ const app = await buildApp({
   now,
   backupDir: config.backupDir,
   model,
+  prices: MODEL_PRICES,
   webRoot,
   allowedHosts: config.allowedHosts,
   logger: { level: config.logLevel },
