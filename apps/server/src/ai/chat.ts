@@ -1,4 +1,11 @@
-import type { ChatErrorKind, ChatEvent, ChatMessage, SavedMessage, TokenUse } from "@enzo/shared";
+import type {
+  ChatChange,
+  ChatErrorKind,
+  ChatEvent,
+  ChatMessage,
+  SavedMessage,
+  TokenUse,
+} from "@enzo/shared";
 import { z } from "zod";
 import { AppError } from "../domain/errors.ts";
 import {
@@ -10,7 +17,7 @@ import {
   type ToolRequest,
   type ToolResult,
 } from "./model/model.ts";
-import type { ChatTool } from "./tools/tool.ts";
+import type { ChatTool, Proposal } from "./tools/tool.ts";
 
 /** How many times one question may call the model. */
 export const MAX_ROUNDS = 6;
@@ -41,14 +48,19 @@ export type ModelCall = Omit<TokenUse, "id">;
 /** How an answer ended. `text` is all that the caller was given of it. */
 export type EndedAnswer = Pick<SavedMessage, "text" | "source"> & {
   state: NonNullable<SavedMessage["state"]>;
+  /** What the tools proposed, in the order asked for. Only a finished answer that has some. */
+  proposals?: readonly Proposal[];
 };
 
 /** Keeps what the loop did. When one of its functions throws, the question ends in an error. */
 export type ChatRecorder = {
   /** Called once for each call to the model, however it ended. */
   called: (call: ModelCall) => void;
-  /** Called once for each question, before its last event is given, or once the caller has left. */
-  answered: (answer: EndedAnswer) => void;
+  /**
+   * Called once for each question, before its last event is given, or once the caller has
+   * left. It gives the answer's proposals as they were saved, for the `done` event.
+   */
+  answered: (answer: EndedAnswer) => ChatChange[];
 };
 
 export type AnswerOptions = {
@@ -72,17 +84,18 @@ type SafeRecorder = ChatRecorder & { readonly hasFailed: boolean };
 
 function asSafeRecorder(recorder: ChatRecorder, log: ChatLog): SafeRecorder {
   let hasFailed = false;
-  const attempt = (save: () => void) => {
+  const attempt = <T>(save: () => T): T | undefined => {
     try {
-      save();
+      return save();
     } catch (error) {
       hasFailed = true;
       log.error(factsOf(error), "What the chat did couldn't be saved");
+      return undefined;
     }
   };
   return {
     called: (call) => attempt(() => recorder.called(call)),
-    answered: (answer) => attempt(() => recorder.answered(answer)),
+    answered: (answer) => attempt(() => recorder.answered(answer)) ?? [],
     get hasFailed() {
       return hasFailed;
     },
@@ -95,15 +108,19 @@ function asSafeRecorder(recorder: ChatRecorder, log: ChatLog): SafeRecorder {
  * until the model answers. The last event is a `done` or an `error`, unless the
  * caller left, and then it just stops. It never tries a failed call again.
  *
+ * It saves nothing itself. What the tools propose goes to the recorder with a finished
+ * answer, and one that stops or fails drops it.
+ *
  * The recorder is given the answer however it ends, but only if the first event
  * was ever asked for: until then none of this runs.
  */
 export async function* answerQuestion(options: AnswerOptions): AsyncGenerator<ChatEvent> {
   const recorder = asSafeRecorder(options.recorder, options.log);
+  const proposals: Proposal[] = [];
   let text = "";
   let hasEnded = false;
   try {
-    for await (const event of playUntilEnd(options, recorder)) {
+    for await (const event of playUntilEnd(options, recorder, proposals)) {
       if (event.type === "text") {
         text += event.text;
       }
@@ -112,12 +129,23 @@ export async function* answerQuestion(options: AnswerOptions): AsyncGenerator<Ch
         continue;
       }
       hasEnded = true;
-      recorder.answered(
-        event.type === "done"
-          ? { text, source: event.message.source ?? null, state: "finished" }
-          : { text, source: null, state: "failed" },
-      );
-      yield recorder.hasFailed ? errorEvent("failed") : event;
+      if (event.type === "error") {
+        recorder.answered({ text, source: null, state: "failed" });
+        yield recorder.hasFailed ? errorEvent("failed") : event;
+        return;
+      }
+      const { message } = event;
+      const changes = recorder.answered({
+        text,
+        source: message.source ?? null,
+        state: "finished",
+        ...(proposals.length > 0 && { proposals }),
+      });
+      if (recorder.hasFailed) {
+        yield errorEvent("failed");
+        return;
+      }
+      yield changes.length > 0 ? { type: "done", message: { ...message, changes } } : event;
       return;
     }
   } finally {
@@ -132,10 +160,11 @@ export async function* answerQuestion(options: AnswerOptions): AsyncGenerator<Ch
 async function* playUntilEnd(
   options: AnswerOptions,
   recorder: SafeRecorder,
+  proposals: Proposal[],
 ): AsyncGenerator<ChatEvent> {
   const { signal, log } = options;
   try {
-    yield* playRounds(options, recorder);
+    yield* playRounds(options, recorder, proposals);
   } catch (error) {
     if (signal.aborted) {
       return;
@@ -153,9 +182,11 @@ export function errorEvent(kind: ChatErrorKind): ChatEvent {
   return { type: "error", kind, message: ERROR_MESSAGES[kind] };
 }
 
+/** Plays the rounds, and adds what the tools propose to `proposals`. */
 async function* playRounds(
   options: AnswerOptions,
   recorder: SafeRecorder,
+  proposals: Proposal[],
 ): AsyncGenerator<ChatEvent> {
   const { model, tools, instructions, now, isAiOn, signal, log } = options;
   const modelTools = tools.map(asModelTool);
@@ -253,9 +284,12 @@ async function* playRounds(
     }
 
     const ran = yield* runTools(end.toolRequests, options);
-    for (const { source } of ran) {
+    for (const { source, proposal } of ran) {
       if (source !== undefined) {
         sources.add(source);
+      }
+      if (proposal !== undefined) {
+        proposals.push(proposal);
       }
     }
     conversation = [
@@ -278,13 +312,16 @@ function sourceLine(sources: ReadonlySet<string>): string | undefined {
   return all.length === 0 ? `From: ${last}` : `From: ${all.join(", ")}, and ${last}`;
 }
 
-/** What one request gave: what the model reads, and what was read, unless the tool failed. */
-type Ran = { result: ToolResult; source?: string };
+/** What one request gave: what the model reads, and what was read or proposed, unless the tool failed. */
+type Ran = { result: ToolResult; source?: string; proposal?: Proposal };
 
 /** A request whose input is checked, or why it can't run. */
 type Prepared = { tool: ChatTool; input: unknown; status: string } | { failure: string };
 
-/** Runs every tool asked for, together, and gives the results in the order of the requests. */
+/**
+ * Runs every tool asked for, and gives the results in the order of the requests. Those
+ * that read run together, and those that write one after another, in that order.
+ */
 async function* runTools(
   requests: readonly ToolRequest[],
   options: AnswerOptions,
@@ -305,19 +342,29 @@ async function* runTools(
     ready.push({ request, prepared });
   }
 
+  const run = async ({ request, prepared }: (typeof ready)[number]): Promise<Ran> => {
+    const requestId = request.id;
+    if ("failure" in prepared) {
+      return { result: { requestId, text: prepared.failure, failed: true } };
+    }
+    const { tool, input } = prepared;
+    try {
+      const { text, source, proposal } = await tool.run(input, now);
+      return { result: { requestId, text, failed: false }, source, proposal };
+    } catch (error) {
+      return { result: { requestId, text: failureText(tool, error, log), failed: true } };
+    }
+  };
+
+  let lastWrite: Promise<unknown> = Promise.resolve();
   return Promise.all(
-    ready.map(async ({ request, prepared }): Promise<Ran> => {
-      const requestId = request.id;
-      if ("failure" in prepared) {
-        return { result: { requestId, text: prepared.failure, failed: true } };
+    ready.map((each) => {
+      if (!("tool" in each.prepared) || each.prepared.tool.access === "read") {
+        return run(each);
       }
-      const { tool, input } = prepared;
-      try {
-        const { text, source } = await tool.run(input, now);
-        return { result: { requestId, text, failed: false }, source };
-      } catch (error) {
-        return { result: { requestId, text: failureText(tool, error, log), failed: true } };
-      }
+      const ran = lastWrite.then(() => run(each));
+      lastWrite = ran;
+      return ran;
     }),
   );
 }

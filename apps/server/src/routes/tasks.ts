@@ -12,10 +12,9 @@ import {
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
-import { findDeliverable } from "../db/deliverables.ts";
+import { createTask, refuseMissingDeliverable } from "../changes/createTask.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import {
-  addTask,
   addTaskMove,
   deleteTask,
   deleteTaskMoves,
@@ -76,12 +75,6 @@ function noSuchTask(): NotFoundError {
   return new NotFoundError("There is no task with that number.");
 }
 
-function refuseMissingDeliverable(db: Queryable, id: number): void {
-  if (!findDeliverable(db, id)) {
-    throw new NotFoundError("There is no deliverable with that number.");
-  }
-}
-
 function taskOrRefuse(db: Queryable, id: number): TaskAndMoves {
   const found = findTask(db, id);
   if (!found) {
@@ -124,18 +117,9 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
     { schema: { body: NewTaskSchema, response: { 201: TaskWithHistorySchema } } },
     async (request, reply) => {
       const moment = now();
-      const { day = null, deliverableId } = request.body;
       runCatchUp(db, moment);
       reply.code(201);
-      return inTransaction(db, (tx) => {
-        if (deliverableId != null) {
-          refuseMissingDeliverable(tx, deliverableId);
-        }
-        refuseFrozenDay(day, moment);
-        const { id } = addTask(tx, request.body);
-        runCarryOver(tx, moment);
-        return readTask(tx, id);
-      });
+      return inTransaction(db, (tx) => readTask(tx, createTask(tx, request.body, moment)));
     },
   );
 

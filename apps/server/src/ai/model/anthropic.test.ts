@@ -441,7 +441,7 @@ describe("createAnthropicModel", () => {
       isAiOn: () => true,
       signal: STAYS,
       log: { error: () => {} },
-      recorder: { called: () => {}, answered: () => {} },
+      recorder: { called: () => {}, answered: () => [] },
     })) {
       events.push(event);
     }

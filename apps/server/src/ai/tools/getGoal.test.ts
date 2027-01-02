@@ -57,6 +57,7 @@ it("gives one goal's deliverables in every state, with only the open tasks under
     pace: "off_pace",
     deliverables: [
       {
+        id: 1,
         title: "Run 5 km",
         startDate: "2027-01-01",
         dueDate: "2027-02-28",
@@ -65,6 +66,7 @@ it("gives one goal's deliverables in every state, with only the open tasks under
         openTasks: [],
       },
       {
+        id: 2,
         title: "Run 10 km",
         startDate: "2027-02-01",
         dueDate: "2027-03-09",
@@ -73,6 +75,7 @@ it("gives one goal's deliverables in every state, with only the open tasks under
         openTasks: [],
       },
       {
+        id: 3,
         title: "Run 10 miles",
         startDate: "2027-03-01",
         dueDate: "2027-04-15",
@@ -84,6 +87,7 @@ it("gives one goal's deliverables in every state, with only the open tasks under
         ],
       },
       {
+        id: 4,
         title: "Run the race",
         startDate: "2027-05-01",
         dueDate: "2027-06-01",

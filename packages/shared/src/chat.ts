@@ -54,6 +54,47 @@ export const SavedMessageSchema = z
   });
 export type SavedMessage = z.infer<typeof SavedMessageSchema>;
 
+/** A change that an answer proposed. Only `confirmed` ones were made. */
+export const ChatChangeSchema = z.object({
+  id: IdSchema,
+  /** What it does, for a person, such as `Add the task "Book the physio" on Wed 6 Jan`. */
+  summary: z.string().min(1),
+  // The database lists these too, in apps/server/src/db/schema.ts.
+  state: z.enum(["waiting", "confirmed", "cancelled"]),
+});
+export type ChatChange = z.infer<typeof ChatChangeSchema>;
+
+/** A proposed change with all that is saved of it. */
+export const SavedChatChangeSchema = ChatChangeSchema.extend({
+  conversationId: IdSchema,
+  turn: z.number().int().positive(),
+  /** Its place within its answer, from 0. */
+  place: z.number().int().nonnegative(),
+  /** The chat tool that proposed it. */
+  tool: z.string(),
+  /** What the tool was given, once checked. Each tool has its own. */
+  input: z.unknown(),
+  /** When it was confirmed or cancelled, or `null` while it waits. */
+  decidedAt: MomentSchema.nullable(),
+}).refine(({ state, decidedAt }) => (state === "waiting") === (decidedAt === null), {
+  path: ["decidedAt"],
+  message: "Only a change that waits has no moment of decision",
+});
+export type SavedChatChange = z.infer<typeof SavedChatChangeSchema>;
+
+/** What is sent to confirm or cancel all that one answer proposed. */
+export const AnswerChangesSchema = z.object({
+  conversationId: IdSchema,
+  turn: z.number().int().positive(),
+});
+export type AnswerChanges = z.infer<typeof AnswerChangesSchema>;
+
+/** A saved message as the API gives it. Only an answer that proposed something has `changes`. */
+export const ConversationMessageSchema = SavedMessageSchema.safeExtend({
+  changes: z.array(ChatChangeSchema).optional(),
+});
+export type ConversationMessage = z.infer<typeof ConversationMessageSchema>;
+
 /** A conversation as the API lists it. */
 export const ConversationSummarySchema = ConversationSchema.extend({ firstQuestion: z.string() });
 export type ConversationSummary = z.infer<typeof ConversationSummarySchema>;
@@ -64,7 +105,7 @@ export type ConversationSummary = z.infer<typeof ConversationSummarySchema>;
  * answering, or when the server went down before the end.
  */
 export const ConversationDetailSchema = ConversationSchema.extend({
-  messages: z.array(SavedMessageSchema),
+  messages: z.array(ConversationMessageSchema),
 });
 export type ConversationDetail = z.infer<typeof ConversationDetailSchema>;
 
@@ -103,9 +144,9 @@ export type ChatErrorKind = z.infer<typeof ChatErrorKindSchema>;
  * One event of a streamed answer. The first is the `conversation`, whose id the
  * next question is sent with, and the turn that this question was saved as.
  * `text` is the next piece of the answer, and `status` says what Enzo is doing.
- * The stream ends with one `done`, which holds the whole answer, or one `error`,
- * whose `message` is a sentence for a person. With an `error`, the text that came
- * before it is no finished answer.
+ * The stream ends with one `done`, which holds the whole answer and the changes
+ * that it proposed, or one `error`, whose `message` is a sentence for a person. With
+ * an `error`, the text that came before it is no finished answer.
  */
 export const ChatEventSchema = z.discriminatedUnion("type", [
   z.object({
@@ -117,7 +158,10 @@ export const ChatEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("status"), text: z.string() }),
   z.object({
     type: z.literal("done"),
-    message: ChatMessageSchema.extend({ from: z.literal("enzo") }),
+    message: ChatMessageSchema.extend({
+      from: z.literal("enzo"),
+      changes: z.array(ChatChangeSchema).optional(),
+    }),
   }),
   z.object({ type: z.literal("error"), kind: ChatErrorKindSchema, message: z.string() }),
 ]);

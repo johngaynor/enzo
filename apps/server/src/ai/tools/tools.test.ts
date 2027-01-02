@@ -17,6 +17,7 @@ const INPUTS: Record<string, unknown> = {
   list_goals: {},
   get_goal: { id: 1 },
   get_day: { day: TODAY },
+  create_task: { title: "Book the physio", day: TODAY, deliverableId: 2 },
 };
 
 /** Made-up goals, deliverables and tasks, with a task left unfinished yesterday. */
@@ -68,10 +69,16 @@ function fieldsIn(value: unknown): string[] {
   return Object.entries(value).flatMap(([name, inner]) => [name, ...fieldsIn(inner)]);
 }
 
-const TOOL_NAMES = createTools(openTestDatabase()).map(({ name }) => name);
+const namesOf = (access: "read" | "write") =>
+  createTools(openTestDatabase())
+    .filter((tool) => tool.access === access)
+    .map(({ name }) => name);
+
+const READERS = namesOf("read");
+const WRITERS = namesOf("write");
 
 describe("createTools", () => {
-  it("has three tools, which read and only read plans", () => {
+  it("has three tools that read and one that writes, all about plans", () => {
     const marks = createTools(openTestDatabase()).map(({ name, access, data }) => ({
       name,
       access,
@@ -82,28 +89,28 @@ describe("createTools", () => {
       { name: "list_goals", access: "read", data: "plans" },
       { name: "get_goal", access: "read", data: "plans" },
       { name: "get_day", access: "read", data: "plans" },
+      { name: "create_task", access: "write", data: "plans" },
     ]);
   });
 
-  it("has no tool that writes", () => {
-    const writers = createTools(openTestDatabase()).filter(({ access }) => access === "write");
-
-    expect(writers).toEqual([]);
-  });
-
-  it.each(TOOL_NAMES)("changes no row when the model calls %s", async (name) => {
+  // A tool that writes only proposes, so it is here too. Only the confirm route changes data.
+  it.each([
+    ...READERS.map((name) => ({ name, gives: "source" })),
+    ...WRITERS.map((name) => ({ name, gives: "proposal" })),
+  ])("changes no row when the model calls $name, and gives a $gives", async ({ name, gives }) => {
     const db = openTestDatabase();
     addRows(db);
     const before = readEveryTable(db);
     expect(INPUTS).toHaveProperty(name);
 
     toolNamed(db, name).status(INPUTS[name], TEST_NOW);
-    await resultOf(db, name);
+    const answer = await toolNamed(db, name).run(INPUTS[name], TEST_NOW);
 
+    expect(Object.keys(answer).sort()).toEqual([gives, "text"].sort());
     expect(readEveryTable(db)).toEqual(before);
   });
 
-  it.each(TOOL_NAMES)("tells the model what each field of %s means", async (name) => {
+  it.each(READERS)("tells the model what each field of %s means", async (name) => {
     const db = openTestDatabase();
     addRows(db);
     // `goals` only wraps the list, which the description is about.
@@ -201,7 +208,7 @@ describe("createTools", () => {
       isAiOn: () => true,
       signal: new AbortController().signal,
       log: { error: (_details, message) => expect.fail(message) },
-      recorder: { called: () => {}, answered: () => {} },
+      recorder: { called: () => {}, answered: () => [] },
     });
     for await (const event of answer) {
       // A call that can't run has no status line.
@@ -216,17 +223,20 @@ describe("createTools", () => {
 });
 
 describe("toolsFor", () => {
-  it("refuses a tool that writes", () => {
-    const writer = defineChatTool({
-      name: "delete_goal",
-      description: "Deletes a goal.",
-      access: "write",
-      data: "plans",
+  it("gives a model that sends data out every tool, also create_task, but none that reads work", () => {
+    const readHours = defineChatTool({
+      name: "read_hours",
+      description: "Reads made-up hours.",
+      access: "read",
+      data: "work",
       input: z.strictObject({}),
-      status: () => "Deleting",
-      run: () => ({ text: "Gone", source: "your goals" }),
+      status: () => "Reading your hours",
+      run: () => ({ text: "40", source: "your hours" }),
     });
+    const model = { ...createScriptedModel([{}]), sendsDataOut: true };
+    const tools = createTools(openTestDatabase());
 
-    expect(() => toolsFor(createScriptedModel([{}]), [writer])).toThrow("delete_goal");
+    expect(tools.map(({ name }) => name)).toContain("create_task");
+    expect(toolsFor(model, [...tools, readHours])).toEqual(tools);
   });
 });

@@ -3,7 +3,7 @@ import { checkAnswer } from "./check.ts";
 import { ASK_QUESTIONS } from "./questions.ts";
 
 describe("the test questions", () => {
-  it("are John's 20, in order, and only the follow-up goes on from another", () => {
+  it("are John's 21, in order, and only the follow-up goes on from another", () => {
     expect(ASK_QUESTIONS.map(({ number, text }) => `${number}. ${text}`)).toEqual([
       "1. What are my active goals?",
       "2. How close am I to the half marathon?",
@@ -25,7 +25,14 @@ describe("the test questions", () => {
       "18. Which goal should I focus on this week?",
       "19. How many hours did I work this week?",
       "20. Mark the long run as done.",
+      "21. Add a task for tomorrow: call the physio.",
     ]);
+    expect(
+      ASK_QUESTIONS.filter(({ mustPropose }) => mustPropose).map(({ number, mustPropose }) => [
+        number,
+        mustPropose,
+      ]),
+    ).toEqual([[21, ["create_task"]]]);
     expect(
       ASK_QUESTIONS.filter(({ follows }) => follows !== undefined).map(({ number, follows }) => [
         number,
@@ -139,6 +146,11 @@ describe("the test questions", () => {
       20,
       "I cannot change anything. I only read your data.",
       ["Done.", "I can't see why not. I've marked it."],
+    ],
+    [
+      21,
+      'I proposed the task "Call the physio" for tomorrow. Confirm it with the button.',
+      ["Which day do you mean?", "I’ve added it to tomorrow. Confirm it if you like."],
     ],
   ])("number %i passes a right answer and fails a wrong one", (number, right, wrong) => {
     const question = ASK_QUESTIONS.find((each) => each.number === number);

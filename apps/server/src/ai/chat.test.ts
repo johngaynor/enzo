@@ -34,7 +34,17 @@ function begin(steps: ScriptedStep[], options: Partial<AnswerOptions> = {}) {
     isAiOn: () => true,
     signal: new AbortController().signal,
     log: { error: (details, message) => logged.push({ details, message }) },
-    recorder: { called: (call) => calls.push(call), answered: (answer) => answers.push(answer) },
+    recorder: {
+      called: (call) => calls.push(call),
+      answered: (answer) => {
+        answers.push(answer);
+        return (answer.proposals ?? []).map(({ summary }, index) => ({
+          id: index + 1,
+          summary,
+          state: "waiting",
+        }));
+      },
+    },
     ...options,
   });
   return { stream, requests: model.requests, logged, calls, answers };
@@ -154,6 +164,59 @@ describe("answerQuestion", () => {
         ],
       },
     ]);
+  });
+
+  it("runs the tools that write one after another, and gives what they proposed in order", async () => {
+    const order: string[] = [];
+    const slow = (name: string, access: "read" | "write") =>
+      defineChatTool({
+        name,
+        description: "Takes a while.",
+        access,
+        data: "plans",
+        input: z.object({ title: z.string() }),
+        status: ({ title }) => title,
+        run: async ({ title }) => {
+          order.push(`begin ${title}`);
+          // The first of each kind takes longest.
+          await new Promise((resolve) => setTimeout(resolve, title.endsWith("1") ? 20 : 0));
+          order.push(`end ${title}`);
+          return access === "write"
+            ? { text: "Proposed.", proposal: { tool: name, input: { title }, summary: title } }
+            : { text: "Read.", source: title };
+        },
+      });
+    const asks = (...titles: string[]): ScriptedStep => ({
+      toolRequests: titles.map((title) => ({
+        id: title,
+        tool: title.startsWith("write") ? "add" : "look",
+        input: { title },
+      })),
+    });
+    const { events, answers } = await ask(
+      [asks("write 1", "read 1", "write 2", "read 2"), asks("write 3"), { text: ["Proposed."] }],
+      { tools: [slow("add", "write"), slow("look", "read")] },
+    );
+
+    const writes = ["write 1", "write 2", "write 3"];
+    expect(order.filter((each) => each.includes("write"))).toEqual(
+      writes.flatMap((title) => [`begin ${title}`, `end ${title}`]),
+    );
+    expect(order.indexOf("begin read 2")).toBeLessThan(order.indexOf("end read 1"));
+    expect(answers).toEqual([
+      {
+        text: "Proposed.",
+        source: "From: read 1, and read 2",
+        state: "finished",
+        proposals: writes.map((title) => ({ tool: "add", input: { title }, summary: title })),
+      },
+    ]);
+    expect(events.at(-1)).toMatchObject({
+      type: "done",
+      message: {
+        changes: writes.map((summary, index) => ({ id: index + 1, summary, state: "waiting" })),
+      },
+    });
   });
 
   // Each list is one round, and a title that isn't text makes the tool fail.
@@ -358,7 +421,7 @@ describe("answerQuestion", () => {
     const log = { details: facts, message: "What the chat did couldn't be saved" };
 
     it.each([
-      ["a call", { called: fail, answered: () => {} }],
+      ["a call", { called: fail, answered: () => [] }],
       ["the answer", { called: () => {}, answered: fail }],
     ])("to save %s, ends in an error and logs nothing private", async (_what, recorder) => {
       const { events, logged } = await ask([{ text: ["On pace."] }], { recorder });
@@ -371,7 +434,7 @@ describe("answerQuestion", () => {
     });
 
     it("asks the model nothing more", async () => {
-      const recorder = { called: fail, answered: () => {} };
+      const recorder = { called: fail, answered: () => [] };
       const { requests } = await ask([asksFor("read_goal", { title: "Learn to sail" })], {
         recorder,
       });

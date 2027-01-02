@@ -8,7 +8,7 @@ import Fastify, {
   type FastifyServerOptions,
 } from "fastify";
 import type { ModelInUse } from "./ai/model/choose.ts";
-import { createTools, toolsFor } from "./ai/tools/index.ts";
+import { createTools } from "./ai/tools/index.ts";
 import type { ChatTool } from "./ai/tools/tool.ts";
 import { closeDatabase, type Db } from "./db/open.ts";
 import type { ModelPrices } from "./domain/chatCost.ts";
@@ -16,6 +16,7 @@ import { badUrlError, notFoundError, setErrorHandling } from "./errorHandler.ts"
 import { addHostCheck, LOCAL_HOSTS } from "./hostCheck.ts";
 import { backupRoutes } from "./routes/backups.ts";
 import { chatRoutes } from "./routes/chat.ts";
+import { chatChangeRoutes } from "./routes/chatChanges.ts";
 import { conversationRoutes } from "./routes/conversations.ts";
 import { dayRoutes } from "./routes/days.ts";
 import { deliverableRoutes } from "./routes/deliverables.ts";
@@ -45,7 +46,7 @@ export type AppOptions = {
   keyFile: string;
   /** What each of Anthropic's models costs, by its id. */
   prices: ModelPrices;
-  /** What the model may call, before `toolsFor` checks it. Every tool the chat has when left out. */
+  /** What the model may call, before `toolsFor` picks from it. Every tool the chat has when left out. */
   tools?: readonly ChatTool[];
   /** The host names a request may be addressed to. This computer's names when left out. */
   allowedHosts?: readonly string[];
@@ -101,10 +102,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(backupRoutes, { prefix: "/api/backups", backupDir });
   await app.register(conversationRoutes, { prefix: "/api/conversations", db });
   const tools = options.tools ?? createTools(db);
-  // Throws for a tool that writes, so that the server doesn't start with one.
-  toolsFor(modelInUse().model, tools);
   const chat = { db, now, modelInUse, tools, keyFile, prices };
   await app.register(chatRoutes, { prefix: "/api/chat", ...chat });
+  await app.register(chatChangeRoutes, { prefix: "/api/chat/changes", db, now });
 
   // The built web app, when there is one.
   const webRoot =

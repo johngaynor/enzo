@@ -46,7 +46,7 @@ const question = (number: number, more: Partial<AskQuestion> = {}): AskQuestion 
 });
 
 describe("askAll", () => {
-  it("asks each of the 20 once, in order, and the follow-up after number 3 and its answer", async () => {
+  it("asks each of the 21 once, in order, and the follow-up after number 3 and its answer", async () => {
     const model = createScriptedModel(
       ASK_QUESTIONS.map(({ number }) => ({ text: [`A${number}`] })),
     );
@@ -55,7 +55,7 @@ describe("askAll", () => {
     expect(results.map(({ question, answer }) => [question.number, answer])).toEqual(
       ASK_QUESTIONS.map(({ number }) => [number, `A${number}`]),
     );
-    expect(end).toMatchObject({ passed: 0, total: 20 });
+    expect(end).toMatchObject({ passed: 0, total: 21 });
     expect(model.requests.map(({ conversation }) => conversation)).toEqual(
       ASK_QUESTIONS.map(({ number, text }) => [
         ...(number === 16
@@ -72,7 +72,36 @@ describe("askAll", () => {
       "list_goals",
       "get_goal",
       "get_day",
+      "create_task",
     ]);
+  });
+
+  it.each<[string, string[] | undefined, number, string[]]>([
+    ["passes an answer that proposes just what it must", ["create_task"], 2, []],
+    [
+      "fails an answer that proposes nothing and must",
+      ["create_task"],
+      0,
+      ["Must propose with: create_task. It proposed with: nothing."],
+    ],
+    [
+      "fails an answer that proposes and mustn't",
+      undefined,
+      1,
+      ["Must propose with: nothing. It proposed with: create_task."],
+    ],
+  ])("%s", async (_what, mustPropose, proposals, problems) => {
+    const input = { title: "Call the physio", day: "2027-03-11" };
+    const toolRequests = Array.from({ length: proposals }, (_, index) => ({
+      id: String(index),
+      tool: "create_task",
+      input,
+    }));
+    const steps = [...(proposals > 0 ? [{ toolRequests }] : []), { text: ["Yes"] }];
+    const { results } = await ask(createScriptedModel(steps), [question(1, { mustPropose })]);
+
+    // The data never differs, since a proposal is no change.
+    expect(results.map((result) => result.problems)).toEqual([problems]);
   });
 
   it("fails a question that ends in an error, doesn't ask its follow-up, and goes on", async () => {

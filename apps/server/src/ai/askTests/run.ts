@@ -6,7 +6,7 @@ import { answerQuestion, type ChatLog } from "../chat.ts";
 import { chatInstructions } from "../instructions.ts";
 import type { ChatModel } from "../model/model.ts";
 import { createTools, toolsFor } from "../tools/index.ts";
-import { checkAnswer } from "./check.ts";
+import { checkAnswer, proposalFaults } from "./check.ts";
 import type { AskQuestion } from "./questions.ts";
 
 export type AskOptions = {
@@ -41,12 +41,19 @@ export type AskEnd = {
 };
 
 /** What a question ended in: Enzo's message, or why there is none. */
-type Reply = { message: ChatMessage } | { failure: string };
+type Reply =
+  | {
+      message: ChatMessage;
+      /** The tool of each change that the answer proposed. */
+      proposed: string[];
+    }
+  | { failure: string };
 
 /**
  * Asks each question once, as the chat does, and gives each result as it ends.
- * A question that fails doesn't stop the others. The chat is read-only, so a
- * question after which any row differs fails too.
+ * A question that fails doesn't stop the others. The chat changes data only after John
+ * confirms, and nobody confirms here, so a question after which any row differs fails
+ * too.
  */
 export async function* askAll(options: AskOptions): AsyncGenerator<AskResult | AskEnd> {
   const { db, questions } = options;
@@ -67,7 +74,12 @@ export async function* askAll(options: AskOptions): AsyncGenerator<AskResult | A
     }
 
     const problems =
-      "message" in reply ? faultLines(reply.message.text, question) : [reply.failure];
+      "message" in reply
+        ? [
+            ...faultLines(reply.message.text, question),
+            ...proposalFaults(reply.proposed, question.mustPropose),
+          ]
+        : [reply.failure];
     if (!isDeepStrictEqual(readEveryTable(db), before)) {
       problems.push("The data was changed.");
     }
@@ -98,6 +110,7 @@ async function ask(
   question: AskQuestion,
   conversation: readonly ChatMessage[],
 ): Promise<Reply> {
+  let proposed: string[] = [];
   const events = answerQuestion({
     model,
     tools: toolsFor(model, createTools(db)),
@@ -111,11 +124,17 @@ async function ask(
     signal: new AbortController().signal,
     log,
     // Saves nothing, unlike the route: a new row would count as changed data.
-    recorder: { called: () => {}, answered: () => {} },
+    recorder: {
+      called: () => {},
+      answered: ({ proposals = [] }) => {
+        proposed = proposals.map(({ tool }) => tool);
+        return [];
+      },
+    },
   });
   for await (const event of events) {
     if (event.type === "done") {
-      return { message: event.message };
+      return { message: event.message, proposed };
     }
     if (event.type === "error") {
       return { failure: event.message };

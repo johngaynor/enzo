@@ -1779,6 +1779,7 @@ describe("the export", () => {
         state: null,
       },
     ],
+    chatChanges: [],
     tokenUses: [{ id: 1, calledAt: MOMENT, model: "Made up", tokensIn: 1200, tokensOut: 34 }],
     settings: [{ name: "show-carry-over-count", value: "off" }],
     appMeta: [{ key: "carried-over-through", value: "2027-03-09" }],
