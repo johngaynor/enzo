@@ -522,6 +522,38 @@ describe("a proposed change", () => {
     expect(proposals()).toEqual([decided("Cancelled")]);
   });
 
+  it("isn't cancelled by the next question when John confirmed it on the other device", async () => {
+    const { server, stream } = await propose();
+    const reads = () =>
+      server.requests.filter(({ path }) => path === "/api/conversations/7").length;
+    await waitFor(() => expect(reads()).toBe(1));
+
+    server.answers["/api/conversations/7"] = savedAs("confirmed");
+    await ask("What is left?");
+    await stream().send({ type: "conversation", id: 7, turn: 2 });
+
+    await waitFor(() => expect(proposals()).toEqual([decided("Confirmed")]));
+  });
+
+  it.each([
+    { name: "Confirm", address: CONFIRM },
+    { name: "Cancel", address: CANCEL },
+  ])("shows only what became of it when $name comes after the other device", async (row) => {
+    const refusal = { error: "Nothing is waiting for your answer.", code: "conflict" };
+    const { server, queryClient } = await propose({
+      [row.address]: Response.json(refusal, { status: 409 }),
+    });
+    server.answers["/api/conversations/7"] = savedAs("confirmed");
+
+    await press(row.name);
+
+    await waitFor(() => expect(proposals()).toEqual([decided("Confirmed")]));
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    // The cache tells the screen in a timer of its own, so that a failure would show by now.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("shows what John answered on the other device", async () => {
     const { server, queryClient } = await propose();
 

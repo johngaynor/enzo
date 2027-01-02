@@ -602,7 +602,7 @@ Lists what a chat answer would change, with "Confirm" and "Cancel" for all of it
 - **Confirm is `secondary`,** since the chat box has the screen's `primary`. Cancel is `ghost`.
 - **`busy`** disables both buttons while either press is carried out.
 - **`outcome`** is "Confirmed" or "Cancelled", and takes the place of the buttons for good.
-- **`error`** is one sentence on why the last press came to nothing. It goes with the next press.
+- **`error`** is one sentence on why the last press came to nothing. It goes with the next press, and never shows beside an `outcome`.
 - For a question that must be answered before anything else, use a confirmation.
 
 ### Chat status

@@ -216,10 +216,19 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
       case "conversation": {
         const missedSome = event.turn > live.lastTurn + 1;
         // The server cancels what still waited when it saves the next question.
+        const hadWaiting = live.turns.some(({ changes }) =>
+          changes?.some(({ state }) => state === "waiting"),
+        );
         const turns = live.turns.map(withoutWaiting);
         show({ ...live, turns, id: event.id, lastTurn: event.turn });
         change({ numbers: [...(live.turns.at(-1)?.numbers ?? []), event.turn] });
         refresh();
+        if (hadWaiting) {
+          // John may have confirmed it on the other device, which only the server's copy says.
+          // This comes before catching up, which then waits for the same read.
+          const { queryKey } = conversationQueries.detail(event.id);
+          void queryClient.invalidateQueries({ queryKey });
+        }
         if (missedSome) {
           void catchUp(event.id, event.turn);
         }

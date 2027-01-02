@@ -15,7 +15,7 @@ Enzo needs Node 22 or later and [`just`](https://github.com/casey/just).
 | `just format`        | Fixes what the linter can fix by itself                                                                                    |
 | `just dev`           | Runs the server and the web app for development                                                                            |
 | `just seed`          | Fills the development database with made-up data, in place of what is there                                                |
-| `just ask-tests`     | Asks Claude 20 test questions. See [Checking Claude's answers](#checking-claudes-answers)                                  |
+| `just ask-tests`     | Asks Claude 21 test questions. See [Checking Claude's answers](#checking-claudes-answers)                                  |
 | `just build`         | Builds the web app                                                                                                         |
 | `just start`         | Runs the server, which also serves the built web app                                                                       |
 | `just agent-install` | Has macOS run Enzo whenever you are logged in. See [Running Enzo for real](#running-enzo-for-real)                         |

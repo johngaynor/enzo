@@ -16,9 +16,14 @@ export type ProposedChangesProps = {
 export function ProposedChanges({ answer, changes }: ProposedChangesProps) {
   const confirm = useConfirmChanges();
   const cancel = useCancelChanges();
+  const outcome = OUTCOMES[changes[0]?.state ?? "waiting"];
 
-  /** Why the last press came to nothing, until the next one. */
+  /** Why the last press came to nothing, until the next one or until the changes are decided. */
   const failure = () => {
+    if (outcome) {
+      // Such as on the other device, or by a press whose answer was lost. The outcome says it all.
+      return undefined;
+    }
     if (confirm.error) {
       return failureLine(
         confirm.error,
@@ -38,7 +43,7 @@ export function ProposedChanges({ answer, changes }: ProposedChangesProps) {
   return (
     <ChatProposal
       changes={changes.map(({ id, summary }) => ({ id, text: summary }))}
-      outcome={OUTCOMES[changes[0]?.state ?? "waiting"]}
+      outcome={outcome}
       busy={confirm.isPending || cancel.isPending}
       error={failure()}
       onConfirm={() => {
