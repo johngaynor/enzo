@@ -21,7 +21,9 @@ import {
   ErrorMessage,
   List,
   ListRow,
+  Menu,
   PageHeader,
+  Pencil,
   QuickAdd,
   Select,
   SettingCount,
@@ -60,7 +62,7 @@ import { useNewDay } from "../useNewDay.ts";
 import { useNow } from "../useNow.ts";
 import { targetHistoryText } from "../workTime.ts";
 import { useAddContributor } from "./useAddContributor.ts";
-import { useRemoveContributor } from "./useRemoveContributor.tsx";
+import { useContributorActions } from "./useContributorActions.tsx";
 import { failureLine, whyFailed } from "./writeFailed.ts";
 
 const root = getRouteApi("__root__");
@@ -282,8 +284,8 @@ function WorkCard() {
 const mentalsLabel = "Mentals";
 
 /**
- * Whether Enzo shows Mentals, and while it does, the stress contributors, each with a button to
- * remove it, a field to add one, and where its data is kept. The contributors and the field are
+ * Whether Enzo shows Mentals, and while it does, the stress contributors, each with a menu to
+ * rename or remove it, a field to add one, and where its data is kept. The contributors and the field are
  * there while the list can be read. Turning Mentals off only hides them: what was typed and a
  * save that is on its way stay.
  */
@@ -293,11 +295,11 @@ function MentalsCard() {
   // After a failed read a query still holds its old answer, so go by its status.
   const contributors = isOn && list.isSuccess ? list.data : undefined;
   const isShown = contributors !== undefined;
-  const removal = useRemoveContributor({ isOn, isShown });
+  const actions = useContributorActions({ isOn, isShown });
   const { draft, setDraft, add, error, hiddenFailure, adding } = useAddContributor({
     isOn,
     isShown,
-    onSend: removal.clearFailure,
+    onSend: actions.clearFailures,
   });
   const count = (contributors?.length ?? 0) + (adding === undefined ? 0 : 1);
 
@@ -305,11 +307,7 @@ function MentalsCard() {
     <>
       <Card title="Mentals">
         <SettingFailures
-          failures={[
-            ...failures,
-            ...(hiddenFailure ? [hiddenFailure] : []),
-            ...(removal.failure ? [removal.failure] : []),
-          ]}
+          failures={[...failures, ...(hiddenFailure ? [hiddenFailure] : []), ...actions.failures]}
         />
         <SettingRow
           name={mentalsLabel}
@@ -319,7 +317,7 @@ function MentalsCard() {
             label={mentalsLabel}
             checked={isOn}
             onCheckedChange={(checked) => {
-              removal.clearFailure();
+              actions.clearFailures();
               turn(checked);
             }}
           />
@@ -339,15 +337,21 @@ function MentalsCard() {
                     key={contributor.id}
                     title={contributor.name}
                     after={
-                      <Button
-                        variant="destructive"
-                        aria-label={`Remove contributor: ${contributor.name}`}
-                        disabled={removal.isRemoving}
-                        onClick={() => removal.askToRemove(contributor)}
-                      >
-                        <Trash2 />
-                        Remove
-                      </Button>
+                      <Menu
+                        label={`Open the menu for ${contributor.name}`}
+                        items={[
+                          {
+                            label: "Rename contributor",
+                            icon: <Pencil />,
+                            onSelect: () => actions.rename(contributor),
+                          },
+                          {
+                            label: "Remove contributor",
+                            destructive: true,
+                            onSelect: () => actions.askToRemove(contributor),
+                          },
+                        ]}
+                      />
                     }
                   />
                 ))}
@@ -380,7 +384,7 @@ function MentalsCard() {
           </SettingRow>
         ) : null}
       </Card>
-      {removal.dialog}
+      {actions.dialogs}
     </>
   );
 }

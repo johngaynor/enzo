@@ -158,7 +158,8 @@ it.each([
 
     await open("Settings");
     await page.getByText("8 in the list", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "Remove contributor: Training", exact: true }).click();
+    await page.getByRole("button", { name: "Open the menu for Training", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Remove contributor", exact: true }).click();
     await page
       .getByRole("alertdialog", { name: "Remove this contributor?", exact: true })
       .getByRole("button", { name: "Remove contributor", exact: true })
@@ -174,6 +175,49 @@ it.each([
     await checkIn.waitFor();
     for (const side of ["What is adding to it", "What is relieving it"]) {
       await choice(side, "Work").waitFor();
+      expect(await choice(side, "Training").count()).toBe(0);
+    }
+  });
+});
+
+it.each([
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+])("renames a contributor, also on an earlier check-in, at $width by $height", async (viewport) => {
+  await withEnzo({ viewport }, async ({ page }) => {
+    const open = (name: string) => page.getByRole("link", { name, exact: true }).click();
+    const choice = (side: string, name: string) =>
+      page
+        .getByRole("group", { name: side, exact: true })
+        .getByRole("button", { name, exact: true });
+    const row = (text: string) => page.getByRole("listitem").getByText(text, { exact: true });
+
+    await page.goto("/mentals");
+    await page.getByRole("button", { name: "Stress 2 of 5", exact: true }).click();
+    await choice("What is relieving it", "Training").click();
+    await page.getByRole("button", { name: "Save check-in", exact: true }).click();
+    await row("Relieving: Training").waitFor();
+
+    await open("Settings");
+    await page.getByRole("button", { name: "Open the menu for Training", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Rename contributor", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Rename contributor", exact: true });
+    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Exercise");
+    await dialog.getByRole("button", { name: "Rename contributor", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    await row("Exercise").waitFor();
+    await page.getByText("8 in the list", { exact: true }).waitFor();
+    expect(await row("Training").count()).toBe(0);
+
+    // By links alone, with no reload. The phone's tab bar has no Mentals.
+    await open("Today");
+    await page
+      .getByRole("region", { name: "Stress check-in", exact: true })
+      .getByRole("link", { name: "Mentals", exact: true })
+      .click();
+    await row("Relieving: Exercise").waitFor();
+    for (const side of ["What is adding to it", "What is relieving it"]) {
+      await choice(side, "Exercise").waitFor();
       expect(await choice(side, "Training").count()).toBe(0);
     }
   });

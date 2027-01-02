@@ -13,6 +13,8 @@ import type {
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { snapshotQueries } from "../api/snapshots.ts";
+import { stressRatingQueries } from "../api/stressRatings.ts";
 import { type Density, type Mode, saveDensity, saveMode, startLook } from "../look.ts";
 import { chatStatuses, GEMMA, gemmaStatus, KEY_FILE, MODELS } from "../test/chatStatus.ts";
 import { type Answers, renderApp, type StubRequest } from "../test/renderApp.tsx";
@@ -1511,10 +1513,19 @@ describe("the Mentals card", () => {
   });
 
   const DELETE_FAMILY = `DELETE ${CONTRIBUTORS}/${family.id}`;
-  const removeButtons = () =>
-    within(cardOf("Mentals") as HTMLElement).queryAllByRole<HTMLButtonElement>("button", {
-      name: /^Remove contributor: /,
-    });
+  type User = ReturnType<typeof userEvent.setup>;
+
+  /** Opens the menu of a contributor, and gives the names of its items. */
+  async function openMenu(user: User, name: string) {
+    await user.click(screen.getByRole("button", { name: `Open the menu for ${name}` }));
+    const items = await screen.findAllByRole("menuitem");
+    return items.map(({ textContent }) => textContent);
+  }
+
+  async function pick(user: User, name: string, item: "Rename contributor" | "Remove contributor") {
+    await openMenu(user, name);
+    await user.click(screen.getByRole("menuitem", { name: item }));
+  }
 
   /** Opens Settings with three on the list. The answer to removing Family waits for `answer`. */
   async function openToRemove() {
@@ -1525,7 +1536,7 @@ describe("the Mentals card", () => {
     await screen.findByText("3 in the list");
     const user = userEvent.setup();
     const ask = async (name: string) => {
-      await user.click(screen.getByRole("button", { name: `Remove contributor: ${name}` }));
+      await pick(user, name, "Remove contributor");
       return screen.findByRole("alertdialog", { name: "Remove this contributor?" });
     };
     return {
@@ -1555,16 +1566,14 @@ describe("the Mentals card", () => {
 
   it("asks before it removes a contributor, which goes once the server has answered", async () => {
     const { server, user, ask, confirm, answer, writes } = await openToRemove();
-    expect(removeButtons().map((button) => button.getAttribute("aria-label"))).toEqual([
-      "Remove contributor: Sleep",
-      "Remove contributor: Family",
-      "Remove contributor: Money",
-    ]);
-    expect(removeButtons().map((button) => button.textContent)).toEqual([
-      "Remove",
-      "Remove",
-      "Remove",
-    ]);
+    for (const name of names()) {
+      expect(await openMenu(user, name ?? "")).toEqual([
+        "Rename contributor",
+        "Remove contributor",
+      ]);
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    }
 
     const question = await ask("Family");
     expect(question.querySelector('[data-slot="confirmation-text"]')?.textContent).toBe(
@@ -1576,18 +1585,13 @@ describe("the Mentals card", () => {
     expect(names()).toEqual(["Sleep", "Family", "Money"]);
 
     await confirm("Family");
-    await waitFor(() =>
-      expect(removeButtons().map(({ disabled }) => disabled)).toEqual([true, true, true]),
-    );
+    await waitFor(() => expect(writes()).toEqual([DELETE_FAMILY]));
     expect(names()).toEqual(["Sleep", "Family", "Money"]);
 
     server.answers[CONTRIBUTORS] = [sleep, money];
     await answer(204);
     await waitFor(() => expect(names()).toEqual(["Sleep", "Money"]));
     expect(countText()).toBe("2 in the list");
-    await waitFor(() =>
-      expect(removeButtons().map(({ disabled }) => disabled)).toEqual([false, false]),
-    );
     expect(writes()).toEqual([DELETE_FAMILY]);
     expect(failures()).toEqual([]);
   });
@@ -1625,6 +1629,163 @@ describe("the Mentals card", () => {
     expect(alert.compareDocumentPosition(firstRow)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
+  it("says why for each of two removals that were on their way at once", async () => {
+    const { server, confirm, answer } = await openToRemove();
+    const sleepWaiting = held();
+    server.answers[`DELETE ${CONTRIBUTORS}/${sleep.id}`] = sleepWaiting.answer;
+    await confirm("Family");
+    await confirm("Sleep");
+
+    const familySays = "Family couldn't be removed. The disk is full.";
+    await answer(refusal("The disk is full."));
+    await waitFor(() => expect(failures()).toEqual([familySays]));
+    sleepWaiting.release(refusal("The disk is full."));
+
+    await waitFor(() =>
+      expect(failures()).toEqual([familySays, "Sleep couldn't be removed. The disk is full."]),
+    );
+  });
+
+  const renameDialog = () => screen.queryByRole("dialog", { name: "Rename contributor" });
+  const nameField = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
+  const dialogButton = (name: string) =>
+    within(renameDialog() as HTMLElement).getByRole<HTMLButtonElement>("button", { name });
+  const PATCH_FAMILY = `PATCH ${CONTRIBUTORS}/${family.id}`;
+
+  /** Opens Settings with Sleep and Family on the list, and then the dialog that renames Family. */
+  async function openToRename() {
+    const app = await openSettings({ answers: { [CONTRIBUTORS]: [sleep, family] } });
+    await screen.findByText("2 in the list");
+    const user = userEvent.setup();
+    const open = async () => {
+      await pick(user, "Family", "Rename contributor");
+      return screen.findByRole("dialog", { name: "Rename contributor" });
+    };
+    return {
+      ...app,
+      user,
+      open,
+      dialog: await open(),
+      /** Types a name in place of the one that is there, and sends it. */
+      send: async (name: string) => {
+        await user.clear(nameField());
+        await user.type(nameField(), `${name}{Enter}`);
+      },
+      patches: () =>
+        app.server.requests
+          .filter(({ method }) => method === "PATCH")
+          .map(({ path, body }) => [path, body]),
+    };
+  }
+
+  it("renames a contributor in a dialog, which closes once the list has the new name", async () => {
+    const { server, user, patches } = await openToRename();
+    const waiting = held();
+    server.answers[PATCH_FAMILY] = waiting.answer;
+    expect(nameField().value).toBe("Family");
+
+    await user.clear(nameField());
+    await user.type(nameField(), "  Relatives ");
+    await user.click(dialogButton("Rename contributor"));
+
+    await waitFor(() => expect(dialogButton("Rename contributor").disabled).toBe(true));
+    expect(dialogButton("Cancel").disabled).toBe(true);
+    expect(nameField().disabled).toBe(true);
+    await user.keyboard("{Escape}");
+    expect(renameDialog()).not.toBeNull();
+
+    const renamed = { ...family, name: "Relatives" };
+    server.answers[CONTRIBUTORS] = [sleep, renamed];
+    waiting.release(Response.json(renamed));
+
+    await waitFor(() => expect(renameDialog()).toBeNull());
+    expect(names()).toEqual(["Sleep", "Relatives"]);
+    expect(patches()).toEqual([[`${CONTRIBUTORS}/${family.id}`, { name: "Relatives" }]]);
+  });
+
+  it("has what holds the names read again after a rename, and leaves a frozen snapshot", async () => {
+    const { server, queryClient, send } = await openToRename();
+    const ratings = [...stressRatingQueries.day("2027-03-10").queryKey];
+    const week = (firstDay: string) => [
+      ...snapshotQueries.period({ kind: "weekly", firstDay }).queryKey,
+    ];
+    queryClient.setQueryData(ratings, []);
+    queryClient.setQueryData(week("2027-03-08"), { isFrozen: false });
+    queryClient.setQueryData(week("2027-03-01"), { isFrozen: true });
+    server.answers[PATCH_FAMILY] = { ...family, name: "Relatives" };
+
+    await send("Relatives");
+
+    await waitFor(() => expect(renameDialog()).toBeNull());
+    const isOutOfDate = (key: string[]) => queryClient.getQueryState(key)?.isInvalidated;
+    expect(isOutOfDate(ratings)).toBe(true);
+    expect(isOutOfDate(week("2027-03-08"))).toBe(true);
+    expect(isOutOfDate(week("2027-03-01"))).toBe(false);
+  });
+
+  it.each([
+    { what: "nothing typed", typed: "" },
+    { what: "only spaces", typed: "   " },
+  ])("asks for a name and renames nothing, with $what", async ({ typed }) => {
+    const { user, dialog, send, patches } = await openToRename();
+    await send(typed);
+
+    const error = () => dialog.querySelector('[data-slot="field-error"]')?.textContent;
+    expect(error()).toBe("Enter a name.");
+    expect(patches()).toEqual([]);
+
+    await user.type(nameField(), "Relatives");
+    expect(error()).toBeUndefined();
+  });
+
+  it.each([
+    { whose: "another contributor", error: "Another contributor has that name." },
+    {
+      whose: "a removed one",
+      error: "A removed contributor has that name. Add it again to use it.",
+    },
+  ])("keeps the dialog open with the reason for the name of $whose", async ({ error }) => {
+    const { server, user, open, dialog, send } = await openToRename();
+    server.answers[PATCH_FAMILY] = () =>
+      Response.json({ error, code: "name_taken" } satisfies ApiError, { status: 409 });
+    await send("sLEEP");
+
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(error);
+    await waitFor(() => expect(nameField().disabled).toBe(false));
+    expect(nameField().value).toBe("sLEEP");
+
+    await user.click(dialogButton("Cancel"));
+    await waitFor(() => expect(renameDialog()).toBeNull());
+    expect(names()).toEqual(["Sleep", "Family"]);
+    expect(failures()).toEqual([]);
+    await open();
+    expect(nameField().value).toBe("Family");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("sends nothing for the same name, but does after a rename with no answer", async () => {
+    const { server, user, open, send, patches } = await openToRename();
+    await send(" Family ");
+    await waitFor(() => expect(renameDialog()).toBeNull());
+    expect(patches()).toEqual([]);
+
+    await open();
+    server.answers[PATCH_FAMILY] = new TypeError("Failed to fetch");
+    await send("Relatives");
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rename contributor" });
+    expect(within(dialog).getByRole("alert").textContent).toBe(
+      "The server didn't answer, so this change may already be saved. You can save it again.",
+    );
+    expect(nameField().value).toBe("Relatives");
+
+    server.answers[PATCH_FAMILY] = family;
+    await send("Family");
+    await waitFor(() => expect(renameDialog()).toBeNull());
+    expect(patches().map(([, body]) => body)).toEqual([{ name: "Relatives" }, { name: "Family" }]);
+  });
+
   type Opened = Awaited<ReturnType<typeof openToRemove>>;
 
   it.each<{ write: string; send: (app: Opened) => Promise<void>; sent: string }>([
@@ -1637,6 +1798,15 @@ describe("the Mentals card", () => {
       write: "a new contributor",
       send: ({ user }) => user.type(field(), "Commuting by train{Enter}"),
       sent: `POST ${CONTRIBUTORS}`,
+    },
+    {
+      write: "a rename",
+      send: async ({ user }) => {
+        await pick(user, "Sleep", "Rename contributor");
+        await screen.findByRole("dialog", { name: "Rename contributor" });
+        await user.type(nameField(), " at night{Enter}");
+      },
+      sent: `PATCH ${CONTRIBUTORS}/${sleep.id}`,
     },
     {
       write: "a press of the switch",
