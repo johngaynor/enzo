@@ -172,14 +172,17 @@ function WorkCard() {
 
   // Going to another screen saves what was typed and waits for it. When it can't be saved, John
   // stays once, to see why, since that would be gone with the screen. Going again drops it.
-  // He also stays when he has typed something else meanwhile.
+  // He also stays when he has typed something else meanwhile. With the area off he can't see the
+  // field, so nothing is sent then, and he stays only for a save that was sent before and failed.
   useBlocker({
     shouldBlockFn: async () => {
-      save("leaving");
+      if (isOn) {
+        save("leaving");
+      }
       // Both are read before the wait: each press made during it is called off, not just the first.
       const hadStayed = hasStayed.current;
       const editsBefore = edits.current;
-      const hasFailed = await isUnsaved.current;
+      const hasFailed = await (isOn ? isUnsaved.current : lastSent.current && lastSave.current);
       if (edits.current !== editsBefore) {
         return true;
       }
@@ -189,17 +192,14 @@ function WorkCard() {
       hasStayed.current = true;
       return true;
     },
-    // With the area off, John can't see the field that he would stay for.
-    disabled: !isOn || draft === null,
+    disabled: draft === null,
   });
 
   return (
     <Card title="Work">
       <SettingFailures
         failures={
-          isOn && setHoursTarget.error
-            ? [...failures, targetFailed(setHoursTarget.error)]
-            : failures
+          setHoursTarget.error ? [...failures, targetFailed(setHoursTarget.error)] : failures
         }
       />
       <SettingRow

@@ -1034,6 +1034,33 @@ describe("the weekly target", () => {
     expect(sent()).toEqual([]);
   });
 
+  it("stays once to say that a target sent as the Work area went off wasn't saved", async () => {
+    const answer = held();
+    const { user, router, sent } = await openTarget(40, {
+      [PUT_TARGET]: answer.answer,
+      [PUT_WORK]: never,
+      "/api/goals": [],
+    });
+    const openGoals = () =>
+      user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+    await type(user, "30");
+    // The press leaves the field, which sends what was typed.
+    await user.click(workBox());
+    await waitFor(() => expect(workRows()).toEqual(["Work area"]));
+    await openGoals();
+
+    answer.release(refusal("The disk is full."));
+    await waitFor(() =>
+      expect(workAlerts()).toEqual(["The target couldn't be saved. The disk is full."]),
+    );
+    expect(workRows()).toEqual(["Work area"]);
+    expect(router.state.location.pathname).toBe("/settings");
+
+    await openGoals();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    expect(sent()).toEqual([30]);
+  });
+
   it("is back, and Work in the navigation, when the server refuses to turn that off", async () => {
     const answer = held();
     const { server, user } = await openTarget(40, { [PUT_WORK]: answer.answer });
