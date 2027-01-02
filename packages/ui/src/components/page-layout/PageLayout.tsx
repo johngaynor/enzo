@@ -124,7 +124,8 @@ export function PageLayout({ items, footItems = [], current, children }: PageLay
       <nav
         data-slot="page-layout-rail"
         aria-label="Main"
-        className="sticky top-0 hidden h-dvh w-(--sidebar-width) shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-sidebar-border bg-sidebar p-3 md:flex"
+        // A phone turned sideways shows the rail too, with its notch at one side.
+        className="sticky top-0 hidden h-dvh w-[calc(var(--sidebar-width)+env(safe-area-inset-left))] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-sidebar-border bg-sidebar pt-3 pr-3 pb-[calc(--spacing(3)+env(safe-area-inset-bottom))] pl-[calc(--spacing(3)+env(safe-area-inset-left))] md:flex"
       >
         <span className="flex items-center gap-2 px-2 pt-2 pb-4 text-lg font-semibold">
           <Dial
@@ -141,8 +142,9 @@ export function PageLayout({ items, footItems = [], current, children }: PageLay
 
       <header
         data-slot="page-layout-top-bar"
-        // Its padding is the phone's status bar, and its row is 44px at least below that.
-        className="sticky top-0 z-10 flex min-h-[calc(--spacing(11)+env(safe-area-inset-top))] items-center justify-between bg-background px-5 pt-[env(safe-area-inset-top)] md:hidden"
+        // Its padding is the phone's status bar, with a ground of its own, and its row is 44px at
+        // least below that.
+        className="sticky top-0 z-10 flex min-h-[calc(--spacing(11)+env(safe-area-inset-top))] items-center justify-between bg-background px-5 pt-[env(safe-area-inset-top)] before:absolute before:inset-x-0 before:top-0 before:h-[env(safe-area-inset-top)] before:bg-status-bar md:hidden"
       >
         <span className="flex items-center gap-2 text-lg font-semibold">
           <Dial
@@ -157,7 +159,7 @@ export function PageLayout({ items, footItems = [], current, children }: PageLay
       </header>
 
       {/* Isolated, so that nothing in the screen shows over the phone's bars. */}
-      <main className="isolate flex w-full min-w-0 max-w-(--content-max) flex-1 flex-col gap-5 px-5 pt-4 pb-6 md:gap-6 md:p-8">
+      <main className="isolate flex w-full min-w-0 max-w-(--content-max) flex-1 flex-col gap-5 px-5 pt-4 pb-6 md:gap-6 md:p-8 md:pr-[calc(--spacing(8)+env(safe-area-inset-right))]">
         {children}
       </main>
 

@@ -35,6 +35,7 @@ export function FullPageMessage({
         "flex min-h-dvh w-full flex-col gap-5 bg-background px-5 text-foreground md:gap-6 md:p-8",
         // No bars stand around it, so it keeps clear of the phone's status bar and home indicator itself.
         "pt-[calc(--spacing(4)+env(safe-area-inset-top))] pb-[calc(--spacing(6)+env(safe-area-inset-bottom))]",
+        "before:fixed before:inset-x-0 before:top-0 before:h-[env(safe-area-inset-top)] before:bg-status-bar",
         className,
       )}
       {...props}

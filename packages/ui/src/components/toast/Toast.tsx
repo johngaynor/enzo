@@ -84,7 +84,8 @@ function Toasts({ children }: ToastProviderProps) {
           className={cn(
             "fixed inset-x-4 z-50 mx-auto w-fit max-w-md outline-none",
             // The phone's tab bar is there below 768px.
-            "bottom-[calc(var(--tabbar-space)+--spacing(4))] md:bottom-4",
+            "bottom-[calc(var(--tabbar-space)+--spacing(4))]",
+            "md:bottom-[calc(--spacing(4)+env(safe-area-inset-bottom))]",
           )}
         >
           {toasts.map((toast) => (

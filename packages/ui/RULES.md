@@ -26,7 +26,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 
 ## Colour
 
-- **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot. `muted` is the ground of a question in a chat.
+- **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot. `muted` is the ground of a question in a chat. `status-bar` is only the strip behind the phone's status bar. It is dark in light mode too, since iOS writes the time there in white.
 - **Text has two levels:** `foreground` for names, values and headings, and `muted-foreground` for labels, dates, context and finished work. Nothing lighter.
 - **`primary` is ink, not the accent.** It fills the one primary button on a screen, a checked box, the picked day in a date picker and the pressed rating in a rating row.
 - **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the running work session, the running recording, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status. The one other meaning of red is on the `Dial`, where `needle` is effort near the limit.
@@ -89,7 +89,7 @@ Puts the navigation around a screen: a rail on the left from 768px wide, and a t
 - **`link` is a link element with an address** and no content, class or `aria-current` of its own. The layout adds those.
 - **`current` is the id of the item that the screen belongs to.** Leave it out when the screen belongs to none, such as a page that isn't found.
 - **A screen brings no outer padding or width,** since the layout gives both, with the gap between the screen's parts.
-- **The top bar stays at the top of the phone's screen,** and the tab bar at the bottom, while the screen scrolls between them. They keep clear of the phone's status bar and home indicator by themselves, so a screen adds no inset of its own.
+- **The top bar stays at the top of the phone's screen,** and the tab bar at the bottom, while the screen scrolls between them. They keep clear of the phone's status bar and home indicator by themselves, so a screen adds no inset of its own. With the phone turned sideways, the layout keeps clear of its notch too.
 
 ### Dial
 

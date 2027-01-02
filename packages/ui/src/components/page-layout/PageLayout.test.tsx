@@ -111,6 +111,12 @@ describe("PageLayout", () => {
         // The row is 44px at least, below the inset.
         "min-h-[calc(--spacing(11)+env(safe-area-inset-top))]",
         "md:hidden",
+        // iOS writes the time in white there, also in light mode.
+        "before:absolute",
+        "before:inset-x-0",
+        "before:top-0",
+        "before:h-[env(safe-area-inset-top)]",
+        "before:bg-status-bar",
       ]),
     );
     expect(tabBar.classes).toEqual(
@@ -123,6 +129,23 @@ describe("PageLayout", () => {
     );
     // Nothing in the screen can show over the bars, whatever its own z-index.
     expect(classesOf(html.match(/<main\b([^>]*)>/)?.[1] ?? "")).toContain("isolate");
+  });
+
+  it("keeps the rail and the screen clear of the phone's notch when it is turned sideways", () => {
+    const { html, rail } = render();
+    expect(rail.classes).toEqual(
+      expect.arrayContaining([
+        "pt-3",
+        "pr-3",
+        "pb-[calc(--spacing(3)+env(safe-area-inset-bottom))]",
+        "pl-[calc(--spacing(3)+env(safe-area-inset-left))]",
+        // Wider by the inset, so that the labels keep their room.
+        "w-[calc(var(--sidebar-width)+env(safe-area-inset-left))]",
+      ]),
+    );
+    expect(classesOf(html.match(/<main\b([^>]*)>/)?.[1] ?? "")).toEqual(
+      expect.arrayContaining(["md:p-8", "md:pr-[calc(--spacing(8)+env(safe-area-inset-right))]"]),
+    );
   });
 
   it("keeps the brand in the top bar when there are no foot items", () => {

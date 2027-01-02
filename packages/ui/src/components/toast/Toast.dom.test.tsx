@@ -197,7 +197,7 @@ describe("Toast", () => {
         "w-fit",
         "max-w-md",
         "bottom-[calc(var(--tabbar-space)+--spacing(4))]",
-        "md:bottom-4",
+        "md:bottom-[calc(--spacing(4)+env(safe-area-inset-bottom))]",
       ]),
     );
     const toast = classesOf(part("toast"));

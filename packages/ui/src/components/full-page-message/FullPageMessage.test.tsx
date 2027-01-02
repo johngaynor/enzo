@@ -30,6 +30,12 @@ describe("FullPageMessage", () => {
         "pt-[calc(--spacing(4)+env(safe-area-inset-top))]",
         "pb-[calc(--spacing(6)+env(safe-area-inset-bottom))]",
         "md:p-8",
+        // iOS writes the time in white there, also in light mode. Fixed, since the page may scroll.
+        "before:fixed",
+        "before:inset-x-0",
+        "before:top-0",
+        "before:h-[env(safe-area-inset-top)]",
+        "before:bg-status-bar",
       ]),
     );
     expect(brand?.split(" ")).toEqual(expect.arrayContaining(["text-lg", "font-semibold"]));
