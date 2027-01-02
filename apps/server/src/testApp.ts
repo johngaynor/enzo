@@ -9,6 +9,7 @@ import { type AppOptions, buildApp } from "./app.ts";
 import { MODEL_PRICES } from "./config.ts";
 import { runMigrations } from "./db/migrate.ts";
 import { type Db, openDatabase } from "./db/open.ts";
+import { getChatModel } from "./db/settings.ts";
 
 /** A throwaway database in memory, with the real migrations applied. For tests. */
 export function openTestDatabase(): Db {
@@ -55,6 +56,7 @@ export async function buildTestApp({
   fetch = async () => {
     throw new Error("A test that asks Claude passes its own fetch");
   },
+  configuredModel = "claude-sonnet-5-6",
   ...options
 }: TestAppOptions = {}): Promise<{
   app: FastifyInstance;
@@ -67,7 +69,7 @@ export async function buildTestApp({
   const keyFile =
     options.keyFile ?? join(mkdtempSync(join(tmpdir(), "enzo-key-")), "anthropic-key");
   const modelInUse = () => {
-    const choice = chooseModel({ keyFile, model: "claude-sonnet-5-6", fetch });
+    const choice = chooseModel({ keyFile, model: getChatModel(db, configuredModel), fetch });
     const chosen = choice.isStandIn ? createStandIn({ pauseMs: 0 }) : choice.model;
     return { model: model ?? chosen, keyState: choice.keyState };
   };
@@ -81,6 +83,7 @@ export async function buildTestApp({
     app = await buildApp({
       now: () => TEST_NOW,
       modelInUse,
+      configuredModel,
       prices: MODEL_PRICES,
       ...options,
       db,
