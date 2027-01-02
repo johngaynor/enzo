@@ -29,7 +29,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 - **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot. `muted` is the ground of a question in a chat.
 - **Text has two levels:** `foreground` for names, values and headings, and `muted-foreground` for labels, dates, context and finished work. Nothing lighter.
 - **`primary` is ink, not the accent.** It fills the one primary button on a screen, a checked box, the picked day in a date picker and the pressed rating in a rating row.
-- **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the running work session, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status. The one other meaning of red is on the `Dial`, where `needle` is effort near the limit.
+- **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the running work session, the running recording, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status. The one other meaning of red is on the `Dial`, where `needle` is effort near the limit.
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
 - **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
@@ -198,7 +198,7 @@ Says what state something is in, by an icon and its word. The caller says which 
 - **`connected`** is for the connection to the Mac Studio, never for a goal or deliverable.
 - **`clocked-in`** is for a work session that is running, with when it began as its `detail`: "Clocked in since 13:05". A clock that isn't running has no status label.
 - **`running`** is for that same session where it is a row in a list, beside its length. A finished session has no status label.
-- **A `RunningMark`** is the ring alone, for the `before` of a row whose title already says that the clock runs: "Clocked in since 13:05". A screen reader doesn't hear it. Everywhere else the ring comes with its word, in a status label.
+- **A `RunningMark`** is the ring alone, for the `before` of a row whose title already says that the clock runs: "Clocked in since 13:05". A screen reader doesn't hear it. The chat box's mic button shows it too while it records. Everywhere else the ring comes with its word, in a status label.
 - Off pace and Overdue are amber, never `destructive`. The ring of In progress, of Clocked in and of Running is `brand`, and the words are not.
 - **`detail`** is a short fact after the word, most often a date: "Finished 2 Jan". Leave it out when the row shows the date already.
 - It is not a control. For an action, use a button.
@@ -618,14 +618,16 @@ Says in one line what is being done while an answer is in progress, such as "Rea
 
 ### Chat box
 
-Asks for a question in a chat. It is a text area with one button, which sends the question, or stops the answer while one is in progress.
+Asks for a question in a chat. It is a text area with a button that sends the question, or stops the answer while one is in progress. Where a question can be dictated, a mic button stands before it.
 
 - **Return sends, and Shift and Return adds a line.** A box with nothing but spaces can't be sent.
 - **Send is the screen's one `primary`.** Stop is `secondary`.
 - **`label`** says what the box is for, such as "Ask Enzo". Only a screen reader hears it, so **`placeholder`** invites: "Ask about your goals and tasks". Keep that short enough for one line on a phone.
 - **The screen holds the `value`,** and empties it in `onSend`, which gets the text as it was typed.
 - **`busy`** is for while an answer is in progress. The next question can be typed already, but Return does nothing, and only the button calls `onStop`.
-- **`note`** is one or two small, plain sentences under the box on what John should know before he asks, such as "Enzo changes your data only after you confirm." A long path in it wraps. Leave it out when there is nothing to say.
+- **`note`** is one or two small, plain sentences under the box on what John should know before he asks, such as "Enzo changes your data only after you confirm." A long path in it wraps. Leave it out when there is nothing to say. When a dictation came to nothing, a sentence on why takes its place until the next press of the mic button, such as "Enzo heard nothing. Try again."
+- **`dictation`** brings the mic button: its `state`, and what a press does in it. Leave it out where nothing can be dictated. While `idle` it is a `ghost` mic. While `recording` it is `secondary` with the ring of a `RunningMark`, since a square beside it stops the answer. While `transcribing` it holds the small `Loader` and can't be pressed. A screen reader hears "Dictate a question", "Stop recording" and "Transcribing".
+- **What was dictated goes into the box** after what is there, and is never sent by itself. The screen then gives the box the focus, through `textRef`. The box can be typed in and sent meanwhile.
 - **It starts at one line,** grows with the text to six, and then scrolls. For a few sentences in a form, use a text area.
 
 ### Chat layout

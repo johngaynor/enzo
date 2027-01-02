@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { GalleryEntry } from "../../gallery/entry.ts";
 import { ChatQuestion } from "../chat-question/ChatQuestion.tsx";
-import { ChatBox, type ChatBoxProps } from "./ChatBox.tsx";
+import { ChatBox, type ChatBoxDictation, type ChatBoxProps } from "./ChatBox.tsx";
 
 /** Keeps what is typed, as a screen does. */
 function Example(props: Partial<ChatBoxProps>) {
@@ -18,6 +18,12 @@ function Example(props: Partial<ChatBoxProps>) {
     />
   );
 }
+
+const dictation = (state: ChatBoxDictation["state"]): ChatBoxDictation => ({
+  state,
+  onStart: () => {},
+  onStop: () => {},
+});
 
 /** Shows what was sent, and is busy with it until Stop. */
 function TryIt() {
@@ -52,6 +58,9 @@ export const chatBoxGallery: GalleryEntry = {
       render: () => <Example note="Enzo changes your data only after you confirm." />,
     },
     { label: "Answer in progress", render: () => <Example busy /> },
+    { label: "Can dictate", render: () => <Example dictation={dictation("idle")} /> },
+    { label: "Recording", render: () => <Example dictation={dictation("recording")} /> },
+    { label: "Transcribing", render: () => <Example dictation={dictation("transcribing")} /> },
     { label: "Try it", render: () => <TryIt /> },
   ],
 };

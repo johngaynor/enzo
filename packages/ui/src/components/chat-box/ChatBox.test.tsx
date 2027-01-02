@@ -1,7 +1,9 @@
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Mic, Square } from "lucide-react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { entries } from "../../gallery/entries.ts";
+import { Loader } from "../loader/Loader.tsx";
+import { RunningMark } from "../status-label/StatusLabel.tsx";
 import { ChatBox, type ChatBoxProps } from "./ChatBox.tsx";
 
 /** The opening tag of the part with this `data-slot`, or nothing when it isn't there. */
@@ -68,6 +70,35 @@ describe("ChatBox", () => {
     expect(html).toContain(shapes.slice(shapes.indexOf(">")));
   });
 
+  it.each([
+    { state: "idle", name: "Dictate a question", look: "hover:bg-accent", shows: <Mic /> },
+    { state: "recording", name: "Stop recording", look: "bg-secondary", shows: <RunningMark /> },
+    {
+      state: "transcribing",
+      name: "Transcribing",
+      look: "hover:bg-accent",
+      shows: <Loader label="Transcribing" size="small" />,
+    },
+  ] as const)("has $name before Send while $state", ({ state, name, look, shows }) => {
+    const html = show({ dictation: { state, onStart: () => {}, onStop: () => {} } });
+    const buttons = [...html.matchAll(/<button.*?<\/button>/g)].map(([button]) => button);
+    expect(buttons.map((button) => attr(button, "button", "aria-label"))).toEqual([
+      name,
+      "Send question",
+    ]);
+    const [mic = "", send = ""] = buttons;
+    expect(attr(mic, "button", "type")).toBe("button");
+    expect(attr(mic, "button", "aria-disabled")).toBe(String(state === "transcribing"));
+    // As big as Send, also for a finger.
+    const sizes = (button: string) =>
+      classesOf(button, "button").filter((name) => /(^|:)(min-)?[hw]-/.test(name));
+    expect(sizes(mic)).toContain("pointer-coarse:min-h-11");
+    expect(sizes(mic)).toEqual(sizes(send));
+    expect(classesOf(mic, "button")).toContain(look);
+    const shapes = renderToStaticMarkup(shows);
+    expect(mic).toContain(state === "idle" ? shapes.slice(shapes.indexOf(">")) : shapes);
+  });
+
   it("shows the focus ring around the whole box while the text area has the focus", () => {
     const html = show();
     expect(classesOf(html, "chat-box-edge")).toEqual(
@@ -103,14 +134,18 @@ describe("ChatBox", () => {
       return {
         label,
         note: tagOf(html, "field-hint") !== undefined,
-        busy: attr(html, "button", "aria-label") === "Stop the answer",
+        buttons: [...html.matchAll(/<button[^>]*\saria-label="([^"]*)"/g)].map(([, name]) => name),
       };
     });
+    const send = "Send question";
     expect(states).toEqual([
-      { label: "Empty", note: false, busy: false },
-      { label: "With a note", note: true, busy: false },
-      { label: "Answer in progress", note: false, busy: true },
-      { label: "Try it", note: false, busy: false },
+      { label: "Empty", note: false, buttons: [send] },
+      { label: "With a note", note: true, buttons: [send] },
+      { label: "Answer in progress", note: false, buttons: ["Stop the answer"] },
+      { label: "Can dictate", note: false, buttons: ["Dictate a question", send] },
+      { label: "Recording", note: false, buttons: ["Stop recording", send] },
+      { label: "Transcribing", note: false, buttons: ["Transcribing", send] },
+      { label: "Try it", note: false, buttons: [send] },
     ]);
   });
 });

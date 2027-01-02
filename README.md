@@ -91,7 +91,7 @@ Run `just ask-tests` before a change to the chat's instructions, its tools or it
 
 ### Dictation
 
-Enzo's server can turn a short recording into text with [whisper.cpp](https://github.com/ggml-org/whisper.cpp), which runs on the Mac. The recording never leaves the Mac that runs Enzo, and it isn't kept: Enzo deletes it as soon as it is transcribed. No screen uses this yet.
+Enzo's server can turn a short recording into text with [whisper.cpp](https://github.com/ggml-org/whisper.cpp), which runs on the Mac. The recording never leaves the Mac that runs Enzo, and it isn't kept: Enzo deletes it as soon as it is transcribed. Once it is set up, the box in Chat has a mic button. Press it, ask your question and press it again, and the text is in the box for you to edit and send.
 
 1. Install whisper.cpp with `brew install whisper-cpp`. On a Mac with Apple silicon that puts `whisper-cli` at `/opt/homebrew/bin/whisper-cli`.
 2. Download a model, such as `ggml-large-v3-turbo.bin`, from <https://huggingface.co/ggerganov/whisper.cpp/tree/main> into a folder outside the repo.
@@ -101,7 +101,9 @@ Enzo's server can turn a short recording into text with [whisper.cpp](https://gi
 ENZO_WHISPER_BIN=/opt/homebrew/bin/whisper-cli ENZO_WHISPER_MODEL="$HOME/whisper-models/ggml-large-v3-turbo.bin" just agent-install
 ```
 
-A recording is in English, and at most 2 minutes long. Without both settings, or when one names a file that isn't there, Enzo works as before and only refuses to transcribe.
+A recording is in English, and at most 2 minutes long. Without both settings, or when one names a file that isn't there, Enzo works as before, with no mic button.
+
+A browser gives a page the microphone only over HTTPS or on `localhost`. On the phone, open Enzo at its `https://` address, such as the one that Tailscale can give it. At an `http://` one there is no mic button.
 
 ## More
 

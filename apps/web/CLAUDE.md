@@ -24,13 +24,15 @@ apps/web/src/
   look.ts            this device's mode and density: reads, applies and saves them
   useNow.ts          the time, for a screen that changes with it while it is open
   useNewDay.ts       asks the server again when a day begins while a screen is open
+  recorder.ts        the microphone: whether it may be asked for, a recording, and its samples
+  wav.ts             turns samples into the bytes of a WAV file
   router.tsx         createAppRouter(context, history?), which tests call too
   routeTree.gen.ts   generated. Commit it, never edit it
   routes/            one file per URL, kept thin
     __root.tsx       renders screens/RootLayout.tsx, the navigation around every screen
   screens/           what each route renders, built from @enzo/ui
   api/               the fetch helper, the query client, and one file per resource
-  test/              renderApp, stubServer, createEventStream and textOf, for tests
+  test/              renderApp, stubServer, stubMicrophone, createEventStream and textOf, for tests
 ```
 
 - **A route file exports only `Route`.** Anything else exported from it lands in the main bundle and breaks code splitting. The screen component lives in `screens/`.
@@ -134,6 +136,7 @@ The fetch helper throws one of two errors, and the foundation already handles bo
 - **`UnreachableError`: no answer came,** or none within 8 seconds. A read is retried once. Then `RootLayout` hides the screen and its navigation, and shows the unreachable screen in its place, so nothing stale is visible. It looks for the server every 5 seconds. When the server is back it refreshes everything the screen holds, then shows it again. The screen stays mounted the whole time, so a draft and a failed write's state survive. A dialog shows over the whole page and isn't hidden with its screen, so open it only while `useReachable()` from `api/connection.ts` is true, as `GoalDialog` does.
 - **`HttpError`: the server answered with an error.** It carries `status`, and from the error shape in `@enzo/shared`: `message` (the server's sentence for a person), `code` (what to branch on) and `issues` (what was wrong with the input, by field). A loader's failure shows the error screen.
 - **A streamed answer has no time limit.** `sendForStream` in `api/http.ts` throws the same two errors, but the server sends nothing until the model does, which can take longer than 8 seconds. Only its `signal` ends the wait. The chat keeps each failure with its question, and marks the server unreachable itself, since no query does it there.
+- **A recording's text may take 150 seconds.** `sendFile` in `api/http.ts` takes a time limit of its own, since the server gives a recording up to 60 seconds and transcribes one at a time.
 - **A write's failure is the screen's to show,** beside what the user was doing, from the mutation's `error`. That includes a write that got no answer: once the server is back, the screen is there again with the failed write, and the user sends it again. By then `UnreachableError`'s own message is no longer true, and the write may have been saved, so the screen says that in its place.
 - **Where several writes can wait at once, as on Today, the screen keeps each failure in its own state,** added from the hook's `onFailed`, and shows them all until the next write. The mutation's `error` is only that of the last write.
 - **What a saved write of a task says, such as the toast after a move, comes from the hook's `onSaved`.** It gets the server's answer before the lists are read again, and runs for every write, also once John has left the screen. The callbacks of `mutate` don't.
@@ -167,12 +170,14 @@ export function useCreateGoal() {
 - **A screen is built only from `@enzo/ui` components,** with no `className`, inline style or CSS file in `apps/web`.
 - **The look comes from one import,** `@enzo/ui/styles.css` in `main.tsx`, compiled by the `@tailwindcss/vite` plugin. Dark is the default, set by `class="dark"` on `<html>` in `index.html`. `look.ts` then applies the mode and density saved on this device. Change them only through its `saveMode` and `saveDensity`.
 - **A screen takes its data through hooks and passes plain values to `ui` components.** `ui` components never see a query, a route or an Enzo type.
+- **Chat's mic button is `screens/useDictation.ts`.** It shows only while the server can transcribe and the page may ask for the microphone. When it goes during a recording, as when John leaves the screen or the server can't be reached, the recording ends and nothing is sent. One that is being transcribed is given up only by leaving the screen. Otherwise its text still goes into the draft. The microphone is off whenever no recording runs.
 
 ## Tests
 
 - **Test a screen with `renderApp({ path, answers, now })` from `src/test/renderApp.tsx`.** It renders the real router at an address, with its own cache, a fixed clock and a stubbed server. To move the clock partway through a test, pass `now` as a function that returns a `Date`.
 - **`answers` maps a request to made-up data** that matches the shared schemas. A key is a path, which answers a GET, or a method and a path such as `"POST /api/goals"`. Anything that isn't listed answers 404. Don't mock route files or Query.
 - **An answer can also be** a number for a status with no body (`204`), a `Response` for an error with a body, an `Error` for no answer at all, or a function of the request. A promise that never settles is a server that never answers. Such a request fails at its time limit during its test, and never after it.
+- **A test that records calls `stubMicrophone()`** from `src/test/microphone.ts`, since jsdom has no microphone, recorder or decoder. Only `browser/dictation.test.ts` runs the browser's own recorder and decoder, with a made-up microphone.
 - **`renderApp` returns `server`.** Change `server.answers` partway through a test, such as after a POST, and assert on what was sent with `server.requests`.
 - **Wait for loaders with `findBy...`,** and assert navigation on `router.state.location`.
 - **Test query options and mutations as plain functions** where there's logic worth testing.

@@ -24,7 +24,7 @@ import {
 } from "@enzo/ui";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type ChatTurn, EMPTY, type LimitAndCost, useChat } from "../api/chat.ts";
 import { chatCostQueries } from "../api/chatCost.ts";
 import { useChatStatus } from "../api/chatStatus.ts";
@@ -44,6 +44,7 @@ import { useNow } from "../useNow.ts";
 import { AnswerText } from "./AnswerText.tsx";
 import { PastConversations } from "./PastConversations.tsx";
 import { ProposedChanges } from "./ProposedChanges.tsx";
+import { useDictation } from "./useDictation.ts";
 import { useWriteFailures } from "./useWriteFailures.ts";
 
 const route = getRouteApi("/chat/{-$conversationId}");
@@ -230,6 +231,20 @@ export function ChatScreen() {
   const full = conversation.lastTurn >= MAX_TURNS && !busy;
   const canAsk = !off && !full;
 
+  const boxText = useRef<HTMLTextAreaElement>(null);
+  const { dictation, message } = useDictation({
+    canTranscribe: status.canTranscribe,
+    hasBox: canAsk,
+    onText: (text) => {
+      // John may have typed on meanwhile.
+      setDraft((typed) => (/\S$/.test(typed) ? `${typed} ${text}` : typed + text));
+      // Behind an open dialog, a Return that was meant for the dialog would send the text.
+      if (!listOpen && !deleting.open) {
+        boxText.current?.focus();
+      }
+    },
+  });
+
   // Only a question that was refused at the limit says what the month has cost.
   const namesCost = turns.some(({ overLimit }) => overLimit !== undefined);
   const cost = useQuery({ ...chatCostQueries.thisMonth(), enabled: namesCost });
@@ -313,7 +328,9 @@ export function ChatScreen() {
               }}
               onStop={chat.stop}
               busy={busy}
-              note={noteOf(status)}
+              note={message ?? noteOf(status)}
+              dictation={dictation}
+              textRef={boxText}
             />
           ) : undefined
         }

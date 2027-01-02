@@ -147,6 +147,31 @@ describe("ChatBox, used", () => {
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { state: "idle", name: "Dictate a question", calls: { start: 1, stop: 0 } },
+    { state: "recording", name: "Stop recording", calls: { start: 0, stop: 1 } },
+    { state: "transcribing", name: "Transcribing", calls: { start: 0, stop: 0 } },
+  ] as const)("takes a press on $name while $state", ({ state, name, calls }) => {
+    const [onStart, onStop, onSend] = [vi.fn(), vi.fn(), vi.fn()];
+    render(
+      <ChatBox
+        label="Ask Enzo"
+        value="What is left?"
+        onValueChange={() => {}}
+        onSend={onSend}
+        onStop={() => {}}
+        dictation={{ state, onStart, onStop }}
+      />,
+    );
+    const mic = screen.getByRole("button", { name });
+    fireEvent.click(mic);
+    expect(onStart).toHaveBeenCalledTimes(calls.start);
+    expect(onStop).toHaveBeenCalledTimes(calls.stop);
+    expect(onSend).not.toHaveBeenCalled();
+    // A held Enter would end a recording right after it began.
+    expect(fireEvent.keyDown(mic, { key: "Enter", repeat: true })).toBe(false);
+  });
+
   it("keeps the focus on the button when Stop leaves nothing to send", async () => {
     const { onSend, user } = open({ busy: true });
     await user.click(button());
