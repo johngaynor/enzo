@@ -71,14 +71,14 @@ After you log in to the Mac it can take a moment until Enzo answers. It can't st
 
 Without a key, the chat plays a scripted answer and nothing leaves the Mac. With one from [Anthropic](https://platform.claude.com), Claude answers, and your questions and what Enzo reads to answer them go to Anthropic.
 
-1. With a text editor, make the file `~/.enzo/anthropic-key`. Put the key in it and nothing else, such as `sk-ant-made-up-key`.
-2. Run `chmod 600 ~/.enzo/anthropic-key`, so that only you can read it.
-3. Run `just agent-install`, which restarts Enzo. It reads the key only when it starts.
-4. Open Settings at the address that it prints, such as <http://127.0.0.1:4317/settings>. The AI card names Claude Sonnet 5.6, at Anthropic.
+1. Open Settings in Enzo, on the Mac or on your phone.
+2. In the AI card, paste the key in the field of the "Anthropic key" row and press "Save key". The row then says "Set", and the card names Claude Sonnet 5.6, at Anthropic.
 
-If it still says that no model is set up, its "Anthropic key" row says whether the file is missing or can't be used, and where Enzo looks for it. To go back to the scripted answer, delete the file and run `just agent-install` again.
+Your next question goes to Claude, with no restart. To replace the key, save another one the same way. Enzo never shows a saved key, and doesn't check it with Anthropic: a wrong one shows when you ask something, as "The model didn't accept Enzo's key."
 
-`ENZO_ANTHROPIC_KEY_FILE` names another file, as a full path, and `ENZO_ANTHROPIC_MODEL` another of Anthropic's models. Name only one that supports low effort, which Enzo always asks for. With any other, every question ends in "Something went wrong on the server." `just dev` looks for a key only in `~/.enzo-dev/anthropic-key`, so development never uses the real one.
+Enzo keeps the key in the file `~/.enzo/anthropic-key` on the Mac, which only you can read. The key is in no backup and no export. To go back to the scripted answer, delete that file. That needs no restart either.
+
+`ENZO_ANTHROPIC_KEY_FILE` names another file, as a full path, and `ENZO_ANTHROPIC_MODEL` another of Anthropic's models. Name only one that supports low effort, which Enzo always asks for. With any other, every question ends in "Something went wrong on the server." `just dev` keeps its key only in `~/.enzo-dev/anthropic-key`, so development never uses the real one.
 
 #### Checking Claude's answers
 

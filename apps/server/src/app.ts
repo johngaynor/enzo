@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
 import { extname, join, relative, sep } from "node:path";
-import type { KeyState } from "@enzo/shared";
 import fastifyStatic from "@fastify/static";
 import { serializerCompiler, validatorCompiler } from "@fastify/type-provider-zod";
 import Fastify, {
@@ -8,7 +7,7 @@ import Fastify, {
   type FastifyReply,
   type FastifyServerOptions,
 } from "fastify";
-import type { ChatModel } from "./ai/model/model.ts";
+import type { ModelInUse } from "./ai/model/choose.ts";
 import { createTools, toolsFor } from "./ai/tools/index.ts";
 import type { ChatTool } from "./ai/tools/tool.ts";
 import { closeDatabase, type Db } from "./db/open.ts";
@@ -37,11 +36,12 @@ export type AppOptions = {
   now: () => Date;
   /** The folder that holds the nightly copies of the database. It need not exist yet. */
   backupDir: string;
-  /** The model that answers the chat. */
-  model: ChatModel;
-  /** How the model's key was as the model was chosen. */
-  keyState: KeyState;
-  /** The file that the key is read from, as a full path. Only shown, and never read here. */
+  /**
+   * Gives the model that answers the chat and how its key is, as they are now. It is
+   * asked again for each question and each status, so a saved key needs no restart.
+   */
+  modelInUse: ModelInUse;
+  /** The file that a saved key goes to, as a full path. `modelInUse` reads it. */
   keyFile: string;
   /** What each of Anthropic's models costs, by its id. */
   prices: ModelPrices;
@@ -60,7 +60,7 @@ const A_YEAR = "public, max-age=31536000, immutable";
 
 /** Builds the whole server and returns it without listening. */
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
-  const { db, now, backupDir, model, keyState, keyFile, prices } = options;
+  const { db, now, backupDir, modelInUse, keyFile, prices } = options;
   const app = Fastify({
     logger: options.logger ?? false,
     // A connection left idle closes soon, so that stopping never waits long for one.
@@ -100,8 +100,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(settingRoutes, { prefix: "/api/settings", db });
   await app.register(backupRoutes, { prefix: "/api/backups", backupDir });
   await app.register(conversationRoutes, { prefix: "/api/conversations", db });
-  const tools = toolsFor(model, options.tools ?? createTools(db));
-  const chat = { db, now, model, tools, keyState, keyFile, prices };
+  const tools = options.tools ?? createTools(db);
+  // Throws for a tool that writes, so that the server doesn't start with one.
+  toolsFor(modelInUse().model, tools);
+  const chat = { db, now, modelInUse, tools, keyFile, prices };
   await app.register(chatRoutes, { prefix: "/api/chat", ...chat });
 
   // The built web app, when there is one.
