@@ -1,6 +1,6 @@
 import type { NamedContributor } from "@enzo/shared";
 import { Confirmation } from "@enzo/ui";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useReachable } from "../api/connection.ts";
 import { UnreachableError } from "../api/http.ts";
 import { useRemoveStressContributor } from "../api/stressContributors.ts";
@@ -54,13 +54,21 @@ export function useContributorActions(options: ContributorActionsOptions) {
   const reachable = useReachable();
   const clearFailures = () => setFailed([]);
 
+  // The ids of those whose removal is on its way. Their rows stay until the list is read again.
+  const beingRemoved = useRef(new Set<number>());
+
   const removeContributor = (contributor: NamedContributor) => {
+    const { id, name } = contributor;
+    // The server would refuse a second one, and the card would say that it couldn't be removed.
+    if (beingRemoved.current.has(id)) {
+      return;
+    }
+    beingRemoved.current.add(id);
     clearFailures();
     remove
       .mutateAsync(contributor)
-      .catch((error: Error) =>
-        setFailed((others) => [...others, { error, name: contributor.name }]),
-      );
+      .catch((error: Error) => setFailed((others) => [...others, { error, name }]))
+      .finally(() => beingRemoved.current.delete(id));
   };
 
   const dialogs = (
@@ -89,16 +97,13 @@ export function useContributorActions(options: ContributorActionsOptions) {
     </>
   );
 
-  // A removal that was confirmed twice can fail twice, and says so once.
-  const failures = new Set(failed.map(({ error, name }) => removingFailed(error, name, options)));
-
   return {
     /** Opens the dialog that renames this contributor. */
     rename: (contributor: NamedContributor) =>
       setRenaming(({ opening }) => ({ contributor, open: true, opening: opening + 1 })),
     askToRemove: (contributor: NamedContributor) => setRemoving({ contributor, open: true }),
     /** Why each removal since the last write failed, until the next removal or `clearFailures`. */
-    failures: [...failures],
+    failures: failed.map(({ error, name }) => removingFailed(error, name, options)),
     /** Drops `failures`. A removal that is on its way goes on, and can still fail. */
     clearFailures,
     dialogs,

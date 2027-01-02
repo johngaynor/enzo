@@ -1646,6 +1646,25 @@ describe("the Mentals card", () => {
     );
   });
 
+  it("sends a removal once while it is on its way, and again after it was refused", async () => {
+    const { server, confirm, answer, writes } = await openToRemove();
+    await confirm("Family");
+    await confirm("Family");
+    expect(writes()).toEqual([DELETE_FAMILY]);
+
+    await answer(refusal("The disk is full."));
+    await waitFor(() =>
+      expect(failures()).toEqual(["Family couldn't be removed. The disk is full."]),
+    );
+
+    server.answers[DELETE_FAMILY] = 204;
+    server.answers[CONTRIBUTORS] = [sleep, money];
+    await confirm("Family");
+    await waitFor(() => expect(names()).toEqual(["Sleep", "Money"]));
+    expect(writes()).toEqual([DELETE_FAMILY, DELETE_FAMILY]);
+    expect(failures()).toEqual([]);
+  });
+
   const renameDialog = () => screen.queryByRole("dialog", { name: "Rename contributor" });
   const nameField = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
   const dialogButton = (name: string) =>
