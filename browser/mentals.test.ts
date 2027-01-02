@@ -39,6 +39,54 @@ it("shows a check-in saved on the phone on the Mac within 10 seconds, with no re
 it.each([
   { width: 390, height: 844 },
   { width: 1280, height: 800 },
+])("loses nothing with Mentals off and on, at $width by $height", async (viewport) => {
+  await withEnzo({ viewport }, async ({ page }) => {
+    const open = (name: string) => page.getByRole("link", { name, exact: true }).click();
+    const box = page.getByRole("checkbox", { name: "Mentals", exact: true });
+    const heading = page.getByRole("heading", { level: 2, name: "Mentals", exact: true });
+    const rows = page
+      .locator("section")
+      .filter({ has: heading })
+      .locator('[data-slot="setting-row"]');
+    const notShared = rows.last().getByText("Not shared", { exact: true });
+    const navigationLink = page
+      .getByRole("navigation")
+      .getByRole("link", { name: "Mentals", exact: true });
+    const onToday = page.getByRole("region", { name: "Stress check-in", exact: true });
+    // The phone's tab bar never has Mentals.
+    const linksWhileOn = viewport.width < 768 ? 0 : 1;
+
+    await page.goto("/mentals");
+    await page.getByRole("button", { name: "Stress 3 of 5", exact: true }).click();
+    await page.getByRole("button", { name: "Save check-in", exact: true }).click();
+    await page.getByRole("img", { name: "Stress 3 of 5", exact: true }).first().waitFor();
+
+    await open("Settings");
+    await notShared.waitFor();
+    expect(await rows.count()).toBe(2);
+    expect(await navigationLink.count()).toBe(linksWhileOn);
+    await box.click();
+    await notShared.waitFor({ state: "detached" });
+    expect(await rows.count()).toBe(1);
+    expect(await navigationLink.count()).toBe(0);
+    await open("Today");
+    await page.getByText("No tasks planned for today.", { exact: true }).waitFor();
+    expect(await onToday.count()).toBe(0);
+
+    await open("Settings");
+    await box.click();
+    await notShared.waitFor();
+    expect(await navigationLink.count()).toBe(linksWhileOn);
+    await open("Today");
+    await onToday
+      .getByText("Last stress check-in at 09:00, level 3 · 1 today", { exact: true })
+      .waitFor();
+  });
+});
+
+it.each([
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
 ])("opens Mentals from Today, which shows the check-in, at $width by $height", async (viewport) => {
   await withEnzo({ viewport }, async ({ page }) => {
     // The rail has a link named Mentals too, so the row's own are found in its card.

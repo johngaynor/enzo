@@ -4,7 +4,7 @@ import { RunningMark, StatusLabel } from "./StatusLabel.tsx";
 export const statusLabelGallery: GalleryEntry = {
   name: "StatusLabel",
   summary:
-    "Says what state a goal, a deliverable, the connection, the time clock or a work session is in, by an icon and its word.",
+    "Says what state a goal, a deliverable, the connection, John's data, the time clock or a work session is in, by an icon and its word.",
   examples: [
     {
       label: "Goal",
@@ -33,6 +33,10 @@ export const statusLabelGallery: GalleryEntry = {
     {
       label: "Connection",
       render: () => <StatusLabel status="connected" />,
+    },
+    {
+      label: "Data",
+      render: () => <StatusLabel status="not-shared" />,
     },
     {
       label: "Work session",

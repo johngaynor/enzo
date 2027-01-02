@@ -90,7 +90,7 @@ function footItems(conversationId: number | undefined): NavigationItem[] {
 /**
  * Wraps every screen in the page layout and its navigation, and marks the item
  * that the open route names in its `staticData`. Work is left out while John has
- * turned the Work area off.
+ * turned the Work area off, and Mentals while he has turned that off.
  *
  * While the server can't be reached, the whole page is hidden, navigation
  * included, and the unreachable screen shows in its place, so nothing stale is
@@ -103,9 +103,11 @@ export function RootLayout() {
   // No screen waits for the settings here. Until they are read, each has its default. After a
   // failed read the last answer still counts, as it does for the clock on Today.
   const { data: settings = [] } = useQuery(settingQueries.list());
-  const shownItems = isSettingOn(settings, "show-work")
-    ? items
-    : items.filter(({ id }) => id !== "work");
+  const showsWork = isSettingOn(settings, "show-work");
+  const showsMentals = isSettingOn(settings, "show-mentals");
+  const shownItems = items.filter(
+    ({ id }) => (id !== "work" || showsWork) && (id !== "mentals" || showsMentals),
+  );
   const current = useMatches({
     select: (matches) =>
       // An address that matches no route can still match a part of one, such as

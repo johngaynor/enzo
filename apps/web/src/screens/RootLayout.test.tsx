@@ -99,24 +99,34 @@ describe("the navigation", () => {
     expect(names("topBar")).toEqual(["Chat", "Settings"]);
   });
 
-  it("has no Work while that is off, also when the settings can't be read again", async () => {
+  it.each([
+    {
+      item: "Work",
+      setting: "show-work",
+      rail: ["Today", "Goals", "Timeline", "Mentals", "Snapshots", "Chat", "Settings"],
+      tabBar: ["Today", "Goals", "Timeline", "Snapshots"],
+    },
+    {
+      item: "Mentals",
+      setting: "show-mentals",
+      rail: ["Today", "Goals", "Timeline", "Work", "Snapshots", "Chat", "Settings"],
+      tabBar: ["Today", "Goals", "Timeline", "Work", "Snapshots"],
+    },
+  ])("has no $item while that is off, also when the settings can't be read again", async (row) => {
     const { server, queryClient } = renderApp({
       path: "/goals",
-      answers: { ...answers, "/api/settings": [{ name: "show-work", value: "off" }] },
+      answers: { ...answers, "/api/settings": [{ name: row.setting, value: "off" }] },
     });
     await screen.findByRole("heading", { level: 1, name: "Goals" });
 
     const names = (name: Part) => links(name).map((link) => link.textContent);
-    const main = ["Today", "Goals", "Timeline", "Snapshots"];
-    await vi.waitFor(() => expect(names("tabBar")).toEqual(main));
-    expect(names("rail")).toEqual([
-      ...["Today", "Goals", "Timeline", "Mentals", "Snapshots"],
-      ...["Chat", "Settings"],
-    ]);
+    await vi.waitFor(() => expect(names("rail")).toEqual(row.rail));
+    expect(names("tabBar")).toEqual(row.tabBar);
 
     server.answers["/api/settings"] = 500;
     await act(() => queryClient.invalidateQueries());
-    expect(names("tabBar")).toEqual(main);
+    expect(names("rail")).toEqual(row.rail);
+    expect(names("tabBar")).toEqual(row.tabBar);
   });
 
   it.each<{ from: Part; item: string; path: string }>([
