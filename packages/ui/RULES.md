@@ -50,7 +50,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 
 - Spacing is Tailwind's 4px scale.
 - `rounded-lg` for buttons, inputs, menus, toasts, notes, navigation items, the ground of a `current` row and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow, a detail list or a card's caption, and `rounded-xl` for cards, popovers, dialogs, and the question and the box of a chat. `rounded-full` is for state dots, the dots of a line chart, rings and the buttons of a choice picker only.
-- `rounded-md` is for a choice inside Tabs or a select's list, and an item in a menu. `shadow-ring` is the thin edge of the picked one in Tabs.
+- `rounded-md` is for a choice inside Tabs or a select's list, an item in a menu, and a link in a section navigation. `shadow-ring` is the thin edge of the picked one in Tabs and of the open one in a section navigation.
 - Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`, and a lifted row has `shadow-raised`.
 
 ## Components
@@ -560,7 +560,18 @@ Switches between two to four views or looks that all show at once, such as Dark 
 - **Each choice is one word** in sentence case, such as "Weekly".
 - **`onValueChange`** gets the new value. A screen that keeps its view in the address changes it there.
 - It shows no panel of its own. The screen shows what the picked choice stands for.
-- To start an action, use a button. To go to another screen, use the navigation.
+- To start an action, use a button. To go to another screen of the same area, use a section navigation. To go to one of the main places, use the page layout's navigation.
+
+### Section navigation
+
+Links to the screens of one area, such as Overview, Month-end and Transactions in Finance, with the open one marked. It sits below the page header.
+
+- **Use it for the screens of one area.** For views of one screen, use tabs. For the main places, use the page layout.
+- **Up to eight links.** They stay on one line, and the row scrolls sideways inside itself when they don't fit.
+- **`label`** names the area, such as "Finance". Only a screen reader hears it.
+- **Each item's label is short** and in sentence case, such as "Month-end".
+- **`link` is a link element with an address** and no content, class or `aria-current` of its own, as in the page layout.
+- **`current` is the id of the open screen.** Leave it out when none of them is open.
 
 ### Stepper
 

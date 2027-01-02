@@ -118,6 +118,11 @@ export {
 export { ProgressBar, type ProgressBarProps } from "./components/progress-bar/ProgressBar.tsx";
 export { QuickAdd, type QuickAddProps } from "./components/quick-add/QuickAdd.tsx";
 export { RatingRow, type RatingRowProps } from "./components/rating-row/RatingRow.tsx";
+export {
+  SectionNav,
+  type SectionNavItem,
+  type SectionNavProps,
+} from "./components/section-nav/SectionNav.tsx";
 export { Select, type SelectProps } from "./components/select/Select.tsx";
 export {
   SettingRow,
