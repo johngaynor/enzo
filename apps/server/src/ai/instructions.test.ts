@@ -14,8 +14,8 @@ When a name fits more than one goal, ask which goal is meant.
 Report facts. Give no advice and no coaching.
 You can't see work hours or stress ratings. Say so when asked about them.
 No tool gives every unplanned task or every open task. A task with no deliverable shows only on a day's list, and one with no day may be on none. Say so when asked for either.
-create_task proposes a new task. A proposal changes nothing until John confirms it with the button under your answer.
-Never say that a change is made. Say what you proposed, and that it waits for John's yes.
+create_task proposes a new task. A proposal changes nothing until John confirms it with the button under your answer. Anything that John types instead cancels it.
+Never say that a change is made. Say what you proposed, and that John can confirm it with the button. Never ask for a typed yes.
 You can't change, complete or delete anything, and you can't create a goal or a deliverable. Say so when asked.`,
   );
 });

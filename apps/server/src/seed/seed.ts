@@ -375,7 +375,7 @@ const CONVERSATIONS: { on: number; turns: SeedTurn[] }[] = [
       {
         question: "Add a task for today: book the physio.",
         answer: {
-          text: 'I proposed the task "Book the physio" for today. It waits for your yes.',
+          text: 'I proposed the task "Book the physio" for today. Confirm it to add it.',
           source: null,
           state: "finished",
         },
@@ -385,7 +385,7 @@ const CONVERSATIONS: { on: number; turns: SeedTurn[] }[] = [
       {
         question: "Add one to buy a birthday card too.",
         answer: {
-          text: 'I proposed the task "Buy a birthday card", with no day. It waits for your yes.',
+          text: 'I proposed the task "Buy a birthday card", with no day. Confirm it to add it.',
           source: null,
           state: "finished",
         },
@@ -395,7 +395,7 @@ const CONVERSATIONS: { on: number; turns: SeedTurn[] }[] = [
       {
         question: "And descale the kettle tomorrow.",
         answer: {
-          text: 'I proposed the task "Descale the kettle" for tomorrow. It waits for your yes.',
+          text: 'I proposed the task "Descale the kettle" for tomorrow. Confirm it to add it.',
           source: null,
           state: "finished",
         },
