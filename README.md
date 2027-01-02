@@ -77,7 +77,7 @@ Without a key, the chat plays a scripted answer and nothing leaves the Mac. With
 
 Once a key is saved, your next question goes to Claude, with no restart. To replace the key, save another one the same way. Enzo never shows a saved key, and doesn't check it with Anthropic: a wrong one shows when you ask something, as "The model didn't accept Enzo's key."
 
-Enzo keeps the key in the file `~/.enzo/anthropic-key` on the Mac, which only you can read. The key is in no backup and no export. To go back to the scripted answer, delete that file. That needs no restart either.
+Enzo keeps the key in the file `~/.enzo/anthropic-key` on the Mac, which only you can read. The key is in no backup and no export. To go back to the scripted answer, press "Remove key" in the same row and confirm. Enzo then deletes that file and sends nothing from your next question on, with no restart either.
 
 `ENZO_ANTHROPIC_KEY_FILE` names another file, as a full path. `ENZO_ANTHROPIC_MODEL` names the model that answers until you pick one in Settings, and your pick wins over it from then on. It can be another of Anthropic's models, which Settings then lists by its id beside the three. Name only one that supports low effort, which Enzo always asks for. With any other, every question ends in "Something went wrong on the server." `just ask-tests` goes only by `ENZO_ANTHROPIC_MODEL`, and not by your pick. `just dev` keeps its key only in `~/.enzo-dev/anthropic-key`, so development never uses the real one.
 

@@ -68,6 +68,8 @@ describe("SettingValue", () => {
       expect.arrayContaining([
         "has-data-[slot=setting-value]:*:data-[slot=field]:w-56",
         "has-data-[slot=field-error]:items-start",
+        // Two buttons beside the field are wider than a phone.
+        "has-[[data-slot=button]~[data-slot=button]]:flex-wrap",
       ]),
     );
     expect(html).toContain('data-slot="field"');

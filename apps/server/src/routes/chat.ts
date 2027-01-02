@@ -23,7 +23,7 @@ import {
 import { chatInstructions } from "../ai/instructions.ts";
 import { modelChoices } from "../ai/model/anthropic.ts";
 import type { ModelInUse } from "../ai/model/choose.ts";
-import { saveKey } from "../ai/model/keyFile.ts";
+import { removeKey, saveKey } from "../ai/model/keyFile.ts";
 import { toolsFor } from "../ai/tools/index.ts";
 import type { ChatTool } from "../ai/tools/tool.ts";
 import {
@@ -71,6 +71,9 @@ export type ChatRouteOptions = {
  *
  * PUT /api/chat/key: saves Anthropic's key in its file, in place of the one that is there.
  * The next question goes by it. No answer and no log line ever holds a key.
+ *
+ * DELETE /api/chat/key: deletes that file, also when there is none. The stand-in answers
+ * from the next question.
  *
  * GET /api/chat/cost: what the calls of this month cost, and which models have no price.
  */
@@ -164,6 +167,16 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
       reply.code(204);
     },
   );
+
+  app.delete("/key", { schema: { response: { 204: z.undefined() } } }, async (request, reply) => {
+    try {
+      removeKey(keyFile);
+    } catch (error) {
+      request.log.error(factsOf(error), "The key couldn't be removed");
+      throw new AppError(500, API_ERROR_CODES.internal, "The key couldn't be removed.");
+    }
+    reply.code(204);
+  });
 
   app.get("/cost", { schema: { response: { 200: ChatCostSchema } } }, async () =>
     costOfMonth(now()),

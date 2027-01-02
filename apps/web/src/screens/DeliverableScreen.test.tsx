@@ -458,6 +458,7 @@ describe("the Deliverable screen", () => {
       "/api/deliverables",
       "/api/deliverables/34",
       "/api/goals",
+      "/api/settings",
       "/api/tasks?deliverableId=34",
     ]);
   });
