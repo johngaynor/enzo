@@ -1,9 +1,11 @@
-import { ArrowUp, Square } from "lucide-react";
-import { type KeyboardEvent, type MouseEvent, useRef } from "react";
+import { ArrowUp, Mic, Square } from "lucide-react";
+import { type KeyboardEvent, type MouseEvent, type Ref, useRef } from "react";
 import { cn } from "../../lib/cn.ts";
 import { Button } from "../button/Button.tsx";
 import { ignoreHeldEnter } from "../date-picker/Month.tsx";
 import { Field } from "../field/Field.tsx";
+import { Loader } from "../loader/Loader.tsx";
+import { RunningMark } from "../status-label/StatusLabel.tsx";
 
 export type ChatBoxProps = {
   /** What the box is for, such as "Ask Enzo". Only a screen reader hears it. */
@@ -19,14 +21,61 @@ export type ChatBoxProps = {
   busy?: boolean;
   /** What to know before sending, under the box. */
   note?: string;
+  /** The mic button before Send. Leave it out where nothing can be dictated. */
+  dictation?: ChatBoxDictation;
+  /** Gets the text area, so that the screen can give it the focus. */
+  textRef?: Ref<HTMLTextAreaElement>;
+};
+
+export type ChatBoxDictation = {
+  /** What the mic button shows. While `transcribing` it can't be pressed. */
+  state: "idle" | "recording" | "transcribing";
+  /** Called by a press while `idle`. */
+  onStart: () => void;
+  /** Called by a press while `recording`. */
+  onStop: () => void;
 };
 
 /** Safari ends a composed word before its key press, which then only has this code. */
 const composingKeyCode = 229;
 
+const micNames: Record<ChatBoxDictation["state"], string> = {
+  idle: "Dictate a question",
+  recording: "Stop recording",
+  transcribing: "Transcribing",
+};
+
+/** The button that starts and ends a recording, and waits while it is transcribed. */
+function MicButton({ state, onStart, onStop }: ChatBoxDictation) {
+  const name = micNames[state];
+  return (
+    <Button
+      variant={state === "recording" ? "secondary" : "ghost"}
+      size="icon"
+      aria-label={name}
+      disabled={state === "transcribing"}
+      // It is pressed to end a recording, and would lose the focus as that is transcribed.
+      focusableWhenDisabled
+      className="data-disabled:pointer-events-none"
+      onClick={state === "recording" ? onStop : onStart}
+      // A held Enter would end a recording right after it began.
+      onKeyDown={ignoreHeldEnter}
+    >
+      {state === "idle" ? <Mic aria-hidden="true" /> : null}
+      {/* A square would look like the button beside it that stops the answer. */}
+      {state === "recording" ? <RunningMark /> : null}
+      {state === "transcribing" ? (
+        <span aria-hidden="true">
+          <Loader label={name} size="small" />
+        </span>
+      ) : null}
+    </Button>
+  );
+}
+
 /**
- * The box that a chat's questions are typed in, with the one button that sends
- * a question or stops its answer.
+ * The box that a chat's questions are typed in, with the button that sends a
+ * question or stops its answer, and one to dictate with where that can be done.
  */
 export function ChatBox({
   label,
@@ -37,6 +86,8 @@ export function ChatBox({
   onStop,
   busy = false,
   note,
+  dictation,
+  textRef,
 }: ChatBoxProps) {
   const canSend = !busy && value.trim() !== "";
 
@@ -75,13 +126,15 @@ export function ChatBox({
         <div
           data-slot="chat-box-edge"
           className={cn(
-            "flex items-end gap-2 rounded-xl border border-input bg-card p-2 pl-3 pointer-coarse:p-1 pointer-coarse:pl-3",
+            "flex items-end gap-2 rounded-xl border border-input bg-card p-2 pl-3",
+            "pointer-coarse:gap-1 pointer-coarse:p-1 pointer-coarse:pl-3",
             "has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-ring",
             "has-[textarea:focus-visible]:ring-offset-2 has-[textarea:focus-visible]:ring-offset-background",
           )}
         >
           <textarea
             {...control}
+            ref={textRef}
             data-slot="chat-box-text"
             rows={1}
             placeholder={placeholder}
@@ -99,6 +152,7 @@ export function ChatBox({
               "pointer-coarse:text-base",
             )}
           />
+          {dictation ? <MicButton {...dictation} /> : null}
           <Button
             variant={busy ? "secondary" : "primary"}
             size="icon"

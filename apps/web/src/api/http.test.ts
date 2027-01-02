@@ -1,7 +1,7 @@
 import { isNotFound } from "@tanstack/react-router";
 import { describe, expect, it, vi } from "vitest";
 import { stubServer } from "../test/renderApp.tsx";
-import { getJson, HttpError, orNotFound, sendJson, UnreachableError } from "./http.ts";
+import { getJson, HttpError, orNotFound, sendFile, sendJson, UnreachableError } from "./http.ts";
 
 const anything = { parse: (data: unknown) => data };
 const title = {
@@ -97,6 +97,32 @@ describe("sendJson", () => {
     stubServer({ "DELETE /api/goals/g1": 204 });
 
     expect(await sendJson("/api/goals/g1", anything, { method: "DELETE" })).toBeUndefined();
+  });
+});
+
+describe("sendFile", () => {
+  it("sends the bytes as they are, with their type and a time limit of their own", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const server = stubServer({ "POST /api/transcriptions": { title: "Read more" } });
+    const body = new Uint8Array([1, 2, 3]);
+
+    const answer = await sendFile("/api/transcriptions", title, {
+      body,
+      type: "audio/wav",
+      timeoutMs: 150_000,
+    });
+
+    expect(answer).toBe("Read more");
+    expect(server.fetchStub).toHaveBeenCalledWith(
+      "/api/transcriptions",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({ "Content-Type": "audio/wav" }),
+        body,
+      }),
+    );
+    expect(timeout.mock.calls).toEqual([[150_000]]);
+    vi.restoreAllMocks();
   });
 });
 
