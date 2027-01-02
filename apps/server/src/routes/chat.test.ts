@@ -442,12 +442,7 @@ describe("POST /api/chat", () => {
     it("answers with the model on this Mac, and still refuses Claude", async () => {
       const asked: string[] = [];
       const { app, db, keyFile } = await buildTestApp({
-        localModel: {
-          id: "made-up/gemma",
-          name: "Gemma",
-          address: "http://127.0.0.1:8000",
-          keyFile: "/made-up/local-model-key",
-        },
+        localModel: GEMMA,
         fetch: async (url) => {
           asked.push(String(url));
           return streamed("end_turn", { type: "text", text: "Two." });
