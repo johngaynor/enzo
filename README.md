@@ -71,6 +71,8 @@ After you log in to the Mac it can take a moment until Enzo answers. It can't st
 
 Without a key, the chat plays a scripted answer and nothing leaves the Mac, unless you pick [a model on this Mac](#answers-from-a-model-on-this-mac), which needs none. With one from [Anthropic](https://platform.claude.com), Claude answers, and your questions and what Enzo reads to answer them go to Anthropic.
 
+The chat can't read the Work area, Mentals or Finance, whichever model answers.
+
 1. Open Settings in Enzo, on the Mac or on your phone.
 2. In the AI card, paste the key in the field of the "Anthropic key" row and press "Save key". The row then says "Set", and the card names the model that answers, at Anthropic.
 3. In the row "Model", pick Claude Sonnet 5.6, Claude Opus 5.6 or Claude Haiku 5.5. It answers from your next question, with no restart. Until you pick one, Claude Sonnet 5.6 answers, or the model that `ENZO_ANTHROPIC_MODEL` names.
