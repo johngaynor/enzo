@@ -7,6 +7,8 @@ import {
   HoursTargetSchema,
   SavedMessageSchema,
   SettingSchema,
+  StressContributorSchema,
+  StressRatingContributorSchema,
   StressRatingSchema,
   TaskMoveSchema,
   TaskSchema,
@@ -28,6 +30,8 @@ import {
   hoursTargets,
   settings,
   snapshots,
+  stressContributors,
+  stressRatingContributors,
   stressRatings,
   taskMoves,
   tasks,
@@ -131,6 +135,19 @@ function addStressRating(more: Partial<typeof stressRatings.$inferInsert> = {}):
   return db.insert(stressRatings).values(row).returning().get().id;
 }
 
+function addStressContributor(name = "Commute"): number {
+  return db.insert(stressContributors).values({ name }).returning().get().id;
+}
+
+/** Links a rating to the first contributor that the migration put in. */
+function addStressRatingContributor(
+  ratingId: number,
+  more: Partial<typeof stressRatingContributors.$inferInsert> = {},
+): number {
+  const row = { ratingId, contributorId: 1, side: "adding" as const, ...more };
+  return db.insert(stressRatingContributors).values(row).returning().get().id;
+}
+
 function addConversation(): number {
   return db.insert(conversations).values({ startedAt: MOMENT }).returning().get().id;
 }
@@ -170,6 +187,8 @@ function readEverything() {
     workSessions: db.select().from(workSessions).all(),
     hoursTargets: db.select().from(hoursTargets).all(),
     stressRatings: db.select().from(stressRatings).all(),
+    stressContributors: db.select().from(stressContributors).all(),
+    stressRatingContributors: db.select().from(stressRatingContributors).all(),
     snapshots: db.select().from(snapshots).all(),
     workSnapshots: db.select().from(workSnapshots).all(),
     conversations: db.select().from(conversations).all(),
@@ -252,6 +271,10 @@ describe("the tables", () => {
     const noHoursTarget = { id: 2, hoursPerWeek: null, appliesFrom: "2027-03-15" };
     const fullRating = { id: 1, level: 4, ratedAt: MOMENT, note: "Three calls in a row" };
     const emptyRating = { ...fullRating, id: 2, note: null };
+    const startingContributors = db.select().from(stressContributors).all();
+    const removedContributor = { id: 9, name: "Commute", removedAt: MOMENT };
+    const adding = { id: 1, ratingId: 1, contributorId: 9, side: "adding" as const };
+    const relieving = { id: 2, ratingId: 1, contributorId: 1, side: "relieving" as const };
     const snapshot = {
       id: 1,
       kind: "weekly" as const,
@@ -297,6 +320,8 @@ describe("the tables", () => {
       workSessions: [finishedSession, runningSession],
       hoursTargets: [hoursTarget, noHoursTarget],
       stressRatings: [fullRating, emptyRating],
+      stressContributors: [...startingContributors, removedContributor],
+      stressRatingContributors: [adding, relieving],
       snapshots: [snapshot],
       workSnapshots: [workSnapshot],
       conversations: [conversation],
@@ -314,6 +339,8 @@ describe("the tables", () => {
     db.insert(workSessions).values(saved.workSessions).run();
     db.insert(hoursTargets).values(saved.hoursTargets).run();
     db.insert(stressRatings).values(saved.stressRatings).run();
+    db.insert(stressContributors).values(removedContributor).run();
+    db.insert(stressRatingContributors).values(saved.stressRatingContributors).run();
     db.insert(snapshots).values(saved.snapshots).run();
     db.insert(workSnapshots).values(saved.workSnapshots).run();
     db.insert(conversations).values(saved.conversations).run();
@@ -337,6 +364,10 @@ describe("the tables", () => {
       workSessions: WorkSessionSchema.array().parse(rows.workSessions),
       hoursTargets: HoursTargetSchema.array().parse(rows.hoursTargets),
       stressRatings: StressRatingSchema.array().parse(rows.stressRatings),
+      stressContributors: StressContributorSchema.array().parse(rows.stressContributors),
+      stressRatingContributors: StressRatingContributorSchema.array().parse(
+        rows.stressRatingContributors,
+      ),
       snapshots: rows.snapshots,
       workSnapshots: WorkSnapshotSchema.array().parse(rows.workSnapshots),
       conversations: ConversationSchema.array().parse(rows.conversations),
@@ -487,6 +518,25 @@ describe("the database's own checks", () => {
       "CHECK constraint failed: stress_ratings_level",
     ],
     [
+      "a second contributor with the same name in other letters",
+      () => addStressContributor("sLEEP"),
+      "UNIQUE constraint failed: index 'stress_contributors_name'",
+    ],
+    [
+      "a contributor on both sides of one rating",
+      () => {
+        const ratingId = addStressRating();
+        addStressRatingContributor(ratingId, { side: "adding" });
+        addStressRatingContributor(ratingId, { side: "relieving" });
+      },
+      "UNIQUE constraint failed: stress_rating_contributors.rating_id, stress_rating_contributors.contributor_id",
+    ],
+    [
+      "an unknown side",
+      () => addStressRatingContributor(addStressRating(), { side: "made_up" as "adding" }),
+      "CHECK constraint failed: stress_rating_contributors_side",
+    ],
+    [
       "a turn below 1",
       () => addMessage(addConversation(), { turn: 0 }),
       "CHECK constraint failed: conversation_messages_turn",
@@ -599,6 +649,8 @@ describe("the id of a deleted row", () => {
     ["work_sessions", () => addWorkSession()],
     ["hours_targets", () => addHoursTarget()],
     ["stress_ratings", () => addStressRating()],
+    ["stress_contributors", () => addStressContributor()],
+    ["stress_rating_contributors", () => addStressRatingContributor(addStressRating())],
     ["conversations", () => addConversation()],
     ["conversation_messages", () => addMessage(addConversation())],
     ["token_uses", () => addTokenUse()],
