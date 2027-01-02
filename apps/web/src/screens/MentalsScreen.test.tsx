@@ -1,9 +1,16 @@
-import type { ApiError, NamedContributor, StressRatingWithContributors } from "@enzo/shared";
+import {
+  type ApiError,
+  type Day,
+  type NamedContributor,
+  periodOf,
+  type StressRatingWithContributors,
+  type StressWeek,
+} from "@enzo/shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { snapshotQueries } from "../api/snapshots.ts";
-import { type Answer, renderApp } from "../test/renderApp.tsx";
+import { type Answer, type Answers, renderApp } from "../test/renderApp.tsx";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -35,12 +42,47 @@ const work = { id: 1, name: "Work" };
 const training = { id: 2, name: "Training" };
 const sleep = { id: 3, name: "Sleep" };
 
+/** How a made-up week went. One with no `levels` has no check-ins. */
+type WeekFacts = {
+  count: number;
+  levels?: [lowest: number, highest: number];
+  contributors?: StressWeek["contributors"];
+};
+
+const noCheckIns: WeekFacts = { count: 0 };
+
+/** The Monday of the week of 14 Jan, and those of the three weeks before it, newest first. */
+const thisMonday = "2027-01-11";
+const pastMondays = ["2027-01-04", "2026-12-28", "2026-12-21"] as const;
+
+/** What the server says of the week from this Monday. */
+function weekOf({ count, levels, contributors = [] }: WeekFacts, monday: Day): StressWeek {
+  const { firstDay, lastDay } = periodOf("weekly", monday);
+  const [lowest, highest] = levels ?? [null, null];
+  return { firstDay, lastDay, count, lowest, highest, contributors };
+}
+
+const weekPathOf = (monday: Day) => `${path}/week/${monday}`;
+const weekPath = weekPathOf(thisMonday);
+
+/** The server's answers for this week and for the past ones, which have no check-ins when left out. */
+const weekAnswers = (week = noCheckIns, past: WeekFacts[] = []): Answers => ({
+  [weekPath]: weekOf(week, thisMonday),
+  ...Object.fromEntries(
+    pastMondays.map((monday, index) => [
+      weekPathOf(monday),
+      weekOf(past[index] ?? noCheckIns, monday),
+    ]),
+  ),
+});
+
 async function openMentals(
   ratings: StressRatingWithContributors[] = [],
   now: Date | (() => Date) = at(14, 42),
+  weeks: Answers = weekAnswers(),
   contributors: Answer = [work, training, sleep],
 ) {
-  const answers = { [path]: ratings, [contributorsPath]: contributors };
+  const answers = { [path]: ratings, [contributorsPath]: contributors, ...weeks };
   const app = renderApp({ path: "/mentals", now, answers });
   await screen.findByRole("heading", { level: 1, name: "Mentals" });
   return app;
@@ -65,6 +107,17 @@ function choices(side: Side) {
     pressed: namesOf(buttons.filter((button) => button.getAttribute("aria-pressed") === "true")),
     unavailable: namesOf(buttons.filter(({ disabled }) => disabled)),
   };
+}
+
+const cardHeading = (name: string) => screen.queryByRole("heading", { level: 2, name });
+
+/** The card with this title, once it has its answer. */
+async function findCard(name: string): Promise<HTMLElement> {
+  const card = (await screen.findByRole("heading", { level: 2, name })).closest("section");
+  if (!card) {
+    throw new Error("no card around the heading");
+  }
+  return card;
 }
 
 const levelButton = (level: number) => screen.getByRole("button", { name: `Stress ${level} of 5` });
@@ -186,6 +239,143 @@ describe("today's check-ins", () => {
   });
 });
 
+describe("the weeks", () => {
+  it.each([
+    {
+      name: "with the contributors it named, in the server's order",
+      week: {
+        count: 10,
+        levels: [2, 4],
+        contributors: [
+          { ...work, adding: 6, relieving: 1 },
+          { ...training, adding: 0, relieving: 5 },
+          { ...sleep, adding: 3, relieving: 0 },
+        ],
+      },
+      says: [
+        "10 check-ins",
+        "levels from 2 to 4",
+        "How many check-ins named each contributor",
+        ...["Work", "Adding 6 · Relieving 1"],
+        ...["Training", "Adding 0 · Relieving 5"],
+        ...["Sleep", "Adding 3 · Relieving 0"],
+      ],
+    },
+    {
+      name: "that named no contributor",
+      week: { count: 3, levels: [1, 5] },
+      says: ["3 check-ins", "levels from 1 to 5"],
+    },
+    {
+      name: "of one check-in",
+      week: { count: 1, levels: [3, 3] },
+      says: ["1 check-in", "level 3"],
+    },
+    {
+      name: "of several check-ins at one level",
+      week: { count: 4, levels: [3, 3] },
+      says: ["4 check-ins", "level 3"],
+    },
+    { name: "with none", week: noCheckIns, says: ["–", "no check-ins this week"] },
+  ] satisfies { name: string; week: WeekFacts; says: string[] }[])(
+    "shows this week $name",
+    async ({ week, says }) => {
+      await openMentals([], undefined, weekAnswers(week));
+      const card = await findCard("This week");
+      // All of it, so that there are no other words.
+      expect(card.textContent).toBe(["This week", "11 to 17 Jan", ...says].join(""));
+    },
+  );
+
+  it.each([
+    {
+      name: "with no contributor named",
+      past: [
+        { count: 14, levels: [1, 5], contributors: [{ ...work, adding: 8, relieving: 0 }] },
+        { count: 6, levels: [1, 3], contributors: [{ ...sleep, adding: 0, relieving: 4 }] },
+        { count: 9, levels: [2, 4] },
+      ],
+      amounts: [
+        "14 check-ins, levels 1 to 5",
+        "6 check-ins, levels 1 to 3",
+        "9 check-ins, levels 2 to 4",
+      ],
+    },
+    {
+      name: "with one check-in, one level or none",
+      past: [{ count: 1, levels: [3, 3] }, { count: 4, levels: [3, 3] }, noCheckIns],
+      amounts: ["1 check-in, level 3", "4 check-ins, level 3", "–"],
+    },
+  ] satisfies { name: string; past: WeekFacts[]; amounts: string[] }[])(
+    "shows the past three weeks $name",
+    async ({ past, amounts }) => {
+      await openMentals([], undefined, weekAnswers(undefined, past));
+      const card = await findCard("Past weeks");
+      const names = ["4 to 10 Jan", "28 Dec 2026 to 3 Jan", "21 to 27 Dec 2026"];
+      const rows = names.flatMap((name, index) => [name, amounts[index]]);
+      // All of it, so that there are no other words.
+      expect(card.textContent).toBe(["Past weeks", ...rows].join(""));
+    },
+  );
+
+  it("stand at the side, after the form and the check-ins, also on the phone", async () => {
+    await openMentals();
+    const week = await findCard("This week");
+    const past = await findCard("Past weeks");
+
+    expect(past.previousElementSibling).toBe(week);
+    const side = week.closest("aside");
+    const main = side?.previousElementSibling;
+    expect(main?.contains(cardHeading("Check in"))).toBe(true);
+    expect(main?.contains(cardHeading("Today's check-ins"))).toBe(true);
+    expect(side?.classList.contains("flex")).toBe(true);
+    expect(side?.classList.contains("hidden")).toBe(false);
+  });
+
+  it("counts a check-in saved on another device within 10 seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { server } = await openMentals();
+    expect((await findCard("This week")).textContent).toContain("no check-ins this week");
+
+    server.answers[weekPath] = weekOf({ count: 1, levels: [4, 4] }, thisMonday);
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+    expect((await findCard("This week")).textContent).toContain("1 check-inlevel 4");
+  });
+
+  const weekCards = [
+    { title: "This week", other: "Past weeks", answeredBy: weekPath },
+    { title: "Past weeks", other: "This week", answeredBy: weekPathOf(pastMondays[1]) },
+  ];
+
+  it.each(weekCards)("leave out only $title while that loads", async (row) => {
+    const never = () => new Promise(() => {});
+    await openMentals([checkIn(1, at(7, 5), 2)], undefined, {
+      ...weekAnswers(),
+      [row.answeredBy]: never,
+    });
+
+    await findCard(row.other);
+    expect(checkInsCard().rows).toHaveLength(1);
+    expect(cardHeading("Check in")).not.toBeNull();
+    expect(cardHeading(row.title)).toBeNull();
+  });
+
+  it.each(weekCards)("leave out only $title when it can't be read again", async (row) => {
+    const { server, queryClient } = await openMentals([checkIn(1, at(7, 5), 2)]);
+    await findCard(row.title);
+    await userEvent.click(levelButton(4));
+
+    server.answers[row.answeredBy] = 500;
+    await act(() => queryClient.invalidateQueries());
+
+    await waitFor(() => expect(cardHeading(row.title)).toBeNull());
+    expect(cardHeading(row.other)).not.toBeNull();
+    expect(checkInsCard().rows).toHaveLength(1);
+    expect(form().pressed).toEqual(["4"]);
+  });
+});
+
 describe("the check-in form", () => {
   it("can be saved only once a level is pressed", async () => {
     await openMentals();
@@ -226,7 +416,7 @@ describe("the check-in form", () => {
   });
 
   it("leaves the pickers out when the contributors can't be read, and still saves a level", async () => {
-    const { server } = await openMentals([], at(14, 42), 500);
+    const { server } = await openMentals([], undefined, undefined, 500);
     expect(form()).toEqual({ pressed: [], note: "", canSave: false });
     expect(screen.queryByRole("group", { name: ADDING })).toBeNull();
     expect(screen.queryByRole("group", { name: RELIEVING })).toBeNull();
@@ -273,6 +463,7 @@ describe("the check-in form", () => {
     server.answers[`POST ${path}`] = async () => {
       await held;
       server.answers[path] = [saved, checkIn(1, at(7, 5), 2)];
+      server.answers[weekPath] = weekOf({ count: 2, levels: [2, 4] }, thisMonday);
       return Response.json(saved, { status: 201 });
     };
 
@@ -306,6 +497,7 @@ describe("the check-in form", () => {
       caption: "2 check-ins",
       rows: [{ time: "14:42", number: "4", lines: row.lines }, { time: "07:05" }],
     });
+    expect((await findCard("This week")).textContent).toContain("2 check-inslevels from 2 to 4");
     // The server takes an empty note for none.
     const ids = (side: NamedContributor[]) => side.map(({ id }) => id);
     const body = { level: 4, note: row.typed, adding: ids(adding), relieving: ids(relieving) };

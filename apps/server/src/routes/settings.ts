@@ -13,12 +13,15 @@ import { z } from "zod";
 import { modelChoices } from "../ai/model/anthropic.ts";
 import type { Db } from "../db/open.ts";
 import { getChatModel, getSetting, setSetting } from "../db/settings.ts";
+import type { LocalModel } from "../domain/chatModel.ts";
 import { AppError } from "../domain/errors.ts";
 
 export type SettingRouteOptions = {
   db: Db;
   /** The id of the chat's model until John picks one. */
   configuredModel: string;
+  /** The model on this Mac, which is a choice too. */
+  localModel: LocalModel | undefined;
 };
 
 /**
@@ -26,10 +29,10 @@ export type SettingRouteOptions = {
  * A body schema can't see the name, so a setting that isn't on or off has a PUT of its own.
  */
 export const settingRoutes: FastifyPluginAsyncZod<SettingRouteOptions> = async (app, options) => {
-  const { db, configuredModel } = options;
+  const { db, configuredModel, localModel } = options;
   const chatModel = (): Setting => ({
     name: "chat-model",
-    value: getChatModel(db, configuredModel),
+    value: getChatModel(db, configuredModel, localModel),
   });
 
   app.get("/", { schema: { response: { 200: z.array(SettingSchema) } } }, async () =>
@@ -68,7 +71,7 @@ export const settingRoutes: FastifyPluginAsyncZod<SettingRouteOptions> = async (
     { schema: { body: SetSettingSchema, response: { 200: SettingSchema } } },
     async (request) => {
       const { value } = request.body;
-      const choices = modelChoices(configuredModel, chatModel().value);
+      const choices = modelChoices(localModel, configuredModel, chatModel().value);
       if (!choices.some(({ id }) => id === value)) {
         // It doesn't say what was sent, which can be a key that was pasted in the wrong place.
         throw new AppError(400, API_ERROR_CODES.invalidInput, "Enzo doesn't offer that model.");

@@ -22,7 +22,8 @@ export function monthBounds(now: Date): { from: Date; until: Date } {
 
 /**
  * What these calls cost. A call with no counts adds nothing. A model of Anthropic's with no
- * price is named, once, in the order of the calls. Any other model, such as the stand-in, is free.
+ * price is named, once, in the order of the calls. Any other model is free, such as the one on
+ * this Mac and the stand-in.
  */
 export function chatCost(
   uses: readonly Pick<TokenUse, "model" | "tokensIn" | "tokensOut">[],

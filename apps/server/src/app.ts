@@ -12,6 +12,7 @@ import { createTools } from "./ai/tools/index.ts";
 import type { ChatTool } from "./ai/tools/tool.ts";
 import { closeDatabase, type Db } from "./db/open.ts";
 import type { ModelPrices } from "./domain/chatCost.ts";
+import type { LocalModel } from "./domain/chatModel.ts";
 import { badUrlError, notFoundError, setErrorHandling } from "./errorHandler.ts";
 import { addHostCheck, LOCAL_HOSTS } from "./hostCheck.ts";
 import { backupRoutes } from "./routes/backups.ts";
@@ -47,6 +48,8 @@ export type AppOptions = {
   modelInUse: ModelInUse;
   /** The id of the model that answers until John picks one in Settings. `modelInUse` goes by it too. */
   configuredModel: string;
+  /** The model on this Mac, which John can pick too. `modelInUse` goes by it as well. */
+  localModel: LocalModel | undefined;
   /** The file that a saved key goes to, as a full path. `modelInUse` reads it. */
   keyFile: string;
   /** What each of Anthropic's models costs, by its id. */
@@ -68,7 +71,8 @@ const A_YEAR = "public, max-age=31536000, immutable";
 
 /** Builds the whole server and returns it without listening. */
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
-  const { db, now, backupDir, modelInUse, configuredModel, keyFile, prices } = options;
+  const { db, now, backupDir, modelInUse, keyFile, prices } = options;
+  const { configuredModel, localModel } = options;
   const app = Fastify({
     logger: options.logger ?? false,
     // A connection left idle closes soon, so that stopping never waits long for one.
@@ -106,13 +110,14 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(stressRatingRoutes, { prefix: "/api/stress-ratings", db, now });
   await app.register(stressContributorRoutes, { prefix: "/api/stress-contributors", db, now });
   await app.register(snapshotRoutes, { prefix: "/api/snapshots", db, now });
-  await app.register(settingRoutes, { prefix: "/api/settings", db, configuredModel });
+  await app.register(settingRoutes, { prefix: "/api/settings", db, configuredModel, localModel });
   await app.register(backupRoutes, { prefix: "/api/backups", backupDir });
   await app.register(conversationRoutes, { prefix: "/api/conversations", db });
   const tools = options.tools ?? createTools(db);
   const transcriber = createTranscriber(options.whisper);
   const canTranscribe = transcriber.isSetUp;
-  const chat = { db, now, modelInUse, configuredModel, tools, keyFile, prices, canTranscribe };
+  const model = { modelInUse, configuredModel, localModel };
+  const chat = { db, now, ...model, tools, keyFile, prices, canTranscribe };
   await app.register(chatRoutes, { prefix: "/api/chat", ...chat });
   await app.register(chatChangeRoutes, { prefix: "/api/chat/changes", db, now });
   await app.register(transcriptionRoutes, { prefix: "/api/transcriptions", transcriber });

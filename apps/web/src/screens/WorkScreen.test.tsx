@@ -3,6 +3,7 @@ import {
   type Day,
   daysIn,
   periodOf,
+  type StressRatingWithContributors,
   type WorkSession,
   type WorkWeek,
 } from "@enzo/shared";
@@ -29,6 +30,17 @@ const session = (id: number, start: Date, end?: Date): WorkSession => ({
 const morning = session(1, at(8, 2), at(11, 37));
 const afternoon = session(2, at(13, 5), at(17, 50));
 const running = session(2, at(13, 5));
+
+const ratingsPath = "/api/stress-ratings";
+/** A made-up stress check-in, which Work never shows. */
+const checkIn: StressRatingWithContributors = {
+  id: 1,
+  level: 4,
+  ratedAt: at(14, 20).toISOString(),
+  note: null,
+  adding: [],
+  relieving: [],
+};
 
 /** The week from this Monday with these minutes worked from then on, and none on the days after them. */
 function weekOf(
@@ -58,7 +70,13 @@ async function openWork(
   past: Answer[] = pastMondays.map((monday) => weekOf([], null, monday)),
 ) {
   const pastAnswers = Object.fromEntries(pastPaths.map((path, index) => [path, past[index]]));
-  const answers = { [path]: sessions, [weekPath]: week, ...pastAnswers };
+  const answers = {
+    [path]: sessions,
+    [weekPath]: week,
+    ...pastAnswers,
+    // There to be found, should Work ever ask for it.
+    [ratingsPath]: [checkIn],
+  };
   const app = renderApp({ path: "/work", now, answers });
   await screen.findByRole("heading", { level: 1, name: "Work" });
   return app;
@@ -616,6 +634,28 @@ describe("the Work screen", () => {
         .filter(({ method }) => method !== "GET")
         .map(({ method, path }) => `${method} ${path}`),
     ).toEqual([row.write]);
+  });
+
+  it("says nothing about stress, also once John clocks out", async () => {
+    const { server } = await openWork(clockOut.before);
+    server.answers[clockOut.write] = () => {
+      server.answers[path] = clockOut.after;
+      return clockOut.after.at(-1);
+    };
+    const stress = /stress|check.?in/i;
+    expect(screen.getByRole("main").textContent).not.toMatch(stress);
+
+    await userEvent.click(button());
+    await waitFor(() => {
+      expect(button().textContent).toBe(clockOut.next);
+      expect(button().disabled).toBe(false);
+    });
+
+    expect(screen.getByRole("main").textContent).not.toMatch(stress);
+    // A toast has the role of a dialog too.
+    expect(screen.queryAllByRole("dialog")).toEqual([]);
+    expect(all(document, "toast")).toEqual([]);
+    expect(server.requests.filter((request) => request.path === ratingsPath)).toEqual([]);
   });
 
   const refused = (error: string, code: string) => ({

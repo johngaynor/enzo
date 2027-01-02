@@ -19,6 +19,8 @@ describe("chatCost", () => {
         call("Claude (made-up-small)", null, null),
         call("Claude (made-up-large)", 100_000, 10_000),
         call("Scripted stand-in", 1_000_000, 1_000_000),
+        // Free, though its id has a price.
+        call("Local (made-up-small)", 1_000_000, 1_000_000),
       ],
       PRICES,
     );
@@ -33,6 +35,7 @@ describe("chatCost", () => {
         [
           call("Claude (made-up-new)", 1_000_000, 0),
           call("Scripted stand-in", 1_000_000, 0),
+          call("Local (made-up-small)", 1_000_000, 0),
           // Wholly in the form of Claude's name, or it isn't one of Anthropic's.
           call("Not Claude (made-up-new)", 1_000_000, 0),
           call("Claude (constructor)", null, null),

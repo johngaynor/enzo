@@ -1,21 +1,33 @@
-import { dayOf, type NamedContributor, type StressRatingWithContributors } from "@enzo/shared";
 import {
+  type Day,
+  dayOf,
+  type NamedContributor,
+  type StressRatingWithContributors,
+  type StressWeek,
+} from "@enzo/shared";
+import {
+  AmountRow,
   Button,
   Card,
   CardBody,
+  CardNote,
+  Columns,
+  DetailList,
   EmptyState,
   ErrorMessage,
+  Figure,
   LevelRow,
   List,
   Loader,
   PageHeader,
 } from "@enzo/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { stressContributorQueries } from "../api/stressContributors.ts";
 import { stressRatingQueries, useAddStressRating } from "../api/stressRatings.ts";
-import { timeOf, weekdayDay } from "../days.ts";
+import { dayRange, timeOf, weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
+import { pastWeeks } from "../workTime.ts";
 import { type CheckInDraft, CheckInFields } from "./CheckInFields.tsx";
 import { whyFailed } from "./writeFailed.ts";
 
@@ -89,7 +101,63 @@ function CheckInCard() {
   );
 }
 
-/** A form that saves how stressful it is now, and the check-ins of today below it, newest first. */
+/** The check-ins of the week that holds today: how many, their levels, and what they named. */
+function WeekCard({ week, today }: { week: StressWeek; today: Day }) {
+  const { firstDay, lastDay, count, lowest, highest, contributors } = week;
+  const levels = lowest === highest ? `level ${lowest}` : `levels from ${lowest} to ${highest}`;
+  return (
+    <Card title="This week" caption={dayRange(firstDay, lastDay, today)}>
+      <CardBody>
+        <Figure
+          value={count === 0 ? "–" : checkInCount(count)}
+          label={count === 0 ? "no check-ins this week" : levels}
+        />
+        {contributors.length === 0 ? null : (
+          <>
+            <CardNote>How many check-ins named each contributor</CardNote>
+            <DetailList
+              details={contributors.map(({ name, adding, relieving }) => ({
+                label: name,
+                value: `Adding ${adding} · Relieving ${relieving}`,
+              }))}
+            />
+          </>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+/** What a past week held, such as "14 check-ins, levels 1 to 5", or "–" for nothing. */
+function pastWeekText({ count, lowest, highest }: StressWeek): string {
+  if (count === 0) {
+    return "–";
+  }
+  const levels = lowest === highest ? `level ${lowest}` : `levels ${lowest} to ${highest}`;
+  return `${checkInCount(count)}, ${levels}`;
+}
+
+/** The check-ins of weeks that are over: how many, and their levels. */
+function PastWeeksCard({ weeks, today }: { weeks: StressWeek[]; today: Day }) {
+  return (
+    <Card title="Past weeks">
+      <List>
+        {weeks.map((week) => (
+          <AmountRow
+            key={week.firstDay}
+            name={dayRange(week.firstDay, week.lastDay, today)}
+            amount={pastWeekText(week)}
+          />
+        ))}
+      </List>
+    </Card>
+  );
+}
+
+/**
+ * A form that saves how stressful it is now, and the check-ins of today below it, newest
+ * first. This week and the three before it stand at the side, and below them on the phone.
+ */
 export function MentalsScreen() {
   const { now } = useNow(ASK_EVERY_MS);
   const today = dayOf(now);
@@ -99,35 +167,60 @@ export function MentalsScreen() {
     ...stressRatingQueries.day(today),
     refetchInterval: ASK_EVERY_MS,
   });
+  const week = useQuery({ ...stressRatingQueries.week(today), refetchInterval: ASK_EVERY_MS });
+  const pastReads = useQueries({
+    queries: pastWeeks(today).map(({ firstDay }) => ({
+      ...stressRatingQueries.week(firstDay),
+      refetchInterval: ASK_EVERY_MS,
+    })),
+  });
+  // After a failed read a query still holds its old answer, so both cards go by its status.
+  const past = pastReads.flatMap((read) => (read.isSuccess ? [read.data] : []));
+  const weekCard = week.isSuccess && <WeekCard week={week.data} today={today} />;
+  const pastWeeksCard = past.length === pastReads.length && (
+    <PastWeeksCard weeks={past} today={today} />
+  );
 
   return (
     <>
       <PageHeader title="Mentals" eyebrow={weekdayDay(today, today)} />
-      <CheckInCard />
-      <Card
-        title="Today's check-ins"
-        caption={ratings?.length ? checkInCount(ratings.length) : null}
+      <Columns
+        keepSide
+        side={
+          (weekCard || pastWeeksCard) && (
+            <>
+              {weekCard}
+              {pastWeeksCard}
+            </>
+          )
+        }
       >
-        {ratings === undefined ? (
-          <EmptyState mark={error ? undefined : <Loader label="Loading" />}>
-            {error ? error.message : "Loading…"}
-          </EmptyState>
-        ) : ratings.length === 0 ? (
-          <EmptyState>No check-ins today.</EmptyState>
-        ) : (
-          <List>
-            {ratings.map((rating) => (
-              <LevelRow
-                key={rating.id}
-                time={timeOf(new Date(rating.ratedAt))}
-                label="Stress"
-                level={rating.level}
-                lines={linesOf(rating)}
-              />
-            ))}
-          </List>
-        )}
-      </Card>
+        <CheckInCard />
+        <Card
+          title="Today's check-ins"
+          caption={ratings?.length ? checkInCount(ratings.length) : null}
+        >
+          {ratings === undefined ? (
+            <EmptyState mark={error ? undefined : <Loader label="Loading" />}>
+              {error ? error.message : "Loading…"}
+            </EmptyState>
+          ) : ratings.length === 0 ? (
+            <EmptyState>No check-ins today.</EmptyState>
+          ) : (
+            <List>
+              {ratings.map((rating) => (
+                <LevelRow
+                  key={rating.id}
+                  time={timeOf(new Date(rating.ratedAt))}
+                  label="Stress"
+                  level={rating.level}
+                  lines={linesOf(rating)}
+                />
+              ))}
+            </List>
+          )}
+        </Card>
+      </Columns>
     </>
   );
 }

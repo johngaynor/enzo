@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { chatInstructions } from "../ai/instructions.ts";
 import { createAnthropicModel } from "../ai/model/anthropic.ts";
+import { createLocalModel } from "../ai/model/local.ts";
 import type { ChatModel, ModelRequest } from "../ai/model/model.ts";
 import { createScriptedModel, type ScriptedStep } from "../ai/model/scripted.ts";
 import { defineChatTool } from "../ai/tools/tool.ts";
@@ -60,6 +61,23 @@ function eventsIn(body: string): ChatEvent[] {
     expect(block).toMatch(/^data: /);
     return ChatEventSchema.parse(JSON.parse(block.slice("data: ".length)));
   });
+}
+
+/** What Anthropic streams for an answer of these blocks. The shapes are its own, with made-up content. */
+function streamed(stopReason: string, ...blocks: object[]): Response {
+  const events = [
+    { type: "message_start", message: { usage: { input_tokens: 1, output_tokens: 1 } } },
+    ...blocks.flatMap((block, index) => [
+      { type: "content_block_start", index, content_block: block },
+      { type: "content_block_stop", index },
+    ]),
+    { type: "message_delta", delta: { stop_reason: stopReason }, usage: { output_tokens: 1 } },
+    { type: "message_stop" },
+  ];
+  return new Response(
+    events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""),
+    { headers: { "content-type": "text/event-stream" } },
+  );
 }
 
 /** A tool that any model may have. */
@@ -486,6 +504,18 @@ describe("POST /api/chat", () => {
         return { model, calls: () => calls };
       },
     },
+    {
+      which: "the local model",
+      make: () => {
+        let calls = 0;
+        const localModel = { id: "made-up/gemma", name: "Gemma", address: "http://127.0.0.1:8000" };
+        const model = createLocalModel(localModel, async () => {
+          calls += 1;
+          return Response.json({}, { status: 401 });
+        });
+        return { model, calls: () => calls };
+      },
+    },
   ])("answers 409 while the AI is off, and saves and sends nothing to $which", async (row) => {
     const { model, calls } = row.make();
     const { app, db } = await buildTestApp({ model });
@@ -702,12 +732,14 @@ describe("GET /api/chat/status", () => {
     displayName: "Scripted stand-in",
     provider: null,
     sendsDataOut: false,
+    runsOnThisMac: false,
   };
   const claude = {
     name: "Claude (claude-sonnet-5-6)",
     displayName: "Claude Sonnet 5.6",
     provider: "Anthropic",
     sendsDataOut: true,
+    runsOnThisMac: false,
   };
   const models = [
     { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" },
@@ -797,6 +829,60 @@ describe("GET /api/chat/status", () => {
   });
 });
 
+describe("the model on this Mac", () => {
+  it.each([
+    { keyState: "present", inFile: "sk-ant-made-up-key" },
+    { keyState: "missing", inFile: undefined },
+  ])("answers the next question once picked, for free, with a key $keyState", async (row) => {
+    const keyFile = join(mkdtempSync(join(tmpdir(), "enzo-key-")), "anthropic-key");
+    if (row.inFile !== undefined) {
+      writeFileSync(keyFile, row.inFile);
+    }
+    const asked: string[] = [];
+    const { app, db } = await buildTestApp({
+      keyFile,
+      localModel: { id: "made-up/gemma", name: "Gemma", address: "http://127.0.0.1:8000" },
+      fetch: async (url) => {
+        asked.push(String(url));
+        return streamed(
+          "end_turn",
+          { type: "thinking", thinking: "A made-up thought.", signature: "made-up-signature" },
+          { type: "text", text: "Two." },
+        );
+      },
+    });
+    const picked = await pickModel(app, "local:made-up/gemma");
+    expect(picked.statusCode).toBe(200);
+    expect(picked.json()).toEqual({ name: "chat-model", value: "local:made-up/gemma" });
+
+    const status = await app.inject({ method: "GET", url: "/api/chat/status" });
+    expect(status.json()).toMatchObject({
+      name: "Local (made-up/gemma)",
+      displayName: "Gemma",
+      provider: null,
+      sendsDataOut: false,
+      runsOnThisMac: true,
+      keyState: row.keyState,
+    });
+
+    const answer = await app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
+    expect(eventsIn(answer.body)).toEqual([
+      { type: "conversation", id: 1, turn: 1 },
+      { type: "text", text: "Two." },
+      { type: "done", message: { from: "enzo", text: "Two." } },
+    ]);
+    expect(answer.body).not.toMatch(/made-up thought|made-up-signature/);
+    expect(asked).toEqual(["http://127.0.0.1:8000/v1/messages"]);
+
+    expect(readEveryTable(db).tokenUses).toEqual([
+      expect.objectContaining({ model: "Local (made-up/gemma)", tokensIn: 1, tokensOut: 1 }),
+    ]);
+    const cost = await app.inject({ method: "GET", url: "/api/chat/cost" });
+    expect(cost.json()).toEqual({ dollars: 0, unpricedModels: [] });
+    await app.close();
+  });
+});
+
 describe("PUT and DELETE /api/chat/key", () => {
   const KEY = "sk-ant-made-up-key";
 
@@ -814,22 +900,7 @@ describe("PUT and DELETE /api/chat/key", () => {
       .get("authorization")
       ?.replace(/^Bearer /, "");
 
-  /** What Anthropic streams for an answer of one block. The shapes are its own, with made-up content. */
-  function streamed(block: object, stopReason: string): Response {
-    const events = [
-      { type: "message_start", message: { usage: { input_tokens: 1, output_tokens: 1 } } },
-      { type: "content_block_start", index: 0, content_block: block },
-      { type: "content_block_stop", index: 0 },
-      { type: "message_delta", delta: { stop_reason: stopReason }, usage: { output_tokens: 1 } },
-      { type: "message_stop" },
-    ];
-    return new Response(
-      events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""),
-      { headers: { "content-type": "text/event-stream" } },
-    );
-  }
-
-  const saysTwo = () => streamed({ type: "text", text: "Two." }, "end_turn");
+  const saysTwo = () => streamed("end_turn", { type: "text", text: "Two." });
 
   const wideFile = (path: string) => {
     mkdirSync(dirname(path), { recursive: true });
@@ -976,7 +1047,7 @@ describe("PUT and DELETE /api/chat/key", () => {
           return saysTwo();
         }
         await duringFirstCall();
-        return streamed({ type: "tool_use", id: "a", name: "list_goals", input: {} }, "tool_use");
+        return streamed("tool_use", { type: "tool_use", id: "a", name: "list_goals", input: {} });
       },
     });
     duringFirstCall = async () => {
@@ -1003,7 +1074,7 @@ describe("PUT and DELETE /api/chat/key", () => {
           return saysTwo();
         }
         await duringFirstCall();
-        return streamed({ type: "tool_use", id: "a", name: "list_goals", input: {} }, "tool_use");
+        return streamed("tool_use", { type: "tool_use", id: "a", name: "list_goals", input: {} });
       },
     });
     duringFirstCall = async () => {

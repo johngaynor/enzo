@@ -39,6 +39,7 @@ import { type Db, inTransaction } from "../db/open.ts";
 import { getChatModel, getSetting } from "../db/settings.ts";
 import { addTokenUse, listTokenUses } from "../db/tokenUses.ts";
 import { chatCost, checkMonthlyLimit, type ModelPrices, monthBounds } from "../domain/chatCost.ts";
+import type { LocalModel } from "../domain/chatModel.ts";
 import { earlierTurns, nextTurn } from "../domain/conversations.ts";
 import { AppError, ConflictError, NotFoundError } from "../domain/errors.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
@@ -50,6 +51,8 @@ export type ChatRouteOptions = {
   modelInUse: ModelInUse;
   /** The id of the model that answers until John picks one. It stays a choice. */
   configuredModel: string;
+  /** The model on this Mac, which is a choice too. */
+  localModel: LocalModel | undefined;
   /** Every tool of the chat. `toolsFor` says which of them the model in use may call. */
   tools: readonly ChatTool[];
   /** The path of the key's file, never what is in it. */
@@ -72,8 +75,8 @@ export type ChatRouteOptions = {
  * also answers 409 and saves nothing once the month's cost has reached John's limit.
  *
  * GET /api/chat/status: which model answers, which company questions are sent to,
- * whether there is a key and where its file goes, which models John can pick, and
- * whether a recording can be transcribed. Never the key.
+ * whether the model runs on this Mac, whether there is a key and where its file goes,
+ * which models John can pick, and whether a recording can be transcribed. Never the key.
  *
  * PUT /api/chat/key: saves Anthropic's key in its file, in place of the one that is there.
  * The next question goes by it. No answer and no log line ever holds a key.
@@ -84,7 +87,8 @@ export type ChatRouteOptions = {
  * GET /api/chat/cost: what the calls of this month cost, and which models have no price.
  */
 export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, options) => {
-  const { db, now, modelInUse, configuredModel, tools, keyFile, prices, canTranscribe } = options;
+  const { db, now, modelInUse, configuredModel, localModel } = options;
+  const { tools, keyFile, prices, canTranscribe } = options;
   const isAiOn = () => getSetting(db, "use-ai").value === "on";
 
   const costOfMonth = (moment: Date) => {
@@ -149,14 +153,16 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
 
   app.get("/status", { schema: { response: { 200: ChatStatusSchema } } }, async () => {
     const { model, keyState } = modelInUse();
+    const pick = getChatModel(db, configuredModel, localModel);
     return {
       name: model.name,
       displayName: model.displayName,
       provider: model.provider,
       sendsDataOut: model.sendsDataOut,
+      runsOnThisMac: model.runsOnThisMac,
       keyState,
       keyFile,
-      models: modelChoices(configuredModel, getChatModel(db, configuredModel)),
+      models: modelChoices(localModel, configuredModel, pick),
       canTranscribe: canTranscribe(),
     };
   });

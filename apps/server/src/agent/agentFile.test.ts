@@ -16,6 +16,8 @@ describe("agentFile", () => {
       ENZO_LOG_LEVEL: "debug",
       ENZO_ANTHROPIC_KEY_FILE: join("/", "made-up", "keys", "anthropic"),
       ENZO_ANTHROPIC_MODEL: "made-up-model",
+      ENZO_LOCAL_MODEL: "made-up/id",
+      ENZO_LOCAL_MODEL_NAME: "Made & up",
       ENZO_LOCAL_MODEL_URL: "http://localhost:8123",
       ENZO_WHISPER_BIN: join("/", "made-up", "bin", "whisper-cli"),
       ENZO_WHISPER_MODEL: join("/", "made-up", "models & more", "model.bin"),
