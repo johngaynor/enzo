@@ -1,14 +1,34 @@
 import type { Queryable } from "../../db/open.ts";
 import type { ChatModel } from "../model/model.ts";
 import { createTaskTool } from "./createTask.ts";
+import {
+  createDeliverableTool,
+  editDeliverableTool,
+  finishDeliverableTool,
+  reopenDeliverableTool,
+} from "./deliverableChanges.ts";
 import { getDayTool } from "./getDay.ts";
 import { getGoalTool } from "./getGoal.ts";
+import { createGoalTool, dropGoalTool, editGoalTool, restoreGoalTool } from "./goalChanges.ts";
 import { listGoalsTool } from "./listGoals.ts";
 import type { ChatTool } from "./tool.ts";
 
 /** Every tool the chat has. Add each new one to this list. */
 export function createTools(db: Queryable): readonly ChatTool[] {
-  return [listGoalsTool(db), getGoalTool(db), getDayTool(db), createTaskTool(db)];
+  return [
+    listGoalsTool(db),
+    getGoalTool(db),
+    getDayTool(db),
+    createGoalTool(),
+    editGoalTool(db),
+    dropGoalTool(db),
+    restoreGoalTool(db),
+    createDeliverableTool(db),
+    editDeliverableTool(db),
+    finishDeliverableTool(db),
+    reopenDeliverableTool(db),
+    createTaskTool(db),
+  ];
 }
 
 /**

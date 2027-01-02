@@ -17,6 +17,14 @@ const INPUTS: Record<string, unknown> = {
   list_goals: {},
   get_goal: { id: 1 },
   get_day: { day: TODAY },
+  create_goal: { title: "Read 12 books", targetDate: "2027-12-31" },
+  edit_goal: { id: 1, targetDate: "2027-07-01" },
+  drop_goal: { id: 1 },
+  restore_goal: { id: 3 },
+  create_deliverable: { title: "Join a club", goalId: 2, startDate: TODAY, dueDate: "2027-05-01" },
+  edit_deliverable: { id: 2, dueDate: "2027-04-01" },
+  finish_deliverable: { id: 2 },
+  reopen_deliverable: { id: 1 },
   create_task: { title: "Book the physio", day: TODAY, deliverableId: 2 },
 };
 
@@ -26,6 +34,7 @@ function addRows(db: Db): void {
     .values([
       { title: "Run a half marathon", why: "To feel strong", targetDate: "2027-06-01" },
       { title: "Learn to sail", targetDate: "2027-03-01" },
+      { title: "Learn the ukulele", targetDate: "2027-09-01", droppedAt: TEST_NOW.toISOString() },
     ])
     .run();
   const startDate = "2027-02-01";
@@ -78,7 +87,7 @@ const READERS = namesOf("read");
 const WRITERS = namesOf("write");
 
 describe("createTools", () => {
-  it("has three tools that read and one that writes, all about plans", () => {
+  it("has three tools that read and nine that write, all about plans", () => {
     const marks = createTools(openTestDatabase()).map(({ name, access, data }) => ({
       name,
       access,
@@ -89,6 +98,14 @@ describe("createTools", () => {
       { name: "list_goals", access: "read", data: "plans" },
       { name: "get_goal", access: "read", data: "plans" },
       { name: "get_day", access: "read", data: "plans" },
+      { name: "create_goal", access: "write", data: "plans" },
+      { name: "edit_goal", access: "write", data: "plans" },
+      { name: "drop_goal", access: "write", data: "plans" },
+      { name: "restore_goal", access: "write", data: "plans" },
+      { name: "create_deliverable", access: "write", data: "plans" },
+      { name: "edit_deliverable", access: "write", data: "plans" },
+      { name: "finish_deliverable", access: "write", data: "plans" },
+      { name: "reopen_deliverable", access: "write", data: "plans" },
       { name: "create_task", access: "write", data: "plans" },
     ]);
   });
@@ -165,13 +182,16 @@ describe("createTools", () => {
     const goal: GoalDetail = await get("/api/goals/1");
     expect(await resultOf(db, "get_goal")).toMatchObject({
       ...asFacts(goal),
-      deliverables: goal.deliverables.map(({ title, startDate, dueDate, finishedOn, state }) => ({
-        title,
-        startDate,
-        dueDate,
-        finishedOn,
-        state,
-      })),
+      deliverables: goal.deliverables.map(
+        ({ id, title, startDate, dueDate, finishedOn, state }) => ({
+          id,
+          title,
+          startDate,
+          dueDate,
+          finishedOn,
+          state,
+        }),
+      ),
     });
     await app.close();
   });

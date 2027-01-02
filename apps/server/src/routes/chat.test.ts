@@ -137,7 +137,7 @@ describe("POST /api/chat", () => {
     await app.close();
   });
 
-  it("offers the model its four tools, and instructions with the day on its own clock", async () => {
+  it("offers the model its twelve tools, and instructions with the day on its own clock", async () => {
     const now = new Date(2027, 3, 2, 9, 0);
     const model = createScriptedModel([{ text: ["Two."] }]);
     const { app } = await buildTestApp({ model, now: () => now });
@@ -147,6 +147,14 @@ describe("POST /api/chat", () => {
       "list_goals",
       "get_goal",
       "get_day",
+      "create_goal",
+      "edit_goal",
+      "drop_goal",
+      "restore_goal",
+      "create_deliverable",
+      "edit_deliverable",
+      "finish_deliverable",
+      "reopen_deliverable",
       "create_task",
     ]);
     expect(model.requests[0]?.instructions).toBe(chatInstructions(now));

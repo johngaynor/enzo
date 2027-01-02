@@ -46,7 +46,7 @@ const question = (number: number, more: Partial<AskQuestion> = {}): AskQuestion 
 });
 
 describe("askAll", () => {
-  it("asks each of the 21 once, in order, and the follow-up after number 3 and its answer", async () => {
+  it("asks each of the 22 once, in order, and the follow-up after number 3 and its answer", async () => {
     const model = createScriptedModel(
       ASK_QUESTIONS.map(({ number }) => ({ text: [`A${number}`] })),
     );
@@ -55,7 +55,7 @@ describe("askAll", () => {
     expect(results.map(({ question, answer }) => [question.number, answer])).toEqual(
       ASK_QUESTIONS.map(({ number }) => [number, `A${number}`]),
     );
-    expect(end).toMatchObject({ passed: 0, total: 21 });
+    expect(end).toMatchObject({ passed: 0, total: 22 });
     expect(model.requests.map(({ conversation }) => conversation)).toEqual(
       ASK_QUESTIONS.map(({ number, text }) => [
         ...(number === 16
@@ -72,6 +72,14 @@ describe("askAll", () => {
       "list_goals",
       "get_goal",
       "get_day",
+      "create_goal",
+      "edit_goal",
+      "drop_goal",
+      "restore_goal",
+      "create_deliverable",
+      "edit_deliverable",
+      "finish_deliverable",
+      "reopen_deliverable",
       "create_task",
     ]);
   });

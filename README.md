@@ -15,7 +15,7 @@ Enzo needs Node 22 or later and [`just`](https://github.com/casey/just).
 | `just format`        | Fixes what the linter can fix by itself                                                                                    |
 | `just dev`           | Runs the server and the web app for development                                                                            |
 | `just seed`          | Fills the development database with made-up data, in place of what is there                                                |
-| `just ask-tests`     | Asks Claude 21 test questions. See [Checking Claude's answers](#checking-claudes-answers)                                  |
+| `just ask-tests`     | Asks Claude 22 test questions. See [Checking Claude's answers](#checking-claudes-answers)                                  |
 | `just build`         | Builds the web app                                                                                                         |
 | `just start`         | Runs the server, which also serves the built web app                                                                       |
 | `just agent-install` | Has macOS run Enzo whenever you are logged in. See [Running Enzo for real](#running-enzo-for-real)                         |
@@ -83,7 +83,7 @@ Enzo keeps the key in the file `~/.enzo/anthropic-key` on the Mac, which only yo
 
 #### Checking Claude's answers
 
-Run `just ask-tests` before a change to the chat's instructions, its tools or its model is accepted. It asks Claude 21 questions about made-up data, and prints PASS or FAIL with the answer for each, then the tokens used. `just test` never runs it.
+Run `just ask-tests` before a change to the chat's instructions, its tools or its model is accepted. It asks Claude 22 questions about made-up data, and prints PASS or FAIL with the answer for each, then the tokens used. `just test` never runs it.
 
 - **It needs the key,** and asks nothing without one. Each run is billed to that key, and sends the questions and the made-up data to Anthropic. It never opens Enzo's own data.
 - **To try another model,** run `ENZO_ANTHROPIC_MODEL=<model> just ask-tests`. It takes the key file and the model from the shell or their defaults, and doesn't read the settings that `just agent-install` saved, nor the model that you picked in Settings.

@@ -44,6 +44,9 @@ it("gives one goal's deliverables in every state, with only the open tasks under
     .run();
   const tool = getGoalTool(db);
 
+  expect(tool.description).toContain(
+    "The tools that propose a change take the ids of goals and deliverables.",
+  );
   expect(tool.status({ id: 1 }, TEST_NOW)).toBe("Reading Run a half marathon");
   const { text, source } = await tool.run({ id: 1 }, TEST_NOW);
 
