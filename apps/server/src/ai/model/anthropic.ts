@@ -4,6 +4,7 @@ import Anthropic, {
   type ClientOptions,
   type Anthropic as Sdk,
 } from "@anthropic-ai/sdk";
+import type { ModelChoice } from "@enzo/shared";
 import {
   type ChatModel,
   type ModelEnd,
@@ -19,8 +20,23 @@ import {
 /** The most that one call may write, thinking included. Past it the answer is cut off. */
 const MAX_TOKENS = 16_000;
 
-/** What a person calls a model. Any other goes by its id. */
-const DISPLAY_NAMES = new Map([["claude-sonnet-5-6", "Claude Sonnet 5.6"]]);
+/**
+ * The models that Settings always offers, in its order, with what a person calls each. Any
+ * other goes by its id. Each supports low effort, which the adapter asks for.
+ */
+const DISPLAY_NAMES = new Map([
+  ["claude-sonnet-5-6", "Claude Sonnet 5.6"],
+  ["claude-opus-5-6", "Claude Opus 5.6"],
+  ["claude-haiku-5-5", "Claude Haiku 5.5"],
+]);
+
+const displayNameOf = (model: string) => DISPLAY_NAMES.get(model) ?? model;
+
+/** The models to pick from: the ones above, and then each of `others` that isn't among them. */
+export function modelChoices(...others: string[]): ModelChoice[] {
+  const ids = new Set([...DISPLAY_NAMES.keys(), ...others]);
+  return [...ids].map((id) => ({ id, name: displayNameOf(id) }));
+}
 
 const STOP_REASONS = new Map<string | null, StopReason>([
   ["end_turn", "finished"],
@@ -106,7 +122,7 @@ export function createAnthropicModel({ apiKey, model, fetch }: AnthropicOptions)
 
   return {
     name: `Claude (${model})`,
-    displayName: DISPLAY_NAMES.get(model) ?? model,
+    displayName: displayNameOf(model),
     provider: "Anthropic",
     sendsDataOut: true,
     answer,

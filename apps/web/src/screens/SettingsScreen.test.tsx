@@ -14,7 +14,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Density, type Mode, saveDensity, saveMode, startLook } from "../look.ts";
-import { chatStatuses, KEY_FILE } from "../test/chatStatus.ts";
+import { chatStatuses, KEY_FILE, MODELS } from "../test/chatStatus.ts";
 import { type Answers, renderApp, type StubRequest } from "../test/renderApp.tsx";
 
 const html = document.documentElement;
@@ -1028,10 +1028,10 @@ describe("the weekly target", () => {
 });
 
 describe("the AI card", () => {
-  /** What the rows under the switch's and the key's say. */
+  /** What the rows under the switch's, the key's and the model's say. */
   const rowsNow = () =>
     rowsOf(cardOf("AI"))
-      .slice(2)
+      .slice(3)
       .map((row) => ({
         name: textOf(row, "setting-row-name"),
         caption: textOf(row, "setting-row-caption"),
@@ -1045,6 +1045,7 @@ describe("the AI card", () => {
   }
 
   const SCRIPTED = "No model is set up, so answers are scripted and nothing is sent.";
+  const modelPicker = () => screen.getByRole("combobox", { name: "Model" });
 
   it.each([
     {
@@ -1068,11 +1069,12 @@ describe("the AI card", () => {
     },
   ])("says where questions go when the key is $status.keyState", async (expected) => {
     const { status, model, key, caption } = expected;
-    await openSettings({ answers: { [CHAT_STATUS]: status } });
+    const saved = { name: "chat-model", value: "claude-opus-5-6" };
+    await openSettings({ answers: { [CHAT_STATUS]: status, [SETTINGS]: [saved] } });
     await screen.findByText("Cost this month");
 
     const card = cardOf("AI");
-    const [heading, body, aiSwitch, row, costRow, limitRow, ...others] = [
+    const [heading, body, aiSwitch, row, modelRow, costRow, limitRow, ...others] = [
       ...(card?.children ?? []),
     ];
     expect(heading?.textContent).toBe("AI");
@@ -1084,6 +1086,12 @@ describe("the AI card", () => {
       ["name", "caption", "control"].map((part) => textOf(row, `setting-row-${part}`)),
     ).toEqual(["Anthropic key", caption, `${key}Anthropic keySave key`]);
     expect(screen.getByLabelText<HTMLInputElement>("Anthropic key").type).toBe("password");
+    expect(["name", "caption"].map((part) => textOf(modelRow, `setting-row-${part}`))).toEqual([
+      "Model",
+      "Answers the chat when a key is set.",
+    ]);
+    expect(modelRow?.contains(modelPicker())).toBe(true);
+    expect(modelPicker().textContent).toBe("Claude Opus 5.6");
     expect(textOf(costRow, "setting-row-name")).toBe("Cost this month");
     expect(textOf(limitRow, "setting-row-name")).toBe("Monthly limit");
     expect(others).toEqual([]);
@@ -1099,6 +1107,125 @@ describe("the AI card", () => {
 
     await screen.findByText(/^Claude Sonnet 5\.6, at Anthropic\./);
     expect(screen.getByText("Set")).toBeDefined();
+  });
+
+  describe("the model", () => {
+    const PUT_MODEL = "PUT /api/settings/chat-model";
+    const SONNET = "Claude Sonnet 5.6";
+    const HAIKU = "Claude Haiku 5.5";
+    const OTHER = "made-up-model";
+
+    const model = (value: string): Setting => ({ name: "chat-model", value });
+    const sonnet = model("claude-sonnet-5-6");
+    const haiku = model("claude-haiku-5-5");
+    /** What the server says once Haiku answers. */
+    const haikuStatus = {
+      ...chatStatuses.present,
+      name: "Claude (claude-haiku-5-5)",
+      displayName: HAIKU,
+    };
+    const aiAlerts = () =>
+      within(cardOf("AI") as HTMLElement)
+        .queryAllByRole("alert")
+        .map((alert) => alert.textContent);
+
+    async function openModel(answers?: Answers) {
+      const app = await openSettings({
+        answers: { [CHAT_STATUS]: chatStatuses.present, [SETTINGS]: [sonnet], ...answers },
+      });
+      const user = userEvent.setup();
+      return {
+        ...app,
+        user,
+        pick: async (name: string) => {
+          await user.click(modelPicker());
+          await user.click(await screen.findByRole("option", { name }));
+        },
+        /** What was sent to be saved, in order. */
+        sent: () =>
+          app.server.requests
+            .filter(({ method, path }) => `${method} ${path}` === PUT_MODEL)
+            .map(({ body }) => body),
+      };
+    }
+
+    it.each([
+      { shows: SONNET, saved: sonnet, models: MODELS },
+      { shows: OTHER, saved: model(OTHER), models: [...MODELS, { id: OTHER, name: OTHER }] },
+    ])("shows $shows, and lists what the server has to pick from", async (row) => {
+      const { user } = await openModel({
+        [SETTINGS]: [row.saved],
+        [CHAT_STATUS]: { ...chatStatuses.present, models: row.models },
+      });
+      expect(modelPicker().textContent).toBe(row.shows);
+
+      await user.click(modelPicker());
+      await screen.findByRole("option", { name: SONNET });
+      expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(
+        row.models.map(({ name }) => name),
+      );
+    });
+
+    it("is named at once by the note here and in Chat after a pick", async () => {
+      const { server, user, pick, sent } = await openModel({
+        [PUT_MODEL]: haiku,
+        "/api/conversations": [],
+      });
+      server.answers[SETTINGS] = [haiku];
+      server.answers[CHAT_STATUS] = haikuStatus;
+      await pick(HAIKU);
+
+      // Less than the 5 seconds after which the screen asks again by itself.
+      await screen.findByText(/^Claude Haiku 5\.5, at Anthropic\./, {}, { timeout: 2_000 });
+      expect(modelPicker().textContent).toBe(HAIKU);
+      expect(sent()).toEqual([{ value: "claude-haiku-5-5" }]);
+      expect(aiAlerts()).toEqual([]);
+
+      await user.click(screen.getAllByRole("link", { name: "Chat" })[0] as HTMLElement);
+      await screen.findByText(/Questions go to Claude Haiku 5\.5 at Anthropic\.$/);
+    });
+
+    it("goes back and says why when the server refuses, until the next pick", async () => {
+      const refused = held();
+      const { server, pick, sent } = await openModel({ [PUT_MODEL]: refused.answer });
+      await pick(HAIKU);
+      await waitFor(() => expect(modelPicker().textContent).toBe(HAIKU));
+      // With no new answer about the settings, only the screen itself can put it back.
+      server.answers[SETTINGS] = never;
+      refused.release(refusal("The disk is full."));
+
+      await waitFor(() =>
+        expect(aiAlerts()).toEqual(["The model couldn't be saved. The disk is full."]),
+      );
+      await waitFor(() => expect(modelPicker().textContent).toBe(SONNET));
+
+      server.answers[PUT_MODEL] = never;
+      await pick(HAIKU);
+      await waitFor(() => expect(sent()).toHaveLength(2));
+      expect(aiAlerts()).toEqual([]);
+    });
+
+    it.each([
+      { what: "wasn't saved", saved: sonnet, status: chatStatuses.present, shows: SONNET },
+      { what: "was saved after all", saved: haiku, status: haikuStatus, shows: HAIKU },
+    ])("shows what the server has when no answer came and it $what", async (row) => {
+      const { server, user, pick, sent } = await openModel({
+        "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+        [PUT_MODEL]: new TypeError("Failed to fetch"),
+      });
+      server.answers[SETTINGS] = [row.saved];
+      server.answers[CHAT_STATUS] = row.status;
+      await pick(HAIKU);
+      await user.click(await screen.findByRole("button", { name: "Try again" }));
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+
+      await waitFor(() => expect(modelPicker().textContent).toBe(row.shows));
+      await screen.findByText(new RegExp(`^${row.shows}, at Anthropic\\.`));
+      expect(aiAlerts()).toEqual([
+        "The server didn't answer when you changed the model. The row shows whether it was saved.",
+      ]);
+      expect(sent()).toHaveLength(1);
+    });
   });
 
   describe("the key", () => {
@@ -1469,6 +1596,7 @@ describe("the AI card", () => {
     expect(rowsOf(cardOf("AI")).map((row) => textOf(row, "setting-row-name"))).toEqual([
       "Use the AI",
       "Anthropic key",
+      "Model",
       LIMIT,
     ]);
     expect(rowsNow()).toEqual([{ name: LIMIT, caption: LIMIT_CAPTION, value: LIMIT_CONTROL }]);
