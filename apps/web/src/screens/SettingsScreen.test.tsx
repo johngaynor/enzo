@@ -900,22 +900,62 @@ describe("the weekly target", () => {
     expect(sent()).toEqual(row.sends);
   });
 
-  it("doesn't send what is half typed when the unreachable screen hides it", async () => {
-    const { server, queryClient, user, sent } = await openTarget(40, {
-      "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
-      [PUT_TARGET]: savedAs(3),
-    });
-    await type(user, "3");
+  const health = { ok: true, today: "2027-03-10", todayIsOpen: true };
 
+  /** Has the unreachable screen hide Settings, until John tries again. */
+  async function loseAndFindServer({
+    server,
+    queryClient,
+    user,
+  }: Awaited<ReturnType<typeof openTarget>>) {
     server.answers["/api/backups"] = new TypeError("Failed to fetch");
     await act(() => queryClient.invalidateQueries());
     await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
     server.answers["/api/backups"] = { lastBackupAt: null };
     await user.click(screen.getByRole("button", { name: "Try again" }));
-
     await screen.findByRole("heading", { level: 1, name: "Settings" });
+  }
+
+  it("doesn't send what is half typed when the unreachable screen hides it", async () => {
+    const app = await openTarget(40, { "/api/health": health, [PUT_TARGET]: savedAs(3) });
+    await type(app.user, "3");
+
+    await loseAndFindServer(app);
+
     expect(field().value).toBe("3");
-    expect(sent()).toEqual([]);
+    expect(app.sent()).toEqual([]);
+  });
+
+  it("sends what the unreachable screen hid once the Work area is turned off", async () => {
+    const app = await openTarget(40, {
+      "/api/health": health,
+      [PUT_TARGET]: savedAs(30),
+      [PUT_WORK]: never,
+    });
+    await type(app.user, "30");
+    await loseAndFindServer(app);
+    expect(app.sent()).toEqual([]);
+
+    await app.user.click(workBox());
+
+    await waitFor(() => expect(workRows()).toEqual(["Work area"]));
+    await waitFor(() => expect(app.sent()).toEqual([30]));
+  });
+
+  it("sends what was typed on leaving when the other device has turned Work off", async () => {
+    const { server, queryClient, router, user, sent } = await openTarget(40, {
+      [PUT_TARGET]: savedAs(30),
+      "/api/goals": [],
+    });
+    await type(user, "30");
+    server.answers[SETTINGS] = [{ name: "show-work", value: "off" }];
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(workRows()).toEqual(["Work area"]));
+
+    await user.click(screen.getAllByRole("link", { name: "Goals" })[0] as HTMLElement);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    expect(sent()).toEqual([30]);
   });
 
   it("shows a target that is saved just after a new week has begun", async () => {
@@ -1034,11 +1074,29 @@ describe("the weekly target", () => {
     expect(sent()).toEqual([]);
   });
 
-  it("stays once to say that a target sent as the Work area went off wasn't saved", async () => {
+  it.each([
+    {
+      how: "is refused",
+      failure: refusal("The disk is full."),
+      unreachable: false,
+      says: "The target couldn't be saved. The disk is full.",
+    },
+    {
+      how: "gets no answer",
+      failure: new TypeError("Failed to fetch"),
+      unreachable: true,
+      says: "The server didn't answer when you changed the target. Turn the Work area on to see whether it was saved.",
+    },
+  ])("stays once to say so when a target sent as the Work area went off $how", async (row) => {
     const answer = held();
-    const { user, router, sent } = await openTarget(40, {
+    const off: Setting = { name: "show-work", value: "off" };
+    const { server, user, router, sent } = await openTarget(40, {
+      "/api/health": health,
       [PUT_TARGET]: answer.answer,
-      [PUT_WORK]: never,
+      [PUT_WORK]: () => {
+        server.answers[SETTINGS] = [off];
+        return off;
+      },
       "/api/goals": [],
     });
     const openGoals = () =>
@@ -1049,10 +1107,12 @@ describe("the weekly target", () => {
     await waitFor(() => expect(workRows()).toEqual(["Work area"]));
     await openGoals();
 
-    answer.release(refusal("The disk is full."));
-    await waitFor(() =>
-      expect(workAlerts()).toEqual(["The target couldn't be saved. The disk is full."]),
-    );
+    answer.release(row.failure);
+    if (row.unreachable) {
+      await user.click(await screen.findByRole("button", { name: "Try again" }));
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+    }
+    await waitFor(() => expect(workAlerts()).toEqual([row.says]));
     expect(workRows()).toEqual(["Work area"]);
     expect(router.state.location.pathname).toBe("/settings");
 

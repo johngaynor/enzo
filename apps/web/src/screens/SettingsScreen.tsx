@@ -65,10 +65,13 @@ const densities: TabsOption<Density>[] = [
 
 const hoursTargetLabel = "Weekly hours target";
 
-/** Why the target wasn't saved, or may not have been. */
-function targetFailed(error: Error): string {
+/** Why the target wasn't saved, or may not have been. Only while Work is on can John look there. */
+function targetFailed(error: Error, isWorkOn: boolean): string {
   if (error instanceof UnreachableError) {
-    return "The server didn't answer when you changed the target. Work shows whether it was saved.";
+    const look = isWorkOn
+      ? "Work shows whether it was saved."
+      : "Turn the Work area on to see whether it was saved.";
+    return `The server didn't answer when you changed the target. ${look}`;
   }
   const failed = "The target couldn't be saved.";
   // Only the server's own message is a sentence for John.
@@ -173,16 +176,17 @@ function WorkCard() {
   // Going to another screen saves what was typed and waits for it. When it can't be saved, John
   // stays once, to see why, since that would be gone with the screen. Going again drops it.
   // He also stays when he has typed something else meanwhile. With the area off he can't see the
-  // field, so nothing is sent then, and he stays only for a save that was sent before and failed.
+  // field, so hours that are wrong don't hold him then, only a save that was sent and failed.
   useBlocker({
     shouldBlockFn: async () => {
-      if (isOn) {
+      const isSent = isOn || readHours(text).success;
+      if (isSent) {
         save("leaving");
       }
       // Both are read before the wait: each press made during it is called off, not just the first.
       const hadStayed = hasStayed.current;
       const editsBefore = edits.current;
-      const hasFailed = await (isOn ? isUnsaved.current : lastSent.current && lastSave.current);
+      const hasFailed = await (isSent ? isUnsaved.current : lastSent.current && lastSave.current);
       if (edits.current !== editsBefore) {
         return true;
       }
@@ -199,14 +203,24 @@ function WorkCard() {
     <Card title="Work">
       <SettingFailures
         failures={
-          setHoursTarget.error ? [...failures, targetFailed(setHoursTarget.error)] : failures
+          setHoursTarget.error ? [...failures, targetFailed(setHoursTarget.error, isOn)] : failures
         }
       />
       <SettingRow
         name={workAreaLabel}
         caption="Shows Work in the navigation and the clock on Today."
       >
-        <Checkbox label={workAreaLabel} checked={isOn} onCheckedChange={turn} />
+        <Checkbox
+          label={workAreaLabel}
+          checked={isOn}
+          onCheckedChange={(checked) => {
+            // The press leaves the field, but not when the unreachable screen took the focus before.
+            if (!checked && draft !== null) {
+              save("leaving");
+            }
+            turn(checked);
+          }}
+        />
       </SettingRow>
       {isOn && target !== undefined ? (
         <SettingRow
