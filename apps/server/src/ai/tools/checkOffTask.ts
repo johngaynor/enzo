@@ -6,11 +6,14 @@ import type { Queryable } from "../../db/open.ts";
 import { dayCompleted } from "../../domain/tasks.ts";
 import { type ChatTool, defineChatTool, PROPOSED } from "./tool.ts";
 
-/** What both tools take, which is what their API routes take. */
+/**
+ * What both tools take, which is what their API routes take. A confirm makes an answer's
+ * changes in order, so after a move the task may be off the list that was checked here.
+ */
 const input = z.strictObject({
   id: IdSchema.describe("The task's id, from get_day or get_goal"),
   day: DaySchema.optional().describe(
-    "The day whose list the task is on, written as YYYY-MM-DD. Leave it out for a task with no day",
+    "The day whose list the task is on, written as YYYY-MM-DD. Leave it out for a task with no day, and for one that you propose to move in the same answer",
   ),
 });
 

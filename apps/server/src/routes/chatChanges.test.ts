@@ -433,6 +433,27 @@ describe("POST /api/chat/changes/confirm", () => {
     },
   );
 
+  it("moves a task and completes it in one answer, when the complete has no day", async () => {
+    const { app } = await appWith(
+      [
+        requests(
+          { tool: "edit_task", input: { id: 1, day: "2027-03-11" } },
+          { tool: "complete_task", input: { id: 1 } },
+        ),
+        SAYS_SO,
+      ],
+      undefined,
+      databaseWithTasks(),
+    );
+    await ask(app);
+
+    expect((await decide(app, "confirm")).statusCode).toBe(200);
+    expect(await read(app, "/api/tasks?day=2027-03-11")).toMatchObject([
+      { title: "Long run", doneOn: TODAY },
+    ]);
+    await app.close();
+  });
+
   it("adds every task of the answer in order, with the AI off and the limit reached", async () => {
     const { app, db } = await appWith([
       proposes(PHYSIO, { title: "Buy new shoes", day: TODAY }),

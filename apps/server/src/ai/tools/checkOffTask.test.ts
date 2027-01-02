@@ -1,5 +1,6 @@
 import type { Day } from "@enzo/shared";
 import { expect, it } from "vitest";
+import { z } from "zod";
 import type { Db } from "../../db/open.ts";
 import { tasks } from "../../db/schema.ts";
 import { openTestDatabase, TEST_NOW } from "../../testApp.ts";
@@ -69,3 +70,17 @@ it.each<[string, (db: Db) => ChatTool, Saved, Day | undefined, string]>([
     proposal: { tool: tool.name, input, summary },
   });
 });
+
+// The move is made first, and the task is then no longer on the list that was checked.
+it.each([completeTaskTool, reopenTaskTool])(
+  "tells the model to leave out the day of a task that it also moves: %o",
+  (toolOf) => {
+    const { properties } = z.toJSONSchema(toolOf(openTestDatabase()).input);
+
+    expect(properties?.day).toMatchObject({
+      description: expect.stringContaining(
+        "Leave it out for a task with no day, and for one that you propose to move in the same answer",
+      ),
+    });
+  },
+);
