@@ -85,6 +85,7 @@ export {
   type LabelledTextProps,
 } from "./components/labelled-text/LabelledText.tsx";
 export { LevelMeter, type LevelMeterProps } from "./components/level-meter/LevelMeter.tsx";
+export { LevelRow, type LevelRowProps } from "./components/level-row/LevelRow.tsx";
 export {
   List,
   type ListProps,

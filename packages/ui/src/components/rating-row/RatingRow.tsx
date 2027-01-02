@@ -13,6 +13,8 @@ export type RatingRowProps = {
   value: number | null;
   /** Called with the new number when another button is pressed. */
   onValueChange: (value: number) => void;
+  /** Turns all five off, such as while the rating is being saved. The pressed one still shows. */
+  disabled?: boolean;
   className?: string;
 };
 
@@ -24,6 +26,7 @@ const numberVariants = cva(
     "rounded-lg border text-ui font-medium select-none",
     "transition-colors duration-(--duration-fast) outline-none",
     "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+    "disabled:pointer-events-none disabled:opacity-50",
     // A finger needs a bigger target than a mouse, whatever the density.
     "pointer-coarse:min-h-11",
   ],
@@ -43,7 +46,14 @@ const numberVariants = cva(
  * toggle group. They share the full width below 768px. It keeps no state: the
  * pressed number is always the caller's `value`.
  */
-export function RatingRow({ label, name, value, onValueChange, className }: RatingRowProps) {
+export function RatingRow({
+  label,
+  name,
+  value,
+  onValueChange,
+  disabled = false,
+  className,
+}: RatingRowProps) {
   const labelId = useId();
   return (
     <div data-slot="rating-row" className={cn("flex w-full min-w-0 flex-col gap-1.5", className)}>
@@ -59,6 +69,7 @@ export function RatingRow({ label, name, value, onValueChange, className }: Rati
             onValueChange(Number(pressed));
           }
         }}
+        disabled={disabled}
         className="flex w-full gap-1.5"
       >
         {numbers.map((number) => (
