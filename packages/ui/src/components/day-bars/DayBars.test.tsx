@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { entries } from "../../gallery/entries.ts";
 import { DayBars, type DayBarsAmount, type DayBarsProps } from "./DayBars.tsx";
 
 const label = "Tasks done out of tasks planned";
@@ -223,5 +224,86 @@ describe("DayBars", () => {
     expect(html).toContain(
       'aria-label="Hours worked: Mon 11 Jan 8h 05, Thu 14 Jan 5h 12 today, Fri 15 Jan none"',
     );
+  });
+
+  const renderMonths = (props: Omit<DayBarsProps, "label">) =>
+    renderToStaticMarkup(<DayBars label="Savings rate" {...props} />);
+
+  it.each([
+    { size: "default", name: "Dec", gaps: ["gap-1.5", "md:gap-3"], tracking: [] },
+    {
+      size: "small",
+      name: 'D<span class="hidden md:inline">ec</span>',
+      gaps: ["gap-0.5", "md:gap-1.5"],
+      tracking: ["max-md:tracking-[-0.03em]"],
+    },
+  ] as const)("names a month without its year, at size $size", (row) => {
+    const { size, name, gaps, tracking } = row;
+    const html = renderMonths({ size, days: [{ day: "2026-12", amount: 33, text: "33%" }] });
+    const [, shown] = html.match(/data-slot="day-bars-name"[^>]*>(.*)<\/span><\/div>/) ?? [];
+    expect(shown).toBe(name);
+    for (const slot of ["count", "name"]) {
+      const { classes } = part(html, slot);
+      expect(classes.filter((each) => each.includes("tracking"))).toEqual(tracking);
+    }
+
+    const [, classes = ""] = html.match(/^<div[^>]*class="([^"]*)"/) ?? [];
+    expect(classes.split(" ").filter((each) => each.includes("gap-"))).toEqual(gaps);
+  });
+
+  it("draws a month as one amount against the largest, with only the marked one in red", () => {
+    const html = renderMonths({
+      today: "2026-12",
+      days: [
+        { day: "2026-10", amount: 20, text: "20%" },
+        { day: "2026-11", amount: 0, text: "0%" },
+        { day: "2026-12", amount: 40, text: "40%" },
+      ],
+    });
+    const columns = columnsOf(html);
+
+    expect(columns.map((column) => part(column, "bar").height)).toEqual(["50%", undefined, "100%"]);
+    expect(columns.map((column) => part(column, "bar").there)).toEqual([true, false, true]);
+    expect(columns.map((column) => part(column, "count").text)).toEqual(["20%", "–", "40%"]);
+    expect(columns.map((column) => part(column, "today").there)).toEqual([false, false, true]);
+    expect(part(columns[2] ?? "", "today").classes).toContain("bg-needle");
+    expect(html.match(/needle|brand|destructive/g)).toHaveLength(1);
+  });
+
+  it.each(["default", "small"] as const)(
+    "says every month with its year, and which is marked, at size %s",
+    (size) => {
+      const html = renderMonths({
+        size,
+        today: "2026-12",
+        days: [
+          { day: "2026-11", amount: 0, text: "0%" },
+          { day: "2026-12", amount: 33, text: "33%" },
+        ],
+      });
+      expect(html).toContain('aria-label="Savings rate: Nov 2026 none, Dec 2026 33% marked"');
+    },
+  );
+
+  it("shows twelve months in the gallery, at both sizes", () => {
+    const examples = entries.find((entry) => entry.name === "DayBars")?.examples ?? [];
+    const shown = examples
+      .filter((example) => example.label.startsWith("Twelve months"))
+      .map((example) => {
+        const columns = columnsOf(renderToStaticMarkup(example.render()));
+        const empty = columns.filter((column) => !part(column, "bar").there);
+        return {
+          label: example.label,
+          months: columns.length,
+          marked: columns.filter((column) => part(column, "today").there).length,
+          empty: empty.map((column) => part(column, "count").text),
+          track: part(columns[0] ?? "", "track").classes.filter((name) => name.startsWith("h-")),
+        };
+      });
+    const year = { months: 12, marked: 1, empty: ["–"] };
+    expect(shown).toEqual([
+      { label: "Twelve months", ...year, track: ["h-24"] },
+      { label: "Twelve months, small, in percent", ...year, track: ["h-12"] },
+    ]);
   });
 });

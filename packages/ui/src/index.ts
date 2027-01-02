@@ -103,6 +103,7 @@ export {
 } from "./components/list-row/ListRow.tsx";
 export { Loader, type LoaderProps } from "./components/loader/Loader.tsx";
 export { Menu, type MenuItem, type MenuProps } from "./components/menu/Menu.tsx";
+export { MoneyField, type MoneyFieldProps } from "./components/money-field/MoneyField.tsx";
 export { Note, type NoteProps } from "./components/note/Note.tsx";
 export {
   PageHeader,
@@ -163,6 +164,7 @@ export {
 } from "./components/toast/Toast.tsx";
 export { Toolbar, type ToolbarProps } from "./components/toolbar/Toolbar.tsx";
 export {
+  Activity,
   ArrowRight,
   Ban,
   Calendar,

@@ -1,6 +1,7 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "../../lib/cn.ts";
+import { ClearOfEdges } from "../clear-of-edges/ClearOfEdges.tsx";
 import { Field, type FieldProps, fieldEdge } from "../field/Field.tsx";
 
 export type SelectProps = Pick<FieldProps, "label" | "hideLabel" | "className"> & {
@@ -68,46 +69,51 @@ export function Select({
             />
           </SelectPrimitive.Trigger>
           <SelectPrimitive.Portal>
-            <SelectPrimitive.Positioner
-              alignItemWithTrigger={false}
-              align="start"
-              sideOffset={4}
-              className="z-50"
-            >
-              <SelectPrimitive.Popup
-                data-slot="select-list"
-                className={cn(
-                  "max-h-(--available-height) min-w-(--anchor-width) max-w-(--available-width) overflow-y-auto",
-                  "rounded-lg bg-popover p-1 text-popover-foreground shadow-overlay outline-none",
-                  "transition-opacity duration-(--duration-fast) data-ending-style:opacity-0 data-starting-style:opacity-0",
-                )}
-              >
-                {options.map((option) => (
-                  <SelectPrimitive.Item
-                    key={option.value}
-                    value={option.value}
-                    data-slot="select-option"
+            <ClearOfEdges>
+              {(room) => (
+                <SelectPrimitive.Positioner
+                  alignItemWithTrigger={false}
+                  align="start"
+                  sideOffset={4}
+                  collisionPadding={room}
+                  className="z-50"
+                >
+                  <SelectPrimitive.Popup
+                    data-slot="select-list"
                     className={cn(
-                      "flex min-h-(--row-h) cursor-pointer items-center justify-between gap-2 rounded-md px-2 text-ui select-none",
-                      "outline-none data-highlighted:bg-accent",
-                      // The list would clip a ring that sits outside the option.
-                      "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                      "pointer-coarse:min-h-11 pointer-coarse:text-base",
+                      "max-h-(--available-height) min-w-(--anchor-width) max-w-(--available-width) overflow-y-auto",
+                      "rounded-lg bg-popover p-1 text-popover-foreground shadow-overlay outline-none",
+                      "transition-opacity duration-(--duration-fast) data-ending-style:opacity-0 data-starting-style:opacity-0",
                     )}
                   >
-                    <SelectPrimitive.ItemText className="min-w-0 wrap-anywhere">
-                      {option.label}
-                    </SelectPrimitive.ItemText>
-                    {/* Every option keeps room for the tick, so that the labels don't shift. */}
-                    <span data-slot="select-tick" className="size-4 shrink-0">
-                      <SelectPrimitive.ItemIndicator className="flex">
-                        <Check aria-hidden="true" strokeWidth={1.75} className="size-4" />
-                      </SelectPrimitive.ItemIndicator>
-                    </span>
-                  </SelectPrimitive.Item>
-                ))}
-              </SelectPrimitive.Popup>
-            </SelectPrimitive.Positioner>
+                    {options.map((option) => (
+                      <SelectPrimitive.Item
+                        key={option.value}
+                        value={option.value}
+                        data-slot="select-option"
+                        className={cn(
+                          "flex min-h-(--row-h) cursor-pointer items-center justify-between gap-2 rounded-md px-2 text-ui select-none",
+                          "outline-none data-highlighted:bg-accent",
+                          // The list would clip a ring that sits outside the option.
+                          "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                          "pointer-coarse:min-h-11 pointer-coarse:text-base",
+                        )}
+                      >
+                        <SelectPrimitive.ItemText className="min-w-0 wrap-anywhere">
+                          {option.label}
+                        </SelectPrimitive.ItemText>
+                        {/* Every option keeps room for the tick, so that the labels don't shift. */}
+                        <span data-slot="select-tick" className="size-4 shrink-0">
+                          <SelectPrimitive.ItemIndicator className="flex">
+                            <Check aria-hidden="true" strokeWidth={1.75} className="size-4" />
+                          </SelectPrimitive.ItemIndicator>
+                        </span>
+                      </SelectPrimitive.Item>
+                    ))}
+                  </SelectPrimitive.Popup>
+                </SelectPrimitive.Positioner>
+              )}
+            </ClearOfEdges>
           </SelectPrimitive.Portal>
         </SelectPrimitive.Root>
       )}

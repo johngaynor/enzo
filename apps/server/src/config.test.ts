@@ -60,11 +60,18 @@ describe("readConfig", () => {
   });
 
   it.each([
-    { set: "made-up/local-model", localModel: { id: "made-up/local-model" } },
-    { set: undefined, localModel: undefined },
-    { set: " ", localModel: undefined },
-  ])("gives the local model $localModel for the setting '$set'", ({ set, localModel }) => {
-    expect(readConfig({ ENZO_LOCAL_MODEL: set }, home).localModel).toEqual(localModel);
+    { set: "made-up/id", url: undefined, address: "http://127.0.0.1:8000" },
+    { set: "made-up/id", url: " ", address: "http://127.0.0.1:8000" },
+    { set: "made-up/id", url: "http://localhost:8123/v1/", address: "http://localhost:8123" },
+    { set: "made-up/id", url: "http://[::1]:8123", address: "http://[::1]:8123" },
+    { set: "made-up/id", url: "https://localhost:8123", address: "https://localhost:8123" },
+    { set: undefined, url: undefined, address: undefined },
+    { set: " ", url: undefined, address: undefined },
+    { set: undefined, url: "http://localhost:8123", address: undefined },
+  ])("gives the local model '$set' at '$url' the address $address", ({ set, url, address }) => {
+    const config = readConfig({ ENZO_LOCAL_MODEL: set, ENZO_LOCAL_MODEL_URL: url }, home);
+
+    expect(config.localModel).toEqual(address && { id: set, address });
   });
 
   it("takes the paths of whisper.cpp and its model, which have no default", () => {
@@ -179,6 +186,13 @@ describe("readConfig", () => {
       ["ENZO_BACKUP_DIR", "backups"],
       ["ENZO_BACKUP_DIR", "~/backups"],
       ["ENZO_ANTHROPIC_KEY_FILE", "~/anthropic-key"],
+      ["ENZO_LOCAL_MODEL_URL", "http://example.com"],
+      ["ENZO_LOCAL_MODEL_URL", "http://127.0.0.1@example.com"],
+      ["ENZO_LOCAL_MODEL_URL", "http://localhost.example.com"],
+      ["ENZO_LOCAL_MODEL_URL", "http://0.0.0.0:8000"],
+      ["ENZO_LOCAL_MODEL_URL", "ftp://localhost"],
+      ["ENZO_LOCAL_MODEL_URL", "localhost:8123"],
+      ["ENZO_LOCAL_MODEL_URL", "8123"],
       ["ENZO_WHISPER_BIN", "whisper-cli"],
       ["ENZO_WHISPER_MODEL", "~/models/model.bin"],
       ["ENZO_ALLOWED_HOSTS", "studio:4317"],

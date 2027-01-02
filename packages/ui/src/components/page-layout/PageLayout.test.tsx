@@ -99,6 +99,55 @@ describe("PageLayout", () => {
     expect(topBar.content).toMatch(/<span[^>]*aria-hidden="true"[^>]*><svg data-icon="settings">/);
   });
 
+  it("keeps both of the phone's bars in view, clear of its status bar and home indicator", () => {
+    const { html, tabBar, topBar } = render();
+    expect(topBar.classes).toEqual(
+      expect.arrayContaining([
+        "sticky",
+        "top-0",
+        "z-10",
+        "bg-background",
+        "pt-[env(safe-area-inset-top)]",
+        // The row is 44px at least, below the inset.
+        "min-h-[calc(--spacing(11)+env(safe-area-inset-top))]",
+        "md:hidden",
+        // iOS writes the time in white there, also in light mode.
+        "before:absolute",
+        "before:inset-x-0",
+        "before:top-0",
+        "before:h-[env(safe-area-inset-top)]",
+        "before:bg-status-bar",
+      ]),
+    );
+    expect(tabBar.classes).toEqual(
+      expect.arrayContaining([
+        "bg-sidebar",
+        "h-(--tabbar-space)",
+        "pb-[env(safe-area-inset-bottom)]",
+        "md:hidden",
+      ]),
+    );
+    // Nothing in the screen can show over the bars, whatever its own z-index.
+    expect(classesOf(html.match(/<main\b([^>]*)>/)?.[1] ?? "")).toContain("isolate");
+  });
+
+  it("keeps the rail and the screen clear of the phone's notch when it is turned sideways", () => {
+    const { html, rail } = render();
+    expect(rail.classes).toEqual(
+      expect.arrayContaining([
+        "pt-3",
+        "pr-3",
+        "pb-[calc(--spacing(3)+env(safe-area-inset-bottom))]",
+        "pl-[calc(--spacing(3)+env(safe-area-inset-left))]",
+        // Wider by the inset, so that the labels keep their room.
+        "w-[calc(var(--sidebar-width)+env(safe-area-inset-left))]",
+      ]),
+    );
+    expect(classesOf(html.match(/<main\b([^>]*)>/)?.[1] ?? "")).toEqual(
+      expect.arrayContaining(["md:p-8", "md:pr-[calc(--spacing(8)+env(safe-area-inset-right))]"]),
+    );
+  });
+
   it("keeps the brand in the top bar when there are no foot items", () => {
     const { topBar } = render({ footItems: undefined });
     expect(text(topBar.content)).toEqual(["Enzo"]);
@@ -177,6 +226,18 @@ describe("PageLayout", () => {
       expect(classes.includes("hover:bg-accent")).toBe(!isCurrent);
       expect(classes).not.toContain("hover:bg-sidebar-accent");
     }
+  });
+
+  it("keeps a rail-only item out of the tab bar, where nothing is marked while it is current", () => {
+    const { rail, tabBar, topBar } = render({
+      items: [item("today", "Today"), { ...item("work", "Work"), railOnly: true }],
+      current: "work",
+    });
+    expect(ids(rail.content)).toEqual(["today", "work", "settings"]);
+    expect(ids(tabBar.content)).toEqual(["today"]);
+    expect(ids(topBar.content)).toEqual(["settings"]);
+    expect(rail.content).toContain('aria-current="page"');
+    expect(tabBar.content).not.toContain("aria-current");
   });
 
   it("lets every item be reached by Tab, show the focus ring and fit a finger", () => {

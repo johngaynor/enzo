@@ -24,6 +24,20 @@ describe("FullPageMessage", () => {
     expect(page?.split(" ")).toEqual(
       expect.arrayContaining(["min-h-dvh", "flex", "flex-col", "gap-5", "md:gap-6"]),
     );
+    // Clear of the phone's status bar and home indicator.
+    expect(page?.split(" ")).toEqual(
+      expect.arrayContaining([
+        "pt-[calc(--spacing(4)+env(safe-area-inset-top))]",
+        "pb-[calc(--spacing(6)+env(safe-area-inset-bottom))]",
+        "md:p-8",
+        // iOS writes the time in white there, also in light mode. Fixed, since the page may scroll.
+        "before:fixed",
+        "before:inset-x-0",
+        "before:top-0",
+        "before:h-[env(safe-area-inset-top)]",
+        "before:bg-status-bar",
+      ]),
+    );
     expect(brand?.split(" ")).toEqual(expect.arrayContaining(["text-lg", "font-semibold"]));
     expect(block?.split(" ")).toEqual(
       expect.arrayContaining(["flex-1", "items-center", "justify-center", "text-center"]),

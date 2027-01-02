@@ -26,14 +26,14 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 
 ## Colour
 
-- **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot. `muted` is the ground of a question in a chat.
+- **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot. `muted` is the ground of a question in a chat. `status-bar` is only the strip behind the phone's status bar. It is dark in light mode too, since iOS writes the time there in white.
 - **Text has two levels:** `foreground` for names, values and headings, and `muted-foreground` for labels, dates, context and finished work. Nothing lighter.
 - **`primary` is ink, not the accent.** It fills the one primary button on a screen, a checked box, the picked day in a date picker, the pressed rating in a rating row and the pressed choices in a choice picker.
 - **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the running work session, the running recording, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status. The one other meaning of red is on the `Dial`, where `needle` is effort near the limit.
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
 - **`success`, `warning` and `info`** report on what the app did ("Snapshot frozen"), not on the person. `success` is also the colour of "Connected", and `info` on `info-subtle` is the look of a `Note`.
-- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day and in a line chart, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales, other than that of a line chart, and the target mark on a progress bar, and `needle` is the one position mark on a chart, and is used nowhere else but on the `Dial`. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
+- **Data is ink.** One series is `mark` on `mark-muted`, except in day bars of one amount per day or per month and in a line chart, where it is `mark` alone, with nothing behind it. `baseline-band` is your own usual range, `tick` draws scales, other than that of a line chart, and the target mark on a progress bar, and `needle` is the one position mark on a chart, and is used nowhere else but on the `Dial`. `chart-1` to `chart-5` are only for comparing goals, and each series is labelled directly.
 - **`border` is a decorative hairline,** and draws the scale of a line chart. `input` is the edge of a control, and the underline of a link in a detail list or a card's caption.
 
 ## Type
@@ -82,13 +82,14 @@ Puts the navigation around a screen: a rail on the left from 768px wide, and a t
 
 - **Every screen sits in one.** The web app's shell renders it once, around whichever screen is open.
 - **It shows the `Dial` before the word "Enzo",** at 24px in the rail and 20px in the phone's top bar. The dial revs once when the app opens, and a screen never adds another.
-- **`items` are the places John goes every day,** such as Today and Goals. Five at most, so that the tabs fit a phone.
+- **`items` are the places John goes every day,** such as Today and Goals. Five tabs on the phone, and the rail may hold one more, such as Mentals. That one has `railOnly`, which keeps it out of the tab bar, and no tab is marked while it is open.
 - **`footItems` are for the rest,** such as Settings. They sit at the foot of the rail, and on the phone as icons at the top right.
 - **A label is one word** in sentence case, and its icon is from Lucide.
 - **An app imports its icons from `@enzo/ui`,** never from `lucide-react`. Add one that is missing to `src/icons.ts` and `src/index.ts`.
 - **`link` is a link element with an address** and no content, class or `aria-current` of its own. The layout adds those.
 - **`current` is the id of the item that the screen belongs to.** Leave it out when the screen belongs to none, such as a page that isn't found.
 - **A screen brings no outer padding or width,** since the layout gives both, with the gap between the screen's parts.
+- **The top bar stays at the top of the phone's screen,** and the tab bar at the bottom, while the screen scrolls between them. They keep clear of the phone's status bar and home indicator by themselves, so a screen adds no inset of its own. With the phone turned sideways, the layout keeps clear of its notch too.
 
 ### Dial
 
@@ -160,6 +161,7 @@ Says how a screen works right now, where John would otherwise not know, such as 
 Says why no screen can be shown, in the centre of the whole window. The one use today is when the Mac Studio can't be reached.
 
 - **It stands in place of the page layout,** never inside it, and brings the word "Enzo" and the page's `main` itself. For one screen that can't be shown, use an `EmptyState` inside the layout.
+- **It keeps clear of the phone's status bar and home indicator by itself,** as the page layout's bars do.
 - **`icon`** is from Lucide, such as `WifiOff`.
 - **`title`** says what has happened in a few words, such as "Can't reach the Mac Studio". It is the page's one `h1`, at `text-lg` and not the `text-2xl` of a page title.
 - **`children`** is a sentence or two on what that means and what to check.
@@ -209,7 +211,7 @@ Shows one task, deliverable, goal, conversation or work session in a list. A `Li
 
 - **`title`** is the thing's name, as text or a link. A long one wraps. A link is a plain link element with no class, and the row gives it an underline on hover and the focus ring.
 - **`detail`** is one line of context, such as "Carried over 1 time", or a `ProgressBar`.
-- **`before`** is for a checkbox or a `RunningMark`. **`after`** is for a button, a status or a `ListRowValue`. The caller brings these controls, and each works by keyboard and is named after its row: "Open the menu for Run 6 miles".
+- **`before`** is for a checkbox or a `RunningMark`. **`after`** is for a button, a status, a `ListRowValue`, or a `MoneyField` with a hidden label in a list of amounts to fill in, where the row's title shows the name. The caller brings these controls, and each works by keyboard and is named after its row: "Open the menu for Run 6 miles".
 - **A `ListRowValue`** is a short figure in `after`, such as how long a work session was: "3h 35m". It goes after a status and before a menu, so that the figures of a list line up. It is data, so it is ink.
 - **`afterWide`** is for a button before those in `after`, such as "Plan for today". The phone drops it, below 768px, so what it does must also be in the row's menu.
 - **A drag handle** comes from a `SortableList`, never from the caller.
@@ -338,15 +340,17 @@ Shows what runs when over a month or a few, such as a quarter, and where today f
 
 ### Day bars
 
-Compares the days of a week, each as a bar of what was done out of what was planned, or of one amount, such as hours worked. For one set, such as the deliverables of a goal, use a progress bar.
+Compares the days of a week, each as a bar of what was done out of what was planned, or of one amount, such as hours worked. Or compares the months of a year, each by one amount. For one set, such as the deliverables of a goal, use a progress bar.
 
 - **Use one amount per day** where nothing was planned to compare it with. Each day then has an `amount`, in any unit, and a `text` from the caller that says how it reads, such as "8h 05". The tallest day fills the height. Never mix the two kinds of day.
-- **`label`** says what is counted, such as "Tasks done out of tasks planned" or "Hours worked". Only a screen reader hears it, followed by every day's numbers.
+- **Use months** to compare the months of a year, such as the savings rate for each. A month goes in `day` in the form `2026-12`. It has one amount and its `text`, never done out of planned. Never mix days and months.
+- **`label`** says what is counted, such as "Tasks done out of tasks planned" or "Hours worked". Only a screen reader hears it, followed by every day's numbers. It hears a month with its year, such as "Dec 2026 33%".
 - **Days are text** in the form `2027-01-04`, in the order they are shown.
-- **`today`** comes from the screen. Without it, or when it isn't among the days, as in a week that is over, no day is marked.
+- **`today`** comes from the screen. Without it, or when it isn't among the days, as in a week that is over, no day is marked. With months it is the month to mark, which need not be the current one, so a screen reader hears "marked" and not "today".
 - **`size="small"`** is for a side column, such as "This week" on Today. It is also for hours in a snapshot, where "10h 05" has to fit under each bar on a phone. Done out of planned shows no counts there, so the week's total stands in words beside it. One amount per day does show its text there.
+- **Twelve months on a phone need `size="small"`,** since the default has no room for them there. Each then reads "D" below 768px and "Dec" from there. Its text has room for two or three characters, so name the unit beside the title, such as "in percent", and not in each text.
 - **A day with nothing planned or done has no bar,** and its count is an en dash. So is the text of an amount of 0, which a screen reader hears as "none". When more was done than planned the bar is full, and the count gives the real numbers: "7/5".
-- **It is data, so it is ink.** Only today's mark is red, a `needle` line under its bar.
+- **It is data, so it is ink.** Only the mark of today, or of the marked month, is red, a `needle` line under its bar.
 
 ### Line chart
 
@@ -444,6 +448,17 @@ Asks for one line of text, such as the title of a task.
 - **`error`** says what is wrong and how to put it right, in one plain sentence with a full stop: "Enter a title." It shows under the hint and doesn't replace it. The screen decides when there is one.
 - **`unit`** is what a short number in a setting row is counted in, such as "hours a week". It stands muted after the input, which is then narrow with its text at the right, and a screen reader hears it with the field. The hint and the error keep the whole width.
 - It fills the width of what it sits in. A `className` goes around the label, field, hint and error together.
+
+### Money field
+
+Asks for an amount in dollars and cents, such as the balance of an account at the end of a month.
+
+- **Use it for an amount of money,** or a percentage beside such amounts. For a number in a setting row, such as hours a week, use a text field with a `unit`.
+- **`value` is text,** and `onValueChange` gives it just as it was typed. The screen checks and rounds it.
+- **`unit`,** such as "%", stands muted after the field in place of the dollar sign before it. A screen reader hears either with the field.
+- **`label`, `hint`, `error` and `className`** work as they do on a text field.
+- **`hideLabel`** is for where the name shows beside it, as in a list row. The field then stands at the right, and a long hint or error wraps under it. Under a visible label it stands at the left.
+- **The placeholder** is "0.00", or none with a `unit`, unless the screen gives another.
 
 ### Quick add
 
@@ -602,6 +617,7 @@ Asks for what a screen needs to add or edit something, without leaving the page.
 - **The screen closes it:** when `onOpenChange` gives `false`, on "Cancel", and after a submit that worked. A submit that fails leaves it open, with the `error` on its field, or an `ErrorMessage` for what the server refused.
 - **A press outside doesn't close it,** so that typed text isn't lost. Escape does.
 - **The body is one column** of fields. It scrolls when it is taller than the window, and the title and actions stay in view.
+- **The sheet keeps clear of the phone's status bar and home indicator by itself,** and so does a confirmation's.
 
 ### Confirmation
 
