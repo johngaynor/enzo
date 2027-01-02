@@ -4,6 +4,7 @@ import { z } from "zod";
 import { readEveryTable } from "../../db/export.ts";
 import type { Db } from "../../db/open.ts";
 import { deliverables, goals, tasks } from "../../db/schema.ts";
+import { fromToday } from "../../domain/dayWords.ts";
 import { buildTestApp, openTestDatabase, TEST_NOW } from "../../testApp.ts";
 import { answerQuestion } from "../chat.ts";
 import { createScriptedModel } from "../model/scripted.ts";
@@ -16,6 +17,7 @@ const TODAY = "2027-03-10";
 const INPUTS: Record<string, unknown> = {
   list_goals: {},
   get_goal: { id: 1 },
+  list_deadlines: {},
   get_day: { day: TODAY },
   create_task: { title: "Book the physio", day: TODAY, deliverableId: 2 },
 };
@@ -78,7 +80,7 @@ const READERS = namesOf("read");
 const WRITERS = namesOf("write");
 
 describe("createTools", () => {
-  it("has three tools that read and one that writes, all about plans", () => {
+  it("has four tools that read and one that writes, all about plans", () => {
     const marks = createTools(openTestDatabase()).map(({ name, access, data }) => ({
       name,
       access,
@@ -88,6 +90,7 @@ describe("createTools", () => {
     expect(marks).toEqual([
       { name: "list_goals", access: "read", data: "plans" },
       { name: "get_goal", access: "read", data: "plans" },
+      { name: "list_deadlines", access: "read", data: "plans" },
       { name: "get_day", access: "read", data: "plans" },
       { name: "create_task", access: "write", data: "plans" },
     ]);
@@ -141,6 +144,7 @@ describe("createTools", () => {
       title,
       status,
       targetDate,
+      targetFromToday: fromToday(targetDate, TEST_NOW),
       progress: `${progress.finished} of ${progress.total}`,
       pace,
     });
@@ -184,6 +188,24 @@ describe("createTools", () => {
       "get_goal",
       { id: 9 },
       /^There is no goal with that id\. list_goals gives the id of every goal\.$/,
+    ],
+    [
+      "a name that no goal has",
+      "get_goal",
+      { name: "boat" },
+      /^No goal fits "boat"\. The goals are: "Learn to sail", "Run a half marathon"\.$/,
+    ],
+    [
+      "both an id and a name",
+      "get_goal",
+      { id: 1, name: "marathon" },
+      /^The input isn't valid: Give either id or name, and not both\.$/,
+    ],
+    [
+      "neither an id nor a name",
+      "get_goal",
+      {},
+      /^The input isn't valid: Give either id or name, and not both\.$/,
     ],
     [
       "a day that isn't real",

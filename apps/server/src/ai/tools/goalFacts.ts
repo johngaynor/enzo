@@ -1,4 +1,5 @@
-import type { DeliverableWithState, Goal } from "@enzo/shared";
+import { type Day, type DeliverableWithState, dayOf, type Goal, weekdayDay } from "@enzo/shared";
+import { fromToday } from "../../domain/dayWords.ts";
 import { withStatus } from "../../domain/goals.ts";
 
 /**
@@ -16,7 +17,17 @@ export function goalFacts(goal: Goal, deliverables: readonly DeliverableWithStat
     title,
     status,
     targetDate,
+    targetFromToday: fromToday(targetDate, now),
     progress: `${progress.finished} of ${progress.total}`,
     pace,
+  };
+}
+
+/** What the model is told of a deliverable's due date, so that it never counts days itself. */
+export function dueFacts(dueDate: Day, now: Date) {
+  return {
+    dueDate,
+    dueDay: weekdayDay(dueDate, dayOf(now)),
+    dueFromToday: fromToday(dueDate, now),
   };
 }

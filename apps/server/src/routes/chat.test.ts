@@ -137,7 +137,7 @@ describe("POST /api/chat", () => {
     await app.close();
   });
 
-  it("offers the model its four tools, and instructions with the day on its own clock", async () => {
+  it("offers the model its five tools, and instructions with the day on its own clock", async () => {
     const now = new Date(2027, 3, 2, 9, 0);
     const model = createScriptedModel([{ text: ["Two."] }]);
     const { app } = await buildTestApp({ model, now: () => now });
@@ -146,6 +146,7 @@ describe("POST /api/chat", () => {
     expect(model.requests[0]?.tools.map(({ name }) => name)).toEqual([
       "list_goals",
       "get_goal",
+      "list_deadlines",
       "get_day",
       "create_task",
     ]);
