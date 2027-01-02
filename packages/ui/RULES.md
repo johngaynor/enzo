@@ -495,7 +495,7 @@ Says why the server refused something, beside what John was doing, such as a sav
 - **For a change in a row that was taken back,** it goes in that list's card, in a `CardBody` between the heading and the list. It first names what failed, and then gives the server's sentence: "Call the dentist couldn't be checked off. That day is frozen." It stays until the next write, with one for each that failed. When that card is gone, since its list is empty, it goes in the card of the `EmptyState` that took its place, above it, or under the `PageHeader` where there is none.
 - **For a change to a row that was made in a dialog,** it names what failed in the same way, and shows in the dialog alone.
 - **For something asked for in a card of settings,** such as an export, it goes in that card, in a `CardBody` between the heading and the rows. It names what failed, and then gives the server's sentence. It stays until the next press.
-- **For a question in a chat that got no finished answer,** it goes under what was written of the answer, and stays there. After the last question, a `secondary` button "Ask again" stands below it.
+- **For a question in a chat that got no finished answer,** it goes under what was written of the answer, and stays there. After the last question, a `secondary` button "Ask again" stands below it. A sentence that says how things are now, such as "The AI is off. Turn it on in Settings.", gives way to one about the past once it is no longer true: "The AI was off, so there is no finished answer."
 - **What is wrong with one field** is that field's `error` instead.
 - **It looks like a field's error,** words with an icon in `destructive`, and a screen reader announces it when it shows.
 - It is never a toast, since a toast goes by itself.

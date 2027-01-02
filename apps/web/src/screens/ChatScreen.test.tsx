@@ -736,8 +736,11 @@ describe("with the AI off", () => {
       answer: Response.json({ error: sentence, code: "ai_off" }, { status: 409 }),
     },
     { how: "ends the answer" },
-  ])("is found out when the server $how", async ({ answer }) => {
-    const { server, stream } = await openChat(answer ? { "POST /api/chat": answer } : {});
+  ])("is found out when the server $how, and is past once it is on", async ({ answer }) => {
+    const { server, stream, queryClient } = await openChat(
+      answer ? { "POST /api/chat": answer } : {},
+    );
+    const reads = () => server.requests.filter(({ path }) => path === SETTINGS).length;
     // As when John has turned it off on his other device.
     server.answers[SETTINGS] = off;
 
@@ -752,6 +755,15 @@ describe("with the AI off", () => {
     expect(screen.getByText("What is left?")).toBeTruthy();
     expect(noBox()).toBe(true);
     expect(askAgain()).toBeNull();
+    await waitFor(() => expect(reads()).toBe(2));
+
+    server.answers[SETTINGS] = [{ name: "use-ai", value: "on" }];
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(box()).toBeTruthy());
+    expect(screen.getByRole("alert").textContent).toBe(
+      "The AI was off, so there is no finished answer.",
+    );
+    expect(askAgain()).toBeTruthy();
   });
 });
 

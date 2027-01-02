@@ -44,9 +44,19 @@ const PAST = "Past conversations";
 /** How often the server is asked what became of an answer that was cut off here. */
 const READ_AGAIN_MS = 2_000;
 
-/** A question, and what has come of it so far. `onAskAgain` is given where it can be asked again. */
-function Turn({ turn, onAskAgain }: { turn: ChatTurn; onAskAgain?: () => void }) {
-  const { question, answer, source, status, failure } = turn;
+type TurnProps = {
+  turn: ChatTurn;
+  aiIsOn: boolean;
+  /** Given where it can be asked again. */
+  onAskAgain?: () => void;
+};
+
+/** A question, and what has come of it so far. */
+function Turn({ turn, aiIsOn, onAskAgain }: TurnProps) {
+  const { question, answer, source, status } = turn;
+  // The server's sentence says that the AI is off, which is no longer true once it is on again.
+  const failure =
+    turn.aiWasOff && aiIsOn ? "The AI was off, so there is no finished answer." : turn.failure;
   return (
     <>
       <ChatQuestion>{question}</ChatQuestion>
@@ -164,8 +174,9 @@ export function ChatScreen() {
   const { turns } = conversation;
   const last = turns.at(-1);
   const busy = last?.state === "answering";
+  const aiIsOn = isSettingOn(settings, "use-ai");
   // While an answer is in progress the box stays, since Stop is in it.
-  const off = !isSettingOn(settings, "use-ai") && !busy;
+  const off = !aiIsOn && !busy;
   const full = conversation.lastTurn >= MAX_TURNS && !busy;
   const canAsk = !off && !full;
 
@@ -254,6 +265,7 @@ export function ChatScreen() {
             <Turn
               key={turn.id}
               turn={turn}
+              aiIsOn={aiIsOn}
               onAskAgain={turn === last && canAsk ? () => chat.askAgain(conversation) : undefined}
             />
           ))
