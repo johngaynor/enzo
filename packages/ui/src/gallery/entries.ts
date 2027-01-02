@@ -27,6 +27,7 @@ import { fullPageMessageGallery } from "../components/full-page-message/FullPage
 import { labelledTextGallery } from "../components/labelled-text/LabelledText.gallery.tsx";
 import { levelMeterGallery } from "../components/level-meter/LevelMeter.gallery.tsx";
 import { levelRowGallery } from "../components/level-row/LevelRow.gallery.tsx";
+import { lineChartGallery } from "../components/line-chart/LineChart.gallery.tsx";
 import { listRowGallery } from "../components/list-row/ListRow.gallery.tsx";
 import { loaderGallery } from "../components/loader/Loader.gallery.tsx";
 import { menuGallery } from "../components/menu/Menu.gallery.tsx";
@@ -77,6 +78,7 @@ export const entries: GalleryEntry[] = [
   frozenRecordGallery,
   timelineGallery,
   dayBarsGallery,
+  lineChartGallery,
   figureGallery,
   timeClockGallery,
   factListGallery,
