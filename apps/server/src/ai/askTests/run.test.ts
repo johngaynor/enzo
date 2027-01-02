@@ -294,7 +294,7 @@ describe("pickToAsk", () => {
     );
     expect(sent).toHaveLength(23);
     expect(urls).toEqual(new Set([row.asked]));
-    expect(keys).toEqual(Array(22).fill(`Bearer ${row.key}`));
+    expect(keys).toEqual(Array(23).fill(`Bearer ${row.key}`));
     expect(new Set(sent.map(({ model }) => model))).toEqual(new Set(["made-up/id"]));
     expect(results.at(-1)).toMatchObject({ question: { number: 22 }, passed: true });
     expect(end && endLines(end).at(-1)).toMatch(/ with Local \(made-up\/id\)\.$/);
