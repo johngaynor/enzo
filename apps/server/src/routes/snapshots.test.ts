@@ -8,6 +8,8 @@ import {
   goals,
   hoursTargets,
   snapshots,
+  stressContributors,
+  stressRatingContributors,
   stressRatings,
   taskMoves,
   tasks,
@@ -25,6 +27,9 @@ const NINE = new Date(2027, 2, 11, 9, 0);
 const NOON = new Date(2027, 2, 11, 12, 0);
 const title = "Run 5 km";
 const HOUR = 3_600_000;
+
+/** How a rating with no contributors is given. */
+const NOBODY = { adding: [], relieving: [] };
 
 /** The ISO string of a local time in March 2027. */
 const at = (date: number, hour: number, minute = 0) =>
@@ -393,7 +398,7 @@ describe("GET /api/snapshots/weekly/:day", () => {
           ],
           workedMs: 3 * HOUR,
           hoursTarget: null,
-          ratings: [{ level: 4, ratedAt: at(10, 14) }],
+          ratings: [{ level: 4, ratedAt: at(10, 14), ...NOBODY }],
         },
       });
     }
@@ -1366,8 +1371,16 @@ describe("a frozen week", () => {
     workedMs: 5.5 * HOUR,
     hoursTarget: 36,
     ratings: [
-      { level: 4, ratedAt: at(10, 14, 20) },
-      { level: 2, ratedAt: at(14, 17) },
+      {
+        level: 4,
+        ratedAt: at(10, 14, 20),
+        adding: [
+          { id: 1, name: "Work" },
+          { id: 9, name: "Commute" },
+        ],
+        relieving: [{ id: 2, name: "Training" }],
+      },
+      { level: 2, ratedAt: at(14, 17), ...NOBODY },
     ],
   };
 
@@ -1375,6 +1388,7 @@ describe("a frozen week", () => {
    * The app with a clock that can be set, and a week of work that has just ended. Each
    * of its lists names the first deliverable, which was finished after its due date. Its
    * last session goes on into the next week, which has a rating and a target of its own.
+   * One rating names three contributors, and one of those is removed since.
    */
   async function appWithLastWeek() {
     let moment = LAST_MINUTE;
@@ -1416,6 +1430,17 @@ describe("a frozen week", () => {
         { id: 1, level: 2, ratedAt: at(14, 17), note: null },
         { id: 2, level: 4, ratedAt: at(10, 14, 20), note: "Three calls in a row" },
         { id: 3, level: 5, ratedAt: at(15, 9), note: null },
+      ])
+      .run();
+    // Beside the eight that the migration puts in.
+    db.insert(stressContributors)
+      .values({ id: 9, name: "Commute", removedAt: at(12, 9) })
+      .run();
+    db.insert(stressRatingContributors)
+      .values([
+        { ratingId: 2, contributorId: 9, side: "adding" },
+        { ratingId: 2, contributorId: 1, side: "adding" },
+        { ratingId: 2, contributorId: 2, side: "relieving" },
       ])
       .run();
     const saved = () => db.select().from(snapshots).all();
@@ -1484,6 +1509,22 @@ describe("a frozen week", () => {
     db.delete(workSnapshots).run();
 
     expect(await readWeekly(app, SUNDAY)).toEqual({ ...frozen, work: null });
+    await app.close();
+  });
+
+  it("gives ratings with no contributors when they were saved before those were kept", async () => {
+    const { app, db, savedWork, setClock } = await appWithLastWeek();
+    setClock(MONDAY_NOON);
+    const frozen = await readWeekly(app, SUNDAY);
+    const ratings = WORK.ratings.map(({ level, ratedAt }) => ({ level, ratedAt }));
+    const content = { ...WORK, ratings };
+    db.update(workSnapshots).set({ content }).run();
+
+    expect(await readWeekly(app, SUNDAY)).toEqual({
+      ...frozen,
+      work: { ...WORK, ratings: ratings.map((rating) => ({ ...rating, ...NOBODY })) },
+    });
+    expect(savedWork().map((row) => row.content)).toEqual([content]);
     await app.close();
   });
 
@@ -1581,6 +1622,9 @@ describe("a frozen week", () => {
     ["rating stress", "POST", "stress-ratings", { level: 3 }],
     ["editing a rating", "PATCH", "stress-ratings/1", { level: 5 }],
     ["deleting a rating", "DELETE", "stress-ratings/1"],
+    ["renaming a contributor", "PATCH", "stress-contributors/1", { name: "Office" }],
+    ["removing a contributor", "DELETE", "stress-contributors/1"],
+    ["putting a contributor back", "POST", "stress-contributors", { name: "COMMUTE" }],
   ])(
     "is saved before a change from noon, though no job ran, and stays as it was: %s",
     async (_what, method, path, payload) => {
@@ -1856,8 +1900,13 @@ describe("a frozen month", () => {
       { firstDay: "2027-04-26", hoursPerWeek: 40 },
     ],
     ratings: [
-      { level: 4, ratedAt: on(4, 12, 14, 20) },
-      { level: 2, ratedAt: on(4, 30, 17) },
+      {
+        level: 4,
+        ratedAt: on(4, 12, 14, 20),
+        adding: [{ id: 1, name: "Work" }],
+        relieving: [{ id: 3, name: "Sleep" }],
+      },
+      { level: 2, ratedAt: on(4, 30, 17), ...NOBODY },
     ],
   };
 
@@ -1890,6 +1939,12 @@ describe("a frozen month", () => {
         { id: 2, level: 4, ratedAt: on(4, 12, 14, 20), note: "Three calls in a row" },
         { id: 3, level: 1, ratedAt: on(3, 31, 17), note: null },
         { id: 4, level: 5, ratedAt: on(5, 1, 9), note: null },
+      ])
+      .run();
+    db.insert(stressRatingContributors)
+      .values([
+        { ratingId: 2, contributorId: 1, side: "adding" },
+        { ratingId: 2, contributorId: 3, side: "relieving" },
       ])
       .run();
     const savedWork = () => db.select().from(workSnapshots).all();
@@ -1934,6 +1989,22 @@ describe("a frozen month", () => {
     await app.close();
   });
 
+  it("gives ratings with no contributors when they were saved before those were kept", async () => {
+    const { app, db, savedWork, setClock } = await appWithApril();
+    setClock(MAY_1_NOON);
+    const frozen = await readMonthly(app, APRIL_1);
+    const ratings = APRIL_WORK.ratings.map(({ level, ratedAt }) => ({ level, ratedAt }));
+    const content = { ...APRIL_WORK, ratings };
+    db.update(workSnapshots).set({ content }).run();
+
+    expect(await readMonthly(app, APRIL_1)).toEqual({
+      ...frozen,
+      work: { ...APRIL_WORK, ratings: ratings.map((rating) => ({ ...rating, ...NOBODY })) },
+    });
+    expect(savedWork().map((row) => row.content)).toEqual([content]);
+    await app.close();
+  });
+
   it.each<[string, "POST" | "PUT" | "PATCH" | "DELETE", string, object?]>([
     [
       "adding a session",
@@ -1945,6 +2016,7 @@ describe("a frozen month", () => {
     ["deleting a session", "DELETE", "work-sessions/2"],
     ["editing a rating", "PATCH", "stress-ratings/1", { level: 5 }],
     ["deleting a rating", "DELETE", "stress-ratings/1"],
+    ["renaming a contributor", "PATCH", "stress-contributors/1", { name: "Office" }],
     // May 1 is a Saturday, so the target applies from April 26.
     ["setting the hours target", "PUT", "hours-target", { hoursPerWeek: 20 }],
   ])(

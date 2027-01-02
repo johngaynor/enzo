@@ -3,23 +3,26 @@ import { describe, expect, it } from "vitest";
 import { monthlyWork, weeklyWork } from "./workSnapshots.ts";
 
 describe("weeklyWork", () => {
-  it("gives the ratings oldest first, then by id, with only their level and time", () => {
+  it("gives the ratings oldest first, then by id, with only their level, time and contributors", () => {
     const now = new Date(2027, 2, 15, 12, 0);
     const early = new Date(2027, 2, 9, 10, 0).toISOString();
     const late = new Date(2027, 2, 12, 17, 0).toISOString();
+    const both = { adding: [{ id: 1, name: "Work" }], relieving: [{ id: 3, name: "Sleep" }] };
+    const none = { adding: [], relieving: [] };
+    const relieved = { adding: [], relieving: [{ id: 1, name: "Work" }] };
     // In the order that the database gives them.
     const ratings = [
-      { id: 1, level: 5, ratedAt: late, note: "Two deadlines" },
-      { id: 3, level: 2, ratedAt: early, note: null },
-      { id: 2, level: 4, ratedAt: early, note: "Three calls in a row" },
+      { id: 1, level: 5, ratedAt: late, note: "Two deadlines", ...both },
+      { id: 3, level: 2, ratedAt: early, note: null, ...none },
+      { id: 2, level: 4, ratedAt: early, note: "Three calls in a row", ...relieved },
     ];
 
     const work = weeklyWork([], [], ratings, periodOf("weekly", "2027-03-08"), now);
 
     expect(work.ratings).toEqual([
-      { level: 4, ratedAt: early },
-      { level: 2, ratedAt: early },
-      { level: 5, ratedAt: late },
+      { level: 4, ratedAt: early, ...relieved },
+      { level: 2, ratedAt: early, ...none },
+      { level: 5, ratedAt: late, ...both },
     ]);
   });
 });
