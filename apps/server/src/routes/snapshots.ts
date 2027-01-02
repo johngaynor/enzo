@@ -71,8 +71,9 @@ const DayParams = z.object({ day: DaySchema });
  * deliverables that slipped in the week, from live data, which leaves out a deleted
  * one. From then on it gives the week as it was saved, whatever was changed or
  * deleted since. A week before the first one saved has none. Beside these plans it gives
- * `work`: the hours of each day, the hours target and the stress ratings, with no note.
- * That is live and then frozen in the same way, and `null` when the week was saved with none.
+ * `work`: the hours of each day, the hours target and the stress ratings, with their
+ * contributors and no note. That is live and then frozen in the same way, and `null` when
+ * the week was saved with none. A week saved before contributors were kept gives none.
  *
  * GET /monthly lists the 1st of each month that is frozen and has a snapshot, newest
  * first. A month that is open is left out even if it was saved, as a day is.
