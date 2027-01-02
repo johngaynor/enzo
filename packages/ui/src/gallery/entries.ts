@@ -8,6 +8,7 @@ import { chatProposalGallery } from "../components/chat-proposal/ChatProposal.ga
 import { chatQuestionGallery } from "../components/chat-question/ChatQuestion.gallery.tsx";
 import { chatStatusGallery } from "../components/chat-status/ChatStatus.gallery.tsx";
 import { checkboxGallery } from "../components/checkbox/Checkbox.gallery.tsx";
+import { choicePickerGallery } from "../components/choice-picker/ChoicePicker.gallery.tsx";
 import { columnsGallery } from "../components/columns/Columns.gallery.tsx";
 import { confirmationGallery } from "../components/confirmation/Confirmation.gallery.tsx";
 import { countListGallery } from "../components/count-list/CountList.gallery.tsx";
@@ -25,6 +26,7 @@ import { frozenRecordGallery } from "../components/frozen-record/FrozenRecord.ga
 import { fullPageMessageGallery } from "../components/full-page-message/FullPageMessage.gallery.tsx";
 import { labelledTextGallery } from "../components/labelled-text/LabelledText.gallery.tsx";
 import { levelMeterGallery } from "../components/level-meter/LevelMeter.gallery.tsx";
+import { levelRowGallery } from "../components/level-row/LevelRow.gallery.tsx";
 import { listRowGallery } from "../components/list-row/ListRow.gallery.tsx";
 import { loaderGallery } from "../components/loader/Loader.gallery.tsx";
 import { menuGallery } from "../components/menu/Menu.gallery.tsx";
@@ -67,6 +69,7 @@ export const entries: GalleryEntry[] = [
   listRowGallery,
   dateChangeRowGallery,
   amountRowGallery,
+  levelRowGallery,
   sortableListGallery,
   settingRowGallery,
   progressBarGallery,
@@ -88,6 +91,7 @@ export const entries: GalleryEntry[] = [
   datePickerGallery,
   timeFieldGallery,
   ratingRowGallery,
+  choicePickerGallery,
   errorMessageGallery,
   menuGallery,
   tabsGallery,

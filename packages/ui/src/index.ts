@@ -25,6 +25,7 @@ export { ChatProposal, type ChatProposalProps } from "./components/chat-proposal
 export { ChatQuestion, type ChatQuestionProps } from "./components/chat-question/ChatQuestion.tsx";
 export { ChatStatus, type ChatStatusProps } from "./components/chat-status/ChatStatus.tsx";
 export { Checkbox, type CheckboxProps } from "./components/checkbox/Checkbox.tsx";
+export { ChoicePicker, type ChoicePickerProps } from "./components/choice-picker/ChoicePicker.tsx";
 export { Columns, type ColumnsProps } from "./components/columns/Columns.tsx";
 export {
   Confirmation,
@@ -85,6 +86,7 @@ export {
   type LabelledTextProps,
 } from "./components/labelled-text/LabelledText.tsx";
 export { LevelMeter, type LevelMeterProps } from "./components/level-meter/LevelMeter.tsx";
+export { LevelRow, type LevelRowProps } from "./components/level-row/LevelRow.tsx";
 export {
   List,
   type ListProps,
