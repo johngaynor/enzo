@@ -1,13 +1,19 @@
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildTestApp } from "../testApp.ts";
 
+let dataDir: string;
 let backupDir: string;
 
 beforeEach(() => {
-  backupDir = join(mkdtempSync(join(tmpdir(), "enzo-backups-")), "backups");
+  dataDir = mkdtempSync(join(tmpdir(), "enzo-backups-"));
+  backupDir = join(dataDir, "backups");
+});
+
+afterEach(() => {
+  rmSync(dataDir, { recursive: true, force: true });
 });
 
 /** Puts a made-up file in the backup folder, last changed at a moment. */

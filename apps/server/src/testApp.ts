@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
@@ -48,7 +48,8 @@ export type TestAppOptions = Partial<AppOptions> & {
  * server, the stand-in answers until there is a key, and then Claude does, but
  * through the test's `fetch`, so no test can call a real model by accident.
  * For tests. Close the app at the end of the test, which closes the database
- * too.
+ * too, and removes the backup folder if it was made here. A test that passes its
+ * own `backupDir` removes that folder itself.
  */
 export async function buildTestApp({
   model,
@@ -57,7 +58,12 @@ export async function buildTestApp({
   },
   configuredModel = "claude-sonnet-5-6",
   ...options
-}: TestAppOptions = {}): Promise<{ app: FastifyInstance; db: Db; keyFile: string }> {
+}: TestAppOptions = {}): Promise<{
+  app: FastifyInstance;
+  db: Db;
+  backupDir: string;
+  keyFile: string;
+}> {
   const db = options.db ?? openTestDatabase();
   const backupDir = options.backupDir ?? mkdtempSync(join(tmpdir(), "enzo-backups-"));
   const keyFile =
@@ -67,15 +73,28 @@ export async function buildTestApp({
     const chosen = choice.isStandIn ? createStandIn({ pauseMs: 0 }) : choice.model;
     return { model: model ?? chosen, keyState: choice.keyState };
   };
-  const app = await buildApp({
-    now: () => TEST_NOW,
-    modelInUse,
-    configuredModel,
-    prices: MODEL_PRICES,
-    ...options,
-    db,
-    backupDir,
-    keyFile,
-  });
-  return { app, db, keyFile };
+  const removeOwnBackupDir = () => {
+    if (options.backupDir === undefined) {
+      rmSync(backupDir, { recursive: true, force: true });
+    }
+  };
+  let app: FastifyInstance;
+  try {
+    app = await buildApp({
+      now: () => TEST_NOW,
+      modelInUse,
+      configuredModel,
+      prices: MODEL_PRICES,
+      ...options,
+      db,
+      backupDir,
+      keyFile,
+    });
+  } catch (error) {
+    // There is no app to close, so the folder goes now.
+    removeOwnBackupDir();
+    throw error;
+  }
+  app.addHook("onClose", async () => removeOwnBackupDir());
+  return { app, db, backupDir, keyFile };
 }
