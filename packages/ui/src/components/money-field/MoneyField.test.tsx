@@ -139,6 +139,7 @@ describe("MoneyField", () => {
       const html = renderToStaticMarkup(render());
       const has = {
         value: attr(html, "money-field", "value"),
+        hint: tagOf(html, "field-hint"),
         error: tagOf(html, "field-error"),
         hiddenLabel: classesOf(html, "field-label").includes("sr-only"),
         unit: tagOf(html, "money-field-unit"),
@@ -152,6 +153,7 @@ describe("MoneyField", () => {
       ["Filled", ["value"]],
       ["With a hidden label", ["value", "error", "hiddenLabel"]],
       ["With a unit", ["value", "unit"]],
+      ["With a hint", ["value", "hint"]],
       ["With an error", ["value", "error"]],
       ["Disabled", ["value", "disabled"]],
     ]);

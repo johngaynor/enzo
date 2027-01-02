@@ -48,6 +48,12 @@ export const moneyFieldGallery: GalleryEntry = {
       render: () => <Example label="Savings rate" unit="%" first="20" />,
     },
     {
+      label: "With a hint",
+      render: () => (
+        <Example label="Cash" hint="What is in the wallet and the jar." first="120.00" />
+      ),
+    },
+    {
       label: "With an error",
       render: () => <Example label="Cash" first="12,84" error={notAnAmount} />,
     },
