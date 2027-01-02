@@ -28,7 +28,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 
 - **Grounds:** `background` is the page. `card` and `popover` sit on it. `sidebar` is the navigation rail and the phone tab bar. `surface-sunken` is an inset well. `surface-frozen` is the ground of a frozen snapshot. `muted` is the ground of a question in a chat.
 - **Text has two levels:** `foreground` for names, values and headings, and `muted-foreground` for labels, dates, context and finished work. Nothing lighter.
-- **`primary` is ink, not the accent.** It fills the one primary button on a screen, a checked box, the picked day in a date picker and the pressed rating in a rating row.
+- **`primary` is ink, not the accent.** It fills the one primary button on a screen, a checked box, the picked day in a date picker, the pressed rating in a rating row and the pressed choices in a choice picker.
 - **`brand` is racing red and means where you are:** the focus ring, the active navigation mark, the in-progress deliverable, the running work session, the running recording, the today marker, the needle on a gauge. It is a small mark. It is never text, never a button fill and never a status. The one other meaning of red is on the `Dial`, where `needle` is effort near the limit.
 - **`destructive` is a rose and is always words with an icon.** It is for delete actions and errors only. A late or missed item is never `destructive`.
 - **Plan states** (`state-on-track`, `state-at-risk`, `state-off-track`, `state-done`, `state-paused`, `state-skipped`) describe a goal or deliverable against its dates, never a single day. Each shows with its icon and its word. Off pace is amber, never red.
@@ -49,7 +49,7 @@ A calm console: warm graphite greys, compact rows, ink for data, and one racing 
 ## Space and shape
 
 - Spacing is Tailwind's 4px scale.
-- `rounded-lg` for buttons, inputs, menus, toasts, notes, navigation items, the ground of a `current` row and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow, a detail list or a card's caption, and `rounded-xl` for cards, popovers, dialogs, and the question and the box of a chat. `rounded-full` is for state dots and rings only.
+- `rounded-lg` for buttons, inputs, menus, toasts, notes, navigation items, the ground of a `current` row and a lifted row, `rounded-sm` for checkboxes, badges, chart bars and the focus ring of a link in a title, an eyebrow, a detail list or a card's caption, and `rounded-xl` for cards, popovers, dialogs, and the question and the box of a chat. `rounded-full` is for state dots, rings and the buttons of a choice picker only.
 - `rounded-md` is for a choice inside Tabs or a select's list, and an item in a menu. `shadow-ring` is the thin edge of the picked one in Tabs.
 - Cards have a `border` hairline. Only menus, popovers, dialogs and sheets take `shadow-overlay`. A toast has a card's hairline and `shadow-raised`, and a lifted row has `shadow-raised`.
 
@@ -500,6 +500,18 @@ Asks for a rating from 1 to 5, such as stress right now. Five buttons, with at m
 - **`disabled`** is for a rating that can't be changed right now, such as while it is being saved. All five fade and none can be pressed, and the pressed one still shows.
 - **A press saves nothing.** It gives `onValueChange` the number, and the screen saves it with a button of its own.
 - Below 768px the five share the full width.
+
+### Choice picker
+
+Asks for any number of choices out of a few that all show at once, or none, such as what is adding to stress. A button for each, which a press turns on and the next press turns off.
+
+- **Use it for several choices** out of a few with short names. For only one, use a select or tabs.
+- **`label`** always shows. It says what is asked: "What is adding to it".
+- **`choices`** are the names, each a word or two in sentence case, such as "Work". No two are the same. They wrap onto more lines where they don't fit.
+- **`value`** is the pressed names, and `onValueChange` gets the whole new list on each press, in the order the choices are shown.
+- **A pressed button is `primary`,** whichever choice it is. No choice is good or bad.
+- **A press saves nothing.** The screen saves the list with a button of its own.
+- **`unavailable`** names the choices that can't be pressed now. Each is faded and stays in its place, and one that was pressed already stays pressed and in the list.
 
 ### Error message
 
