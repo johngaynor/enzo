@@ -1,6 +1,7 @@
 import {
   type ApiError,
   type Day,
+  type NamedContributor,
   periodOf,
   type StressRatingWithContributors,
   type StressWeek,
@@ -9,13 +10,14 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { snapshotQueries } from "../api/snapshots.ts";
-import { type Answers, renderApp } from "../test/renderApp.tsx";
+import { type Answer, type Answers, renderApp } from "../test/renderApp.tsx";
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
 const path = "/api/stress-ratings";
+const contributorsPath = "/api/stress-contributors";
 
 /** A time on Thu 14 Jan, or on another day of that month. */
 const at = (hours: number, minutes: number, date = 14) => new Date(2027, 0, date, hours, minutes);
@@ -78,10 +80,33 @@ async function openMentals(
   ratings: StressRatingWithContributors[] = [],
   now: Date | (() => Date) = at(14, 42),
   weeks: Answers = weekAnswers(),
+  contributors: Answer = [work, training, sleep],
 ) {
-  const app = renderApp({ path: "/mentals", now, answers: { [path]: ratings, ...weeks } });
+  const answers = { [path]: ratings, [contributorsPath]: contributors, ...weeks };
+  const app = renderApp({ path: "/mentals", now, answers });
   await screen.findByRole("heading", { level: 1, name: "Mentals" });
   return app;
+}
+
+const ADDING = "What is adding to it";
+const RELIEVING = "What is relieving it";
+type Side = typeof ADDING | typeof RELIEVING;
+
+const levelGroup = () =>
+  screen.getByRole("group", { name: "Stress right now, from 1 (lowest) to 5 (highest)" });
+const levels = () => within(levelGroup()).getAllByRole<HTMLButtonElement>("button");
+const picker = (side: Side) => screen.getByRole("group", { name: side });
+const choice = (side: Side, name: string) => within(picker(side)).getByRole("button", { name });
+
+/** What a picker shows: its names, and which of them are pressed and which can't be pressed. */
+function choices(side: Side) {
+  const buttons = within(picker(side)).getAllByRole<HTMLButtonElement>("button");
+  const namesOf = (some: HTMLButtonElement[]) => some.map(({ textContent }) => textContent);
+  return {
+    names: namesOf(buttons),
+    pressed: namesOf(buttons.filter((button) => button.getAttribute("aria-pressed") === "true")),
+    unavailable: namesOf(buttons.filter(({ disabled }) => disabled)),
+  };
 }
 
 const cardHeading = (name: string) => screen.queryByRole("heading", { level: 2, name });
@@ -95,10 +120,6 @@ async function findCard(name: string): Promise<HTMLElement> {
   return card;
 }
 
-const levels = () =>
-  within(
-    screen.getByRole("group", { name: "Stress right now, from 1 (lowest) to 5 (highest)" }),
-  ).getAllByRole<HTMLButtonElement>("button");
 const levelButton = (level: number) => screen.getByRole("button", { name: `Stress ${level} of 5` });
 const noteField = () =>
   screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note (optional)" });
@@ -367,17 +388,74 @@ describe("the check-in form", () => {
     expect(form()).toEqual({ pressed: ["1"], note: "A quiet day", canSave: true });
   });
 
+  it("asks for both sides between the level and the note, with the contributors on the list", async () => {
+    await openMentals();
+
+    const names = ["Work", "Training", "Sleep"];
+    expect(choices(ADDING)).toEqual({ names, pressed: [], unavailable: [] });
+    expect(choices(RELIEVING)).toEqual({ names, pressed: [], unavailable: [] });
+    const inOrder = [levelGroup(), picker(ADDING), picker(RELIEVING), noteField()];
+    for (const [index, field] of inOrder.slice(1).entries()) {
+      expect(inOrder[index]?.compareDocumentPosition(field)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+  });
+
   it.each([
-    { what: "a level alone", typed: "", note: null, lines: [] },
+    { side: ADDING, other: RELIEVING } as const,
+    { side: RELIEVING, other: ADDING } as const,
+  ])("keeps one pressed under $side off $other until pressed again", async ({ side, other }) => {
+    await openMentals();
+
+    await userEvent.click(choice(side, "Work"));
+    expect(choices(side)).toMatchObject({ pressed: ["Work"], unavailable: [] });
+    expect(choices(other)).toMatchObject({ pressed: [], unavailable: ["Work"] });
+
+    await userEvent.click(choice(side, "Work"));
+    expect(choices(side)).toMatchObject({ pressed: [], unavailable: [] });
+    expect(choices(other)).toMatchObject({ pressed: [], unavailable: [] });
+  });
+
+  it("leaves the pickers out when the contributors can't be read, and still saves a level", async () => {
+    const { server } = await openMentals([], undefined, undefined, 500);
+    expect(form()).toEqual({ pressed: [], note: "", canSave: false });
+    expect(screen.queryByRole("group", { name: ADDING })).toBeNull();
+    expect(screen.queryByRole("group", { name: RELIEVING })).toBeNull();
+
+    server.answers[`POST ${path}`] = checkIn(1, at(14, 42), 4);
+    await userEvent.click(levelButton(4));
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(form()).toEqual({ pressed: [], note: "", canSave: false }));
+    expect(server.requests.find(({ method }) => method === "POST")?.body).toEqual({
+      level: 4,
+      note: "",
+      adding: [],
+      relieving: [],
+    });
+  });
+
+  it.each([
+    { what: "a level alone", typed: "", note: null, adding: [], relieving: [], lines: [] },
     {
       what: "a level with a note",
       typed: "Two calls ran over",
       note: "Two calls ran over",
+      adding: [],
+      relieving: [],
       lines: ["Two calls ran over"],
+    },
+    {
+      what: "a level with a contributor on each side and a note",
+      typed: "Two calls ran over",
+      note: "Two calls ran over",
+      adding: [work],
+      relieving: [training],
+      lines: ["Adding: Work", "Relieving: Training", "Two calls ran over"],
     },
   ])("saves $what, with the form off meanwhile and empty afterwards", async (row) => {
     const { server } = await openMentals([checkIn(1, at(7, 5), 2)]);
-    const saved = checkIn(2, at(14, 42), 4, { note: row.note });
+    const { note, adding, relieving } = row;
+    const saved = checkIn(2, at(14, 42), 4, { note, adding, relieving });
     let release = () => {};
     const held = new Promise<void>((resolve) => {
       release = resolve;
@@ -390,6 +468,12 @@ describe("the check-in form", () => {
     };
 
     await userEvent.click(levelButton(4));
+    for (const { name } of adding) {
+      await userEvent.click(choice(ADDING, name));
+    }
+    for (const { name } of relieving) {
+      await userEvent.click(choice(RELIEVING, name));
+    }
     if (row.typed) {
       await userEvent.type(noteField(), row.typed);
     }
@@ -399,18 +483,26 @@ describe("the check-in form", () => {
     expect(levels().map(({ disabled }) => disabled)).toEqual([true, true, true, true, true]);
     expect(noteField().disabled).toBe(true);
     expect(form()).toMatchObject({ pressed: ["4"], note: row.typed });
+    const names = ["Work", "Training", "Sleep"];
+    const pressed = (side: NamedContributor[]) => side.map(({ name }) => name);
+    expect(choices(ADDING)).toEqual({ names, pressed: pressed(adding), unavailable: names });
+    expect(choices(RELIEVING)).toEqual({ names, pressed: pressed(relieving), unavailable: names });
     release();
 
     await waitFor(() => expect(form()).toEqual({ pressed: [], note: "", canSave: false }));
     expect(noteField().disabled).toBe(false);
+    expect(choices(ADDING)).toEqual({ names, pressed: [], unavailable: [] });
+    expect(choices(RELIEVING)).toEqual({ names, pressed: [], unavailable: [] });
     expect(checkInsCard()).toMatchObject({
       caption: "2 check-ins",
       rows: [{ time: "14:42", number: "4", lines: row.lines }, { time: "07:05" }],
     });
     expect((await findCard("This week")).textContent).toContain("2 check-inslevels from 2 to 4");
     // The server takes an empty note for none.
+    const ids = (side: NamedContributor[]) => side.map(({ id }) => id);
+    const body = { level: 4, note: row.typed, adding: ids(adding), relieving: ids(relieving) };
     expect(server.requests.filter(({ method }) => method !== "GET")).toEqual([
-      { method: "POST", path, search: "", body: { level: 4, note: row.typed } },
+      { method: "POST", path, search: "", body },
     ]);
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -433,6 +525,8 @@ describe("the check-in form", () => {
     const { server } = await openMentals();
     server.answers[`POST ${path}`] = row.answer;
     await userEvent.click(levelButton(4));
+    await userEvent.click(choice(ADDING, "Work"));
+    await userEvent.click(choice(RELIEVING, "Training"));
     await userEvent.type(noteField(), "Two calls ran over");
     await userEvent.click(saveButton());
     if (row.answer instanceof Error) {
@@ -447,11 +541,46 @@ describe("the check-in form", () => {
     await waitFor(() =>
       expect(form()).toEqual({ pressed: ["4"], note: "Two calls ran over", canSave: true }),
     );
+    expect(choices(ADDING)).toMatchObject({ pressed: ["Work"], unavailable: ["Training"] });
+    expect(choices(RELIEVING)).toMatchObject({ pressed: ["Training"], unavailable: ["Work"] });
 
     server.answers[`POST ${path}`] = () => new Promise(() => {});
     await userEvent.click(saveButton());
     await waitFor(() => expect(saveButton().disabled).toBe(true));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reads the contributors again when a removed one is refused, and then saves without it", async () => {
+    const { server } = await openMentals();
+    await userEvent.click(levelButton(4));
+    await userEvent.click(choice(ADDING, "Work"));
+    await userEvent.click(choice(RELIEVING, "Training"));
+
+    // On another device, Work was removed and Training was renamed.
+    server.answers[contributorsPath] = [{ ...training, name: "Running" }, sleep];
+    const refusal: ApiError = {
+      error: "That contributor was removed. Add it again to use it.",
+      code: "contributor_removed",
+    };
+    server.answers[`POST ${path}`] = Response.json(refusal, { status: 409 });
+    await userEvent.click(saveButton());
+
+    expect((await screen.findByRole("alert")).textContent).toBe(refusal.error);
+    const names = ["Running", "Sleep"];
+    await waitFor(() =>
+      expect(choices(ADDING)).toEqual({ names, pressed: [], unavailable: ["Running"] }),
+    );
+    expect(choices(RELIEVING)).toEqual({ names, pressed: ["Running"], unavailable: [] });
+
+    server.answers[`POST ${path}`] = checkIn(1, at(14, 42), 4);
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(form().pressed).toEqual([]));
+    expect(server.requests.findLast(({ method }) => method === "POST")?.body).toEqual({
+      level: 4,
+      note: "",
+      adding: [],
+      relieving: [training.id],
+    });
   });
 
   it("has the open week's snapshot read again, and leaves a frozen one", async () => {

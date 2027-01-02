@@ -9,6 +9,7 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import { z } from "zod";
 import { getJson, sendJson } from "./http.ts";
 import { refreshSnapshots } from "./snapshots.ts";
+import { stressContributorQueries } from "./stressContributors.ts";
 
 export const stressRatingQueries = {
   all: () => ["stress-ratings"] as const,
@@ -36,17 +37,22 @@ export const stressRatingQueries = {
 
 /**
  * Saves a rating, which the server takes as made now. It stays pending until the
- * ratings and the weeks on the screen are up to date. The snapshots have the ratings too, but
- * nothing waits for those, since a slow one would hold the form off.
+ * ratings and the weeks on the screen are up to date. The snapshots have the ratings
+ * too, but nothing waits for those, since a slow one would hold the form off. Nor for
+ * the contributors, which are read again after a failure, since the server refuses one
+ * that was removed on another device.
  */
 export function useAddStressRating() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: Pick<NewStressRating, "level" | "note">) =>
+    mutationFn: (input: NewStressRating) =>
       sendJson("/api/stress-ratings", StressRatingWithContributorsSchema, {
         method: "POST",
         body: input,
       }),
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: stressContributorQueries.all() });
+    },
     onSettled: () => {
       void refreshSnapshots(queryClient);
       return queryClient.invalidateQueries({ queryKey: stressRatingQueries.all() });

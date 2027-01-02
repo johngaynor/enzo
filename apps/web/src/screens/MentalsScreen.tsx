@@ -20,15 +20,15 @@ import {
   List,
   Loader,
   PageHeader,
-  RatingRow,
-  TextArea,
 } from "@enzo/ui";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { stressContributorQueries } from "../api/stressContributors.ts";
 import { stressRatingQueries, useAddStressRating } from "../api/stressRatings.ts";
 import { dayRange, timeOf, weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
 import { pastWeeks } from "../workTime.ts";
+import { type CheckInDraft, CheckInFields } from "./CheckInFields.tsx";
 import { whyFailed } from "./writeFailed.ts";
 
 /**
@@ -51,43 +51,35 @@ function linesOf({ adding, relieving, note }: StressRatingWithContributors): str
   ];
 }
 
-/** Asks how stressful it is now. It is empty again once the check-in is saved and in the list. */
+const EMPTY_DRAFT: CheckInDraft = { level: null, adding: [], relieving: [], note: "" };
+
+/** Asks how stressful it is now, and why. It is empty again once the check-in is saved and in the list. */
 function CheckInCard() {
-  const [level, setLevel] = useState<number | null>(null);
-  const [note, setNote] = useState("");
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
   const add = useAddStressRating();
+  // Without them the form still saves a level and a note, so a failed read shows nowhere.
+  const { data: contributors = [] } = useQuery(stressContributorQueries.list());
+  const { level, note } = draft;
 
   const save = () => {
     if (level === null) {
       return;
     }
+    // One that left the list since it was pressed no longer shows, and the server would refuse it.
+    const onList = (ids: number[]) => ids.filter((id) => contributors.some((one) => one.id === id));
     add.mutate(
-      { level, note },
-      {
-        onSuccess: () => {
-          setLevel(null);
-          setNote("");
-        },
-      },
+      { level, note, adding: onList(draft.adding), relieving: onList(draft.relieving) },
+      { onSuccess: () => setDraft(EMPTY_DRAFT) },
     );
   };
 
   return (
     <Card title="Check in">
       <CardBody>
-        <RatingRow
-          label="Stress right now, from 1 (lowest) to 5 (highest)"
-          name="Stress"
-          value={level}
-          onValueChange={setLevel}
-          disabled={add.isPending}
-        />
-        <TextArea
-          label="Note (optional)"
-          rows={2}
-          placeholder="Stays with this check-in on the Mac Studio"
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
+        <CheckInFields
+          draft={draft}
+          onChange={(part) => setDraft((now) => ({ ...now, ...part }))}
+          contributors={contributors}
           disabled={add.isPending}
         />
         {add.error ? (
