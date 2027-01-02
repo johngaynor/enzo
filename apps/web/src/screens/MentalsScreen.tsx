@@ -7,11 +7,12 @@ import {
   ErrorMessage,
   LevelRow,
   List,
+  Loader,
   PageHeader,
   RatingRow,
   TextArea,
 } from "@enzo/ui";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { stressRatingQueries, useAddStressRating } from "../api/stressRatings.ts";
 import { timeOf, weekdayDay } from "../days.ts";
@@ -100,7 +101,9 @@ function CheckInCard() {
 export function MentalsScreen() {
   const { now } = useNow(ASK_EVERY_MS);
   const today = dayOf(now);
-  const { data: ratings } = useSuspenseQuery({
+  // The loader has read the day that the screen opens on. A new day is read while the screen is
+  // open, and with `useSuspenseQuery` a failure of that would take the form's draft with it.
+  const { data: ratings, error } = useQuery({
     ...stressRatingQueries.day(today),
     refetchInterval: ASK_EVERY_MS,
   });
@@ -111,9 +114,13 @@ export function MentalsScreen() {
       <CheckInCard />
       <Card
         title="Today's check-ins"
-        caption={ratings.length === 0 ? undefined : checkInCount(ratings.length)}
+        caption={ratings?.length ? checkInCount(ratings.length) : null}
       >
-        {ratings.length === 0 ? (
+        {ratings === undefined ? (
+          <EmptyState mark={error ? undefined : <Loader label="Loading" />}>
+            {error ? error.message : "Loading…"}
+          </EmptyState>
+        ) : ratings.length === 0 ? (
           <EmptyState>No check-ins today.</EmptyState>
         ) : (
           <List>

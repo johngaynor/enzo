@@ -138,6 +138,32 @@ describe("today's check-ins", () => {
     expect(checkInsCard().rows.map(({ time }) => time)).toEqual(["00:00"]);
     expect(form().pressed).toEqual(["4"]);
   });
+
+  it.each([
+    { how: "fails", answer: 500, says: "The server answered 500" },
+    { how: "gets no answer", answer: new TypeError("Failed to fetch"), says: null },
+  ])("keeps what was entered when the first read of a new day $how", async (row) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let now = at(23, 59);
+    const { server } = await openMentals([checkIn(1, at(7, 5), 2)], () => now);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(levelButton(4));
+    await user.type(noteField(), "Two calls");
+
+    now = at(0, 0, 15);
+    server.answers[path] = row.answer;
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    if (row.says) {
+      expect(checkInsCard()).toEqual({ caption: null, empty: row.says, rows: [] });
+    } else {
+      await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    }
+
+    server.answers[path] = [checkIn(2, now, 5)];
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(checkInsCard().rows.map(({ time }) => time)).toEqual(["00:00"]);
+    expect(form()).toEqual({ pressed: ["4"], note: "Two calls", canSave: true });
+  });
 });
 
 describe("the check-in form", () => {
