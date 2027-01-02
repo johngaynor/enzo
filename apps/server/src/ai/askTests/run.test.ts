@@ -71,6 +71,7 @@ describe("askAll", () => {
     expect(model.requests[0]?.tools.map(({ name }) => name)).toEqual([
       "list_goals",
       "get_goal",
+      "list_deadlines",
       "get_day",
       "create_task",
       "edit_task",
