@@ -46,7 +46,7 @@ The last one waits until Enzo answers, and prints its address and where its log 
 - **Remove it:** run `just agent-remove`. Your data stays in `~/.enzo`.
 - **Data:** `~/.enzo/enzo.db`, with the nightly copies in `~/.enzo/backups` unless `ENZO_BACKUP_DIR` names another folder.
 - **Log:** `~/.enzo/enzo.log`.
-- **Settings:** `just agent-install` takes `ENZO_HOST`, `ENZO_PORT`, `ENZO_ALLOWED_HOSTS`, `ENZO_BACKUP_DIR`, `ENZO_LOG_LEVEL`, `ENZO_ANTHROPIC_KEY_FILE`, `ENZO_ANTHROPIC_MODEL`, `ENZO_LOCAL_MODEL`, `ENZO_LOCAL_MODEL_NAME`, `ENZO_WHISPER_BIN` and `ENZO_WHISPER_MODEL` from the shell and saves them for the Enzo that macOS runs. The next install keeps the ones you don't set again. One that you set to empty, as in `ENZO_HOST= just agent-install`, goes back to its default. `ENZO_DATA_DIR` is ignored here: the data is always in `~/.enzo`. `just agent-remove` deletes the saved settings too.
+- **Settings:** `just agent-install` takes `ENZO_HOST`, `ENZO_PORT`, `ENZO_ALLOWED_HOSTS`, `ENZO_BACKUP_DIR`, `ENZO_LOG_LEVEL`, `ENZO_ANTHROPIC_KEY_FILE`, `ENZO_ANTHROPIC_MODEL`, `ENZO_LOCAL_MODEL`, `ENZO_LOCAL_MODEL_NAME`, `ENZO_LOCAL_MODEL_URL`, `ENZO_WHISPER_BIN` and `ENZO_WHISPER_MODEL` from the shell and saves them for the Enzo that macOS runs. The next install keeps the ones you don't set again. One that you set to empty, as in `ENZO_HOST= just agent-install`, goes back to its default. `ENZO_DATA_DIR` is ignored here: the data is always in `~/.enzo`. `just agent-remove` deletes the saved settings too.
 
 ### On your phone
 
@@ -87,14 +87,14 @@ Run `just ask-tests` before a change to the chat's instructions, its tools or it
 
 - **Claude needs the key,** and without one nothing is asked. Each run is billed to that key, and sends the questions and the made-up data to Anthropic. It never opens Enzo's own data.
 - **To try another model,** run `ENZO_ANTHROPIC_MODEL=<model> just ask-tests`. It takes the key file and the model from the shell or their defaults, and doesn't read the settings that `just agent-install` saved, nor the model that you picked in Settings.
-- **To try a model on this Mac,** have oMLX serve it at `http://127.0.0.1:8000`, and run `ENZO_ASK_MODEL=local ENZO_LOCAL_MODEL=<id> just ask-tests`, with the id that oMLX lists. It needs no key, costs nothing and sends nothing off the Mac. The last line names the model that was asked, as `Local (<id>)`.
+- **To try a model on this Mac,** have oMLX serve it at `http://127.0.0.1:8000`, and run `ENZO_ASK_MODEL=local ENZO_LOCAL_MODEL=<id> just ask-tests`, with the id that oMLX lists. If oMLX answers at another address on this Mac, such as on another port, add `ENZO_LOCAL_MODEL_URL=http://127.0.0.1:8123`. Enzo refuses an address that is on another computer. It needs no key, costs nothing and sends nothing off the Mac. The last line names the model that was asked, as `Local (<id>)`.
 - **Read each FAIL before you trust it.** It checks only for words that an answer must and must not have, so it can fail a right answer that is worded in another way. The questions and their checks are in `apps/server/src/ai/askTests/questions.ts`.
 
 ### Answers from a model on this Mac
 
 A model that oMLX serves on the Mac can answer the chat in place of Claude. It needs no key and costs nothing, and nothing leaves the Mac while it answers.
 
-1. Have oMLX serve the model at `http://127.0.0.1:8000`, on the Mac that runs Enzo.
+1. Have oMLX serve the model at `http://127.0.0.1:8000`, on the Mac that runs Enzo. If it answers at another address on that Mac, set `ENZO_LOCAL_MODEL_URL` to it in the next step too.
 2. Give Enzo the model's id, as oMLX lists it, and what you call it:
 
 ```sh

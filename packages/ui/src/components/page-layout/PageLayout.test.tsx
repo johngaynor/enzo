@@ -228,6 +228,18 @@ describe("PageLayout", () => {
     }
   });
 
+  it("keeps a rail-only item out of the tab bar, where nothing is marked while it is current", () => {
+    const { rail, tabBar, topBar } = render({
+      items: [item("today", "Today"), { ...item("work", "Work"), railOnly: true }],
+      current: "work",
+    });
+    expect(ids(rail.content)).toEqual(["today", "work", "settings"]);
+    expect(ids(tabBar.content)).toEqual(["today"]);
+    expect(ids(topBar.content)).toEqual(["settings"]);
+    expect(rail.content).toContain('aria-current="page"');
+    expect(tabBar.content).not.toContain("aria-current");
+  });
+
   it("lets every item be reached by Tab, show the focus ring and fit a finger", () => {
     const all = links(render().html);
     expect(all).toHaveLength(6);

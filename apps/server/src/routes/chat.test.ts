@@ -508,7 +508,8 @@ describe("POST /api/chat", () => {
       which: "the local model",
       make: () => {
         let calls = 0;
-        const model = createLocalModel({ id: "made-up/gemma", name: "Gemma" }, async () => {
+        const localModel = { id: "made-up/gemma", name: "Gemma", address: "http://127.0.0.1:8000" };
+        const model = createLocalModel(localModel, async () => {
           calls += 1;
           return Response.json({}, { status: 401 });
         });
@@ -840,7 +841,7 @@ describe("the model on this Mac", () => {
     const asked: string[] = [];
     const { app, db } = await buildTestApp({
       keyFile,
-      localModel: { id: "made-up/gemma", name: "Gemma" },
+      localModel: { id: "made-up/gemma", name: "Gemma", address: "http://127.0.0.1:8000" },
       fetch: async (url) => {
         asked.push(String(url));
         return streamed(

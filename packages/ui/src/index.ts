@@ -158,6 +158,7 @@ export {
 } from "./components/toast/Toast.tsx";
 export { Toolbar, type ToolbarProps } from "./components/toolbar/Toolbar.tsx";
 export {
+  Activity,
   ArrowRight,
   Ban,
   Calendar,

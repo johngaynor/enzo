@@ -4,6 +4,8 @@ export type LocalModel = {
   readonly id: string;
   /** What a person calls it, such as "Gemma", or its id when the settings give no name. */
   readonly name: string;
+  /** Where oMLX answers on this Mac: the scheme, the host and the port, with no path. */
+  readonly address: string;
 };
 
 const LOCAL = "local:";

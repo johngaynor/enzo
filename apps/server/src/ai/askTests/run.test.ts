@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ChatErrorKind } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
+import { readConfig } from "../../config.ts";
 import { addGoal } from "../../db/goals.ts";
 import { openTestDatabase } from "../../testApp.ts";
 import { errorEvent } from "../chat.ts";
@@ -216,21 +217,34 @@ function streamed(content_block: object, delta: object, stop_reason: string): Re
 }
 
 describe("pickToAsk", () => {
-  const localModel = { id: "made-up/id", name: "Gemma" };
-  const anthropicModel = "made-up-model";
+  const configAt = (address?: string) =>
+    readConfig(
+      {
+        ENZO_ANTHROPIC_MODEL: "made-up-model",
+        ENZO_LOCAL_MODEL: "made-up/id",
+        ENZO_LOCAL_MODEL_URL: address,
+      },
+      join("/", "made-up", "home"),
+    );
 
   it.each([undefined, "", " "])("picks Claude when ENZO_ASK_MODEL is '%s'", (askModel) => {
-    expect(pickToAsk(askModel, { anthropicModel, localModel })).toBe(anthropicModel);
+    expect(pickToAsk(askModel, configAt())).toBe("made-up-model");
   });
 
-  it("picks the local model, which is then asked every question with no Anthropic key", async () => {
+  it.each([
+    { address: undefined, asked: "http://127.0.0.1:8000/v1/messages" },
+    { address: "http://localhost:8123", asked: "http://localhost:8123/v1/messages" },
+  ])("picks the local model and asks it every question at $asked, with no key", async (row) => {
+    const config = configAt(row.address);
+    const urls = new Set<string>();
     const sent: { model: string; messages: { content: unknown }[] }[] = [];
     const { model } = chooseModel({
       keyFile: join(mkdtempSync(join(tmpdir(), "enzo-key-")), "anthropic-key"),
-      model: pickToAsk("local", { anthropicModel, localModel }),
-      localModel,
-      fetch: async (_url, init) => {
+      model: pickToAsk("local", config),
+      localModel: config.localModel,
+      fetch: async (url, init) => {
         const body = JSON.parse(String(init?.body));
+        urls.add(String(url));
         sent.push(body);
         if (body.messages.at(-1).content === ASK_QUESTIONS.at(-1)?.text) {
           const input = { title: "Call the physio", day: "2027-03-11" };
@@ -254,6 +268,7 @@ describe("pickToAsk", () => {
       ASK_QUESTIONS.map(({ text }) => text),
     );
     expect(sent).toHaveLength(22);
+    expect(urls).toEqual(new Set([row.asked]));
     expect(new Set(sent.map(({ model }) => model))).toEqual(new Set(["made-up/id"]));
     expect(results.at(-1)).toMatchObject({ question: { number: 21 }, passed: true });
     expect(end && endLines(end).at(-1)).toMatch(/ with Local \(made-up\/id\)\.$/);

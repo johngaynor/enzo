@@ -197,7 +197,7 @@ describe("the chat's model", () => {
     await app.close();
   });
 
-  const GEMMA = { id: "made-up/gemma", name: "Gemma" };
+  const GEMMA = { id: "made-up/gemma", name: "Gemma", address: "http://127.0.0.1:8000" };
 
   it("can be the one on this Mac, which is the last choice, before and after it is picked", async () => {
     const { app, db } = await buildTestApp({ localModel: GEMMA, configuredModel: OTHER });
@@ -217,7 +217,7 @@ describe("the chat's model", () => {
     { names: "no local model", localModel: undefined, last: [] },
     {
       names: "another",
-      localModel: { id: "made-up/other", name: "Other" },
+      localModel: { ...GEMMA, id: "made-up/other", name: "Other" },
       last: [{ id: "local:made-up/other", name: "Other", runsOnThisMac: true }],
     },
   ])("is the configured one again once the environment names $names", async (row) => {

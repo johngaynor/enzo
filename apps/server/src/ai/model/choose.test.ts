@@ -57,7 +57,7 @@ describe("chooseModel", () => {
       writeFileSync(keyFile, row.inFile);
     }
 
-    const localModel = { id: "made-up/id", name: "Gemma" };
+    const localModel = { id: "made-up/id", name: "Gemma", address: "http://127.0.0.1:8000" };
     const choice = chooseModel({ keyFile, model: row.pick, localModel });
 
     expect(choice).toEqual({
