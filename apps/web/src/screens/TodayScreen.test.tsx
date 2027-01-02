@@ -14,7 +14,7 @@ import {
   type WeeklySnapshot,
   type WorkSession,
 } from "@enzo/shared";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { goalQueries } from "../api/goals.ts";
@@ -335,13 +335,21 @@ describe("the work clock on Today", () => {
     );
 
   const clockCard = () => screen.queryByRole("region", { name: "Work clock" });
-  /** What each row of the card says, and whether it has the ring. */
+  const clockButton = () =>
+    within(screen.getByRole("region", { name: "Work clock" })).getByRole<HTMLButtonElement>(
+      "button",
+    );
+  /** What each row of the card says, whether it has the ring, and the button at its end. */
   const clock = () =>
     all("list-row", clockCard() ?? document.createElement("section")).map((row) => ({
       title: within(row).getByRole("link").textContent,
       detail: texts("list-row-detail", row)[0],
       ring: all("running-mark", row).length === 1,
+      button: texts("button", all("list-row-after", row)[0] ?? row)[0],
+      icon: ["play", "square"].find((name) => row.querySelector(`button svg.lucide-${name}`)),
     }));
+  const clockInButton = { button: "Clock in", icon: "play" };
+  const clockOutButton = { button: "Clock out", icon: "square" };
 
   it.each([
     {
@@ -352,6 +360,7 @@ describe("the work clock on Today", () => {
         title: "Clocked in since 13:05",
         detail: "1h 37m this session · 5h 12m today",
         ring: true,
+        ...clockOutButton,
       },
     },
     {
@@ -362,6 +371,7 @@ describe("the work clock on Today", () => {
         title: "Clocked in since Tue 9 Mar, 22:10",
         detail: "16h 32m this session · 14h 42m today",
         ring: true,
+        ...clockOutButton,
       },
     },
     {
@@ -372,18 +382,27 @@ describe("the work clock on Today", () => {
         title: "Clocked out at 17:50",
         detail: "8h 20m worked today, in 2 sessions",
         ring: false,
+        ...clockInButton,
       },
     },
     {
       state: "no session",
       sessions: [],
       now: at(8, 0),
-      shows: { title: "Not clocked in", detail: "No sessions today", ring: false },
+      shows: {
+        title: "Not clocked in",
+        detail: "No sessions today",
+        ring: false,
+        ...clockInButton,
+      },
     },
   ])("shows $state in one row", async ({ sessions, now, shows }) => {
     await openWithClock(sessions, now);
 
     expect(clock()).toEqual([shows]);
+    expect(clockButton().classList).toContain("bg-secondary");
+    const primary = all("button").filter(({ classList }) => classList.contains("bg-primary"));
+    expect(primary).toEqual([addButton()]);
   });
 
   it("stands first, above the field for a new task, and opens Work", async () => {
@@ -433,6 +452,167 @@ describe("the work clock on Today", () => {
 
     await waitFor(() => expect(clockCard()).toBeNull());
     expect(texts("list-row-title")).toEqual(["Call the dentist"]);
+  });
+
+  const clockIn = {
+    press: "Clock in",
+    write: `POST ${sessionsPath}/clock-in`,
+    before: [morning],
+    after: [morning, session(2, at(14, 42))],
+    title: "Clocked in since 14:42",
+    next: "Clock out",
+    nextWrite: `POST ${sessionsPath}/clock-out`,
+  };
+  const clockOut = {
+    press: "Clock out",
+    write: `POST ${sessionsPath}/clock-out`,
+    before: [running],
+    after: [session(2, at(13, 5), at(14, 42))],
+    title: "Clocked out at 14:42",
+    next: "Clock in",
+    nextWrite: `POST ${sessionsPath}/clock-in`,
+  };
+
+  /** Every write that was sent, first to last. */
+  const writes = (requests: StubRequest[]) =>
+    requests
+      .filter(({ method }) => method !== "GET")
+      .map(({ method, path }) => `${method} ${path}`);
+
+  it.each([clockIn, clockOut])("saves $press, with the button off meanwhile", async (row) => {
+    const { server } = await openWithClock(row.before);
+    const { answer, release } = held();
+    server.answers[row.write] = async () => {
+      const saved = await answer();
+      server.answers[sessionsPath] = row.after;
+      return saved;
+    };
+
+    await userEvent.click(clockButton());
+    await waitFor(() => expect(clockButton().disabled).toBe(true));
+    expect(clockButton().textContent).toBe(row.press);
+    release(row.after.at(-1));
+
+    await waitFor(() => expect(clockButton().disabled).toBe(false));
+    expect(clock()).toMatchObject([{ title: row.title, button: row.next }]);
+    expect(writes(server.requests)).toEqual([row.write]);
+    expect(alerts()).toEqual([]);
+  });
+
+  it.each([clockIn, clockOut])(
+    "takes a double press of $press as one, for half a second after it is saved",
+    async (row) => {
+      const { server, queryClient } = await openWithClock(row.before);
+      server.answers[row.write] = () => {
+        server.answers[sessionsPath] = row.after;
+        return row.after.at(-1);
+      };
+      server.answers[row.nextWrite] = row.after.at(-1);
+      // From here on the time moves only as the test says.
+      vi.useFakeTimers();
+      const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+      const isSaved = () =>
+        clockButton().textContent === row.next && queryClient.isMutating() === 0;
+
+      fireEvent.click(clockButton());
+      for (let waited = 0; waited < 50 && !isSaved(); waited += 1) {
+        await pass(1);
+      }
+      expect(isSaved()).toBe(true);
+      fireEvent.click(clockButton());
+
+      await pass(400);
+      expect(clockButton().disabled).toBe(true);
+      await pass(200);
+      expect(clockButton().disabled).toBe(false);
+      expect(writes(server.requests)).toEqual([row.write]);
+    },
+  );
+
+  const refused = (error: string, code: string) => ({
+    how: "the server refuses, since the other device was first",
+    answer: Response.json({ error, code } satisfies ApiError, { status: 409 }),
+    says: error,
+  });
+  const unanswered = (did: string) => ({
+    how: "the server doesn't answer, though it was saved",
+    answer: new TypeError("Failed to fetch"),
+    says: `The server didn't answer when you ${did}. The clock shows whether it was saved.`,
+  });
+  const refusedIn = {
+    ...clockIn,
+    ...refused("You are already clocked in.", "already_clocked_in"),
+  };
+  const refusedOut = { ...clockOut, ...refused("You are not clocked in.", "not_clocked_in") };
+
+  it.each([
+    refusedIn,
+    refusedOut,
+    { ...clockIn, ...unanswered("clocked in") },
+    { ...clockOut, ...unanswered("clocked out") },
+  ])("says why above the row until the next press, after $press when $how", async (row) => {
+    const { server } = await openWithClock(row.before);
+    server.answers[row.write] = () => {
+      server.answers[sessionsPath] = row.after;
+      return row.answer;
+    };
+
+    await userEvent.click(clockButton());
+    if (row.answer instanceof Error) {
+      await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+      await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    }
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(row.says);
+    expect(clockCard()?.contains(alert)).toBe(true);
+    const list = within(screen.getByRole("region", { name: "Work clock" })).getByRole("list");
+    expect(alert.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await waitFor(() => expect(clockButton().disabled).toBe(false));
+    expect(clock()).toMatchObject([{ title: row.title, button: row.next }]);
+
+    server.answers[row.nextWrite] = never;
+    await userEvent.click(clockButton());
+    await waitFor(() => expect(clockButton().disabled).toBe(true));
+    expect(alerts()).toEqual([]);
+  });
+
+  it("takes the line away once another device has changed the clock since", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { server } = await openWithClock(refusedIn.before);
+    server.answers[refusedIn.write] = () => {
+      server.answers[sessionsPath] = refusedIn.after;
+      return refusedIn.answer;
+    };
+    await userEvent.click(clockButton());
+    await screen.findByRole("alert");
+
+    // Reading the same again leaves it there.
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(alerts()).toEqual([refusedIn.says]);
+
+    server.answers[sessionsPath] = [morning, session(2, at(14, 42), at(14, 50))];
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(clock()[0]?.title).toBe("Clocked out at 14:50");
+    expect(alerts()).toEqual([]);
+  });
+
+  it("keeps the line alone in the card while the sessions can't be read", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { server } = await openWithClock(refusedIn.before);
+    server.answers[refusedIn.write] = () => {
+      server.answers[sessionsPath] = 500;
+      return refusedIn.answer;
+    };
+
+    await userEvent.click(clockButton());
+    await screen.findByRole("alert");
+    expect(clockCard()?.textContent).toBe(refusedIn.says);
+
+    server.answers[sessionsPath] = refusedIn.after;
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(clock()).toMatchObject([{ title: refusedIn.title, button: refusedIn.next }]);
+    expect(alerts()).toEqual([refusedIn.says]);
   });
 });
 
