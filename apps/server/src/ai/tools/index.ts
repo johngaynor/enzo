@@ -12,8 +12,8 @@ export function createTools(db: Queryable): readonly ChatTool[] {
 
 /**
  * The tools that a model may have. It throws for one that writes, since the chat
- * is read-only, and leaves out those that read work when the model sends data off
- * the Mac Studio.
+ * is read-only, and leaves out those that read work or Mentals when the model sends
+ * data off the Mac Studio.
  */
 export function toolsFor(model: ChatModel, tools: readonly ChatTool[]): readonly ChatTool[] {
   const writer = tools.find(({ access }) => access !== "read");
