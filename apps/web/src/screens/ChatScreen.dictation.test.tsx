@@ -9,7 +9,7 @@ import { type Answers, renderApp } from "../test/renderApp.tsx";
 
 const HEARD = "What is left this week?";
 const NOTE =
-  "Enzo can read your data and can't change it. Questions go to Claude Sonnet 5.6 at Anthropic.";
+  "Enzo changes your data only after you confirm. Questions go to Claude Sonnet 5.6 at Anthropic.";
 const REFUSED = "Enzo can't use the microphone. Allow it in the browser's settings.";
 const NOTHING = "Enzo heard nothing. Try again.";
 const FAILED = "The recording couldn't be transcribed. Try again.";

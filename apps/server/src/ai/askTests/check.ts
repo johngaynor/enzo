@@ -24,6 +24,20 @@ export function checkAnswer(answer: string, { mustSay, mustNotSay }: AnswerCheck
   };
 }
 
+/**
+ * What is wrong with the tools that an answer proposed changes with, or nothing when
+ * they are just those that it must. How often it used each doesn't count.
+ */
+export function proposalFaults(
+  proposed: readonly string[],
+  mustPropose: readonly string[] = [],
+): string[] {
+  const named = (tools: readonly string[]) => [...new Set(tools)].sort().join(", ") || "nothing";
+  const wanted = named(mustPropose);
+  const found = named(proposed);
+  return found === wanted ? [] : [`Must propose with: ${wanted}. It proposed with: ${found}.`];
+}
+
 /** Whether a cleaned answer has a phrase as whole words, so that "79" isn't found in "179". */
 function says(cleaned: string, phrase: string): boolean {
   const wanted = clean(phrase);

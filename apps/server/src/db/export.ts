@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import type { Queryable } from "./open.ts";
 import {
   appMeta,
+  chatChanges,
   conversationMessages,
   conversations,
   deliverableDateChanges,
@@ -43,6 +44,7 @@ export function readEveryTable(db: Queryable): Omit<Export, "exportedAt"> {
     workSnapshots: db.select().from(workSnapshots).all(),
     conversations: db.select().from(conversations).all(),
     conversationMessages: db.select().from(conversationMessages).all(),
+    chatChanges: db.select().from(chatChanges).all(),
     tokenUses: db.select().from(tokenUses).all(),
     settings: db.select().from(settings).all(),
     appMeta: db.select().from(appMeta).all(),
@@ -72,6 +74,7 @@ export function clearEveryTable(db: Queryable): void {
     stressContributors,
     snapshots,
     workSnapshots,
+    chatChanges,
     conversationMessages,
     conversations,
     tokenUses,

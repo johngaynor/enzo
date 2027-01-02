@@ -4,6 +4,7 @@ import {
   ChatEventSchema,
   ChatMessageSchema,
   ChatQuestionSchema,
+  SavedChatChangeSchema,
   SavedMessageSchema,
   TokenUseSchema,
 } from "./chat.ts";
@@ -80,6 +81,28 @@ describe("SavedMessageSchema", () => {
   });
 });
 
+describe("SavedChatChangeSchema", () => {
+  const CHANGE = {
+    id: 1,
+    conversationId: 1,
+    turn: 1,
+    place: 0,
+    tool: "create_task",
+    input: { title: "Book the physio" },
+    summary: 'Add the task "Book the physio", with no day',
+  };
+  const DECIDED = "2027-03-10T09:00:00.000Z";
+
+  it.each([
+    ["a change that waits and was never decided", "waiting", null, true],
+    ["a confirmed change with its moment", "confirmed", DECIDED, true],
+    ["a change that waits and was decided", "waiting", DECIDED, false],
+    ["a cancelled change with no moment", "cancelled", null, false],
+  ])("checks %s", (_what, state, decidedAt, fits) => {
+    expect(SavedChatChangeSchema.safeParse({ ...CHANGE, state, decidedAt }).success).toBe(fits);
+  });
+});
+
 describe("TokenUseSchema", () => {
   const USE = { id: 1, calledAt: "2027-03-10T09:00:00.000Z", model: "Made up" };
 
@@ -107,6 +130,16 @@ describe("ChatEventSchema", () => {
     ["some text", { type: "text", text: "3 of 5" }],
     ["a status line", { type: "status", text: "Reading Run a half marathon" }],
     ["the finished answer", { type: "done", message: ANSWERED }],
+    [
+      "a finished answer with a change",
+      {
+        type: "done",
+        message: {
+          ...ANSWERED,
+          changes: [{ id: 1, summary: 'Add the task "Stretch", with no day', state: "waiting" }],
+        },
+      },
+    ],
     ["an error", { type: "error", kind: "refused", message: "The model declined." }],
   ])("accepts %s", (_what, input) => {
     expect(ChatEventSchema.parse(input)).toStrictEqual(input);

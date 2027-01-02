@@ -43,6 +43,7 @@ import { useNewDay } from "../useNewDay.ts";
 import { useNow } from "../useNow.ts";
 import { AnswerText } from "./AnswerText.tsx";
 import { PastConversations } from "./PastConversations.tsx";
+import { ProposedChanges } from "./ProposedChanges.tsx";
 import { useDictation } from "./useDictation.ts";
 import { useWriteFailures } from "./useWriteFailures.ts";
 
@@ -56,7 +57,7 @@ const READ_AGAIN_MS = 2_000;
 /** Where a question goes, or why the answer is scripted and how to change that. */
 function noteOf({ displayName, provider, keyState }: ChatModelStatus): string {
   if (provider !== null) {
-    return `Enzo can read your data and can't change it. Questions go to ${displayName} at ${provider}.`;
+    return `Enzo changes your data only after you confirm. Questions go to ${displayName} at ${provider}.`;
   }
   const why = keyState === "unusable" ? "The key file can't be used" : "No key is set up";
   return `${why}, so answers are scripted. Enter an Anthropic key in Settings.`;
@@ -90,6 +91,8 @@ function failureOf({ failure, aiWasOff, overLimit }: ChatTurn, now: Now): string
 }
 
 type TurnProps = {
+  /** Unknown until the server has saved a new conversation. */
+  conversationId: number | undefined;
   turn: ChatTurn;
   failure: string | undefined;
   /** Given where it can be asked again. */
@@ -97,8 +100,10 @@ type TurnProps = {
 };
 
 /** A question, and what has come of it so far. */
-function Turn({ turn, failure, onAskAgain }: TurnProps) {
-  const { question, answer, source, status } = turn;
+function Turn({ conversationId, turn, failure, onAskAgain }: TurnProps) {
+  const { question, answer, source, changes = [], status } = turn;
+  // The try that was answered is the last one.
+  const number = turn.numbers.at(-1);
   return (
     <>
       <ChatQuestion>{question}</ChatQuestion>
@@ -107,6 +112,9 @@ function Turn({ turn, failure, onAskAgain }: TurnProps) {
           <AnswerText>{answer}</AnswerText>
         </ChatAnswer>
       )}
+      {changes.length > 0 && conversationId !== undefined && number !== undefined ? (
+        <ProposedChanges answer={{ conversationId, turn: number }} changes={changes} />
+      ) : null}
       {status ? <ChatStatus>{status}</ChatStatus> : null}
       {failure ? <ErrorMessage>{failure}</ErrorMessage> : null}
       {failure && onAskAgain ? (
@@ -337,6 +345,7 @@ export function ChatScreen() {
           turns.map((turn) => (
             <Turn
               key={turn.id}
+              conversationId={conversation.id}
               turn={turn}
               failure={failureOf(turn, { aiIsOn, ...limitAndCost })}
               onAskAgain={turn === last && canAsk ? () => chat.askAgain(conversation) : undefined}

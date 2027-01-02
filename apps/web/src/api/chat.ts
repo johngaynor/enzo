@@ -1,4 +1,10 @@
-import { API_ERROR_CODES, type ChatEvent, ChatEventSchema, type ChatQuestion } from "@enzo/shared";
+import {
+  API_ERROR_CODES,
+  type ChatChange,
+  type ChatEvent,
+  ChatEventSchema,
+  type ChatQuestion,
+} from "@enzo/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
@@ -28,6 +34,8 @@ export type ChatTurn = {
   answer: string;
   /** What the answer was made from. */
   source?: string;
+  /** What the answer proposed. Missing when it proposed nothing. */
+  changes?: readonly ChatChange[];
   /** What Enzo is doing right now. */
   status?: string;
   state: "answering" | "finished" | "stopped" | "failed";
@@ -122,7 +130,7 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
     }
   };
 
-  /** Changes the last turn, which is the only one that ever changes. */
+  /** Changes the last turn. Of the earlier ones, only their proposed changes ever change. */
   const change = (changes: Partial<ChatTurn>) => {
     const { turns } = live;
     show({
@@ -207,9 +215,20 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
     switch (event.type) {
       case "conversation": {
         const missedSome = event.turn > live.lastTurn + 1;
-        show({ ...live, id: event.id, lastTurn: event.turn });
+        // The server cancels what still waited when it saves the next question.
+        const hadWaiting = live.turns.some(({ changes }) =>
+          changes?.some(({ state }) => state === "waiting"),
+        );
+        const turns = live.turns.map(withoutWaiting);
+        show({ ...live, turns, id: event.id, lastTurn: event.turn });
         change({ numbers: [...(live.turns.at(-1)?.numbers ?? []), event.turn] });
         refresh();
+        if (hadWaiting) {
+          // John may have confirmed it on the other device, which only the server's copy says.
+          // This comes before catching up, which then waits for the same read.
+          const { queryKey } = conversationQueries.detail(event.id);
+          void queryClient.invalidateQueries({ queryKey });
+        }
         if (missedSome) {
           void catchUp(event.id, event.turn);
         }
@@ -222,7 +241,12 @@ export function createChat({ connection, queryClient }: ChatOptions): Chat {
         change({ status: event.text });
         break;
       case "done":
-        end({ state: "finished", answer: event.message.text, source: event.message.source });
+        end({
+          state: "finished",
+          answer: event.message.text,
+          source: event.message.source,
+          changes: event.message.changes,
+        });
         break;
       case "error":
         fail(event.message, { aiWasOff: event.kind === "ai_off" });
@@ -332,6 +356,15 @@ export function useChat() {
 export function useLastOpenConversation(): number | undefined {
   const chat = root.useRouteContext({ select: (context) => context.chat });
   return useSyncExternalStore(chat.subscribe, chat.lastOpen);
+}
+
+/** A turn in which each change that waited is cancelled. */
+function withoutWaiting(turn: ChatTurn): ChatTurn {
+  const changes = turn.changes?.map(
+    (change): ChatChange =>
+      change.state === "waiting" ? { ...change, state: "cancelled" } : change,
+  );
+  return changes ? { ...turn, changes } : turn;
 }
 
 function whyNoAnswer(error: unknown): string {

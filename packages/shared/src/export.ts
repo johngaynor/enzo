@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { MomentSchema } from "./api.ts";
-import { ConversationSchema, SavedMessageSchema, TokenUseSchema } from "./chat.ts";
+import {
+  ConversationSchema,
+  SavedChatChangeSchema,
+  SavedMessageSchema,
+  TokenUseSchema,
+} from "./chat.ts";
 import { DeliverableDateChangeSchema, DeliverableSchema } from "./deliverables.ts";
 import { GoalDateChangeSchema, GoalSchema } from "./goals.ts";
 import { SettingSchema } from "./settings.ts";
@@ -38,6 +43,7 @@ export const ExportSchema = z.object({
   workSnapshots: z.array(WorkSnapshotSchema),
   conversations: z.array(ConversationSchema),
   conversationMessages: z.array(SavedMessageSchema),
+  chatChanges: z.array(SavedChatChangeSchema),
   tokenUses: z.array(TokenUseSchema),
   settings: z.array(SettingSchema),
   appMeta: z.array(AppMetaSchema),

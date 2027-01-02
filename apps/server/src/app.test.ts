@@ -5,7 +5,6 @@ import { ApiErrorSchema } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defineChatTool } from "./ai/tools/tool.ts";
 import { ConflictError, NotFoundError } from "./domain/errors.ts";
 import { buildTestApp } from "./testApp.ts";
 
@@ -51,22 +50,6 @@ async function buildProbeApp() {
   await app.register(probeRoutes, { prefix: "/api/probe" });
   return { app, db };
 }
-
-describe("buildApp", () => {
-  it("doesn't build a server whose chat has a tool that writes", async () => {
-    const writer = defineChatTool({
-      name: "delete_goal",
-      description: "Deletes a goal.",
-      access: "write",
-      data: "plans",
-      input: z.strictObject({}),
-      status: () => "Deleting",
-      run: () => ({ text: "Gone", source: "your goals" }),
-    });
-
-    await expect(buildTestApp({ tools: [writer] })).rejects.toThrow("delete_goal");
-  });
-});
 
 describe("GET /api/health", () => {
   it("says the server is up and which day it is", async () => {

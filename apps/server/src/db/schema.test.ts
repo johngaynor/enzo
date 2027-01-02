@@ -5,6 +5,7 @@ import {
   GoalDateChangeSchema,
   GoalSchema,
   HoursTargetSchema,
+  SavedChatChangeSchema,
   SavedMessageSchema,
   SettingSchema,
   StressContributorSchema,
@@ -21,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openTestDatabase } from "../testApp.ts";
 import { closeDatabase, type Db } from "./open.ts";
 import {
+  chatChanges,
   conversationMessages,
   conversations,
   deliverableDateChanges,
@@ -160,6 +162,23 @@ function addMessage(
   return db.insert(conversationMessages).values(row).returning().get().id;
 }
 
+function addChatChange(
+  conversationId: number,
+  more: Partial<typeof chatChanges.$inferInsert> = {},
+): number {
+  const row = {
+    conversationId,
+    turn: 1,
+    place: 0,
+    tool: "create_task",
+    input: { title: "Run 5 km" },
+    summary: 'Add the task "Run 5 km", with no day',
+    state: "waiting" as const,
+    ...more,
+  };
+  return db.insert(chatChanges).values(row).returning().get().id;
+}
+
 function addTokenUse(more: Partial<typeof tokenUses.$inferInsert> = {}): number {
   const row = { calledAt: MOMENT, model: "Made up", tokensIn: 1200, tokensOut: 34, ...more };
   return db.insert(tokenUses).values(row).returning().get().id;
@@ -193,6 +212,7 @@ function readEverything() {
     workSnapshots: db.select().from(workSnapshots).all(),
     conversations: db.select().from(conversations).all(),
     conversationMessages: db.select().from(conversationMessages).all(),
+    chatChanges: db.select().from(chatChanges).all(),
     tokenUses: db.select().from(tokenUses).all(),
     settings: db.select().from(settings).all(),
   };
@@ -307,6 +327,24 @@ describe("the tables", () => {
       source: "From: your goals",
       state: "finished" as const,
     };
+    const waitingChange = {
+      id: 1,
+      conversationId: 1,
+      turn: 1,
+      place: 0,
+      tool: "create_task",
+      input: { title: "Run 5 km", day: null },
+      summary: 'Add the task "Run 5 km", with no day',
+      state: "waiting" as const,
+      decidedAt: null,
+    };
+    const confirmedChange = {
+      ...waitingChange,
+      id: 2,
+      place: 1,
+      state: "confirmed" as const,
+      decidedAt: MOMENT,
+    };
     const counted = { id: 1, calledAt: MOMENT, model: "Made up", tokensIn: 1200, tokensOut: 34 };
     const uncounted = { ...counted, id: 2, tokensIn: null, tokensOut: null };
     const setting = { name: "week-starts-on", value: "monday" };
@@ -326,6 +364,7 @@ describe("the tables", () => {
       workSnapshots: [workSnapshot],
       conversations: [conversation],
       conversationMessages: [question, answer],
+      chatChanges: [waitingChange, confirmedChange],
       tokenUses: [counted, uncounted],
       settings: [setting],
     };
@@ -345,6 +384,7 @@ describe("the tables", () => {
     db.insert(workSnapshots).values(saved.workSnapshots).run();
     db.insert(conversations).values(saved.conversations).run();
     db.insert(conversationMessages).values(saved.conversationMessages).run();
+    db.insert(chatChanges).values(saved.chatChanges).run();
     db.insert(tokenUses).values(saved.tokenUses).run();
     db.insert(settings).values(saved.settings).run();
 
@@ -372,6 +412,7 @@ describe("the tables", () => {
       workSnapshots: WorkSnapshotSchema.array().parse(rows.workSnapshots),
       conversations: ConversationSchema.array().parse(rows.conversations),
       conversationMessages: SavedMessageSchema.array().parse(rows.conversationMessages),
+      chatChanges: SavedChatChangeSchema.array().parse(rows.chatChanges),
       tokenUses: TokenUseSchema.array().parse(rows.tokenUses),
       settings: SettingSchema.array().parse(rows.settings),
     }).toStrictEqual(saved);
@@ -576,6 +617,41 @@ describe("the database's own checks", () => {
       "UNIQUE constraint failed: conversation_messages.conversation_id, conversation_messages.turn, conversation_messages.from",
     ],
     [
+      "a change in turn 0",
+      () => addChatChange(addConversation(), { turn: 0 }),
+      "CHECK constraint failed: chat_changes_turn",
+    ],
+    [
+      "a change in a place that isn't whole",
+      () => addChatChange(addConversation(), { place: 0.5 }),
+      "CHECK constraint failed: chat_changes_place_whole",
+    ],
+    [
+      "an unknown state of a change",
+      () =>
+        addChatChange(addConversation(), { state: "made_up" as "confirmed", decidedAt: MOMENT }),
+      "CHECK constraint failed: chat_changes_state",
+    ],
+    [
+      "a change that waits and was decided",
+      () => addChatChange(addConversation(), { decidedAt: MOMENT }),
+      "CHECK constraint failed: chat_changes_decided",
+    ],
+    [
+      "a cancelled change with no moment",
+      () => addChatChange(addConversation(), { state: "cancelled" }),
+      "CHECK constraint failed: chat_changes_decided",
+    ],
+    [
+      "a second change in the same place",
+      () => {
+        const conversationId = addConversation();
+        addChatChange(conversationId);
+        addChatChange(conversationId);
+      },
+      "UNIQUE constraint failed: chat_changes.conversation_id, chat_changes.turn, chat_changes.place",
+    ],
+    [
       "only one count of tokens",
       () => addTokenUse({ tokensOut: null }),
       "CHECK constraint failed: token_uses_counts",
@@ -653,6 +729,7 @@ describe("the id of a deleted row", () => {
     ["stress_rating_contributors", () => addStressRatingContributor(addStressRating())],
     ["conversations", () => addConversation()],
     ["conversation_messages", () => addMessage(addConversation())],
+    ["chat_changes", () => addChatChange(addConversation())],
     ["token_uses", () => addTokenUse()],
   ])("is never handed out again in %s", (table, add) => {
     addGoalWithEverything();

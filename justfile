@@ -47,7 +47,7 @@ dev:
 seed:
     @cd apps/server && node --import tsx src/seed/cli.ts
 
-# Ask the real model 20 questions about made-up data, and print a pass or fail
+# Ask the real model 21 questions about made-up data, and print a pass or fail
 # for each and the tokens used. It needs an Anthropic key, and each run is
 # billed to it. Run it by hand before a change to the chat's instructions,
 # tools or model is accepted. `just test` never runs it.

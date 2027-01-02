@@ -8,6 +8,7 @@ import {
   type GoalWithStatus,
   MAX_TURNS,
   type MonthlySnapshotMonths,
+  NewTaskSchema,
   type QuarterlySnapshotQuarters,
   type Snapshot,
   type Task,
@@ -140,7 +141,7 @@ describe("seed", () => {
     // The seeded calls are all of this month. One went to a model with no price, which Settings names.
     // The rest are counted to the last token, since the one call to Haiku costs far less than a cent.
     expect(await get<ChatCost>("/api/chat/cost")).toEqual({
-      dollars: expect.closeTo(0.180085, 7),
+      dollars: expect.closeTo(0.209185, 7),
       unpricedModels: ["made-up-model"],
     });
     await app.close();
@@ -181,6 +182,19 @@ describe("seed", () => {
     expect(
       seeded.conversationMessages.some(({ text }) => /^## /m.test(text) && /^1\. /m.test(text)),
     ).toBe(true);
+    // A proposed change in each state, and only the last answer's waits.
+    expect(seeded.chatChanges.map(({ turn, state }) => [turn, state])).toEqual([
+      [1, "confirmed"],
+      [2, "cancelled"],
+      [3, "waiting"],
+    ]);
+    // Only the confirmed one is on a list.
+    expect(
+      seeded.chatChanges.map(({ input }) => {
+        const proposed = NewTaskSchema.parse(input);
+        return seeded.tasks.some(({ title }) => title === proposed.title);
+      }),
+    ).toEqual([true, false, false]);
     // Calls of today to each model with a price and to one with none, so that the month has them
     // on its first day too.
     const calledToday = seeded.tokenUses.filter(

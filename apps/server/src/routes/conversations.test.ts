@@ -68,8 +68,13 @@ describe("/api/conversations", () => {
     await app.close();
   });
 
-  it("deletes a conversation with its messages, and keeps its token records", async () => {
-    const { app, db } = await buildTestApp();
+  it("deletes a conversation with its messages and changes, and keeps its token records", async () => {
+    const input = { title: "Book the physio" };
+    const model = createScriptedModel([
+      { toolRequests: [{ id: "a", tool: "create_task", input }] },
+      { text: ["It waits for your yes."] },
+    ]);
+    const { app, db } = await buildTestApp({ model });
     await ask(app, "How close am I?");
     await ask(app, "What is on my list?");
 
@@ -80,7 +85,8 @@ describe("/api/conversations", () => {
     expect(await read(app, "/api/conversations")).toEqual([expect.objectContaining({ id: 2 })]);
     const column = (sql: string) => db.$client.prepare(sql).pluck().all();
     expect(column("select conversation_id from conversation_messages")).toEqual([2, 2]);
-    expect(column("select id from token_uses")).toEqual([1, 2]);
+    expect(column("select conversation_id from chat_changes")).toEqual([2]);
+    expect(column("select id from token_uses")).toEqual([1, 2, 3, 4]);
     await app.close();
   });
 

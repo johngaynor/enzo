@@ -306,6 +306,43 @@ export const conversationMessages = sqliteTable(
 );
 
 /**
+ * What a finished answer proposed, one row for each change. Nothing else in the data
+ * holds a change until John confirms it.
+ */
+export const chatChanges = sqliteTable(
+  "chat_changes",
+  {
+    id: id(),
+    conversationId: integer("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    /** The turn of the answer, from 1. */
+    turn: integer("turn").notNull(),
+    /** Its place within the answer, from 0. */
+    place: integer("place").notNull(),
+    /** The chat tool that proposed it. */
+    tool: text("tool").notNull(),
+    /** What the tool was given, once checked. */
+    input: text("input", { mode: "json" }).$type<unknown>().notNull(),
+    summary: text("summary").notNull(),
+    // ChatChangeSchema in @enzo/shared lists these too.
+    state: text("state", { enum: ["waiting", "confirmed", "cancelled"] }).notNull(),
+    /** When it was confirmed or cancelled. Empty while it waits. */
+    decidedAt: moment("decided_at"),
+  },
+  (table) => [
+    uniqueIndex("chat_changes_place").on(table.conversationId, table.turn, table.place),
+    check("chat_changes_turn", sql`${table.turn} >= 1 and typeof(${table.turn}) = 'integer'`),
+    check(
+      "chat_changes_place_whole",
+      sql`${table.place} >= 0 and typeof(${table.place}) = 'integer'`,
+    ),
+    check("chat_changes_state", sql`${table.state} in ('waiting', 'confirmed', 'cancelled')`),
+    check("chat_changes_decided", sql`(${table.state} = 'waiting') = (${table.decidedAt} is null)`),
+  ],
+);
+
+/**
  * One row for each call to the model. It points at no conversation, so that
  * deleting one keeps what it cost. A call that ended before the model gave its
  * counts has neither.

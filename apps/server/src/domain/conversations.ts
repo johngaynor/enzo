@@ -1,7 +1,20 @@
-import { type ChatMessage, MAX_TURNS, type SavedMessage } from "@enzo/shared";
+import {
+  type ChatChange,
+  type ChatMessage,
+  type ConversationMessage,
+  MAX_TURNS,
+  type SavedMessage,
+} from "@enzo/shared";
 import { ConflictError } from "./errors.ts";
 
 const UNFINISHED = "(This answer was not finished.)";
+
+/** What the model reads of a change that an earlier answer proposed. */
+const WHAT_JOHN_DID: Record<ChatChange["state"], string> = {
+  waiting: "It waits for John's answer.",
+  confirmed: "John confirmed it.",
+  cancelled: "John cancelled it.",
+};
 
 /** The turn of the next question, given all that was said by turn. A full conversation refuses it. */
 export function nextTurn(messages: readonly Pick<SavedMessage, "turn">[]): number {
@@ -18,9 +31,11 @@ export function nextTurn(messages: readonly Pick<SavedMessage, "turn">[]): numbe
 /**
  * What the model is given of a saved conversation: every turn, each with a
  * question and an answer. An answer that stopped or failed says so, and so does
- * one that is missing, since Enzo is still on it or the server went down.
+ * one that is missing, since Enzo is still on it or the server went down. After an
+ * answer comes a line for each change that it proposed, which says what John did with
+ * it.
  */
-export function earlierTurns(messages: readonly SavedMessage[]): ChatMessage[] {
+export function earlierTurns(messages: readonly ConversationMessage[]): ChatMessage[] {
   const answers = new Map(
     messages.filter(({ from }) => from === "enzo").map((answer) => [answer.turn, answer]),
   );
@@ -32,9 +47,13 @@ export function earlierTurns(messages: readonly SavedMessage[]): ChatMessage[] {
     ]);
 }
 
-function answerText(answer: SavedMessage | undefined): string {
+function answerText(answer: ConversationMessage | undefined): string {
   if (answer?.state === "finished") {
-    return answer.text;
+    const { text, changes = [] } = answer;
+    const lines = changes.map(
+      ({ summary, state }) => `[Proposed: ${summary}. ${WHAT_JOHN_DID[state]}]`,
+    );
+    return lines.length > 0 ? `${text}\n\n${lines.join("\n")}` : text;
   }
   return answer?.text ? `${answer.text}\n\n${UNFINISHED}` : UNFINISHED;
 }

@@ -1,4 +1,4 @@
-import type { SavedMessage } from "@enzo/shared";
+import type { ChatChange, ConversationMessage, SavedMessage } from "@enzo/shared";
 import { describe, expect, it } from "vitest";
 import { earlierTurns, nextTurn } from "./conversations.ts";
 
@@ -11,7 +11,7 @@ const question = (turn: number): SavedMessage => ({
   source: null,
   state: null,
 });
-const answer = (turn: number, more: Partial<SavedMessage> = {}): SavedMessage => ({
+const answer = (turn: number, more: Partial<ConversationMessage> = {}): ConversationMessage => ({
   ...question(turn),
   id: turn * 2,
   from: "enzo",
@@ -46,12 +46,32 @@ describe("nextTurn", () => {
 describe("earlierTurns", () => {
   const NOTE = "(This answer was not finished.)";
 
-  it.each<[string, SavedMessage[], string]>([
+  const proposed = (...states: ChatChange["state"][]) =>
+    answer(1, {
+      changes: states.map((state, index) => ({ id: index + 1, summary: `Add ${index}`, state })),
+    });
+
+  it.each<[string, ConversationMessage[], string]>([
     ["finished", [answer(1)], "Answer 1"],
     ["stopped", [answer(1, { state: "stopped" })], `Answer 1\n\n${NOTE}`],
     ["failed", [answer(1, { state: "failed" })], `Answer 1\n\n${NOTE}`],
     ["empty", [answer(1, { state: "failed", text: "" })], NOTE],
     ["missing", [], NOTE],
+    [
+      "one with a change that waits",
+      [proposed("waiting")],
+      "Answer 1\n\n[Proposed: Add 0. It waits for John's answer.]",
+    ],
+    [
+      "one with a change that was cancelled",
+      [proposed("cancelled")],
+      "Answer 1\n\n[Proposed: Add 0. John cancelled it.]",
+    ],
+    [
+      "one with two changes that were confirmed",
+      [proposed("confirmed", "confirmed")],
+      "Answer 1\n\n[Proposed: Add 0. John confirmed it.]\n[Proposed: Add 1. John confirmed it.]",
+    ],
   ])("gives every turn when an answer is %s", (_what, first, text) => {
     expect(earlierTurns([question(1), ...first, question(2), answer(2)])).toEqual([
       { from: "john", text: "Question 1" },

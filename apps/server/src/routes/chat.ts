@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
 import {
   API_ERROR_CODES,
+  type ChatChange,
   ChatCostSchema,
   type ChatEvent,
   ChatEventSchema,
@@ -26,6 +27,12 @@ import type { ModelInUse } from "../ai/model/choose.ts";
 import { removeKey, saveKey } from "../ai/model/keyFile.ts";
 import { toolsFor } from "../ai/tools/index.ts";
 import type { ChatTool } from "../ai/tools/tool.ts";
+import {
+  addChatChanges,
+  asChatChange,
+  decideChatChanges,
+  listChatChanges,
+} from "../db/chatChanges.ts";
 import {
   addAnswer,
   addConversation,
@@ -61,11 +68,13 @@ export type ChatRouteOptions = {
 /**
  * POST /api/chat: saves a question, and answers it as a stream of server-sent
  * events, each a ChatEvent. Once the stream has begun the status is 200, so a
- * failure is an `error` event. The answer is saved however it ends. It first
- * catches up on what is due, since no tool may write and a day's tasks depend on
- * it. While the AI is off it answers 409 and saves nothing, and turning it off
- * during an answer stops the next call to the model. It also answers 409 and saves
- * nothing once the month's cost has reached John's limit.
+ * failure is an `error` event. The answer is saved however it ends, and a finished
+ * one with the changes that it proposed. The chat changes data only after John
+ * confirms, with POST /api/chat/changes/confirm. A new question cancels what still
+ * waits in its conversation. The route first catches up on what is due, since no tool
+ * writes and a day's tasks depend on it. While the AI is off it answers 409 and saves
+ * nothing, and turning it off during an answer stops the next call to the model. It
+ * also answers 409 and saves nothing once the month's cost has reached John's limit.
  *
  * GET /api/chat/status: which model answers, which company questions are sent to,
  * whether there is a key and where its file goes, which models John can pick, and
@@ -110,7 +119,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
       let hasAnswered = false;
       const answered = (answer: EndedAnswer) => {
         hasAnswered = true;
-        addAnswer(db, conversationId, turn, answer);
+        return saveAnswer(db, conversationId, turn, answer, now());
       };
       const events = answerQuestion({
         model,
@@ -187,9 +196,47 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
 };
 
 /**
+ * Does some work of the chat that saves something. The root's error handler logs an
+ * error whole, and the database's own can hold what John asked or a task's title, so a
+ * surprise doesn't get there: only its facts are logged, with `failed`.
+ */
+export function hidingSurprises<T>(log: ChatLog, failed: string, work: () => T): T {
+  try {
+    return work();
+  } catch (error) {
+    if (error instanceof AppError) {
+      throw error;
+    }
+    log.error(factsOf(error), failed);
+    throw new AppError(500, API_ERROR_CODES.internal, "Something went wrong on the server.");
+  }
+}
+
+/**
+ * Saves how an answer ended, with what it proposed, and gives those changes. They wait
+ * for John, unless another question was asked in the conversation meanwhile, which
+ * cancels them. A conversation that was deleted meanwhile keeps nothing.
+ */
+function saveAnswer(
+  db: Db,
+  conversationId: number,
+  turn: number,
+  { proposals = [], ...answer }: EndedAnswer,
+  now: Date,
+): ChatChange[] {
+  return inTransaction(db, (tx) => {
+    if (!addAnswer(tx, conversationId, turn, answer) || proposals.length === 0) {
+      return [];
+    }
+    const isOvertaken = listMessages(tx, conversationId).at(-1)?.turn !== turn;
+    addChatChanges(tx, conversationId, turn, proposals, isOvertaken ? now.toISOString() : null);
+    return listChatChanges(tx, conversationId, turn).map(asChatChange);
+  });
+}
+
+/**
  * Saves a question as the next turn of its conversation, or of a new one, and
- * gives what was said before it. The root's error handler logs an error whole,
- * and the database's own can hold the question, so a surprise doesn't get there.
+ * gives what was said before it. What still waited in the conversation is cancelled.
  */
 function saveQuestion(
   db: Db,
@@ -197,8 +244,8 @@ function saveQuestion(
   now: Date,
   log: ChatLog,
 ): { conversationId: number; turn: number; earlier: ChatMessage[] } {
-  try {
-    return inTransaction(db, (tx) => {
+  return hidingSurprises(log, "A question couldn't be saved", () =>
+    inTransaction(db, (tx) => {
       const conversation =
         conversationId === undefined
           ? addConversation(tx, now.toISOString())
@@ -206,18 +253,14 @@ function saveQuestion(
       if (!conversation) {
         throw new NotFoundError("There is no conversation with that number.");
       }
+      // First, so that the model is told of it. A refused question undoes it.
+      decideChatChanges(tx, conversation.id, undefined, "cancelled", now.toISOString());
       const messages = listMessages(tx, conversation.id);
       const turn = nextTurn(messages);
       addQuestion(tx, conversation.id, turn, question);
       return { conversationId: conversation.id, turn, earlier: earlierTurns(messages) };
-    });
-  } catch (error) {
-    if (error instanceof AppError) {
-      throw error;
-    }
-    log.error(factsOf(error), "A question couldn't be saved");
-    throw new AppError(500, API_ERROR_CODES.internal, "Something went wrong on the server.");
-  }
+    }),
+  );
 }
 
 /**

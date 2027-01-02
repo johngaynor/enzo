@@ -81,6 +81,10 @@ function addRowsToEveryTable(db: Db): void {
     ...[1, 1, "enzo", "Two are left.", "From: your goals", "finished"],
   );
   add(
+    "insert into chat_changes (conversation_id, turn, place, tool, input, summary, state, decided_at) values (?, ?, ?, ?, ?, ?, ?, ?)",
+    ...[1, 1, 0, "create_task", '{"title":"Run 5 km"}', "Add a task", "confirmed", at],
+  );
+  add(
     "insert into token_uses (called_at, model, tokens_in, tokens_out) values (?, ?, ?, ?)",
     ...[at, "Made up", 1200, 34],
   );
@@ -248,6 +252,19 @@ describe("GET /api/export", () => {
           state: "finished",
         },
       ],
+      chatChanges: [
+        {
+          id: 1,
+          conversationId: 1,
+          turn: 1,
+          place: 0,
+          tool: "create_task",
+          input: { title: "Run 5 km" },
+          summary: "Add a task",
+          state: "confirmed",
+          decidedAt: MOMENT,
+        },
+      ],
       tokenUses: [{ id: 1, calledAt: MOMENT, model: "Made up", tokensIn: 1200, tokensOut: 34 }],
       settings: [{ name: "week-starts-on", value: "monday" }],
       appMeta: [{ key: "carried-over-through", value: "2027-03-09" }],
@@ -293,6 +310,7 @@ describe("GET /api/export", () => {
       workSnapshots: [],
       conversations: [],
       conversationMessages: [],
+      chatChanges: [],
       tokenUses: [],
       settings: [],
       appMeta: [],
@@ -300,6 +318,7 @@ describe("GET /api/export", () => {
     // The check on columns can't pass without a row to look at.
     expect(missingFromExport(db, body)).toEqual([
       "appMeta has no row",
+      "chatChanges has no row",
       "conversationMessages has no row",
       "conversations has no row",
       "deliverableDateChanges has no row",

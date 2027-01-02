@@ -1,4 +1,5 @@
 import {
+  type ChatChange,
   type Day,
   dayOf,
   MAX_TURNS,
@@ -8,6 +9,9 @@ import {
   type Task,
   type TokenUse,
 } from "@enzo/shared";
+import { proposeTask } from "../ai/tools/createTask.ts";
+import { createTask } from "../changes/createTask.ts";
+import { addChatChanges, decideChatChanges } from "../db/chatChanges.ts";
 import { addAnswer, addConversation, addQuestion } from "../db/conversations.ts";
 import {
   addDeliverable,
@@ -303,6 +307,8 @@ type SeedTurn = {
   used: Pick<TokenUse, "tokensIn" | "tokensOut">;
   /** The name of the model that the call went to. SEED_MODEL when left out. */
   model?: string;
+  /** The new task that the answer proposed, on a day or on none, and what became of it. */
+  proposed?: { title: string; day: number | null; state: ChatChange["state"] };
 };
 
 /** The days that the full conversation asks about, one in each question. */
@@ -390,6 +396,42 @@ const CONVERSATIONS: { on: number; turns: SeedTurn[] }[] = [
           state: "finished",
         },
         used: { tokensIn: 1910, tokensOut: 41 },
+      },
+    ],
+  },
+  {
+    // A proposed change in every state.
+    on: 0,
+    turns: [
+      {
+        question: "Add a task for today: book the physio.",
+        answer: {
+          text: 'I proposed the task "Book the physio" for today. Confirm it to add it.',
+          source: null,
+          state: "finished",
+        },
+        used: { tokensIn: 4200, tokensOut: 90 },
+        proposed: { title: "Book the physio", day: 0, state: "confirmed" },
+      },
+      {
+        question: "Add one to buy a birthday card too.",
+        answer: {
+          text: 'I proposed the task "Buy a birthday card", with no day. Confirm it to add it.',
+          source: null,
+          state: "finished",
+        },
+        used: { tokensIn: 4400, tokensOut: 90 },
+        proposed: { title: "Buy a birthday card", day: null, state: "cancelled" },
+      },
+      {
+        question: "And descale the kettle tomorrow.",
+        answer: {
+          text: 'I proposed the task "Descale the kettle" for tomorrow. Confirm it to add it.',
+          source: null,
+          state: "finished",
+        },
+        used: { tokensIn: 4600, tokensOut: 90 },
+        proposed: { title: "Descale the kettle", day: 1, state: "waiting" },
       },
     ],
   },
@@ -684,7 +726,7 @@ function moveTask(tx: Queryable, task: Task, day: Day, moment: Date): void {
   }
 }
 
-/** Saves a conversation and what its calls used, as the chat's route does. */
+/** Saves a conversation, what its calls used and what it proposed, as the chat's routes do. */
 function seedConversation(
   tx: Queryable,
   { on, turns }: { on: number; turns: SeedTurn[] },
@@ -692,12 +734,26 @@ function seedConversation(
 ): void {
   // This evening may be still to come, and nothing is saved later than now.
   const evening = momentAt(now, on, 20);
-  const moment = (evening < now ? evening : now).toISOString();
+  const asked = evening < now ? evening : now;
+  const moment = asked.toISOString();
   const { id } = addConversation(tx, moment);
-  for (const [index, { question, answer, used, model = SEED_MODEL }] of turns.entries()) {
-    addQuestion(tx, id, index + 1, question);
+  for (const [index, seedTurn] of turns.entries()) {
+    const { question, answer, used, model = SEED_MODEL, proposed } = seedTurn;
+    const turn = index + 1;
+    addQuestion(tx, id, turn, question);
     addTokenUse(tx, { calledAt: moment, model, ...used });
-    addAnswer(tx, id, index + 1, answer);
+    addAnswer(tx, id, turn, answer);
+    if (proposed) {
+      const { title, state } = proposed;
+      const input = { title, day: proposed.day === null ? null : dayAt(now, proposed.day) };
+      addChatChanges(tx, id, turn, [proposeTask(tx, input, asked)], null);
+      if (state === "confirmed") {
+        createTask(tx, input, asked);
+      }
+      if (state !== "waiting") {
+        decideChatChanges(tx, id, turn, state, moment);
+      }
+    }
   }
 }
 

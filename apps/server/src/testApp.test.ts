@@ -2,8 +2,6 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { z } from "zod";
-import { defineChatTool } from "./ai/tools/tool.ts";
 import { buildTestApp } from "./testApp.ts";
 
 describe("the backup folder of a test app", () => {
@@ -45,17 +43,9 @@ describe("the backup folder of a test app", () => {
   it("is gone when the app can't be built", async () => {
     const temp = makeFolder("enzo-test-app-");
     vi.stubEnv("TMPDIR", temp);
-    const writer = defineChatTool({
-      name: "delete_goal",
-      description: "Deletes a goal.",
-      access: "write",
-      data: "plans",
-      input: z.strictObject({}),
-      status: () => "Deleting",
-      run: () => ({ text: "Gone", source: "your goals" }),
-    });
 
-    await expect(buildTestApp({ tools: [writer] })).rejects.toThrow("delete_goal");
+    // The logger refuses a level that it doesn't know.
+    await expect(buildTestApp({ logger: { level: "shout" } })).rejects.toThrow("shout");
 
     // The key's folder shows that the app's folders were made in here.
     const left = readdirSync(temp).map((name) => name.slice(0, -6));

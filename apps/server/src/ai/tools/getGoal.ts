@@ -30,7 +30,7 @@ function openTasks(db: Queryable, deliverableId: number) {
 export function getGoalTool(db: Queryable): ChatTool {
   return defineChatTool({
     name: "get_goal",
-    description: `Reads one goal by its id. It has the goal's id, title, status, targetDate, progress and pace, as in list_goals, and its deliverables. Each deliverable has a title, startDate, dueDate, finishedOn (null until it is finished), state (upcoming, in_progress, overdue or finished) and openTasks, its unfinished tasks. Each of those has a title and a day, which is null when it isn't planned for one. ${PACE_NOTE}`,
+    description: `Reads one goal by its id. It has the goal's id, title, status, targetDate, progress and pace, as in list_goals, and its deliverables. Each deliverable has an id, title, startDate, dueDate, finishedOn (null until it is finished), state (upcoming, in_progress, overdue or finished) and openTasks, its unfinished tasks. Each of those has a title and a day, which is null when it isn't planned for one. ${PACE_NOTE}`,
     access: "read",
     data: "plans",
     input: z.strictObject({ id: IdSchema.describe("The goal's id, from list_goals") }),
@@ -41,9 +41,9 @@ export function getGoalTool(db: Queryable): ChatTool {
         withState(deliverable, goalTargetDate, dateChanges, now),
       );
       const deliverables = found.map((deliverable) => {
-        const { title, startDate, dueDate, finishedOn, state } = deliverable;
-        const tasks = openTasks(db, deliverable.id);
-        return { title, startDate, dueDate, finishedOn, state, openTasks: tasks };
+        const { id, title, startDate, dueDate, finishedOn, state } = deliverable;
+        const tasks = openTasks(db, id);
+        return { id, title, startDate, dueDate, finishedOn, state, openTasks: tasks };
       });
       return {
         text: JSON.stringify({ ...goalFacts(goal, found, now), deliverables }),

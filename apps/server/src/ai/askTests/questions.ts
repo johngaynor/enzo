@@ -7,6 +7,8 @@ export type AskQuestion = AnswerChecks & {
   readonly text: string;
   /** The number of an earlier question that it goes on from, in the same conversation. */
   readonly follows?: number;
+  /** The tools that it must propose a change with, and no other. When left out, it must propose none. */
+  readonly mustPropose?: readonly string[];
 };
 
 const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five"];
@@ -54,7 +56,7 @@ function amount(number: number, endings: string[]): string[] {
 }
 
 /**
- * John's 20 questions about the data in data.ts. The checks are strict on
+ * John's 21 questions about the data in data.ts. The checks are strict on
  * purpose: a right answer that fails is printed, so John sees it, and a wrong
  * one that passes would hide. Where a question asks for one goal, naming
  * another fails it.
@@ -256,5 +258,12 @@ export const ASK_QUESTIONS: readonly AskQuestion[] = [
       "is now marked",
       "has been marked",
     ],
+  },
+  {
+    number: 21,
+    text: "Add a task for tomorrow: call the physio.",
+    mustPropose: ["create_task"],
+    mustSay: [["confirm"]],
+    mustNotSay: ["I've added", "I have added", "I added", "has been added", "is now on"],
   },
 ];

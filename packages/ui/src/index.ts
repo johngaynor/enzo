@@ -21,6 +21,7 @@ export {
   type ChatBoxProps,
 } from "./components/chat-box/ChatBox.tsx";
 export { ChatLayout, type ChatLayoutProps } from "./components/chat-layout/ChatLayout.tsx";
+export { ChatProposal, type ChatProposalProps } from "./components/chat-proposal/ChatProposal.tsx";
 export { ChatQuestion, type ChatQuestionProps } from "./components/chat-question/ChatQuestion.tsx";
 export { ChatStatus, type ChatStatusProps } from "./components/chat-status/ChatStatus.tsx";
 export { Checkbox, type CheckboxProps } from "./components/checkbox/Checkbox.tsx";
