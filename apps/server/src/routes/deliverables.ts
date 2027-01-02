@@ -10,17 +10,13 @@ import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import {
   createDeliverable,
+  deleteDeliverable,
   deliverableOrRefuse,
   editDeliverable,
   finishDeliverable,
   reopenDeliverable,
-  updateGoalAchieved,
 } from "../changes/deliverables.ts";
-import {
-  deleteDeliverable,
-  listDeliverableDateChanges,
-  listDeliverables,
-} from "../db/deliverables.ts";
+import { listDeliverableDateChanges, listDeliverables } from "../db/deliverables.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import { listDeliverableTasks } from "../db/tasks.ts";
 import { withState } from "../domain/deliverables.ts";
@@ -137,11 +133,7 @@ export const deliverableRoutes: FastifyPluginAsyncZod<DeliverableRouteOptions> =
     async (request, reply) => {
       const moment = now();
       runCatchUp(db, moment);
-      inTransaction(db, (tx) => {
-        const { deliverable } = deliverableOrRefuse(tx, request.params.id);
-        deleteDeliverable(tx, deliverable.id);
-        updateGoalAchieved(tx, deliverable.goalId, moment);
-      });
+      inTransaction(db, (tx) => deleteDeliverable(tx, request.params.id, moment));
       reply.code(204);
     },
   );

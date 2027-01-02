@@ -141,6 +141,18 @@ describe("ChatEventSchema", () => {
         },
       },
     ],
+    [
+      "a finished answer with a delete",
+      {
+        type: "done",
+        message: {
+          ...ANSWERED,
+          changes: [
+            { id: 1, summary: 'Delete the task "Stretch"', state: "waiting", deletes: true },
+          ],
+        },
+      },
+    ],
     ["an error", { type: "error", kind: "refused", message: "The model declined." }],
   ])("accepts %s", (_what, input) => {
     expect(ChatEventSchema.parse(input)).toStrictEqual(input);

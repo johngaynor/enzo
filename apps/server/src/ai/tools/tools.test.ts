@@ -23,14 +23,17 @@ const INPUTS: Record<string, unknown> = {
   edit_goal: { id: 1, targetDate: "2027-07-01" },
   drop_goal: { id: 1 },
   restore_goal: { id: 3 },
+  delete_goal: { id: 1 },
   create_deliverable: { title: "Join a club", goalId: 2, startDate: TODAY, dueDate: "2027-05-01" },
   edit_deliverable: { id: 2, dueDate: "2027-04-01" },
   finish_deliverable: { id: 2 },
   reopen_deliverable: { id: 1 },
+  delete_deliverable: { id: 2 },
   create_task: { title: "Book the physio", day: TODAY, deliverableId: 2 },
   edit_task: { id: 2, title: "Run 9 km", day: "2027-03-11", deliverableId: null },
   complete_task: { id: 2, day: TODAY },
   reopen_task: { id: 3, day: TODAY },
+  delete_task: { id: 2 },
 };
 
 /** Made-up goals, deliverables and tasks, with a task left unfinished yesterday. */
@@ -92,7 +95,7 @@ const READERS = namesOf("read");
 const WRITERS = namesOf("write");
 
 describe("createTools", () => {
-  it("has four tools that read and twelve that write, all about plans", () => {
+  it("has four tools that read and fifteen that write, all about plans", () => {
     const marks = createTools(openTestDatabase()).map(({ name, access, data }) => ({
       name,
       access,
@@ -108,14 +111,17 @@ describe("createTools", () => {
       { name: "edit_goal", access: "write", data: "plans" },
       { name: "drop_goal", access: "write", data: "plans" },
       { name: "restore_goal", access: "write", data: "plans" },
+      { name: "delete_goal", access: "write", data: "plans" },
       { name: "create_deliverable", access: "write", data: "plans" },
       { name: "edit_deliverable", access: "write", data: "plans" },
       { name: "finish_deliverable", access: "write", data: "plans" },
       { name: "reopen_deliverable", access: "write", data: "plans" },
+      { name: "delete_deliverable", access: "write", data: "plans" },
       { name: "create_task", access: "write", data: "plans" },
       { name: "edit_task", access: "write", data: "plans" },
       { name: "complete_task", access: "write", data: "plans" },
       { name: "reopen_task", access: "write", data: "plans" },
+      { name: "delete_task", access: "write", data: "plans" },
     ]);
   });
 

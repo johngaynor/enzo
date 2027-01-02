@@ -411,6 +411,25 @@ describe("a proposed change", () => {
   const waiting = { changes: [summary], buttons: both(true), outcome: undefined };
   const decided = (outcome: string) => ({ changes: [summary], buttons: [], outcome });
 
+  const stretch: ChatChange = {
+    id: 2,
+    summary: 'Delete the task "Stretch"',
+    state: "waiting",
+    deletes: true,
+  };
+  it.each([
+    { what: "only a delete", changes: [stretch], destructive: true },
+    { what: "a new task and a delete", changes: [change("waiting"), stretch], destructive: true },
+    { what: "only a new task", changes: [change("waiting")], destructive: false },
+  ])("has a destructive Confirm when it deletes something: $what", async (row) => {
+    const turns: SavedTurn[] = [[question, { ...finished(answer), changes: row.changes }]];
+    await openChat({ "/api/conversations/5": saved(5, turns) }, "/chat/5");
+
+    expect(proposals()).toEqual([{ ...waiting, changes: row.changes.map((each) => each.summary) }]);
+    const confirm = screen.getByRole("button", { name: "Confirm" });
+    expect(confirm.classList.contains("text-destructive")).toBe(row.destructive);
+  });
+
   it("is made once John confirms it, and Today then has the task", async () => {
     const physio: TaskWithHistory = {
       id: 9,

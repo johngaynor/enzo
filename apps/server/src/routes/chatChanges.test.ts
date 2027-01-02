@@ -10,6 +10,7 @@ import { setSetting } from "../db/settings.ts";
 import { saveTaskDoneOn } from "../db/tasks.ts";
 import { addTokenUse } from "../db/tokenUses.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
+import { seed } from "../seed/seed.ts";
 import { buildTestApp, openTestDatabase, TEST_NOW } from "../testApp.ts";
 
 const TODAY = "2027-03-10";
@@ -289,6 +290,7 @@ describe("a proposed task", () => {
     ["an edit of no task", "edit_task", { id: 99, title: "Short run" }, NO_TASK],
     ["completing no task", "complete_task", { id: 99, day: TODAY }, NO_TASK],
     ["reopening no task", "reopen_task", { id: 99, day: TODAY }, NO_TASK],
+    ["deleting no task", "delete_task", { id: 99 }, NO_TASK],
     ["completing on a frozen day", "complete_task", { id: 1, day: FROZEN_DAY }, FROZEN],
     ["reopening one done on a frozen day", "reopen_task", { id: 4 }, FROZEN],
     ["completing on another list", "complete_task", { id: 1, day: YESTERDAY }, NOT_ON_DAY],
@@ -803,11 +805,13 @@ describe("a proposed change to a goal or a deliverable", () => {
     ["an edit of no goal", "edit_goal", { id: 9, title: "Run" }, NO_GOAL],
     ["no goal to drop", "drop_goal", { id: 9 }, NO_GOAL],
     ["no goal to restore", "restore_goal", { id: 9 }, NO_GOAL],
+    ["no goal to delete", "delete_goal", { id: 9 }, NO_GOAL],
     ["a deliverable of no goal", "create_deliverable", { ...SAILING, goalId: 9 }, NO_GOAL],
     ["a move to no goal", "edit_deliverable", { id: 1, goalId: 9 }, NO_GOAL],
     ["an edit of no deliverable", "edit_deliverable", { id: 9, title: "Run" }, NO_DELIVERABLE],
     ["no deliverable to finish", "finish_deliverable", { id: 9 }, NO_DELIVERABLE],
     ["no deliverable to reopen", "reopen_deliverable", { id: 9 }, NO_DELIVERABLE],
+    ["no deliverable to delete", "delete_deliverable", { id: 9 }, NO_DELIVERABLE],
     ["a goal dropped already", "drop_goal", { id: 3 }, "That goal is dropped already."],
     ["a goal that isn't dropped", "restore_goal", { id: 1 }, "That goal isn't dropped."],
     [
@@ -857,6 +861,124 @@ describe("a proposed change to a goal or a deliverable", () => {
     });
     expect(readEveryTable(db)).toMatchObject({ chatChanges: [] });
     await app.close();
+  });
+});
+
+describe("a proposed delete", () => {
+  type Plans = ReturnType<typeof readPlans>;
+  type Deletable = "goals" | "deliverables" | "tasks";
+
+  function seededDatabase(): Db {
+    const db = openTestDatabase();
+    seed(db, TEST_NOW);
+    return db;
+  }
+
+  /** How many rows of each table go with a goal, a deliverable or a task, or lose it. */
+  function countUnder(plans: Plans, table: Deletable, id: number) {
+    const deliverables = plans.deliverables.filter((row) =>
+      table === "goals" ? row.goalId === id : table === "deliverables" && row.id === id,
+    );
+    const isUnder = (row: { deliverableId: number | null }) =>
+      deliverables.some((deliverable) => deliverable.id === row.deliverableId);
+    return {
+      deliverables: deliverables.length,
+      goalDateChanges: plans.goalDateChanges.filter(
+        ({ goalId }) => table === "goals" && goalId === id,
+      ).length,
+      deliverableDateChanges: plans.deliverableDateChanges.filter(isUnder).length,
+      tasks: plans.tasks.filter(isUnder).length,
+      taskMoves: plans.taskMoves.filter(({ taskId }) => table === "tasks" && taskId === id).length,
+    };
+  }
+
+  const achievedGoals = ({ goals }: Plans) =>
+    goals.filter(({ achievedOn }) => achievedOn !== null).map(({ title }) => title);
+
+  it.each<{
+    tool: string;
+    table: Deletable;
+    title: string;
+    /** What the seed has to have under it, so that the test shows that it comes back. */
+    has: (keyof ReturnType<typeof countUnder>)[];
+    summary: (under: ReturnType<typeof countUnder>) => string;
+    /** The goals that are achieved once it is gone. */
+    achieves: string[];
+  }>([
+    {
+      tool: "delete_goal",
+      table: "goals",
+      title: "Run a half marathon",
+      has: ["deliverables", "goalDateChanges", "deliverableDateChanges", "tasks"],
+      summary: ({ tasks }) =>
+        `Delete the goal "Run a half marathon", with its 3 deliverables. Their ${tasks} tasks stay, under no deliverable.`,
+      achieves: [],
+    },
+    {
+      tool: "delete_deliverable",
+      table: "deliverables",
+      title: "Run 10 km without a break",
+      has: ["deliverableDateChanges", "tasks"],
+      summary: ({ tasks }) =>
+        `Delete the deliverable "Run 10 km without a break". Its ${tasks} tasks stay, under no deliverable.`,
+      achieves: [],
+    },
+    {
+      tool: "delete_deliverable",
+      table: "deliverables",
+      title: "Read the last three",
+      has: ["tasks"],
+      summary: ({ tasks }) =>
+        `Delete the deliverable "Read the last three". Its ${tasks} tasks stay, under no deliverable.`,
+      achieves: ["Read six novels"],
+    },
+    {
+      tool: "delete_task",
+      table: "tasks",
+      title: "Stretch for ten minutes",
+      has: ["taskMoves"],
+      summary: () => 'Delete the task "Stretch for ten minutes"',
+      achieves: [],
+    },
+  ])("deletes as the API does, and is undone: $tool, $title", async (row) => {
+    const filled = seededDatabase();
+    const before = readPlans(filled);
+    const id = before[row.table].find(({ title }) => title === row.title)?.id ?? 0;
+    const under = countUnder(before, row.table, id);
+    for (const table of row.has) {
+      expect(under[table], table).toBeGreaterThan(0);
+    }
+    const { app, db } = await appWith([calls(row.tool, { id }), SAYS_SO], undefined, filled);
+    const asked = await ask(app);
+
+    // The seed has conversations already, so the stream's first event says which one this is.
+    const [first = ""] = asked.body.split("\n\n");
+    const conversationId = JSON.parse(first.slice("data: ".length)).id;
+    const summary = row.summary(under);
+    const { messages } = await read(app, `/api/conversations/${conversationId}`);
+    expect(messages[1].changes).toEqual([
+      { id: expect.any(Number), summary, state: "waiting", deletes: true },
+    ]);
+    expect(readPlans(db)).toEqual(before);
+
+    const confirmed = await decide(app, "confirm", 1, conversationId);
+    expect(confirmed.json()).toMatchObject([{ summary, state: "confirmed", deletes: true }]);
+    const byHand = await buildTestApp({ db: seededDatabase() });
+    const url = `/api/${row.table}/${id}`;
+    expect((await byHand.app.inject({ method: "DELETE", url })).statusCode).toBe(204);
+    const after = readPlans(db);
+    expect(after).toEqual(readPlans(byHand.db));
+    expect(after[row.table].some((each) => each.id === id)).toBe(false);
+    const wereAchieved = achievedGoals(before);
+    expect(achievedGoals(after).filter((title) => !wereAchieved.includes(title))).toEqual(
+      row.achieves,
+    );
+
+    const undone = await decide(app, "undo", 1, conversationId);
+    expect(undone.json()).toMatchObject([{ summary, state: "undone", deletes: true }]);
+    expect(readPlans(db)).toEqual(before);
+    await app.close();
+    await byHand.app.close();
   });
 });
 

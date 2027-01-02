@@ -6,6 +6,9 @@ import { chatChanges, chatUndoRecords } from "./schema.ts";
 /** A change as an answer proposed it, before it is saved. */
 export type NewChatChange = Pick<SavedChatChange, "tool" | "input" | "summary">;
 
+/** The chat tools that delete something, which the Chat screen shows differently. */
+const DELETING_TOOLS: readonly string[] = ["delete_goal", "delete_deliverable", "delete_task"];
+
 /** What may become of a change that waits. */
 type Decision = "confirmed" | "cancelled";
 
@@ -66,10 +69,13 @@ export function listChangesByTurn(
       .map(({ turn }) => turn),
   );
   const byTurn = new Map<number, ChatChange[]>();
-  for (const { id, turn, summary, state } of listChatChanges(db, conversationId)) {
+  for (const { id, turn, tool, summary, state } of listChatChanges(db, conversationId)) {
     const change: ChatChange = { id, summary, state };
     if (state === "confirmed" && recorded.has(turn)) {
       change.canUndo = true;
+    }
+    if (DELETING_TOOLS.includes(tool)) {
+      change.deletes = true;
     }
     byTurn.set(turn, [...(byTurn.get(turn) ?? []), change]);
   }

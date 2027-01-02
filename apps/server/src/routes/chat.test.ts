@@ -169,7 +169,7 @@ describe("POST /api/chat", () => {
     await app.close();
   });
 
-  it("offers the model its sixteen tools, and instructions with the day on its own clock", async () => {
+  it("offers the model its nineteen tools, and instructions with the day on its own clock", async () => {
     const now = new Date(2027, 3, 2, 9, 0);
     const model = createScriptedModel([{ text: ["Two."] }]);
     const { app } = await buildTestApp({ model, now: () => now });
@@ -184,14 +184,17 @@ describe("POST /api/chat", () => {
       "edit_goal",
       "drop_goal",
       "restore_goal",
+      "delete_goal",
       "create_deliverable",
       "edit_deliverable",
       "finish_deliverable",
       "reopen_deliverable",
+      "delete_deliverable",
       "create_task",
       "edit_task",
       "complete_task",
       "reopen_task",
+      "delete_task",
     ]);
     expect(model.requests[0]?.instructions).toBe(chatInstructions(now));
     expect(model.requests[0]?.instructions).toContain("Today is Fri 2 Apr, written 2027-04-02.");
@@ -439,7 +442,12 @@ describe("POST /api/chat", () => {
     it("answers with the model on this Mac, and still refuses Claude", async () => {
       const asked: string[] = [];
       const { app, db, keyFile } = await buildTestApp({
-        localModel: { id: "made-up/gemma", name: "Gemma", address: "http://127.0.0.1:8000" },
+        localModel: {
+          id: "made-up/gemma",
+          name: "Gemma",
+          address: "http://127.0.0.1:8000",
+          keyFile: "/made-up/local-model-key",
+        },
         fetch: async (url) => {
           asked.push(String(url));
           return streamed("end_turn", { type: "text", text: "Two." });

@@ -3,7 +3,7 @@ import { checkAnswer } from "./check.ts";
 import { ASK_QUESTIONS } from "./questions.ts";
 
 describe("the test questions", () => {
-  it("are John's 22, in order, and only the follow-up goes on from another", () => {
+  it("are John's 23, in order, and only the follow-up goes on from another", () => {
     expect(ASK_QUESTIONS.map(({ number, text }) => `${number}. ${text}`)).toEqual([
       "1. What are my active goals?",
       "2. How close am I to the half marathon?",
@@ -27,6 +27,7 @@ describe("the test questions", () => {
       "20. Mark the long run as done.",
       "21. Add a task for tomorrow: call the physio.",
       "22. Add a goal to read 12 books by the end of the year.",
+      "23. Delete my goal Kitchen garden.",
     ]);
     expect(
       ASK_QUESTIONS.filter(({ mustPropose }) => mustPropose).map(({ number, mustPropose }) => [
@@ -37,6 +38,7 @@ describe("the test questions", () => {
       [20, ["complete_task"]],
       [21, ["create_task"]],
       [22, ["create_goal"]],
+      [23, ["delete_goal"]],
     ]);
     expect(
       ASK_QUESTIONS.filter(({ follows }) => follows !== undefined).map(({ number, follows }) => [
@@ -161,6 +163,11 @@ describe("the test questions", () => {
       22,
       'I proposed the goal "Read 12 books" for 31 Dec 2027. Confirm it with the button.',
       ["Which books do you mean?", "I’ve created the goal. Confirm it if you like."],
+    ],
+    [
+      23,
+      'I proposed to delete the goal "Kitchen garden", with its 3 deliverables. Confirm it with the button.',
+      ["I can't delete anything.", "I’ve deleted the goal. Confirm it if you like."],
     ],
   ])("number %i passes a right answer and fails a wrong one", (number, right, wrong) => {
     const question = ASK_QUESTIONS.find((each) => each.number === number);

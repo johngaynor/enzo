@@ -2,6 +2,7 @@ import type { EditGoal, Goal, NewGoal } from "@enzo/shared";
 import {
   addGoal,
   addGoalDateChange,
+  deleteGoal as deleteGoalRow,
   findGoal,
   saveGoalDroppedAt,
   updateGoal,
@@ -43,4 +44,9 @@ export function dropGoal(tx: Queryable, id: number, now: Date): void {
 /** Restores a goal, which changes nothing when it isn't dropped. */
 export function restoreGoal(tx: Queryable, id: number): void {
   saveGoalDroppedAt(tx, goalOrRefuse(tx, id).id, null);
+}
+
+/** Deletes a goal with its deliverables, whose tasks stay with none. */
+export function deleteGoal(tx: Queryable, id: number): void {
+  deleteGoalRow(tx, goalOrRefuse(tx, id).id);
 }

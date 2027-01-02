@@ -1,9 +1,12 @@
+import { Trash2 } from "lucide-react";
 import { Button } from "../button/Button.tsx";
 import { ErrorMessage } from "../error-message/ErrorMessage.tsx";
 
 export type ChatProposalProps = {
-  /** What would change, in order, each as one short line with no full stop. */
+  /** What would change, in order, each as one short line with no full stop, or two sentences for a delete. */
   changes: readonly { id: number; text: string }[];
+  /** Whether any of it deletes something. Confirm then looks like a delete. */
+  destructive?: boolean;
   /** What became of it, such as "Confirmed". It stands in place of Confirm and Cancel. */
   outcome?: string;
   /** Whether a press is being carried out. Every button is disabled until it is. */
@@ -19,6 +22,7 @@ export type ChatProposalProps = {
 /** What an answer in a chat would change, which waits for John to confirm or cancel it, or what became of it. */
 export function ChatProposal({
   changes,
+  destructive = false,
   outcome,
   busy = false,
   error,
@@ -51,7 +55,12 @@ export function ChatProposal({
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <Button disabled={busy} onClick={onConfirm}>
+          <Button
+            variant={destructive ? "destructive" : "secondary"}
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            {destructive && <Trash2 aria-hidden="true" strokeWidth={1.75} />}
             Confirm
           </Button>
           <Button variant="ghost" disabled={busy} onClick={onCancel}>

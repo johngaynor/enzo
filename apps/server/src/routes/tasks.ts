@@ -13,10 +13,11 @@ import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { completeTask, reopenTask } from "../changes/checkOffTask.ts";
 import { createTask } from "../changes/createTask.ts";
+import { deleteTask } from "../changes/deleteTask.ts";
 import { editTask } from "../changes/editTask.ts";
-import { noSuchTask, taskOrRefuse } from "../changes/findTask.ts";
+import { taskOrRefuse } from "../changes/findTask.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
-import { deleteTask, listDeliverableTasks, listTasks, saveTaskPosition } from "../db/tasks.ts";
+import { listDeliverableTasks, listTasks, saveTaskPosition } from "../db/tasks.ts";
 import { refuseChangedDay, refuseFrozenDay, withHistory } from "../domain/tasks.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 
@@ -168,9 +169,7 @@ export const taskRoutes: FastifyPluginAsyncZod<TaskRouteOptions> = async (app, o
     { schema: { params: TaskParams, response: { 204: z.undefined() } } },
     async (request, reply) => {
       runCatchUp(db, now());
-      if (!deleteTask(db, request.params.id)) {
-        throw noSuchTask();
-      }
+      inTransaction(db, (tx) => deleteTask(tx, request.params.id));
       reply.code(204);
     },
   );

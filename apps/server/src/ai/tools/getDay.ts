@@ -15,7 +15,7 @@ export function getDayTool(db: Queryable): ChatTool {
   return defineChatTool({
     name: "get_day",
     description:
-      "Reads the tasks on one day's list: those planned for it and those carried over from it. Each has an id, which edit_task, complete_task and reopen_task take, a title, state (open, done, or carried_over when it was carried over from this day and no longer counts for it), doneOn (the day it was done for, or null), nowOn (the day it is planned for now, or null for none) and timesCarriedOver (how often it had been carried over by this day). A task left unfinished stays open on its day's list until noon the next day. A task that was done on this day but is planned for another, or for none, isn't on this list, so the list may not hold everything done that day.",
+      "Reads the tasks on one day's list: those planned for it and those carried over from it. Each has an id, which edit_task, complete_task, reopen_task and delete_task take, a title, state (open, done, or carried_over when it was carried over from this day and no longer counts for it), doneOn (the day it was done for, or null), nowOn (the day it is planned for now, or null for none) and timesCarriedOver (how often it had been carried over by this day). A task left unfinished stays open on its day's list until noon the next day. A task that was done on this day but is planned for another, or for none, isn't on this list, so the list may not hold everything done that day.",
     access: "read",
     data: "plans",
     input: z.strictObject({ day: DaySchema.describe("The day, written as YYYY-MM-DD") }),
