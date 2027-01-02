@@ -13,6 +13,8 @@ export {
 } from "./api.ts";
 export { type LastBackup, LastBackupSchema } from "./backups.ts";
 export {
+  type ChatCost,
+  ChatCostSchema,
   type ChatErrorKind,
   ChatErrorKindSchema,
   type ChatEvent,
@@ -89,6 +91,7 @@ export {
   type NewGoal,
   NewGoalSchema,
 } from "./goals.ts";
+export { dollarsText } from "./money.ts";
 export {
   daysIn,
   type Period,

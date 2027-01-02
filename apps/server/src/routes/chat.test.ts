@@ -1,11 +1,12 @@
 import {
   ApiErrorSchema,
+  type ChatCost,
   type ChatEvent,
   ChatEventSchema,
   ConversationDetailSchema,
 } from "@enzo/shared";
 import type { FastifyInstance } from "fastify";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { chatInstructions } from "../ai/instructions.ts";
 import { createAnthropicModel } from "../ai/model/anthropic.ts";
@@ -15,6 +16,7 @@ import { defineChatTool } from "../ai/tools/tool.ts";
 import { addAnswer, addConversation, addQuestion } from "../db/conversations.ts";
 import { readEveryTable } from "../db/export.ts";
 import { deliverables, goals, tasks } from "../db/schema.ts";
+import { addTokenUse } from "../db/tokenUses.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 import { buildTestApp, openTestDatabase, TEST_NOW } from "../testApp.ts";
 
@@ -402,6 +404,56 @@ describe("POST /api/chat", () => {
     expect(response.body).not.toContain(key);
     expect(logged).toContain("/api/chat");
     expect(logged).not.toContain(key);
+    await app.close();
+  });
+});
+
+describe("GET /api/chat/cost", () => {
+  // Auckland is ahead of UTC, so a month that goes by UTC would begin and end later.
+  beforeEach(() => {
+    vi.stubEnv("TZ", "Pacific/Auckland");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const SONNET = "Claude (claude-sonnet-5-6)";
+  // Each time has Auckland's own offset, since the table is made before the zone is set.
+  const NOON = "2027-04-09T12:00:00+12:00";
+
+  it.each<{
+    what: string;
+    calls: { at: string; model: string; tokensIn: number; tokensOut: number }[];
+    cost: ChatCost;
+  }>([
+    { what: "nothing when no call was made", calls: [], cost: { dollars: 0, unpricedModels: [] } },
+    {
+      what: "the tokens at the server's own prices, and the model that has none",
+      calls: [
+        { at: NOON, model: SONNET, tokensIn: 120_000, tokensOut: 100_000 },
+        { at: NOON, model: "Claude (made-up)", tokensIn: 5_000, tokensOut: 50 },
+      ],
+      cost: { dollars: 1.24, unpricedModels: ["made-up"] },
+    },
+    {
+      what: "only the calls of the month, by local time",
+      calls: [
+        { at: "2027-03-31T23:59:00+13:00", model: SONNET, tokensIn: 500_000, tokensOut: 0 },
+        { at: "2027-04-01T00:00:00+13:00", model: SONNET, tokensIn: 1_000_000, tokensOut: 0 },
+        { at: "2027-04-30T23:59:00+12:00", model: SONNET, tokensIn: 2_000_000, tokensOut: 0 },
+        { at: "2027-05-01T00:00:00+12:00", model: SONNET, tokensIn: 4_000_000, tokensOut: 0 },
+      ],
+      cost: { dollars: 6, unpricedModels: [] },
+    },
+  ])("gives $what", async ({ calls, cost }) => {
+    const { app, db } = await buildTestApp({ now: () => new Date(2027, 3, 10, 9, 0) });
+    for (const { at, ...use } of calls) {
+      addTokenUse(db, { calledAt: new Date(at).toISOString(), ...use });
+    }
+    const response = await app.inject({ method: "GET", url: "/api/chat/cost" });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ ...cost, dollars: expect.closeTo(cost.dollars, 10) });
     await app.close();
   });
 });

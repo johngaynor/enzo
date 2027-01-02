@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
 import {
   API_ERROR_CODES,
+  ChatCostSchema,
   type ChatEvent,
   ChatEventSchema,
   type ChatMessage,
@@ -22,7 +23,8 @@ import {
   listMessages,
 } from "../db/conversations.ts";
 import { type Db, inTransaction } from "../db/open.ts";
-import { addTokenUse } from "../db/tokenUses.ts";
+import { addTokenUse, listTokenUses } from "../db/tokenUses.ts";
+import { chatCost, type ModelPrices, monthBounds } from "../domain/chatCost.ts";
 import { earlierTurns, nextTurn } from "../domain/conversations.ts";
 import { AppError, NotFoundError } from "../domain/errors.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
@@ -33,6 +35,8 @@ export type ChatRouteOptions = {
   model: ChatModel;
   /** What the model may call, as `toolsFor` gives it. */
   tools: readonly ChatTool[];
+  /** What each of Anthropic's models costs. */
+  prices: ModelPrices;
 };
 
 /**
@@ -43,9 +47,11 @@ export type ChatRouteOptions = {
  * it.
  *
  * GET /api/chat/status: which model answers, and whether questions leave the Mac Studio.
+ *
+ * GET /api/chat/cost: what the calls of this month cost, and which models have no price.
  */
 export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, options) => {
-  const { db, now, model, tools } = options;
+  const { db, now, model, tools, prices } = options;
 
   app.post(
     "/",
@@ -99,6 +105,11 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRouteOptions> = async (app, o
     name: model.name,
     sendsDataOut: model.sendsDataOut,
   }));
+
+  app.get("/cost", { schema: { response: { 200: ChatCostSchema } } }, async () => {
+    const { from, until } = monthBounds(now());
+    return chatCost(listTokenUses(db, from.toISOString(), until.toISOString()), prices);
+  });
 };
 
 /**
