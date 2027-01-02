@@ -182,7 +182,7 @@ it.each([
 it.each([
   { width: 390, height: 844 },
   { width: 1280, height: 800 },
-])("opens Mentals from Today,which shows the check-in, at $width by $height", async (viewport) => {
+])("opens Mentals from Today, which shows the check-in, at $width by $height", async (viewport) => {
   await withEnzo({ viewport }, async ({ page }) => {
     // The rail has a link named Mentals too, so the row's own are found in its card.
     const card = page.getByRole("region", { name: "Stress check-in", exact: true });
