@@ -1271,6 +1271,55 @@ describe("the AI card", () => {
       await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
     });
 
+    it("goes once it is saved, also when it was changed and put back meanwhile", async () => {
+      const answer = held();
+      const { router, user, sent } = await openKey({ [PUT_KEY]: answer.answer, "/api/goals": [] });
+      await user.type(field(), `${KEY}{Enter}`);
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      await user.type(field(), "2{Backspace}");
+      void router.navigate({ to: "/goals" });
+      await act(async () => {});
+      expect(screen.queryByText(UNSAVED)).toBeNull();
+      expect(router.state.location.pathname).toBe("/settings");
+
+      answer.release(204);
+      await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    });
+
+    it.each([
+      { what: "got no answer", typedAgain: false, refused: false },
+      { what: "got no answer, and was typed again", typedAgain: true, refused: false },
+      { what: "got no answer, and was refused when sent again", typedAgain: false, refused: true },
+    ])("stays once to say that it may not be saved when it $what", async (row) => {
+      const { server, router, user } = await openKey({
+        "/api/health": { ok: true, today: "2027-03-10", todayIsOpen: true },
+        "/api/goals": [],
+        [PUT_KEY]: new TypeError("Failed to fetch"),
+      });
+      await user.type(field(), `${KEY}{Enter}`);
+      await user.click(await screen.findByRole("button", { name: "Try again" }));
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+      if (row.typedAgain) {
+        await user.type(field(), "2{Backspace}");
+      }
+      if (row.refused) {
+        server.answers[PUT_KEY] = refusal("The key couldn't be saved.");
+        await user.click(button());
+        await waitFor(() => expect(keyAlerts()).toEqual(["The key couldn't be saved."]));
+      }
+
+      void router.navigate({ to: "/goals" });
+      await screen.findByText(
+        "This key may not be saved. Save it again, or leave again to go on without checking.",
+      );
+      expect(screen.queryByText(UNSAVED)).toBeNull();
+      expect(router.state.location.pathname).toBe("/settings");
+      expect(field().value).toBe(KEY);
+
+      void router.navigate({ to: "/goals" });
+      await waitFor(() => expect(router.state.location.pathname).toBe("/goals"));
+    });
+
     it("stays when another key is typed while another screen waits for the save", async () => {
       const answer = held();
       const { router, user, sent } = await openKey({ [PUT_KEY]: answer.answer, "/api/goals": [] });

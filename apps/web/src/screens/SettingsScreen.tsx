@@ -352,27 +352,37 @@ function keyCaption({ keyState, keyFile }: ChatStatus): string {
 function useNewKey() {
   const saveKey = useSaveAnthropicKey();
   const [typed, setTyped] = useState("");
-  // What the field says about what was typed: that it can't be a key, or that it isn't saved.
+  // What the field says about what was typed: that it can't be a key, or why John stayed.
   const [error, setError] = useState<string>();
-  // Whether what was typed isn't saved, once that is known.
-  const isUnsaved = useRef(Promise.resolve(false));
+  // Why John stays once with what was typed, once that is known. Nothing when it is saved.
+  const whyStay = useRef<Promise<string | undefined>>(Promise.resolve(undefined));
   const hasStayed = useRef(false);
+  // The last key that was sent, and why John would stay with it.
+  const lastSave = useRef<{ key: string; whyStay: Promise<string | undefined> } | null>(null);
+  // The keys whose save got no answer since the last one that was saved. Each may be in the file.
+  const unanswered = useRef(new Set<string>());
+
+  const whyUnsaved = (key: string) =>
+    unanswered.current.has(key)
+      ? "This key may not be saved. Save it again, or leave again to go on without checking."
+      : "This key isn't saved. Save it, or leave again to drop it.";
 
   // Going to another screen never saves the key, but waits for a save that is on its way. When the
-  // key isn't saved, John stays once, to see that. Going again drops it.
+  // key isn't saved, or may not be, John stays once, to see that. Going again leaves it so.
   useBlocker({
     shouldBlockFn: async () => {
       // Read before the wait: each press made during it is called off, not just the first.
       const hadStayed = hasStayed.current;
-      const asked = isUnsaved.current;
+      const asked = whyStay.current;
       await asked;
       // What was typed meanwhile counts as well, and he hasn't been told about that yet.
-      const hasChanged = asked !== isUnsaved.current;
-      if (!(await isUnsaved.current) || (hadStayed && !hasChanged)) {
+      const hasChanged = asked !== whyStay.current;
+      const why = await whyStay.current;
+      if (why === undefined || (hadStayed && !hasChanged)) {
         return false;
       }
       hasStayed.current = true;
-      setError("This key isn't saved. Save it, or leave again to drop it.");
+      setError(why);
       return true;
     },
     disabled: typed.trim() === "",
@@ -385,29 +395,44 @@ function useNewKey() {
     type: (text: string) => {
       setTyped(text);
       setError(undefined);
-      isUnsaved.current = Promise.resolve(text.trim() !== "");
+      const key = text.trim();
+      // Typed again as it was sent, it is as saved as that save makes it.
+      whyStay.current =
+        lastSave.current?.key === key
+          ? lastSave.current.whyStay
+          : Promise.resolve(key === "" ? undefined : whyUnsaved(key));
       hasStayed.current = false;
     },
     save: () => {
       if (saveKey.isPending) {
         return;
       }
-      const key = AnthropicKeySchema.safeParse(typed.trim());
-      if (!key.success) {
+      const checked = AnthropicKeySchema.safeParse(typed.trim());
+      if (!checked.success) {
         setError(KEY_RULE);
         return;
       }
+      const key = checked.data;
       setError(undefined);
       hasStayed.current = false;
       const saving = saveKey.mutateAsync(
-        { key: key.data },
-        // What was typed while it was on its way stays.
-        { onSuccess: () => setTyped((now) => (now === typed ? "" : now)) },
+        { key },
+        // Another key that was typed while it was on its way stays.
+        { onSuccess: () => setTyped((now) => (now.trim() === key ? "" : now)) },
       );
-      isUnsaved.current = saving.then(
-        () => false,
-        () => true,
+      whyStay.current = saving.then(
+        () => {
+          unanswered.current.clear();
+          return undefined;
+        },
+        (failure) => {
+          if (failure instanceof UnreachableError) {
+            unanswered.current.add(key);
+          }
+          return whyUnsaved(key);
+        },
       );
+      lastSave.current = { key, whyStay: whyStay.current };
     },
     failures: saveKey.error
       ? [
