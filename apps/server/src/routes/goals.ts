@@ -12,21 +12,12 @@ import {
 } from "@enzo/shared";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
+import { createGoal, dropGoal, editGoal, goalOrRefuse, restoreGoal } from "../changes/goals.ts";
 import { listDeliverables } from "../db/deliverables.ts";
-import {
-  addGoal,
-  addGoalDateChange,
-  deleteGoal,
-  findGoal,
-  listGoalDateChanges,
-  listGoals,
-  saveGoalDroppedAt,
-  updateGoal,
-} from "../db/goals.ts";
+import { deleteGoal, listGoalDateChanges, listGoals } from "../db/goals.ts";
 import { type Db, inTransaction, type Queryable } from "../db/open.ts";
 import { withState } from "../domain/deliverables.ts";
-import { NotFoundError } from "../domain/errors.ts";
-import { momentDropped, targetDateChange, withStatus } from "../domain/goals.ts";
+import { withStatus } from "../domain/goals.ts";
 import { runCatchUp } from "../jobs/catchUp.ts";
 
 export type GoalRouteOptions = {
@@ -60,18 +51,6 @@ const GoalParams = z.object({ id: z.coerce.number().pipe(IdSchema) });
 /** What every route that answers with one saved goal takes and gives. */
 const oneGoal = { params: GoalParams, response: { 200: GoalDetailSchema } };
 
-function noSuchGoal(): NotFoundError {
-  return new NotFoundError("There is no goal with that number.");
-}
-
-function goalOrRefuse(db: Queryable, id: number): Goal {
-  const goal = findGoal(db, id);
-  if (!goal) {
-    throw noSuchGoal();
-  }
-  return goal;
-}
-
 /** One goal as the API gives it. Every route that answers with a saved goal answers with this. */
 function readGoal(db: Queryable, id: number, now: Date): GoalDetail {
   return goalDetail(db, goalOrRefuse(db, id), now);
@@ -95,7 +74,7 @@ export const goalRoutes: FastifyPluginAsyncZod<GoalRouteOptions> = async (app, o
       const moment = now();
       runCatchUp(db, moment);
       reply.code(201);
-      return goalDetail(db, addGoal(db, request.body), moment);
+      return inTransaction(db, (tx) => readGoal(tx, createGoal(tx, request.body), moment));
     },
   );
 
@@ -121,13 +100,8 @@ export const goalRoutes: FastifyPluginAsyncZod<GoalRouteOptions> = async (app, o
     const moment = now();
     runCatchUp(db, moment);
     return inTransaction(db, (tx) => {
-      const goal = goalOrRefuse(tx, request.params.id);
-      const change = targetDateChange(goal, request.body, moment);
-      updateGoal(tx, goal.id, request.body);
-      if (change) {
-        addGoalDateChange(tx, goal.id, change);
-      }
-      return readGoal(tx, goal.id, moment);
+      editGoal(tx, request.params.id, request.body, moment);
+      return readGoal(tx, request.params.id, moment);
     });
   });
 
@@ -135,9 +109,8 @@ export const goalRoutes: FastifyPluginAsyncZod<GoalRouteOptions> = async (app, o
     const moment = now();
     runCatchUp(db, moment);
     return inTransaction(db, (tx) => {
-      const goal = goalOrRefuse(tx, request.params.id);
-      saveGoalDroppedAt(tx, goal.id, momentDropped(goal, moment));
-      return readGoal(tx, goal.id, moment);
+      dropGoal(tx, request.params.id, moment);
+      return readGoal(tx, request.params.id, moment);
     });
   });
 
@@ -145,9 +118,8 @@ export const goalRoutes: FastifyPluginAsyncZod<GoalRouteOptions> = async (app, o
     const moment = now();
     runCatchUp(db, moment);
     return inTransaction(db, (tx) => {
-      const goal = goalOrRefuse(tx, request.params.id);
-      saveGoalDroppedAt(tx, goal.id, null);
-      return readGoal(tx, goal.id, moment);
+      restoreGoal(tx, request.params.id);
+      return readGoal(tx, request.params.id, moment);
     });
   });
 
@@ -156,9 +128,7 @@ export const goalRoutes: FastifyPluginAsyncZod<GoalRouteOptions> = async (app, o
     { schema: { params: GoalParams, response: { 204: z.undefined() } } },
     async (request, reply) => {
       runCatchUp(db, now());
-      if (!deleteGoal(db, request.params.id)) {
-        throw noSuchGoal();
-      }
+      inTransaction(db, (tx) => deleteGoal(tx, goalOrRefuse(tx, request.params.id).id));
       reply.code(204);
     },
   );

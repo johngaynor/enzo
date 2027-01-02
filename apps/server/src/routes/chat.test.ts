@@ -36,6 +36,20 @@ import { buildTestApp, openTestDatabase, TEST_NOW } from "../testApp.ts";
 
 const HELLO = { question: "hello" };
 
+/** The model on this Mac, with no file for its key. */
+const GEMMA = {
+  id: "made-up/gemma",
+  name: "Gemma",
+  address: "http://127.0.0.1:8000",
+  keyFile: "/made-up/local-model-key",
+};
+
+/** The key that a call to a model was made with. */
+const keySentIn = (init: RequestInit | undefined) =>
+  new Headers(init?.headers as Record<string, string>)
+    .get("authorization")
+    ?.replace(/^Bearer /, "");
+
 /** Picks the chat's model, as Settings does. */
 const pickModel = (app: FastifyInstance, value: string) =>
   app.inject({ method: "PUT", url: "/api/settings/chat-model", payload: { value } });
@@ -155,7 +169,7 @@ describe("POST /api/chat", () => {
     await app.close();
   });
 
-  it("offers the model its eight tools, and instructions with the day on its own clock", async () => {
+  it("offers the model its sixteen tools, and instructions with the day on its own clock", async () => {
     const now = new Date(2027, 3, 2, 9, 0);
     const model = createScriptedModel([{ text: ["Two."] }]);
     const { app } = await buildTestApp({ model, now: () => now });
@@ -166,6 +180,14 @@ describe("POST /api/chat", () => {
       "get_goal",
       "list_deadlines",
       "get_day",
+      "create_goal",
+      "edit_goal",
+      "drop_goal",
+      "restore_goal",
+      "create_deliverable",
+      "edit_deliverable",
+      "finish_deliverable",
+      "reopen_deliverable",
       "create_task",
       "edit_task",
       "complete_task",
@@ -550,8 +572,7 @@ describe("POST /api/chat", () => {
       which: "the local model",
       make: () => {
         let calls = 0;
-        const localModel = { id: "made-up/gemma", name: "Gemma", address: "http://127.0.0.1:8000" };
-        const model = createLocalModel(localModel, async () => {
+        const model = createLocalModel(GEMMA, async () => {
           calls += 1;
           return Response.json({}, { status: 401 });
         });
@@ -883,7 +904,7 @@ describe("the model on this Mac", () => {
     const asked: string[] = [];
     const { app, db } = await buildTestApp({
       keyFile,
-      localModel: { id: "made-up/gemma", name: "Gemma", address: "http://127.0.0.1:8000" },
+      localModel: GEMMA,
       fetch: async (url) => {
         asked.push(String(url));
         return streamed(
@@ -923,6 +944,29 @@ describe("the model on this Mac", () => {
     expect(cost.json()).toEqual({ dollars: 0, unpricedModels: [] });
     await app.close();
   });
+
+  it("is asked with the key that is in its file at each question, with no restart", async () => {
+    const keyFile = join(mkdtempSync(join(tmpdir(), "enzo-key-")), "local-model-key");
+    const sent: (string | undefined)[] = [];
+    const { app } = await buildTestApp({
+      localModel: { ...GEMMA, keyFile },
+      fetch: async (_url, init) => {
+        sent.push(keySentIn(init));
+        return streamed("end_turn", { type: "text", text: "Two." });
+      },
+    });
+    expect((await pickModel(app, "local:made-up/gemma")).statusCode).toBe(200);
+    const ask = () => app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
+
+    await ask();
+    writeFileSync(keyFile, "made-up-local-key\n");
+    await ask();
+    writeFileSync(keyFile, "made-up-newer-key\n");
+    await ask();
+
+    expect(sent).toEqual(["not-needed", "made-up-local-key", "made-up-newer-key"]);
+    await app.close();
+  });
 });
 
 describe("PUT and DELETE /api/chat/key", () => {
@@ -935,12 +979,6 @@ describe("PUT and DELETE /api/chat/key", () => {
 
   const ask = (app: FastifyInstance) =>
     app.inject({ method: "POST", url: "/api/chat", payload: HELLO });
-
-  /** The key that a call to Anthropic was made with. */
-  const keySentIn = (init: RequestInit | undefined) =>
-    new Headers(init?.headers as Record<string, string>)
-      .get("authorization")
-      ?.replace(/^Bearer /, "");
 
   const saysTwo = () => streamed("end_turn", { type: "text", text: "Two." });
 
@@ -1147,6 +1185,9 @@ describe("PUT and DELETE /api/chat/key", () => {
     const unreadable = "Wf9kYs-27-Pv4Bx8";
     const unsaved = "Ux3mQz-65-Ct1Nj7";
     const asModel = "Ga8dTr-72-Xe5Lw3";
+    const local = "Nb6hPy-58-Kd9Vs4";
+    const localKeyFile = join(mkdtempSync(join(tmpdir(), "enzo-key-")), "local-model-key");
+    writeFileSync(localKeyFile, local);
     const sent: (string | undefined)[] = [];
     let logged = "";
     const write = (line: string) => {
@@ -1154,6 +1195,7 @@ describe("PUT and DELETE /api/chat/key", () => {
     };
     const { app, keyFile } = await buildTestApp({
       logger: { level: "trace", stream: { write } },
+      localModel: { ...GEMMA, keyFile: localKeyFile },
       fetch: async (_url, init) => {
         const key = keySentIn(init);
         sent.push(key);
@@ -1182,19 +1224,26 @@ describe("PUT and DELETE /api/chat/key", () => {
       await app.inject({ method: "GET", url: "/api/chat/status" }),
     ];
     expect(answers.at(-1)?.json()).toMatchObject({ name: "Claude (claude-haiku-5-5)" });
+    answers.push(
+      await pickModel(app, "local:made-up/gemma"),
+      await ask(app),
+      await app.inject({ method: "GET", url: "/api/settings" }),
+      await app.inject({ method: "GET", url: "/api/chat/status" }),
+    );
+    expect(answers.at(-1)?.json()).toMatchObject({ name: "Local (made-up/gemma)" });
     answers.push(await remove(app));
     mkdirSync(keyFile);
     answers.push(await save(app, unsaved), await remove(app));
 
     expect(answers.map(({ statusCode }) => statusCode)).toEqual([
-      204, 400, 400, 200, 200, 200, 200, 400, 200, 200, 204, 500, 500,
+      204, 400, 400, 200, 200, 200, 200, 400, 200, 200, 200, 200, 200, 200, 204, 500, 500,
     ]);
-    expect(sent).toEqual([saved]);
+    expect(sent).toEqual([saved, local]);
     expect(logged).toContain("/api/chat/key");
     expect(logged).toContain('"errorCode":"EISDIR"');
     expect(logged).toContain("The key couldn't be removed");
     const everything = [logged, ...answers.map(({ body }) => body)].join("\n");
-    const parts = [saved, refused, unreadable, unsaved, asModel].flatMap((key) =>
+    const parts = [saved, refused, unreadable, unsaved, asModel, local].flatMap((key) =>
       Array.from({ length: key.length - 5 }, (_, start) => key.slice(start, start + 6)),
     );
     expect(parts.filter((part) => everything.includes(part))).toEqual([]);

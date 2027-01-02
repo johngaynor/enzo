@@ -71,6 +71,19 @@ export function SettingValue({ className, ...props }: SettingValueProps) {
   );
 }
 
+export type SettingCountProps = ComponentProps<"span">;
+
+/** How many things the list under a `SettingRow` holds, small and muted as the row's caption is. */
+export function SettingCount({ className, ...props }: SettingCountProps) {
+  return (
+    <span
+      data-slot="setting-count"
+      className={cn("text-xs font-normal text-muted-foreground", className)}
+      {...props}
+    />
+  );
+}
+
 export type SettingTimeProps = ComponentProps<"span">;
 
 /** A moment that a `SettingRow` states as its value, small and muted. */

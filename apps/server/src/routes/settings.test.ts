@@ -9,6 +9,7 @@ import { readEveryTable } from "../db/export.ts";
 import { saveHoursTarget } from "../db/hoursTargets.ts";
 import { runMigrations } from "../db/migrate.ts";
 import { type Db, openDatabase } from "../db/open.ts";
+import { addStressContributor, updateStressContributor } from "../db/stressContributors.ts";
 import { addStressRating } from "../db/stressRatings.ts";
 import { addWorkSession } from "../db/workSessions.ts";
 import { buildTestApp } from "../testApp.ts";
@@ -23,6 +24,7 @@ const DEFAULTS = [
   { name: "show-carry-over-count", value: "on" },
   { name: "use-ai", value: "on" },
   { name: "show-work", value: "on" },
+  { name: "show-mentals", value: "on" },
   { name: "ai-monthly-limit", value: "off" },
   { name: "chat-model", value: "claude-sonnet-5-6" },
 ];
@@ -48,6 +50,7 @@ describe("PUT /api/settings/:name", () => {
     { name: "show-carry-over-count", values: onOff },
     { name: "use-ai", values: onOff },
     { name: "show-work", values: onOff },
+    { name: "show-mentals", values: onOff },
     {
       name: "ai-monthly-limit",
       // An amount is saved in its plain form.
@@ -107,6 +110,30 @@ describe("PUT /api/settings/:name", () => {
     now = new Date(2027, 2, 10, 10, 0);
     const ended = await app.inject({ method: "POST", url: "/api/work-sessions/clock-out" });
     expect(ended.json()).toEqual({ ...running, endedAt: at(10) });
+    await app.close();
+  });
+
+  it("keeps every check-in when Mentals goes off and on again, also one with a removed contributor", async () => {
+    const { app, db } = await buildTestApp();
+    const at = (hour: number) => new Date(2027, 2, 10, hour, 0).toISOString();
+    const commute = addStressContributor(db, "Commute");
+    const early = { level: 4, note: "A late train", adding: [commute.id, 1], relieving: [2] };
+    addStressRating(db, early, at(7));
+    updateStressContributor(db, commute.id, { removedAt: at(8) });
+    addStressRating(db, { level: 2, note: null, adding: [], relieving: [3] }, at(9));
+    addWorkSession(db, { startedAt: at(8), endedAt: null });
+    const withoutSettings = () => ({ ...readEveryTable(db), settings: [] });
+    const before = withoutSettings();
+    expect(before.stressRatings).toHaveLength(2);
+    expect(before.stressRatingContributors).toHaveLength(4);
+    expect(before.stressContributors.filter(({ removedAt }) => removedAt !== null)).toHaveLength(1);
+
+    for (const value of ["off", "on"]) {
+      const url = "/api/settings/show-mentals";
+      const saved = await app.inject({ method: "PUT", url, payload: { value } });
+      expect(saved.statusCode).toBe(200);
+      expect(withoutSettings()).toEqual(before);
+    }
     await app.close();
   });
 
@@ -197,7 +224,12 @@ describe("the chat's model", () => {
     await app.close();
   });
 
-  const GEMMA = { id: "made-up/gemma", name: "Gemma", address: "http://127.0.0.1:8000" };
+  const GEMMA = {
+    id: "made-up/gemma",
+    name: "Gemma",
+    address: "http://127.0.0.1:8000",
+    keyFile: "/made-up/local-model-key",
+  };
 
   it("can be the one on this Mac, which is the last choice, before and after it is picked", async () => {
     const { app, db } = await buildTestApp({ localModel: GEMMA, configuredModel: OTHER });

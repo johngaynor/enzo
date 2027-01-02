@@ -1,11 +1,13 @@
 import { Download, Trash2 } from "lucide-react";
 import type { GalleryEntry } from "../../gallery/entry.ts";
 import { Button } from "../button/Button.tsx";
-import { Card } from "../card/Card.tsx";
+import { Card, CardBody } from "../card/Card.tsx";
 import { Checkbox } from "../checkbox/Checkbox.tsx";
+import { List, ListRow } from "../list-row/ListRow.tsx";
+import { QuickAdd } from "../quick-add/QuickAdd.tsx";
 import { StatusLabel } from "../status-label/StatusLabel.tsx";
 import { TextField } from "../text-field/TextField.tsx";
-import { SettingRow, SettingTime, SettingValue } from "./SettingRow.tsx";
+import { SettingCount, SettingRow, SettingTime, SettingValue } from "./SettingRow.tsx";
 
 /** A long name, which the row shows and its checkbox takes as its label. */
 const carriedOver =
@@ -43,6 +45,36 @@ export const settingRowGallery: GalleryEntry = {
             </SettingRow>
             <SettingRow name={carriedOver} caption="A small plain number beside the task.">
               <Checkbox label={carriedOver} defaultChecked />
+            </SettingRow>
+          </Card>
+        </div>
+      ),
+    },
+    {
+      label: "A list under its row, and a field that adds to it",
+      render: () => (
+        <div className="w-full">
+          <Card title="Mentals">
+            <SettingRow name="Stress contributors" caption="One list serves both sides.">
+              <SettingCount>2 in the list</SettingCount>
+            </SettingRow>
+            <List>
+              <ListRow title="Work" />
+              <ListRow title="Training" />
+            </List>
+            <CardBody>
+              <QuickAdd
+                label="New contributor"
+                placeholder="Add a contributor"
+                submitLabel="Add contributor"
+                submitVariant="secondary"
+                value=""
+                onValueChange={() => {}}
+                onSubmit={() => {}}
+              />
+            </CardBody>
+            <SettingRow name="Kept on the Mac Studio">
+              <StatusLabel status="not-shared" />
             </SettingRow>
           </Card>
         </div>

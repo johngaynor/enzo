@@ -1,4 +1,13 @@
-import { Ban, Check, Circle, CircleCheck, type LucideIcon, TriangleAlert, X } from "lucide-react";
+import {
+  Ban,
+  Check,
+  Circle,
+  CircleCheck,
+  Lock,
+  type LucideIcon,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import { cn } from "../../lib/cn.ts";
 
 type Status =
@@ -13,6 +22,7 @@ type Status =
   | "missed"
   | "dropped"
   | "connected"
+  | "not-shared"
   | "clocked-in"
   | "running";
 
@@ -29,6 +39,7 @@ const looks: Record<Status, { word: string; icon: LucideIcon | "ring"; color: st
   missed: { word: "Missed", icon: X, color: "text-state-done" },
   dropped: { word: "Dropped", icon: Ban, color: "text-state-skipped" },
   connected: { word: "Connected", icon: CircleCheck, color: "text-success" },
+  "not-shared": { word: "Not shared", icon: Lock, color: "text-muted-foreground" },
   "clocked-in": { word: "Clocked in", icon: "ring", color: "text-foreground" },
   running: { word: "Running", icon: "ring", color: "text-foreground" },
 };

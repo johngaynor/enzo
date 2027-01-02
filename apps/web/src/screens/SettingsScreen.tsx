@@ -17,9 +17,16 @@ import {
   Checkbox,
   Confirmation,
   Download,
+  EmptyState,
   ErrorMessage,
+  List,
+  ListRow,
+  Menu,
   PageHeader,
+  Pencil,
+  QuickAdd,
   Select,
+  SettingCount,
   SettingRow,
   SettingTime,
   SettingValue,
@@ -47,12 +54,15 @@ import {
   settingQueries,
   useSetSetting,
 } from "../api/settings.ts";
+import { stressContributorQueries } from "../api/stressContributors.ts";
 import { workSessionQueries } from "../api/workSessions.ts";
 import { dayAndTime } from "../days.ts";
 import { currentLook, type Density, type Mode, saveDensity, saveMode } from "../look.ts";
 import { useNewDay } from "../useNewDay.ts";
 import { useNow } from "../useNow.ts";
 import { targetHistoryText } from "../workTime.ts";
+import { useAddContributor } from "./useAddContributor.ts";
+import { useContributorActions } from "./useContributorActions.tsx";
 import { failureLine, whyFailed } from "./writeFailed.ts";
 
 const root = getRouteApi("__root__");
@@ -268,6 +278,114 @@ function WorkCard() {
         </SettingRow>
       ) : null}
     </Card>
+  );
+}
+
+const mentalsLabel = "Mentals";
+
+/**
+ * Whether Enzo shows Mentals, and while it does, the stress contributors, each with a menu to
+ * rename or remove it, a field to add one, and where its data is kept. The contributors and the field are
+ * there while the list can be read. Turning Mentals off only hides them: what was typed and a
+ * save that is on its way stay.
+ */
+function MentalsCard() {
+  const { isOn, turn, failures } = useOnOffSetting("show-mentals");
+  const list = useQuery(stressContributorQueries.list());
+  // After a failed read a query still holds its old answer, so go by its status.
+  const contributors = isOn && list.isSuccess ? list.data : undefined;
+  const isShown = contributors !== undefined;
+  const actions = useContributorActions({ isOn, isShown });
+  const { draft, setDraft, add, error, hiddenFailure, adding } = useAddContributor({
+    isOn,
+    isShown,
+    onSend: actions.clearFailures,
+  });
+  const count = (contributors?.length ?? 0) + (adding === undefined ? 0 : 1);
+
+  return (
+    <>
+      <Card title="Mentals">
+        <SettingFailures
+          failures={[...failures, ...(hiddenFailure ? [hiddenFailure] : []), ...actions.failures]}
+        />
+        <SettingRow
+          name={mentalsLabel}
+          caption="Shows Mentals in the navigation and its row on Today. Enzo sends no reminders."
+        >
+          <Checkbox
+            label={mentalsLabel}
+            checked={isOn}
+            onCheckedChange={(checked) => {
+              actions.clearFailures();
+              turn(checked);
+            }}
+          />
+        </SettingRow>
+        {contributors ? (
+          <>
+            <SettingRow
+              name="Stress contributors"
+              caption="One list serves both sides. On each check-in, any of them can add to stress or relieve it."
+            >
+              <SettingCount>{`${count} in the list`}</SettingCount>
+            </SettingRow>
+            {count > 0 ? (
+              <List>
+                {contributors.map((contributor) => (
+                  <ListRow
+                    key={contributor.id}
+                    title={contributor.name}
+                    after={
+                      <Menu
+                        label={`Open the menu for ${contributor.name}`}
+                        items={[
+                          {
+                            label: "Rename contributor",
+                            icon: <Pencil />,
+                            onSelect: () => actions.rename(contributor),
+                          },
+                          {
+                            label: "Remove contributor",
+                            destructive: true,
+                            onSelect: () => actions.askToRemove(contributor),
+                          },
+                        ]}
+                      />
+                    }
+                  />
+                ))}
+                {adding === undefined ? null : <ListRow key="adding" title={adding} />}
+              </List>
+            ) : (
+              <EmptyState>No contributors in the list.</EmptyState>
+            )}
+            <CardBody>
+              <QuickAdd
+                label="New contributor"
+                placeholder="Add a contributor"
+                submitLabel="Add contributor"
+                submitVariant="secondary"
+                value={draft}
+                onValueChange={setDraft}
+                onSubmit={add}
+                error={error}
+                pending={adding !== undefined}
+              />
+            </CardBody>
+          </>
+        ) : null}
+        {isOn ? (
+          <SettingRow
+            name="Kept on the Mac Studio"
+            caption="Everything in Mentals is never sent to a model."
+          >
+            <StatusLabel status="not-shared" />
+          </SettingRow>
+        ) : null}
+      </Card>
+      {actions.dialogs}
+    </>
   );
 }
 
@@ -778,6 +896,7 @@ export function SettingsScreen() {
       <PageHeader eyebrow="Enzo version 1" title="Settings" />
       <CardStack>
         <WorkCard />
+        <MentalsCard />
         <Card title="Look">
           <SettingRow name="Mode" caption="Dark, light, or whatever this device is set to.">
             <Tabs
