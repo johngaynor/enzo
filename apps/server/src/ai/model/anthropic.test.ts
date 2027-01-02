@@ -1,10 +1,11 @@
 import type { ChatEvent } from "@enzo/shared";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { TEST_NOW } from "../../testApp.ts";
 import { answerQuestion } from "../chat.ts";
 import { defineChatTool } from "../tools/tool.ts";
-import { createAnthropicModel } from "./anthropic.ts";
+import { type AnthropicOptions, createAnthropicModel } from "./anthropic.ts";
+import { createLocalModel } from "./local.ts";
 import { type ChatModel, ModelError, type ModelPart, type ModelRequest } from "./model.ts";
 
 // The shapes are the Messages API's. What they say is made up.
@@ -96,27 +97,30 @@ const streamed = (body: string | ReadableStream) =>
 const failedWith = (status: number, type?: string) =>
   Response.json(type ? { type: "error", error: { type, message: "Made up." } } : {}, { status });
 
-/** The adapter on a `fetch` that plays one answer for each call and keeps what it was sent. */
-function modelWith(...answers: Array<() => Response>) {
-  const sent: Array<{ url: string; headers: Headers; body: unknown }> = [];
-  const model = createAnthropicModel({
-    apiKey: KEY,
-    model: MODEL,
-    fetch: async (url, init) => {
-      sent.push({
-        url: String(url),
-        headers: new Headers(init?.headers as Record<string, string>),
-        body: JSON.parse(String(init?.body)),
-      });
-      const answer = answers[sent.length - 1];
-      if (!answer) {
-        throw new Error("The model was called too often");
-      }
-      return answer();
-    },
+type MakeModel = (fetch: AnthropicOptions["fetch"]) => ChatModel;
+const claude: MakeModel = (fetch) => createAnthropicModel({ apiKey: KEY, model: MODEL, fetch });
+const local: MakeModel = (fetch) => createLocalModel({ id: MODEL }, fetch);
+
+/** A model on a `fetch` that plays one answer for each call and keeps what it was sent. */
+function modelOn(make: MakeModel, ...answers: Array<() => Response>) {
+  const sent: Array<{ url: string; headers: Headers; redirect: unknown; body: unknown }> = [];
+  const model = make(async (url, init) => {
+    sent.push({
+      url: String(url),
+      headers: new Headers(init?.headers as Record<string, string>),
+      redirect: init?.redirect,
+      body: JSON.parse(String(init?.body)),
+    });
+    const answer = answers[sent.length - 1];
+    if (!answer) {
+      throw new Error("The model was called too often");
+    }
+    return answer();
   });
   return { model, sent };
 }
+
+const modelWith = (...answers: Array<() => Response>) => modelOn(claude, ...answers);
 
 /** Every part of one answer, and the error that ended it, if one did. */
 async function play(model: ChatModel, request = HELLO) {
@@ -131,6 +135,52 @@ async function play(model: ChatModel, request = HELLO) {
   return { parts, error: undefined };
 }
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("createLocalModel", () => {
+  it("is a model on this Mac that sends nothing out", () => {
+    expect(createLocalModel({ id: MODEL })).toMatchObject({
+      name: `Local (${MODEL})`,
+      displayName: MODEL,
+      provider: null,
+      sendsDataOut: false,
+      runsOnThisMac: true,
+    });
+  });
+
+  it("asks oMLX on this Mac, and takes nothing from the shell's ANTHROPIC_ settings", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "made-up-shell-key");
+    vi.stubEnv("ANTHROPIC_AUTH_TOKEN", "made-up-shell-token");
+    vi.stubEnv("ANTHROPIC_BASE_URL", "https://elsewhere.example");
+    vi.stubEnv(
+      "ANTHROPIC_CUSTOM_HEADERS",
+      "X-Made-Up: made-up-shell-header\nAuthorization: Bearer made-up-shell-header",
+    );
+    const { model, sent } = modelOn(local, () => streamed(asText([start, ...stop("end_turn")])));
+    await play(model);
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.url).toBe("http://127.0.0.1:8000/v1/messages");
+    expect(sent[0]?.redirect).toBe("error");
+    // All of them, so that one from the shell would fail here.
+    expect(Object.fromEntries(sent[0]?.headers ?? [])).toEqual({
+      accept: "application/json",
+      "anthropic-version": "2023-06-01",
+      authorization: "Bearer not-needed",
+      "content-type": "application/json",
+    });
+    expect(sent[0]?.body).toEqual({
+      model: MODEL,
+      max_tokens: 16000,
+      stream: true,
+      thinking: { type: "enabled", budget_tokens: 4000 },
+      messages: [{ role: "user", content: "hello" }],
+    });
+  });
+});
+
 describe("createAnthropicModel", () => {
   it.each([
     { id: "claude-sonnet-5-6", displayName: "Claude Sonnet 5.6" },
@@ -143,9 +193,11 @@ describe("createAnthropicModel", () => {
     expect(model.displayName).toBe(row.displayName);
     expect(model.provider).toBe("Anthropic");
     expect(model.sendsDataOut).toBe(true);
+    expect(model.runsOnThisMac).toBe(false);
   });
 
   it("sends a plain question with nothing it doesn't need", async () => {
+    vi.stubEnv("ANTHROPIC_BASE_URL", "https://elsewhere.example");
     const { model, sent } = modelWith(() => streamed(asText([start, ...stop("end_turn")])));
     await play(model);
 
@@ -407,8 +459,12 @@ describe("createAnthropicModel", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("sends the thinking back unchanged with the results of the tools", async () => {
-    const { model, sent } = modelWith(
+  it.each([
+    { which: "Claude", make: claude },
+    { which: "the local model", make: local },
+  ])("sends $which its thinking back unchanged with the results of the tools", async (row) => {
+    const { model, sent } = modelOn(
+      row.make,
       () =>
         streamed(
           asText([
@@ -448,7 +504,12 @@ describe("createAnthropicModel", () => {
       events.push(event);
     }
 
-    expect(events.at(-1)).toMatchObject({ type: "done" });
+    // The whole text, so it holds nothing of the thinking.
+    expect(events.at(-1)).toMatchObject({
+      type: "done",
+      message: { text: "Let me look.\n\nOn pace." },
+    });
+    expect(JSON.stringify(events)).not.toContain("I need the goal.");
     expect(sent[1]?.body).toMatchObject({
       messages: [
         { role: "user", content: "How is it going?" },

@@ -1,13 +1,38 @@
 import { isDeepStrictEqual } from "node:util";
 import type { ChatMessage } from "@enzo/shared";
+import type { Config } from "../../config.ts";
 import { readEveryTable } from "../../db/export.ts";
 import type { Db } from "../../db/open.ts";
+import { localModelPick } from "../../domain/chatModel.ts";
 import { answerQuestion, type ChatLog } from "../chat.ts";
 import { chatInstructions } from "../instructions.ts";
 import type { ChatModel } from "../model/model.ts";
 import { createTools, toolsFor } from "../tools/index.ts";
 import { checkAnswer, proposalFaults } from "./check.ts";
 import type { AskQuestion } from "./questions.ts";
+
+/**
+ * The model to ask, as `chooseModel` takes it, from what ENZO_ASK_MODEL says. Throws with
+ * a line that names the setting to change when that names no model.
+ */
+export function pickToAsk(
+  askModel: string | undefined,
+  { anthropicModel, localModel }: Pick<Config, "anthropicModel" | "localModel">,
+): string {
+  const asked = askModel?.trim() ?? "";
+  if (asked === "") {
+    return anthropicModel;
+  }
+  if (asked !== "local") {
+    throw new Error('ENZO_ASK_MODEL can only be "local" or empty, so nothing was asked.');
+  }
+  if (!localModel) {
+    throw new Error(
+      "ENZO_LOCAL_MODEL names no model, so nothing was asked. Set it to the id that oMLX lists.",
+    );
+  }
+  return localModelPick(localModel.id);
+}
 
 export type AskOptions = {
   model: ChatModel;
@@ -154,6 +179,7 @@ function countTokens(model: ChatModel, tokens: { in: number; out: number }): Cha
     displayName: model.displayName,
     provider: model.provider,
     sendsDataOut: model.sendsDataOut,
+    runsOnThisMac: model.runsOnThisMac,
     async *answer(request, signal) {
       for await (const part of model.answer(request, signal)) {
         if (part.type === "end") {
