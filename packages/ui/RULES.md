@@ -238,6 +238,18 @@ Shows one amount with its name, over a bar where it has a target, such as the ho
 - **In a `FrozenRecord` the row has no side padding,** since each section of the record has its own.
 - **It is data, so it is ink,** and looks the same under, at and over the target. It has no word for either.
 
+### Level row
+
+Shows one rated entry, such as a check-in of the day: when it was, how high it was rated, and a few words on it.
+
+- **It goes in a `List`,** one row for each entry. For a task, deliverable or goal, use a list row. To ask for a rating, use a rating row.
+- **`time`** is on the 24-hour clock with two digits for the hour, such as "07:15", so that the rows line up.
+- **`label`** is what is rated, such as "Stress". Only a screen reader hears it.
+- **`level`** is a whole number from 1 to 5. The row shows it as a level meter and as the number.
+- **`lines`** are up to three short texts, one under the other, such as "Adding: Work". A long one wraps. Leave it out when there is nothing to say.
+- **`after`** is a `Menu`, named after the row: "Open the menu for the check-in at 14:20". Leave it out when nothing can be done with the entry.
+- **It is data, so the level is ink** at every number. None is good or bad.
+
 ### Sortable list
 
 A list whose rows John puts in his own order, such as today's tasks. It brings its own `List`, `ListRow`s and handles.
@@ -283,7 +295,7 @@ Shows how many of a set are finished, such as the deliverables of a goal, or an 
 
 Shows a rating of 1 to 5 at a glance in a row, as five small marks with the first ones filled. For how many of a set are finished, use a progress bar.
 
-- **The number always shows as text beside it,** which the screen brings, since the marks alone are hard to count.
+- **The number always shows as text beside it,** since the marks alone are hard to count. A level row brings the number itself, and anywhere else the screen does.
 - **`label`** says what is rated, such as "Stress". Only a screen reader hears it, followed by "3 of 5".
 - **`level`** is a whole number from 1 to 5. Something that isn't rated has no meter.
 - **It is data, so it is ink,** the same at every level. No level has a good or bad colour.
@@ -512,7 +524,7 @@ Holds the actions of a row or a card behind one small button at its end.
 - **An item is a verb with its object,** such as "Edit task", with an icon from Lucide. Its `onSelect` runs once, and the menu closes.
 - **The `destructive` item is the last one,** and there is at most one. It brings its own bin icon, and a hairline parts it from the items above.
 - **A destructive item opens a confirmation and never deletes at once.**
-- It goes in the `after` of a `ListRow` or the `actions` of a `Card`, and its list opens inwards from the end of the row.
+- It goes in the `after` of a `ListRow` or a `LevelRow`, or the `actions` of a `Card`, and its list opens inwards from the end of the row.
 
 ### Tabs
 

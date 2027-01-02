@@ -6,9 +6,9 @@ import { oneLineTitle, titleLink } from "../../lib/titleLink.ts";
 export type ListProps = ComponentProps<"ul">;
 
 /**
- * Holds `ListRow`s, `DateChangeRow`s or `AmountRow`s, with a hairline above the first and
- * between them. As the first thing in a `Card` it has none above, since the card's own edge
- * is there.
+ * Holds `ListRow`s, `DateChangeRow`s, `AmountRow`s or `LevelRow`s, with a hairline above the
+ * first and between them. As the first thing in a `Card` it has none above, since the card's
+ * own edge is there.
  */
 export function List({ className, ...props }: ListProps) {
   return (
