@@ -10,7 +10,7 @@ import { type ChatTool, defineChatTool } from "./tool.ts";
 export function listGoalsTool(db: Queryable): ChatTool {
   return defineChatTool({
     name: "list_goals",
-    description: `Lists every goal. Each has its id, title, status (active, achieved, missed or dropped), targetDate, progress (how many of its deliverables are finished, such as 3 of 5) and pace (on_pace, off_pace when an unfinished deliverable is overdue, or null when it has no deliverables). ${PACE_NOTE}`,
+    description: `Lists every goal. Each has its id, title, status (active, achieved, missed or dropped), targetDate, targetFromToday (how far the target date is from today, such as in 79 days), progress (how many of its deliverables are finished, such as 3 of 5) and pace (on_pace, off_pace when an unfinished deliverable is overdue, or null when it has no deliverables). ${PACE_NOTE}`,
     access: "read",
     data: "plans",
     input: z.strictObject({}),
