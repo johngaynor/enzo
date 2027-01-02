@@ -92,9 +92,11 @@ const ADDING = "What is adding to it";
 const RELIEVING = "What is relieving it";
 type Side = typeof ADDING | typeof RELIEVING;
 
-const levelGroup = () =>
-  screen.getByRole("group", { name: "Stress right now, from 1 (lowest) to 5 (highest)" });
-const levels = () => within(levelGroup()).getAllByRole<HTMLButtonElement>("button");
+/** The five levels, which the form asks for right now, and a check-in's dialog at its time. */
+const levelGroup = (when = "right now") =>
+  screen.getByRole("group", { name: `Stress ${when}, from 1 (lowest) to 5 (highest)` });
+const levels = (when?: string) =>
+  within(levelGroup(when)).getAllByRole<HTMLButtonElement>("button");
 const picker = (side: Side) => screen.getByRole("group", { name: side });
 const choice = (side: Side, name: string) => within(picker(side)).getByRole("button", { name });
 
@@ -126,8 +128,8 @@ const noteField = () =>
 const saveButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Save check-in" });
 
 /** What the form holds: the pressed levels, the note, and whether it can be saved. */
-const form = () => ({
-  pressed: levels()
+const form = (when?: string) => ({
+  pressed: levels(when)
     .filter((button) => button.getAttribute("aria-pressed") === "true")
     .map(({ textContent }) => textContent),
   note: noteField().value,
@@ -598,5 +600,307 @@ describe("the check-in form", () => {
     await waitFor(() => expect(form().pressed).toEqual([]));
     expect(queryClient.getQueryState(week("2027-01-11"))?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(week("2027-01-04"))?.isInvalidated).toBe(false);
+  });
+});
+
+type User = ReturnType<typeof userEvent.setup>;
+
+const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+
+/** Opens the menu of the check-in at this time, and gives the names of its items. */
+async function openMenu(user: User, time: string) {
+  await user.click(button(`Open the menu for the check-in at ${time}`));
+  const items = await screen.findAllByRole("menuitem");
+  return items.map(({ textContent }) => textContent);
+}
+
+async function pick(user: User, time: string, item: "Edit check-in" | "Delete check-in") {
+  await openMenu(user, time);
+  await user.click(screen.getByRole("menuitem", { name: item }));
+}
+
+const afternoon = checkIn(2, at(14, 20), 3, {
+  adding: [work],
+  relieving: [training],
+  note: "The run at lunch helped.",
+});
+const early = checkIn(1, at(7, 5), 2);
+
+const rowTimes = () => checkInsCard().rows.map(({ time }) => time);
+
+it("gives each check-in a menu, named after its time, to edit or delete it", async () => {
+  await openMentals([afternoon, early]);
+  const user = userEvent.setup();
+
+  for (const time of ["14:20", "07:05"]) {
+    expect(await openMenu(user, time)).toEqual(["Edit check-in", "Delete check-in"]);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  }
+});
+
+const editDialog = () => screen.queryByRole("dialog", { name: "Edit check-in" });
+
+/** Opens Mentals with a check-in made at 14:20 and an earlier one, and then the dialog that edits the first. */
+async function openEdit(rating = afternoon, contributors?: Answer) {
+  const app = await openMentals([rating, early], undefined, undefined, contributors);
+  const user = userEvent.setup();
+  const open = async () => {
+    await pick(user, "14:20", "Edit check-in");
+    return screen.findByRole("dialog", { name: "Edit check-in" });
+  };
+  const patches = () =>
+    app.server.requests
+      .filter(({ method }) => method === "PATCH")
+      .map(({ path, body }) => [path, body]);
+  return { ...app, user, open, dialog: await open(), patches };
+}
+
+describe("editing a check-in", () => {
+  const AT = "at 14:20";
+  const patchPath = `${path}/2`;
+  const names = ["Work", "Training", "Sleep"];
+  const filledIn = { pressed: ["3"], note: "The run at lunch helped.", canSave: true };
+
+  it.each<{
+    name: string;
+    change: (user: User) => Promise<void>;
+    sent: object;
+    after: Partial<StressRatingWithContributors>;
+    row: { number: string; lines: string[] };
+  }>([
+    {
+      name: "only the level",
+      change: (user) => user.click(levelButton(5)),
+      sent: { level: 5 },
+      after: { level: 5 },
+      row: {
+        number: "5",
+        lines: ["Adding: Work", "Relieving: Training", "The run at lunch helped."],
+      },
+    },
+    {
+      name: "a contributor moved to the other side",
+      change: async (user) => {
+        await user.click(choice(ADDING, "Work"));
+        await user.click(choice(RELIEVING, "Work"));
+      },
+      sent: { adding: [], relieving: [work.id, training.id] },
+      after: { adding: [], relieving: [work, training] },
+      row: { number: "3", lines: ["Relieving: Work, Training", "The run at lunch helped."] },
+    },
+    {
+      name: "the note taken away",
+      change: (user) => user.clear(noteField()),
+      sent: { note: "" },
+      after: { note: null },
+      row: { number: "3", lines: ["Adding: Work", "Relieving: Training"] },
+    },
+  ])("is filled in, and sends and shows what was changed: $name", async (row) => {
+    const { user, server, patches } = await openEdit();
+    expect(form(AT)).toEqual(filledIn);
+    expect(choices(ADDING)).toEqual({ names, pressed: ["Work"], unavailable: ["Training"] });
+    expect(choices(RELIEVING)).toEqual({ names, pressed: ["Training"], unavailable: ["Work"] });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.answers[`PATCH ${patchPath}`] = async () => {
+      await held;
+      const after = { ...afternoon, ...row.after };
+      server.answers[path] = [after, early];
+      server.answers[weekPath] = weekOf({ count: 2, levels: [2, after.level] }, thisMonday);
+      return after;
+    };
+
+    await row.change(user);
+    await user.click(saveButton());
+    await waitFor(() => expect(saveButton().disabled).toBe(true));
+    expect(button("Cancel").disabled).toBe(true);
+    await user.keyboard("{Escape}");
+    expect(editDialog()).not.toBeNull();
+    release();
+
+    await waitFor(() => expect(editDialog()).toBeNull());
+    expect(patches()).toEqual([[patchPath, row.sent]]);
+    expect(checkInsCard().rows).toMatchObject([{ time: "14:20", ...row.row }, { time: "07:05" }]);
+    expect((await findCard("This week")).textContent).toContain(
+      `2 check-inslevels from 2 to ${row.row.number}`,
+    );
+  });
+
+  it("sends nothing when all that was changed was put back", async () => {
+    const { user, patches } = await openEdit();
+
+    await user.click(levelButton(5));
+    await user.click(levelButton(3));
+    await user.click(choice(ADDING, "Work"));
+    await user.click(choice(ADDING, "Work"));
+    await user.type(noteField(), " ");
+    await user.click(saveButton());
+
+    await waitFor(() => expect(editDialog()).toBeNull());
+    expect(patches()).toEqual([]);
+  });
+
+  it("keeps what was entered when the server refuses, and starts afresh when opened again", async () => {
+    const { user, server, open, dialog } = await openEdit();
+    const refusal: ApiError = {
+      error: "A contributor can't be on both sides of a rating",
+      code: "contributor_on_both_sides",
+    };
+    server.answers[`PATCH ${patchPath}`] = Response.json(refusal, { status: 409 });
+    await user.click(levelButton(5));
+    await user.click(choice(ADDING, "Sleep"));
+    await user.click(saveButton());
+
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(refusal.error);
+    await waitFor(() => expect(form(AT)).toEqual({ ...filledIn, pressed: ["5"] }));
+    expect(choices(ADDING).pressed).toEqual(["Work", "Sleep"]);
+
+    await user.click(button("Cancel"));
+    await waitFor(() => expect(editDialog()).toBeNull());
+    await open();
+    expect(form(AT)).toEqual(filledIn);
+    expect(choices(ADDING).pressed).toEqual(["Work"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("sends the saved level again after a save with no answer, which may have changed it", async () => {
+    const { user, server, patches } = await openEdit();
+    server.answers[`PATCH ${patchPath}`] = new TypeError("Failed to fetch");
+    await user.click(levelButton(5));
+    await user.click(saveButton());
+
+    await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+    await user.click(button("Try again"));
+    const dialog = await screen.findByRole("dialog", { name: "Edit check-in" });
+    expect(within(dialog).getByRole("alert").textContent).toBe(
+      "The server didn't answer, so this change may already be saved. You can save it again.",
+    );
+    expect(form(AT).pressed).toEqual(["5"]);
+
+    server.answers[`PATCH ${patchPath}`] = afternoon;
+    await user.click(levelButton(3));
+    await user.click(saveButton());
+
+    await waitFor(() => expect(editDialog()).toBeNull());
+    expect(patches().map(([, body]) => body)).toEqual([{ level: 5 }, { level: 3 }]);
+  });
+
+  const commute = { id: 9, name: "Commute" };
+  const withRemoved = { ...afternoon, adding: [commute] };
+
+  it.each<{ name: string; change: (user: User) => Promise<void>; sent: object }>([
+    { name: "the level", change: (user) => user.click(levelButton(5)), sent: { level: 5 } },
+    {
+      name: "its side",
+      change: (user) => user.click(choice(ADDING, "Sleep")),
+      sent: { adding: [sleep.id, commute.id] },
+    },
+  ])("keeps a contributor that left the list when $name is changed", async ({ change, sent }) => {
+    const { user, server, patches } = await openEdit(withRemoved);
+    expect(choices(ADDING)).toEqual({
+      names: [...names, "Commute"],
+      pressed: ["Commute"],
+      unavailable: ["Training"],
+    });
+    server.answers[`PATCH ${patchPath}`] = withRemoved;
+
+    await change(user);
+    await user.click(saveButton());
+
+    await waitFor(() => expect(editDialog()).toBeNull());
+    expect(patches()).toEqual([[patchPath, sent]]);
+  });
+
+  it("leaves the pickers out when the contributors can't be read, and sends neither side", async () => {
+    const { user, server, patches } = await openEdit(withRemoved, 500);
+    expect(form(AT)).toEqual(filledIn);
+    expect(screen.queryByRole("group", { name: ADDING })).toBeNull();
+    expect(screen.queryByRole("group", { name: RELIEVING })).toBeNull();
+    server.answers[`PATCH ${patchPath}`] = withRemoved;
+
+    await user.click(levelButton(5));
+    await user.click(saveButton());
+
+    await waitFor(() => expect(editDialog()).toBeNull());
+    expect(patches()).toEqual([[patchPath, { level: 5 }]]);
+  });
+});
+
+/** Picks "Delete check-in" in the menu of the check-in at 14:20, and gives the question. */
+async function askToDelete(user: User) {
+  await pick(user, "14:20", "Delete check-in");
+  return screen.findByRole("alertdialog", { name: "Delete this check-in?" });
+}
+
+describe("deleting a check-in", () => {
+  it("asks first, and then takes away only that row", async () => {
+    const { server } = await openMentals([afternoon, early]);
+    const user = userEvent.setup();
+    const writes = () =>
+      server.requests
+        .filter(({ method }) => method !== "GET")
+        .map(({ method, path }) => `${method} ${path}`);
+    server.answers[`DELETE ${path}/2`] = () => {
+      server.answers[path] = [early];
+      return 204;
+    };
+
+    const question = await askToDelete(user);
+    expect(question.querySelector('[data-slot="confirmation-text"]')?.textContent).toBe(
+      "The check-in at 14:20, level 3, will be deleted.",
+    );
+    await user.click(button("Cancel"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(writes()).toEqual([]);
+    expect(rowTimes()).toEqual(["14:20", "07:05"]);
+
+    await askToDelete(user);
+    await user.click(button("Delete check-in"));
+
+    await waitFor(() => expect(rowTimes()).toEqual(["07:05"]));
+    expect(writes()).toEqual([`DELETE ${path}/2`]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    {
+      how: "the server refuses",
+      answer: Response.json(
+        { error: "There is no rating with that number.", code: "not_found" } satisfies ApiError,
+        { status: 404 },
+      ),
+      says: "There is no rating with that number.",
+    },
+    {
+      how: "the server doesn't answer",
+      answer: new TypeError("Failed to fetch"),
+      says: "The server didn't answer when you deleted the check-in. The list shows whether it was saved.",
+    },
+  ])("says why under the header until the next write, when $how", async ({ answer, says }) => {
+    const { server } = await openMentals([afternoon, early]);
+    const user = userEvent.setup();
+    server.answers[`DELETE ${path}/2`] = answer;
+
+    await askToDelete(user);
+    await user.click(button("Delete check-in"));
+    if (answer instanceof Error) {
+      await screen.findByRole("heading", { name: "Can't reach the Mac Studio" });
+      await user.click(button("Try again"));
+    }
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(says);
+    const header = document.querySelector('[data-slot="page-header"]');
+    expect(header?.compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(alert.compareDocumentPosition(levelGroup())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(rowTimes()).toEqual(["14:20", "07:05"]);
+
+    server.answers[`POST ${path}`] = () => new Promise(() => {});
+    await user.click(levelButton(4));
+    await user.click(saveButton());
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 });

@@ -12,6 +12,8 @@ export type CheckInDraft = {
 };
 
 export type CheckInFieldsProps = {
+  /** What the level is of and which end is which, such as "Stress right now, from 1 (lowest) to 5 (highest)". */
+  levelLabel: string;
   draft: CheckInDraft;
   /** Called with the part of the draft that changed. */
   onChange: (part: Partial<CheckInDraft>) => void;
@@ -22,7 +24,13 @@ export type CheckInFieldsProps = {
 };
 
 /** The fields of a check-in: its level, what adds to the stress and what relieves it, and a note. */
-export function CheckInFields({ draft, onChange, contributors, disabled }: CheckInFieldsProps) {
+export function CheckInFields({
+  levelLabel,
+  draft,
+  onChange,
+  contributors,
+  disabled,
+}: CheckInFieldsProps) {
   const names = contributors.map(({ name }) => name);
   const namesOf = (ids: number[]) =>
     contributors.filter(({ id }) => ids.includes(id)).map(({ name }) => name);
@@ -34,7 +42,7 @@ export function CheckInFields({ draft, onChange, contributors, disabled }: Check
   return (
     <>
       <RatingRow
-        label="Stress right now, from 1 (lowest) to 5 (highest)"
+        label={levelLabel}
         name="Stress"
         value={draft.level}
         onValueChange={(level) => onChange({ level })}

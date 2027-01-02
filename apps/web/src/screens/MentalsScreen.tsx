@@ -19,7 +19,9 @@ import {
   LevelRow,
   List,
   Loader,
+  Menu,
   PageHeader,
+  Pencil,
 } from "@enzo/ui";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -29,6 +31,8 @@ import { dayRange, timeOf, weekdayDay } from "../days.ts";
 import { useNow } from "../useNow.ts";
 import { pastWeeks } from "../workTime.ts";
 import { type CheckInDraft, CheckInFields } from "./CheckInFields.tsx";
+import { useCheckInActions } from "./useCheckInActions.tsx";
+import { useWriteFailures } from "./useWriteFailures.ts";
 import { whyFailed } from "./writeFailed.ts";
 
 /**
@@ -53,8 +57,11 @@ function linesOf({ adding, relieving, note }: StressRatingWithContributors): str
 
 const EMPTY_DRAFT: CheckInDraft = { level: null, adding: [], relieving: [], note: "" };
 
-/** Asks how stressful it is now, and why. It is empty again once the check-in is saved and in the list. */
-function CheckInCard() {
+/**
+ * Asks how stressful it is now, and why. It is empty again once the check-in is saved and
+ * in the list. `onSend` is called as each save is sent.
+ */
+function CheckInCard({ onSend }: { onSend: () => void }) {
   const [draft, setDraft] = useState(EMPTY_DRAFT);
   const add = useAddStressRating();
   // Without them the form still saves a level and a note, so a failed read shows nowhere.
@@ -67,6 +74,7 @@ function CheckInCard() {
     }
     // One that left the list since it was pressed no longer shows, and the server would refuse it.
     const onList = (ids: number[]) => ids.filter((id) => contributors.some((one) => one.id === id));
+    onSend();
     add.mutate(
       { level, note, adding: onList(draft.adding), relieving: onList(draft.relieving) },
       { onSuccess: () => setDraft(EMPTY_DRAFT) },
@@ -77,6 +85,7 @@ function CheckInCard() {
     <Card title="Check in">
       <CardBody>
         <CheckInFields
+          levelLabel="Stress right now, from 1 (lowest) to 5 (highest)"
           draft={draft}
           onChange={(part) => setDraft((now) => ({ ...now, ...part }))}
           contributors={contributors}
@@ -98,6 +107,34 @@ function CheckInCard() {
         </div>
       </CardBody>
     </Card>
+  );
+}
+
+type CheckInRowProps = {
+  rating: StressRatingWithContributors;
+  onEdit: () => void;
+  onDelete: () => void;
+};
+
+/** One of today's check-ins, with a menu to edit or delete it. */
+function CheckInRow({ rating, onEdit, onDelete }: CheckInRowProps) {
+  const time = timeOf(new Date(rating.ratedAt));
+  return (
+    <LevelRow
+      time={time}
+      label="Stress"
+      level={rating.level}
+      lines={linesOf(rating)}
+      after={
+        <Menu
+          label={`Open the menu for the check-in at ${time}`}
+          items={[
+            { label: "Edit check-in", icon: <Pencil />, onSelect: onEdit },
+            { label: "Delete check-in", destructive: true, onSelect: onDelete },
+          ]}
+        />
+      }
+    />
   );
 }
 
@@ -180,10 +217,16 @@ export function MentalsScreen() {
   const pastWeeksCard = past.length === pastReads.length && (
     <PastWeeksCard weeks={past} today={today} />
   );
+  const { failures, clearFailures, showFailure } = useWriteFailures();
+  const { edit, askToDelete, dialogs } = useCheckInActions({ clearFailures, showFailure });
 
   return (
     <>
       <PageHeader title="Mentals" eyebrow={weekdayDay(today, today)} />
+      {failures.map((line) => (
+        <ErrorMessage key={line}>{line}</ErrorMessage>
+      ))}
+      {dialogs}
       <Columns
         keepSide
         side={
@@ -195,7 +238,7 @@ export function MentalsScreen() {
           )
         }
       >
-        <CheckInCard />
+        <CheckInCard onSend={clearFailures} />
         <Card
           title="Today's check-ins"
           caption={ratings?.length ? checkInCount(ratings.length) : null}
@@ -209,12 +252,11 @@ export function MentalsScreen() {
           ) : (
             <List>
               {ratings.map((rating) => (
-                <LevelRow
+                <CheckInRow
                   key={rating.id}
-                  time={timeOf(new Date(rating.ratedAt))}
-                  label="Stress"
-                  level={rating.level}
-                  lines={linesOf(rating)}
+                  rating={rating}
+                  onEdit={() => edit(rating)}
+                  onDelete={() => askToDelete(rating)}
                 />
               ))}
             </List>
