@@ -1516,8 +1516,13 @@ describe("the Work section of a weekly snapshot", () => {
   it("has nothing of the stress ratings", async () => {
     const worked = { minutes: [450, 450, 450], target: 40 };
     const ratings = [
-      { level: 2, ratedAt: new Date(2027, 0, 4, 17, 0).toISOString() },
-      { level: 5, ratedAt: new Date(2027, 0, 6, 17, 0).toISOString() },
+      { level: 2, ratedAt: new Date(2027, 0, 4, 17, 0).toISOString(), adding: [], relieving: [] },
+      {
+        level: 5,
+        ratedAt: new Date(2027, 0, 6, 17, 0).toISOString(),
+        adding: [{ id: 1, name: "Sleep" }],
+        relieving: [{ id: 2, name: "Training" }],
+      },
     ];
     const shown = [];
     for (const week of [worked, { ...worked, ratings }]) {
