@@ -211,7 +211,7 @@ Shows one task, deliverable, goal, conversation or work session in a list. A `Li
 
 - **`title`** is the thing's name, as text or a link. A long one wraps. A link is a plain link element with no class, and the row gives it an underline on hover and the focus ring.
 - **`detail`** is one line of context, such as "Carried over 1 time", or a `ProgressBar`.
-- **`before`** is for a checkbox or a `RunningMark`. **`after`** is for a button, a status or a `ListRowValue`. The caller brings these controls, and each works by keyboard and is named after its row: "Open the menu for Run 6 miles".
+- **`before`** is for a checkbox or a `RunningMark`. **`after`** is for a button, a status, a `ListRowValue`, or a `MoneyField` with a hidden label in a list of amounts to fill in, where the row's title shows the name. The caller brings these controls, and each works by keyboard and is named after its row: "Open the menu for Run 6 miles".
 - **A `ListRowValue`** is a short figure in `after`, such as how long a work session was: "3h 35m". It goes after a status and before a menu, so that the figures of a list line up. It is data, so it is ink.
 - **`afterWide`** is for a button before those in `after`, such as "Plan for today". The phone drops it, below 768px, so what it does must also be in the row's menu.
 - **A drag handle** comes from a `SortableList`, never from the caller.
@@ -433,6 +433,17 @@ Asks for one line of text, such as the title of a task.
 - **`error`** says what is wrong and how to put it right, in one plain sentence with a full stop: "Enter a title." It shows under the hint and doesn't replace it. The screen decides when there is one.
 - **`unit`** is what a short number in a setting row is counted in, such as "hours a week". It stands muted after the input, which is then narrow with its text at the right, and a screen reader hears it with the field. The hint and the error keep the whole width.
 - It fills the width of what it sits in. A `className` goes around the label, field, hint and error together.
+
+### Money field
+
+Asks for an amount in dollars and cents, such as the balance of an account at the end of a month.
+
+- **Use it for an amount of money,** or a percentage beside such amounts. For a number in a setting row, such as hours a week, use a text field with a `unit`.
+- **`value` is text,** and `onValueChange` gives it just as it was typed. The screen checks and rounds it.
+- **`unit`,** such as "%", stands muted after the field in place of the dollar sign before it. A screen reader hears either with the field.
+- **`label`, `hint`, `error` and `className`** work as they do on a text field.
+- **`hideLabel`** is for where the name shows beside it, as in a list row. The field then stands at the right, and a long hint or error wraps under it. Under a visible label it stands at the left.
+- **The placeholder** is "0.00", or none with a `unit`, unless the screen gives another.
 
 ### Quick add
 
